@@ -9264,20 +9264,26 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     }
   });
 
-  await check("the saved signal is one green check in the chrome, re-pulsing on every save (Nov 27 2026)", async (ctx) => {
+  await check("the saved signal is one green check in the chrome, re-pulsing on every save, then fading out (Nov 27 2026; fade Nov 28 2026)", async (ctx) => {
     // Kasra's order (Nov 27 2026): no autosave text stands on any
     // page — the saved confirmation is ONE green check icon in
     // the top chrome, shown when a save completes, and every save
     // re-triggers it (the indicator remounts and pulses anew)
     // rather than sitting static from the first save on.
+    // Kasra's fade order (Nov 28 2026): the check no longer stands
+    // forever after its pulse — it holds briefly, then fades out
+    // gently and leaves the seat empty until the next save, the
+    // Google Docs / Notion pattern. A save landing during the
+    // hold or the fade restarts the whole cycle at full strength.
     for (const rel of ["pages/HookCta.jsx", "pages/CreateVideo.jsx", "pages/BrandSetup.jsx", "demoCta/DemoCtaEditor.jsx", "demoCta/editSession.js"]) {
       const src = fs.readFileSync(path.join(SRC, rel), "utf8");
       if (src.includes('setSaveStatus("All changes saved")') || src.includes('"Draft saved on this device"')) {
         throw new Error(`${rel} still writes the saved text the chrome check replaced`);
       }
     }
-    const { SaveSavedIndicator } = load("components/SaveSavedIndicator.jsx");
+    const { SaveSavedIndicator, SAVE_CHECK_HOLD_MS, SAVE_CHECK_FADE_MS } = load("components/SaveSavedIndicator.jsx");
     const { signalSaved } = load("lib/saveSignal.js");
+    const wait = async (ms) => { await act(async () => { await new Promise((r) => setTimeout(r, ms)); }); };
     await mount(SaveSavedIndicator, {})(ctx);
     if (ctx.container.querySelector('[data-testid="autosave-saved-check"]')) {
       throw new Error("the saved check stands before any save completed");
@@ -9292,6 +9298,40 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     const second = ctx.container.querySelector('[data-testid="autosave-saved-check"]');
     if (!second || second === first) {
       throw new Error("a second save did not re-trigger the saved check — it sat static");
+    }
+    // The fade life (Nov 28 2026): after the hold the check wears
+    // its fade face, and once the fade completes it is gone from
+    // the tree — the seat stands empty until the next save.
+    await wait(SAVE_CHECK_HOLD_MS + 150);
+    const fading = ctx.container.querySelector('[data-testid="autosave-saved-check"]');
+    if (!fading) throw new Error("the saved check vanished before its fade could play");
+    if (!fading.className.includes("save-check-fade")) {
+      throw new Error("the saved check never took its fade face after the hold");
+    }
+    await wait(SAVE_CHECK_FADE_MS + 400);
+    if (ctx.container.querySelector('[data-testid="autosave-saved-check"]')) {
+      throw new Error("the saved check still stands after its fade — it used to stand forever");
+    }
+    // The next save brings it back at full strength, and a save
+    // landing mid-fade restarts the cycle instead of being cut off.
+    await act(async () => { signalSaved(); });
+    const third = ctx.container.querySelector('[data-testid="autosave-saved-check"]');
+    if (!third) throw new Error("the saved check did not return on the save after its fade");
+    if (third.className.includes("save-check-fade")) {
+      throw new Error("the returned saved check rose already fading");
+    }
+    await wait(SAVE_CHECK_HOLD_MS + 150);
+    await act(async () => { signalSaved(); });
+    const fourth = ctx.container.querySelector('[data-testid="autosave-saved-check"]');
+    if (!fourth || fourth === third) {
+      throw new Error("a save during the fade did not restart the saved check's cycle");
+    }
+    if (fourth.className.includes("save-check-fade")) {
+      throw new Error("the restarted saved check kept fading — the mid-fade save was cut off");
+    }
+    await wait(SAVE_CHECK_HOLD_MS - 600);
+    if (!ctx.container.querySelector('[data-testid="autosave-saved-check"]')) {
+      throw new Error("the restarted saved check faded on the old cycle's timer, not its own");
     }
   });
 

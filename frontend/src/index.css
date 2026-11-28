@@ -2764,6 +2764,28 @@ h1,
     }
 }
 
+/* The saved check's fade-out (Nov 28 2026, Kasra's order — the
+   Google Docs / Notion pattern): after its pop the check holds
+   briefly, then SaveSavedIndicator adds this face and it fades
+   out gently before leaving the tree, so the seat stands empty
+   until the next save instead of the check standing forever.
+   Reduced motion stands the fade down with the pop — the check
+   then simply appears and disappears on the same timers. */
+@keyframes save-check-fade {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: 0;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .save-check-fade {
+        animation: save-check-fade 0.6s ease-out both;
+        pointer-events: none;
+    }
+}
+
 /* ---------- Equal alignment inside containers (layout reset) ----------
    Kasra's order, Nov 27 2026, superseding ADR 0381's app-wide
    centering whole: ONE title spacing and ONE equal alignment

@@ -498,6 +498,14 @@ One render path, single-pass video generation via OpenRouter.
   title and icon whole — no replacement; the bare section,
   its collapse and everything inside it stand as before,
   and the region keeps an aria-label.
+- Saved check fades out (Nov 28 2026, Kasra's order): the
+  top chrome's green check no longer stands forever after a
+  save — it pops as before, holds ~2s, then fades out over
+  ~600ms (`.save-check-fade` in index.css) and leaves the
+  seat empty until the next save, the Google Docs / Notion
+  pattern. A save during the hold or fade restarts the
+  cycle at full strength; reduced motion skips pop and
+  fade alike. Save logic and call sites are untouched.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no
