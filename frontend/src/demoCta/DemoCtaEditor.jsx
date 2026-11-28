@@ -482,7 +482,7 @@ function TransportButton({ label, onClick, disabled, children, testId, variant =
       aria-label={label}
       className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--brand-indigo)]/40 disabled:pointer-events-none disabled:opacity-40 ${
         variant === "accent"
-          ? "border-transparent bg-[color:var(--brand-indigo-deep)] text-muted-foreground shadow-md hover:brightness-110"
+          ? "border-transparent bg-[color:var(--brand-indigo)] text-white shadow-md hover:brightness-110"
           : "border-[color:var(--hairline)] bg-secondary/40 text-foreground hover:border-[color:var(--hairline-strong)] hover:bg-secondary/60"
       }`}
     >

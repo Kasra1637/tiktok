@@ -141,26 +141,24 @@ code, .font-mono {
     :root {
         --background: 228 14% 7%;
         /* The one branded text color (Kasra's order, Nov 28 2026):
-           no white text anywhere in the app. Every text token —
-           the foreground family, headlines at the top of the main
-           pages included — stands at the inactive sidebar link's
-           color, --muted-foreground's 220 10% 62%, the same color
-           the group labels wear. The seats on saturated fills took
-           the color too, by his change-the-fills ruling later the
-           same day (reversing the hold this block used to record):
-           --primary deepened from 63% to 31% lightness and
-           --destructive from 51% to 21%, so the branded color
-           clears the contrast gate's AA floor on both, and the
-           light indigo's text seats ride the deep indigo tokens
-           below. scripts/check-contrast.cjs measures every pair
-           and pins the whole settlement. */
+           no white text anywhere in the app. Every text token that
+           read as white — the foreground family, headlines at the
+           top of the main pages included — stands at the inactive
+           sidebar link's color, --muted-foreground's 220 10% 62%,
+           the same color the group labels wear. Two seats are held
+           by name, not exempted in silence: --primary-foreground
+           and --destructive-foreground sit on saturated fills,
+           where this color measures ~1.8:1 / ~1.7:1 against the
+           contrast gate's AA floor while white clears it — they
+           keep their white, and scripts/check-contrast.cjs
+           measures their pairs and pins both holds. */
         --foreground: 220 10% 62%;
         --card: 228 14% 10%;
         --card-foreground: 220 10% 62%;
         --popover: 228 14% 10%;
         --popover-foreground: 220 10% 62%;
-        --primary: 244 75% 31%;
-        --primary-foreground: 220 10% 62%;
+        --primary: 244 75% 63%;
+        --primary-foreground: 0 0% 100%;
         --secondary: 228 12% 16%;
         --secondary-foreground: 220 10% 62%;
         --muted: 228 12% 14%;
@@ -171,14 +169,13 @@ code, .font-mono {
         --muted-foreground: 220 10% 62%;
         --accent: 228 12% 16%;
         --accent-foreground: 220 10% 62%;
-        --destructive: 0 72% 21%;
-        --destructive-foreground: 220 10% 62%;
-        /* The TEXT grade of the destructive red. The solid above is a
-           deep fill-grade red — far below AA as text on card, for the
-           error messages a founder most needs to read — so it serves
-           fills and borders only, and `text-destructive-text` utilities
-           resolve here instead (6.3:1 on card). Audit 2026-11-14,
-           finding 1. */
+        --destructive: 0 72% 51%;
+        --destructive-foreground: 0 0% 100%;
+        /* The TEXT grade of the destructive red. The solid above measures
+           3.7:1 as text on card — below AA for the error messages a founder
+           most needs to read — so it serves fills and borders only, and
+           `text-destructive-text` utilities resolve here instead (6.3:1 on card).
+           Audit 2026-11-14, finding 1. */
         --destructive-text: 0 85% 70%;
         --border: 228 12% 17%;
         --input: 228 12% 17%;
@@ -199,17 +196,6 @@ code, .font-mono {
            translucent indigo use the --indigo-* tints defined below. */
         --brand-indigo: #818CF8;
         --brand-indigo-dark: #6366F1;
-        /* The deep indigo fills (Kasra's change-the-fills ruling,
-           Nov 28 2026): the fills that carry TEXT — the bevel-accent
-           gradient the buttons and the selected chip wear, the
-           transport accent, the count badge, the skip link, the
-           landing mock's badges — run on these two stops instead of
-           the light pair above, so the one branded text color
-           (220 10% 62%) clears AA on them (gate-measured in
-           scripts/check-contrast.cjs). The light pair still carries
-           glyphs, tints and text-free fills, never text. */
-        --brand-indigo-deep: #1F1884;
-        --brand-indigo-deep-2: #19126E;
         --brand-coral: #FE2C55;
         --shadow-soft: 0 10px 40px rgba(0, 0, 0, 0.35);
         --shadow-tight: 0 4px 20px rgba(0, 0, 0, 0.4);
@@ -1520,8 +1506,8 @@ h1,
     width: 24px;
     height: 24px;
     border-radius: 0.5rem;
-    background-image: linear-gradient(135deg, var(--brand-indigo-deep), var(--brand-indigo-deep-2));
-    color: hsl(var(--muted-foreground));
+    background-image: linear-gradient(135deg, var(--brand-indigo), var(--brand-indigo-dark));
+    color: #fff;
     font-size: 0.875rem;
     font-weight: 600;
 }
@@ -1785,8 +1771,8 @@ h1,
     padding: 10px 14px;
     border: 1px solid rgba(255, 255, 255, 0.15);
     border-radius: 12px;
-    background: linear-gradient(180deg, var(--brand-indigo-deep) 0%, var(--brand-indigo-deep-2) 100%);
-    color: hsl(var(--muted-foreground));
+    background: linear-gradient(180deg, var(--brand-indigo) 0%, var(--brand-indigo-dark) 100%);
+    color: #fff;
     font-size: 13px;
     font-weight: 600;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
@@ -1841,11 +1827,9 @@ h1,
     color: hsl(var(--foreground) / 0.85);
 }
 /* A done step's marker mirrors the wizard progress rail's
-   (ADR 0173): a filled indigo badge carrying its check, at
-   the rail's own size — the step text is already the rail's
-   text-xs, so the badge is too. The fill is the deep indigo
-   and the check the branded color since the change-the-fills
-   ruling (Nov 28 2026). */
+   (ADR 0173): a filled brand-indigo badge carrying a white
+   check, at the rail's own size — the step text is already
+   the rail's text-xs, so the badge is too. */
 .hero-story-step-badge {
     flex: none;
     display: grid;
@@ -1853,8 +1837,8 @@ h1,
     width: 20px;
     height: 20px;
     border-radius: 999px;
-    background: var(--brand-indigo-deep);
-    color: hsl(var(--muted-foreground));
+    background: var(--brand-indigo);
+    color: #fff;
 }
 /* The generate control mirrors the render panel's real
    Generate (ADR 0173): the accent Button — Play icon, the
@@ -1871,8 +1855,8 @@ h1,
     padding: 10px 14px;
     border: 1px solid rgba(255, 255, 255, 0.15);
     border-radius: 12px;
-    background: linear-gradient(180deg, var(--brand-indigo-deep) 0%, var(--brand-indigo-deep-2) 100%);
-    color: hsl(var(--muted-foreground));
+    background: linear-gradient(180deg, var(--brand-indigo) 0%, var(--brand-indigo-dark) 100%);
+    color: #fff;
     font-size: 13px;
     font-weight: 600;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
@@ -1941,8 +1925,8 @@ h1,
     width: 46px;
     height: 46px;
     border-radius: 999px;
-    background: linear-gradient(180deg, var(--brand-indigo-deep) 0%, var(--brand-indigo-deep-2) 100%);
-    color: hsl(var(--muted-foreground));
+    background: linear-gradient(180deg, #818CF8 0%, var(--brand-indigo) 100%);
+    color: #fff;
     display: grid;
     place-items: center;
     box-shadow:
@@ -2297,17 +2281,11 @@ h1,
 }
 
 .btn-bevel-accent {
-    /* The gradient runs on the deep indigo stops (Kasra's
-       change-the-fills ruling, Nov 28 2026): this bevel is the
-       painted fill of the default and accent buttons and the
-       selected chip, and their text is the one branded color,
-       which the light stops could not carry. The bevel's rim and
-       glow keep the seat reading as the primary action. */
-    background-image: linear-gradient(180deg, var(--brand-indigo-deep) 0%, var(--brand-indigo-deep-2) 100%);
+    background-image: linear-gradient(180deg, var(--brand-indigo) 0%, var(--brand-indigo-dark) 100%);
     box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.26), var(--glow-indigo);
 }
 .btn-bevel-accent:hover:not(:disabled) {
-    background-image: linear-gradient(180deg, var(--brand-indigo-deep) 0%, var(--brand-indigo-deep-2) 100%);
+    background-image: linear-gradient(180deg, #939dfa 0%, var(--brand-indigo-dark) 100%);
     box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.36), 0 0 0 1px rgba(129, 140, 248, 0.4), 0 12px 32px rgba(99, 102, 241, 0.36);
 }
 

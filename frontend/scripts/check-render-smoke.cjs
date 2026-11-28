@@ -11877,7 +11877,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
       if (!lead) throw new Error(`no lead on ${label}`);
       if (button) {
         if (lead.tagName !== "BUTTON") throw new Error(`the gate lead on ${label} is not its action`);
-        if (!lead.className.includes("bg-[color:var(--brand-indigo-deep)]")) {
+        if (!lead.className.includes("bg-[color:var(--brand-indigo)]")) {
           throw new Error(`the gate action on ${label} is not the indigo button`);
         }
         // ADR 0367: the angle gate's hint (its CTA copy) is removed —
@@ -13341,7 +13341,11 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
       return css.slice(start, css.indexOf("}", start));
     };
     const generateRule = rule(".hero-story-generate");
-    if (!generateRule.includes("linear-gradient(180deg, var(--brand-indigo-deep) 0%, var(--brand-indigo-deep-2) 100%)")) {
+    // The mock seats wear the original light --brand-indigo pair:
+    // a fills round briefly swapped them (and the real buttons) to a
+    // deep pair, and Kasra ordered the fills restored (Nov 28 2026) —
+    // his order covered text color only, never the button shades.
+    if (!generateRule.includes("linear-gradient(180deg, var(--brand-indigo) 0%, var(--brand-indigo-dark) 100%)")) {
       throw new Error("the mockup's generate control does not wear the bevel-accent vertical gradient");
     }
     if (!generateRule.includes("border-radius: 12px") || generateRule.includes("999px") || generateRule.includes("90deg")) {
@@ -13352,19 +13356,15 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     }
     // Research wears Generate's accent treatment (ADR 0178): the
     // same bevel-accent vertical gradient, white/15 border, top
-    // rim over the indigo glow, rounded-xl and the one branded
-    // text color — the two animation buttons unified. The
-    // gradient's stops are the deep indigo pair since Kasra's
-    // change-the-fills ruling (Nov 28 2026): the mock follows the
-    // real button's treatment whenever it changes (ADR 0173).
-    // The secondary surface it mirrored under ADR 0173 is
-    // retired for this one control.
+    // rim over the indigo glow, rounded-xl and white text — the
+    // two animation buttons unified. The secondary surface it
+    // mirrored under ADR 0173 is retired for this one control.
     const researchRule = rule(".hero-story-research");
-    if (!researchRule.includes("linear-gradient(180deg, var(--brand-indigo-deep) 0%, var(--brand-indigo-deep-2) 100%)")) {
+    if (!researchRule.includes("linear-gradient(180deg, var(--brand-indigo) 0%, var(--brand-indigo-dark) 100%)")) {
       throw new Error("the mockup's research control does not wear the accent bevel's vertical gradient (ADR 0178)");
     }
-    if (!researchRule.includes("rgba(255, 255, 255, 0.15)") || !researchRule.includes("color: hsl(var(--muted-foreground))")) {
-      throw new Error("the mockup's research control is not the accent button's branded text on its white/15 border");
+    if (!researchRule.includes("rgba(255, 255, 255, 0.15)") || !researchRule.includes("color: #fff")) {
+      throw new Error("the mockup's research control is not the accent button's white text on its white/15 border");
     }
     if (!researchRule.includes("inset 0 1px 0 rgba(255, 255, 255, 0.26)")) {
       throw new Error("the mockup's research control lacks the bevel's top rim over the indigo glow");
@@ -13379,8 +13379,8 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
       throw new Error("the mockup's research control does not carry its 'Research my app' label");
     }
     const badgeRule = rule(".hero-story-step-badge");
-    if (!badgeRule.includes("background: var(--brand-indigo-deep)") || !badgeRule.includes("color: hsl(var(--muted-foreground))")) {
-      throw new Error("the step badge is not the rail's filled deep indigo badge with its branded check");
+    if (!badgeRule.includes("background: var(--brand-indigo)") || !badgeRule.includes("color: #fff")) {
+      throw new Error("the step badge is not the rail's filled indigo badge with a white check");
     }
     // The closing beat's Get the app is gone with the closing
     // beat itself (ADR 0178): its absence — element, rule and

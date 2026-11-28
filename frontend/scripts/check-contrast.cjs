@@ -82,21 +82,12 @@ const PAIRS = [
   ["destructive-text", "background"],
   ["destructive-text", "card"],
   ["destructive-foreground", "destructive"],
+  // The held seat (Kasra's no-white-text order, Nov 28 2026 — see the
+  // branded-text section below): white text on the solid --primary
+  // fill is one of the two seats the branded color cannot take, so
+  // the pair is measured here like any other, holding the seat's
+  // white honest instead of unmeasured.
   ["primary-foreground", "primary"],
-  // The deep indigo fills (Kasra's change-the-fills order, Nov 28
-  // 2026 — see the branded-text section below): the seats that used
-  // to carry white text on the light --brand-indigo now ride these
-  // deepened fills, so the branded text that sits on them is
-  // measured here like any other pair. The bevel-accent gradient
-  // (the default and accent buttons, the selected chip) runs
-  // deep -> deep-2, so both stops are measured; the flat seats
-  // (the Demo + CTA transport accent, the library picker's count
-  // badge, the skip link, the error page's reload button, the
-  // landing mock's badges) ride the deep stop.
-  ["muted-foreground", "brand-indigo-deep"],
-  ["muted-foreground", "brand-indigo-deep-2"],
-  ["primary-foreground", "brand-indigo-deep"],
-  ["primary-foreground", "brand-indigo-deep-2"],
   ["brand-indigo", "background"],
   ["brand-indigo", "card"],
   ["brand-indigo", "muted"],
@@ -126,53 +117,74 @@ for (const [fg, bg] of PAIRS) {
 // Tone/Shape group labels wear — headlines at the top of the main pages
 // included, no exceptions. The tokens below therefore stand EQUAL to
 // --muted-foreground, and no `text-white` class stands anywhere outside
-// the glyph seats at the bottom of this section.
+// the named seats at the bottom of this section.
 //
-// The seats that sit on a saturated fill took the branded color too,
-// by Kasra's change-the-fills ruling (Nov 28 2026, reversing the hold
-// this section used to pin): instead of keeping their white, their
-// FILLS deepened until the branded color clears this gate's AA floor
-// on them — --primary 63% -> 31% lightness (the default button, the
-// badge, the tooltip panel the Craft card's labels ride, the checked
-// checkbox), --destructive 51% -> 21% (a deep red still in family),
-// and the light --brand-indigo seats ride the new deep indigo tokens
-// (--brand-indigo-deep / --brand-indigo-deep-2, measured in PAIRS
-// above). There are no held white-text seats left: change a fill back
-// toward the light end and its pair fails here, on purpose.
+// The two seats the branded color genuinely cannot take, held by name:
+// text that sits on a saturated brand fill. --primary-foreground rides
+// the solid --primary fill (the default button, the badge, the tooltip
+// panel the Craft card's labels ride, the checked checkbox) and
+// --destructive-foreground rides the solid --destructive fill; the
+// branded gray-blue measures ~1.8:1 and ~1.7:1 on those fills — it
+// cannot clear this gate's AA floor, where white clears 5.06:1 and
+// 4.79:1. Both tokens therefore KEEP their white, their pairs are
+// measured in PAIRS above like any other, and the assertions below pin
+// the hold as a decision, not a drift: change Kasra's ruling and these
+// are the lines to change with it.
+//
+// Restore note (Kasra's order, Nov 28 2026): a fills round briefly
+// deepened --primary/--destructive and the --brand-indigo seats so the
+// branded text could take these seats too — Kasra never ordered any
+// fill change (his example: the Assets page Upload button changed
+// color), so the fills stand restored to this state and the deep
+// tokens are gone. An order about text color never authorizes
+// changing a fill.
 // ---------------------------------------------------------------------------
 const BRANDED = tokens["muted-foreground"];
-for (const name of ["foreground", "card-foreground", "popover-foreground", "accent-foreground", "secondary-foreground", "primary-foreground", "destructive-foreground"]) {
+for (const name of ["foreground", "card-foreground", "popover-foreground", "accent-foreground", "secondary-foreground"]) {
   if (tokens[name] === BRANDED) {
     pass(`--${name} stands at the one branded text color (${BRANDED})`);
   } else {
     fail(`--${name} stands at the one branded text color`, `--${name} is ${tokens[name]}, --muted-foreground is ${BRANDED}`);
   }
 }
+for (const name of ["primary-foreground", "destructive-foreground"]) {
+  if (tokens[name] === "0 0% 100%") {
+    pass(`--${name} keeps its held white on its saturated fill (named seat, Nov 28 2026)`);
+  } else {
+    fail(`--${name} keeps its held white on its saturated fill`, `--${name} is ${tokens[name]}`);
+  }
+}
 
-// The class-level sweep: no `text-white` TEXT anywhere in
-// frontend/src. The only white that remains is on ICON GLYPHS — a
-// lucide glyph is not font color: the logo tiles' Sparkles, the
-// feature tiles' icons, the done badges' Check, the hero video's
-// play/pause. They keep their color, in the files named below.
-// Every text seat that used to stand in this list (the selected
-// chip, the accent button, the Demo + CTA transport accent, the
-// library picker's count badge, the skip link, the error page's
-// reload button) now wears the branded color on a deepened fill
-// (Kasra's change-the-fills ruling, Nov 28 2026), so those files
-// carry no text-white at all. Any NEW text-white outside this
-// glyph list fails here.
+// The class-level sweep: no `text-white` anywhere in frontend/src
+// outside the named seats. Two seat families remain, both named:
+//  (a) white TEXT on the light indigo fill --brand-indigo (#818CF8) —
+//      the selected chip face, the accent button, the Demo + CTA
+//      editor's selected face, the library picker's count badge, the
+//      focus-only skip link, the error page's reload button. The
+//      branded color measures 1.07:1 on that fill (white itself is
+//      2.98:1 there), so these seats are held and flagged for Kasra,
+//      not silently exempted and not made unreadable.
+//  (b) white ICON GLYPHS — a lucide glyph is not font color: the logo
+//      tiles' Sparkles, the feature tiles' icons, the done badges'
+//      Check, the hero video's play/pause. They keep their color.
+// Any NEW text-white outside this list fails here.
 const TEXT_WHITE_SEATS = {
-  "components/AppShell.jsx": "the mobile logo tile's glyph",
-  "components/LazyHeroVideo.jsx": "the play/pause glyph over the hero video",
-  "components/LegalPage.jsx": "the logo tile glyph",
-  "components/Marketing.jsx": "the logo tile glyphs",
-  "components/Sidebar.jsx": "the LogoMark glyph",
-  "pages/CreateVideo.jsx": "the rail done badge's Check glyph on the indigo fill",
-  "pages/Dashboard.jsx": "the step done badge's Check glyph on the indigo fill",
-  "pages/FeaturesMockups.jsx": "the mock phone's Play glyph",
-  "pages/Landing.jsx": "the feature tiles' glyphs",
-  "pages/SignIn.jsx": "the logo tile glyph",
-  "pages/SignUp.jsx": "the logo tile glyph",
+  "components/AppShell.jsx": "skip link text on the indigo fill (seat a); mobile logo tile glyph (seat b)",
+  "components/Chip.jsx": "the selected chip's text on the indigo fill (seat a)",
+  "components/LazyHeroVideo.jsx": "the play/pause glyph over the hero video (seat b)",
+  "components/LegalPage.jsx": "the logo tile glyph (seat b)",
+  "components/Marketing.jsx": "the logo tile glyphs (seat b)",
+  "components/Sidebar.jsx": "the LogoMark glyph (seat b)",
+  "components/ui/button.jsx": "the accent variant's text on the indigo fill (seat a)",
+  "demoCta/DemoCtaEditor.jsx": "the selected face's text on the indigo fill (seat a)",
+  "demoCta/LibraryPicker.jsx": "the count badge's number on the indigo fill (seat a)",
+  "pages/CreateVideo.jsx": "the rail done badge's Check glyph on the indigo fill (seat b)",
+  "pages/Dashboard.jsx": "the step done badge's Check glyph on the indigo fill (seat b)",
+  "pages/FeaturesMockups.jsx": "the mock phone's Play glyph (seat b)",
+  "pages/Landing.jsx": "the feature tiles' glyphs (seat b)",
+  "pages/SignIn.jsx": "the logo tile glyph (seat b)",
+  "pages/SignUp.jsx": "the logo tile glyph (seat b)",
+  "components/ErrorBoundary.jsx": "the reload button's text on its #818CF8 fill (seat a)",
 };
 const SRC_DIR = path.join(__dirname, "..", "src");
 function walk(dir) {
@@ -192,92 +204,18 @@ for (const file of walk(SRC_DIR)) {
     + (text.match(/color:\s*"#fff"/g) || []).length;
   if (hits === 0) continue;
   if (Object.prototype.hasOwnProperty.call(TEXT_WHITE_SEATS, rel)) {
-    pass(`${rel}: ${hits} white seat(s) stand only as named glyphs — ${TEXT_WHITE_SEATS[rel]}`);
+    pass(`${rel}: ${hits} white seat(s) stand only as named — ${TEXT_WHITE_SEATS[rel]}`);
   } else {
-    fail(`${rel}: no text-white outside the named glyph seats`, `${hits} occurrence(s)`);
+    fail(`${rel}: no text-white outside the named seats`, `${hits} occurrence(s)`);
   }
 }
-// The changed class seats, pinned one by one (Kasra's change-the-fills
-// ruling, Nov 28 2026): each seat that carried white text on the light
-// indigo now carries the deep indigo fill class — a seat that drifts
-// back to --brand-indigo (or keeps a white face the file-level sweep
-// above cannot tell apart from a glyph, like the skip link beside
-// AppShell's logo glyph) fails here by name.
-const DEEP_SEATS = [
-  ["components/Chip.jsx", "bg-[color:var(--brand-indigo-deep)]", "the selected chip rides the deep indigo fill"],
-  ["components/ui/button.jsx", "bg-[color:var(--brand-indigo-deep)]", "the accent button rides the deep indigo fill"],
-  ["demoCta/DemoCtaEditor.jsx", "bg-[color:var(--brand-indigo-deep)]", "the transport accent rides the deep indigo fill"],
-  ["demoCta/LibraryPicker.jsx", "bg-[color:var(--brand-indigo-deep)]", "the count badge rides the deep indigo fill"],
-  ["components/AppShell.jsx", "focus:bg-[color:var(--brand-indigo-deep)]", "the skip link rides the deep indigo fill"],
-  ["components/ErrorBoundary.jsx", "\"#1F1884\"", "the reload button rides the deep indigo fill"],
-];
-for (const [rel, needle, label] of DEEP_SEATS) {
-  const text = fs.readFileSync(path.join(SRC_DIR, rel), "utf8");
-  if (text.includes(needle)) {
-    pass(`${rel}: ${label}`);
-  } else {
-    fail(`${rel}: ${label}`, `missing ${needle}`);
-  }
-}
-{
-  const shell = fs.readFileSync(path.join(SRC_DIR, "components/AppShell.jsx"), "utf8");
-  if (shell.includes("focus:text-white")) {
-    fail("components/AppShell.jsx: the skip link's text is the branded color", "focus:text-white still stands");
-  } else {
-    pass("components/AppShell.jsx: the skip link's text is the branded color");
-  }
-}
-
-// The Clerk primary button (Kasra's no-white-text order, Nov 28
-// 2026): Clerk paints the sign-in/sign-up Continue button from
-// AuthProvider's variables — colorPrimary is its fill and
-// colorTextOnPrimaryBackground its label — so the fill stands
-// pinned to the deep indigo hex and the label to the branded text
-// hex (#949BA8, --muted-foreground as a hex value; the pair itself
-// is measured in PAIRS above as muted-foreground on
-// brand-indigo-deep). The formButtonPrimary class on the provider
-// and on both auth pages rides the deep indigo tokens and carries
-// the branded text class, like every other seat above.
-{
-  const auth = fs.readFileSync(path.join(SRC_DIR, "components/auth/AuthProvider.jsx"), "utf8");
-  if (auth.includes('colorPrimary: "#1F1884"')) {
-    pass("components/auth/AuthProvider.jsx: the Clerk primary fill is the deep indigo");
-  } else {
-    fail("components/auth/AuthProvider.jsx: the Clerk primary fill is the deep indigo", 'colorPrimary is not "#1F1884"');
-  }
-  if (auth.includes('colorTextOnPrimaryBackground: "#949BA8"')) {
-    pass("components/auth/AuthProvider.jsx: the Clerk primary button's text is the branded color");
-  } else {
-    fail("components/auth/AuthProvider.jsx: the Clerk primary button's text is the branded color", 'colorTextOnPrimaryBackground is not "#949BA8"');
-  }
-}
-for (const rel of ["components/auth/AuthProvider.jsx", "pages/SignIn.jsx", "pages/SignUp.jsx"]) {
-  const text = fs.readFileSync(path.join(SRC_DIR, rel), "utf8");
-  const at = text.indexOf("formButtonPrimary");
-  // The provider's classes carry Tailwind's ! marker (hover:!bg-…);
-  // flatten it so the one needle set reads both class styles.
-  const seat = (at === -1 ? "" : text.slice(at, at + 400)).replace(/!bg-/g, "bg-");
-  const needles = [
-    "bg-[color:var(--brand-indigo-deep)]",
-    "hover:bg-[color:var(--brand-indigo-deep-2)]",
-    "text-muted-foreground",
-  ];
-  const missing = needles.filter((n) => !seat.includes(n));
-  if (missing.length === 0) {
-    pass(`${rel}: the Clerk primary button rides the deep indigo with branded text`);
-  } else {
-    fail(`${rel}: the Clerk primary button rides the deep indigo with branded text`, `formButtonPrimary missing ${missing.join(", ")}`);
-  }
-}
-
-// The stylesheet's own text colors: NO `color: #fff` / `color: white`
-// stands anywhere in index.css — ::selection included (selected text
-// takes the branded color too). The landing mock's indigo seats (the
-// how-it-works badge, the hero story's research/generate buttons, its
-// step badge and its play badge) and the bevel-accent gradient the
-// real buttons wear now run on the deep indigo tokens with the
-// branded text color, and the pins below hold those exact treatments:
-// a rule that drifts back to the light indigo or to white fails here.
+// The stylesheet's own white text colors: the same two families, in
+// the landing mock's indigo-gradient seats (the how-it-works badge,
+// the hero story's research/generate buttons, its step badge and its
+// play badge — white on the indigo gradient, seat (a)/(b) above).
+// Every other `color: #fff` / `color: white` in index.css fails —
+// ::selection included: selected text takes the branded color too.
+const WHITE_TEXT_RULES = [".how-badge", ".hero-story-research", ".hero-story-step-badge", ".hero-story-generate", ".hero-story-play"];
 {
   // Comments stripped first: a rule's leading comment would otherwise
   // be captured as part of its selector text.
@@ -285,38 +223,17 @@ for (const rel of ["components/auth/AuthProvider.jsx", "pages/SignIn.jsx", "page
   const ruleRe = /([^{}]+)\{([^{}]*)\}/g;
   let m;
   let stray = 0;
-  const bodies = {};
   while ((m = ruleRe.exec(bareCss)) !== null) {
-    const selector = m[1].trim();
-    // Bodies merge across a selector's rules: the landing mock's
-    // base rules are followed by animation-only rules under the
-    // same selector, and the pins below assert presence, not
-    // exclusivity.
-    bodies[selector] = (bodies[selector] || "") + m[2];
     if (!/color:\s*(#fff|white)(?![\w-])/.test(m[2])) continue;
-    stray++;
-    fail(`index.css ${selector}: no white text color anywhere`);
-  }
-  if (stray === 0) pass("index.css carries no white text color anywhere");
-  const DEEP_GRADIENT = "linear-gradient(180deg, var(--brand-indigo-deep) 0%, var(--brand-indigo-deep-2) 100%)";
-  const BRANDED_CSS = "color: hsl(var(--muted-foreground))";
-  const pinRule = (selector, needles, label) => {
-    const body = bodies[selector];
-    if (body === undefined) {
-      fail(`index.css ${selector}: ${label}`, "rule missing");
-    } else if (needles.every((needle) => body.includes(needle))) {
-      pass(`index.css ${selector}: ${label}`);
+    const selector = m[1].trim();
+    if (WHITE_TEXT_RULES.some((name) => selector === name || selector.startsWith(`${name} `) || selector.startsWith(`${name}:`))) {
+      pass(`index.css ${selector}: white stands only as a named indigo-gradient seat`);
     } else {
-      fail(`index.css ${selector}: ${label}`, body.trim().slice(0, 200));
+      stray++;
+      fail(`index.css ${selector}: no white text color outside the named seats`);
     }
-  };
-  pinRule(".btn-bevel-accent", [DEEP_GRADIENT], "the buttons' bevel gradient runs on the deep indigo stops");
-  pinRule(".btn-bevel-accent:hover:not(:disabled)", [DEEP_GRADIENT], "the buttons' hover bevel keeps the deep indigo stops");
-  pinRule(".how-badge", ["linear-gradient(135deg, var(--brand-indigo-deep), var(--brand-indigo-deep-2))", BRANDED_CSS], "the how-it-works badge rides the deep indigo with branded text");
-  pinRule(".hero-story-research", [DEEP_GRADIENT, BRANDED_CSS], "the hero research button rides the deep indigo with branded text");
-  pinRule(".hero-story-generate", [DEEP_GRADIENT, BRANDED_CSS], "the hero generate button rides the deep indigo with branded text");
-  pinRule(".hero-story-step-badge", ["background: var(--brand-indigo-deep)", BRANDED_CSS], "the hero step badge rides the deep indigo with branded text");
-  pinRule(".hero-story-play", [DEEP_GRADIENT, BRANDED_CSS], "the hero play badge rides the deep indigo with branded text");
+  }
+  if (stray === 0) pass("index.css carries no white text color outside the named seats beyond those listed");
 }
 
 console.log(failed === 0 ? "CONTRAST GATE HOLDS" : `${failed} CONTRAST BREAK(S)`);

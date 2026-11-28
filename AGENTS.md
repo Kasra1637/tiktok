@@ -431,25 +431,15 @@ One render path, single-pass video generation via OpenRouter.
   branded color measures ~1.8:1 / ~1.7:1 / 1.07:1 on those
   fills and cannot clear the gate's AA floor. Icon glyphs are
   not font color and are untouched.
-- No held seats — the fills changed (Nov 28 2026, Kasra's
-  order, superseding the hold in the entry above):
-  `--primary-foreground` and `--destructive-foreground`
-  stand at the branded color too, on deepened fills —
-  `--primary` 244 75% 31%, `--destructive` 0 72% 21% (a
-  deep red, still in family). The light indigo's text seats
-  ride the new deep indigo tokens (`--brand-indigo-deep` /
-  `--brand-indigo-deep-2`): the bevel-accent gradient (the
-  default and accent buttons, the selected chip), the
-  Demo + CTA transport accent, the library picker's count
-  badge, the skip link, the error page's reload button and
-  the landing mock's indigo badges all carry the branded
-  color on the deep stops, gate-measured in
-  check-contrast.cjs. White remains only on icon glyphs
-  (logo tiles, done-badge checks, the knob's grip lines)
-  and in canvas/video paint — never on text. The Clerk
-  sign-in/sign-up primary button folds in too: its variables
-  and formButtonPrimary classes ride the deep indigo with the
-  branded text hex, pinned in the same gate.
+- Button fills restored (Nov 28 2026, Kasra's order): a later
+  fills round deepened the indigo fills so the branded text
+  could read on them — Kasra never ordered any fill change
+  (his example: the Assets page Upload button changed color).
+  Every fill and on-fill word stands back at the state above:
+  `--primary` 244 75% 63% and `--destructive` 0 72% 51% with
+  white foregrounds, the light `--brand-indigo` seats and the
+  Clerk primary button included; an order about text color
+  never authorizes changing a fill.
 - Hook card height (Nov 28 2026, Kasra's order): The hook's
   card matches Place and wardrobe's exactly — both pick bodies
   carry `.hook-snap-pick-body` (index.css), one shared
