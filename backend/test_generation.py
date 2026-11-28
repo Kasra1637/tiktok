@@ -170,15 +170,18 @@ class TestCapabilities:
         """
         assert vp.capability("heygen-video-1")["resolution"] == "768p"
 
-    def test_heygen_video_requests_native_audio(self):
+    def test_heygen_video_does_not_request_native_audio(self):
         """
-        The endpoint accepts generate_audio for this model (listed, defaults
-        off), so the catalog declares it and the studio sends it by default —
-        the catalog's only native-audio entry since Hailuo 3 left the list
-        (ADR 0221). If real clips come back silent or the field is refused,
-        this is the flag to flip.
+        The listing still shows generate_audio as accepted (defaults off),
+        but on Nov 28 2026 the live endpoint refused the field outright —
+        HTTP 400, "generate_audio is not supported for this model" — on
+        talking renders, so the flag stands flipped to False and the field
+        is never sent; the provider applies its own audio handling, the
+        way renders worked before the field was requested. Kasra's order:
+        the same model, no switch (his standing rule). The catalog comment
+        beside the entry named this exact remedy in advance.
         """
-        assert vp.capability("heygen-video-1")["supports_native_audio"] is True
+        assert vp.capability("heygen-video-1")["supports_native_audio"] is False
 
     def test_heygen_lists_its_offered_resolutions(self):
         """
@@ -404,8 +407,10 @@ class TestModelPayloads:
         Hailuo 3 left the catalog in ADR 0221, so a direct caller still
         naming it — a stale row, an old script — is resolved to the default
         before anything is sent, the same last-resort guard the unknown-key
-        test below pins. The payload is HeyGen's: its id, its 768p, and
-        audio when asked for.
+        test below pins. The payload is HeyGen's: its id and its 768p — and
+        no generate_audio key, even though the caller asked for audio: the
+        live endpoint refused that field on Nov 28 2026, so it is never
+        sent for this model (see the capability test above).
         """
         import asyncio
 
@@ -417,13 +422,17 @@ class TestModelPayloads:
                                              generate_audio=True))
         assert seen[0]["model"] == "heygen/heygen-video-1"
         assert seen[0]["resolution"] == "768p"
-        assert seen[0]["generate_audio"] is True
+        assert "generate_audio" not in seen[0]
 
-    def test_heygen_sends_768p_and_audio(self, monkeypatch):
+    def test_heygen_sends_768p_and_no_audio_field(self, monkeypatch):
         """
-        The whole point of the entry: the endpoint accepts generate_audio, so
-        asking for audio must reach the payload alongside 768p — unlike every
-        other opt-in, which omits the field.
+        The whole point of the entry, reversed on Nov 28 2026: the live
+        endpoint refuses generate_audio with a 400 even though the listing
+        shows it accepted, so asking for audio must NOT put the field in
+        the payload — 768p still rides, and the provider applies its own
+        audio handling. This is the regression pin for the talking-render
+        failure Kasra hit live: it fails while the catalog flag stands
+        True and passes once the field is never sent.
         """
         import asyncio
 
@@ -435,7 +444,7 @@ class TestModelPayloads:
                                              generate_audio=True))
         assert seen[0]["model"] == "heygen/heygen-video-1"
         assert seen[0]["resolution"] == "768p"
-        assert seen[0]["generate_audio"] is True
+        assert "generate_audio" not in seen[0]
 
     def test_heygen_resolution_override_reaches_the_payload(self, monkeypatch):
         """

@@ -484,7 +484,10 @@ class TestVoiceSubmit:
         # The legacy heal end to end (Nov 27 2026): a project row
         # still stored with the removed "voiceover" stop — written
         # directly here, since the API refuses the value now —
-        # reads back as talking, submits with audio on and no
+        # reads back as talking, submits as a talking render (its
+        # audio request resolves off since Nov 28 2026, when the
+        # provider refused the generate_audio field and the catalog
+        # stopped claiming it — the field is never sent) with no
         # voiceover direction in the prompt, and its generations
         # row records the RESOLVED mode, never the dead value.
         from models import GenerateHookRequest
@@ -498,7 +501,10 @@ class TestVoiceSubmit:
         _silence_poster(api, monkeypatch)
         generation = _run(api.generate_hook_cta(
             project["id"], GenerateHookRequest(), ANON))
-        assert calls[0]["generate_audio"] is not False
+        # The healed talking render's audio request resolves off: since
+        # Nov 28 2026 the catalog claims no native audio for HeyGen (the
+        # live provider refused the field), so the field is never sent.
+        assert calls[0]["generate_audio"] is False
         prompt = calls[0]["prompt"]
         assert "VOICEOVER PERFORMANCE" not in prompt
         assert "SILENT PERFORMANCE" not in prompt
@@ -516,7 +522,9 @@ class TestVoiceSubmit:
         _silence_poster(api, monkeypatch)
         generation = _run(api.generate_hook_cta(
             project["id"], GenerateHookRequest(), ANON))
-        assert calls[0]["generate_audio"] is not False
+        # Auto resolved to talking; its audio request resolves off for
+        # the same Nov 28 2026 reason as the heal case above.
+        assert calls[0]["generate_audio"] is False
         assert "VOICEOVER PERFORMANCE" not in calls[0]["prompt"]
         assert "SILENT PERFORMANCE" not in calls[0]["prompt"]
         row = _run(api._fetch_one(

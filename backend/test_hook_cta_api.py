@@ -845,7 +845,12 @@ class TestVoiceMode:
         calls = _mock_submit(api, monkeypatch)
         _silence_poster(api, monkeypatch)
         _run(api.generate_hook_cta(project["id"], GenerateHookRequest(), ANON))
-        assert calls[0]["generate_audio"] is not False
+        # A talking render resolves its audio request OFF since Nov 28
+        # 2026: the live provider refused the generate_audio field with a
+        # 400, so the catalog no longer claims native audio and the field
+        # is never sent — the provider applies its own audio handling.
+        # The resolved mode is still talking (no silence direction below).
+        assert calls[0]["generate_audio"] is False
         assert "does not speak" not in calls[0]["prompt"]
 
 

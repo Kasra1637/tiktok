@@ -212,10 +212,15 @@ VIDEO_MODELS = {
     #     let the face drift into a partial crop, so the photo is a hard
     #     anchor, and the prompt tells the model the photo supplies the
     #     person, never the place.
-    #   generate_audio  false (accepted, defaults off), NOT null  -> the field
-    #     is sendable, and the studio defaults to requesting audio whenever
-    #     the provider offers it (server.py). If real clips come back silent
-    #     or the field is ever refused, flip supports_native_audio to False.
+    #   generate_audio  false (accepted, defaults off), NOT null  -> the
+    #     listing says the field is sendable, but on Nov 28 2026 the live
+    #     endpoint refused it outright — HTTP 400, "generate_audio is not
+    #     supported for this model" — on talking renders, before anything
+    #     started. So supports_native_audio stands False (the flip this
+    #     comment prescribed in advance): the field is never sent and the
+    #     provider applies its own audio handling, the way renders worked
+    #     before the field was requested. Kasra's order: the same model,
+    #     no switch.
     #
     # supports_references is True because the founder's photo does ride with
     # the request for this model — as the pinned opening frame (see
@@ -237,7 +242,7 @@ VIDEO_MODELS = {
         "max_duration": 15,
         "min_duration": 5,
         "supports_references": True,
-        "supports_native_audio": True,  # listed as accepted; studio requests it by default
+        "supports_native_audio": False,  # listing says accepted, but the live endpoint refused the field (Nov 28 2026) — never sent
         "supports_v2v_motion": False,
         "resolution": "768p",
         # 480p is offered as an explicit test choice (kept out of the default:

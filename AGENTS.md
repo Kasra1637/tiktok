@@ -506,6 +506,15 @@ One render path, single-pass video generation via OpenRouter.
   pattern. A save during the hold or fade restarts the
   cycle at full strength; reduced motion skips pop and
   fade alike. Save logic and call sites are untouched.
+- HeyGen audio field never sent (Nov 28 2026, Kasra's
+  order): the live provider refused `generate_audio` with
+  a 400 on talking renders though the listing shows it
+  accepted, so `supports_native_audio` stands False on
+  heygen-video-1 — the field is never sent and the
+  provider applies its own audio handling, the way
+  renders worked before. Same model, no switch (Kasra's
+  standing rule); the silent pick's explicit false from
+  the frontend is untouched.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no

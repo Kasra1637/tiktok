@@ -83,11 +83,25 @@ class TestCompareCatalogToLive:
 
     def test_heygen_audio_accepted_means_no_drift(self):
         """
-        HeyGen lists generate_audio as accepted-but-off (False, not null), so
-        a catalog entry requesting audio is consistent — the drift rule only
-        fires when the field is absent entirely (null) while we claim it.
+        HeyGen lists generate_audio as accepted-but-off (False, not null),
+        and the catalog no longer requests the field at all (the live
+        endpoint refused it on Nov 28 2026, so the flag stands False), so
+        the healthy listing is consistent — the drift rule only fires when
+        the field is absent entirely (null) while a catalog claims it.
         """
         assert pc.compare_catalog_to_live(_healthy_records()) == []
+
+    def test_heygen_claiming_no_audio_means_no_listing_state_is_drift(self):
+        """
+        The shipped catalog state since Nov 28 2026: heygen-video-1 does
+        not claim native audio (the live endpoint refused generate_audio
+        with a 400 though the listing shows it accepted), and the studio
+        never sends the field — so NO live listing state for the field,
+        listed-off, listed-on or absent entirely, is drift for it.
+        """
+        assert pc.compare_catalog_to_live(_live(generate_audio=None)) == []
+        assert pc.compare_catalog_to_live(_live(generate_audio=False)) == []
+        assert pc.compare_catalog_to_live(_live(generate_audio=True)) == []
 
     def test_a_withdrawn_heygen_model_is_reported(self):
         """
@@ -122,15 +136,22 @@ class TestCompareCatalogToLive:
         problems = pc.compare_catalog_to_live(live)
         assert any("longest is 10s" in p for p in problems)
 
-    def test_claiming_audio_the_provider_does_not_list_is_reported(self):
+    def test_claiming_audio_the_provider_does_not_list_is_reported(self, monkeypatch):
         """
-        generate_audio is null when the field is not accepted at all. Our Grok
-        entry correctly declares supports_native_audio False, so the matching
-        case is silent -- and a model that DID list audio while we claimed it
-        could not happen here, because we never send the field for Grok.
+        generate_audio is null when the field is not accepted at all, and a
+        catalog entry claiming audio the provider does not list is drift the
+        boot check must report — sending it would 400.
+
+        No shipped entry claims audio any more: heygen-video-1's flag was
+        flipped to False on Nov 28 2026 after the live endpoint refused the
+        field, so the claim is simulated here by standing the flag back up
+        for this test only. The tripwire stays honest for the next entry
+        that ever claims the field.
         """
-        # HeyGen's catalog entry requests audio, so the provider stopping
-        # to list the field entirely is drift the boot check must report.
+        monkeypatch.setitem(
+            vp.VIDEO_MODELS["heygen-video-1"], "supports_native_audio", True)
+        # The simulated claim against a provider that lists no field at
+        # all is drift the boot check must report.
         problems = pc.compare_catalog_to_live(_live(generate_audio=None))
         assert any("heygen" in p and "generate_audio" in p for p in problems)
         # Consistent: provider lists the field (accepted, off or on).
