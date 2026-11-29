@@ -441,6 +441,57 @@ body {
     padding: 12px 14px;
 }
 
+/* The trim cards' In/Out sliders carry full-size touch targets
+   (Kasra's "get it to 9" order, Nov 28 2026): an ~8px pill track and
+   a 22px knob in the seek strip's own face — a white disc ringed in
+   the brand indigo — so a finger lands cleanly on the trimmer. The
+   native accent rendering cannot size either part, so the track and
+   thumb are drawn here for both engine families. */
+.trim-range {
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+}
+.trim-range::-webkit-slider-runnable-track {
+    height: 8px;
+    border-radius: 999px;
+    border: 1px solid var(--hairline);
+    background: hsl(var(--secondary) / 0.6);
+}
+.trim-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 22px;
+    height: 22px;
+    margin-top: -8px;
+    border-radius: 50%;
+    border: 2px solid var(--brand-indigo);
+    background: hsl(var(--background));
+}
+.trim-range::-moz-range-track {
+    height: 8px;
+    border-radius: 999px;
+    border: 1px solid var(--hairline);
+    background: hsl(var(--secondary) / 0.6);
+}
+.trim-range::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 2px solid var(--brand-indigo);
+    background: hsl(var(--background));
+}
+.trim-range:focus-visible {
+    outline: 2px solid var(--brand-indigo);
+    outline-offset: 4px;
+    border-radius: 999px;
+}
+.trim-range:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
 /* A small bordered aside inside a card (ratings, warnings, pre-render notes).
    Never a full card nested inside a card. 20px gutter, same step as cards. */
 .inset-panel {
@@ -694,14 +745,19 @@ body {
  * that should fit — the failure Kasra screenshotted on Nov 27 2026, when
  * the budget still described the 144px bar the player was before the trim
  * timeline joined it. The loaded budget is the tightened player end to
- * end: the trim timeline at 275px (two tracks at the `.trim-timeline`
- * density, their gap and the timeline's own top rule), the scrubber at
- * 52px, the transport row at 44px, the locked-segments disclosure at 34px
- * standing closed, the player's own three 12px gaps, the column's three
- * 12px gaps around the frame, history row and status block, and 7px of
- * slack for sub-pixel rounding. The bar's height is deliberately
- * constant — the zoom-keyframe strip keeps its 8px box when empty — so
- * locking a zoom cannot silently resize the video.
+ * end: the trim timeline at ~240px (two trim cards at the `.trim-timeline`
+ * density and their gap — the mockup v3 restyle of Nov 28 2026 removed
+ * the ruler and folded each track's In/Out into one full-width row, so
+ * the timeline stands shorter than the 275px it replaced), the scrubber
+ * at 52px, the transport row at 44px, the locked-segments disclosure at
+ * 34px standing closed, the player's own three 12px gaps, and the
+ * column's three 12px gaps around the frame, history row and status
+ * block. The total keeps its 484px: the ~42px the trimmer gave back
+ * stands as slack, because below xl the transport row wraps and the
+ * player genuinely grows — the budget errs toward a smaller frame,
+ * never toward a scrollbar beside the preview. The bar's height is
+ * deliberately constant — the zoom-keyframe strip keeps its 8px box
+ * when empty — so locking a zoom cannot silently resize the video.
  *
  * 176px wide is 313px tall at 9:16: the floor below which the column
  * scrolls instead of the frame shrinking further. Below lg the panel
@@ -718,9 +774,10 @@ body {
     --demo-cta-frame-w: min(100%, calc(52vh * 9 / 16));
 }
 .demo-cta-column[data-player="on"] {
-    /* The itemised budget in the block comment above: 275 trim timeline +
-       52 scrubber + 44 transport + 34 locked-segments disclosure + 36
-       player gaps + 36 column gaps + 7 slack. */
+    /* The itemised budget in the block comment above: ~240 trim
+       timeline + 52 scrubber + 44 transport + 34 locked-segments
+       disclosure + 36 player gaps + 36 column gaps + ~42 slack (the
+       wrapped transport row's headroom below xl). */
     --demo-cta-chrome: 484px;
 }
 .demo-cta-frame {

@@ -23,6 +23,7 @@ import {
   Palette,
   Pause,
   Play,
+  Plus,
   Repeat,
   RotateCcw,
   Undo2,
@@ -2168,12 +2169,6 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   // underestimating would grow a page scrollbar beside a studio that fits.
   const settingsRef = useRef(null);
   const appendNotReady = appendItems.length > 0 && !appendMeta;
-  // The sequence list's header total: a stills run sums its holds
-  // straight from the entries; anything with a clip reads the measured
-  // run the effects reported as appendMeta.
-  const appendHeaderTotal = appendShape === "images"
-    ? appendSequenceDuration(appendItems, null)
-    : (appendMeta?.d ?? appendSequenceDuration(appendItems, appendProbedRef.current));
   // Drag-and-drop import: files dragged from the desktop over the base
   // frame or the second clip's area light the target up, and a drop
   // lands the files in that slot. The second clip's tiles also name
@@ -2494,88 +2489,136 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
               {...appendDropHandlers}
             >
               {appendShape === "images" ? (
-                <SubLabel icon={Images}>Image sequence · {appendHeaderTotal.toFixed(1)}s</SubLabel>
+                <SubLabel icon={Images}>Image sequence · {appendItems.length} {appendItems.length === 1 ? "item" : "items"} · in your order</SubLabel>
               ) : (
-                <SubLabel icon={Images}>Second clip sequence · {appendHeaderTotal.toFixed(1)}s</SubLabel>
+                <SubLabel icon={Images}>Second clip sequence · {appendItems.length} {appendItems.length === 1 ? "item" : "items"} · in your order</SubLabel>
               )}
-              {/* The sequence stands as a row of tiles in the founder's
-                  order (Kasra's order, Nov 27 2026): one tile per item,
-                  wrapping as the column narrows. Adding runs through
-                  the top row's doors alone — no add tile stands in this
-                  row (Kasra's order, later Nov 27 2026). The tiles are
-                  the same rows with the same controls — only their
-                  seats changed. */}
+              {/* The sequence stands as one row of short equal tiles in
+                  the founder's order, inside this card (Kasra's approved
+                  editor mockup v3, Nov 27 2026; build ordered Nov 28
+                  2026): one short tile per item — kind carried by its
+                  icon, never by its name — and the dashed add tile
+                  stands last in the row, opening the same library pop-up
+                  as the top row's doors. The top row stands as the one
+                  other add door, for the empty sequence that has no tile
+                  row yet. This supersedes the later Nov 27 2026 order
+                  that took the add tile out of the row. A still's hold
+                  and motion controls stand under the row, one line per
+                  still, so the tiles themselves stay short. */}
               <div className="flex flex-wrap items-stretch gap-2">
               {appendItems.map((entry, index) => entry.kind === "image" ? (
                 <div
                   key={entry.id}
-                  className={`min-w-[16rem] flex-1 space-y-2 rounded-xl border bg-secondary/20 px-3 py-2 ${appendDropIndex === index ? "border-[color:var(--brand-indigo)]" : "border-[color:var(--hairline)]"}`}
+                  className={`flex min-w-[10rem] flex-1 items-center gap-1 rounded-xl border bg-secondary/20 px-2.5 py-1.5 ${appendDropIndex === index ? "border-[color:var(--brand-indigo)]" : "border-[color:var(--hairline)]"}`}
                   data-testid={`append-image-row-${entry.id}`}
                   onDragOver={(event) => { if (dragCarriesFiles(event)) setAppendDropIndex(index); }}
                 >
-                  <div className="flex items-center gap-1">
-                    <ImageIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 flex-1 truncate text-sm" title={entry.name}>Item {index + 1} · {entry.name}</span>
-                    <Button variant="secondary" size="sm" className="h-8 w-8" disabled={index === 0} onClick={() => moveAppendItem(entry.id, -1)} data-testid={`append-image-up-${entry.id}`} title="Move earlier" aria-label={`Move ${entry.name} earlier`}>
-                      <ChevronUp className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button variant="secondary" size="sm" className="h-8 w-8" disabled={index === appendItems.length - 1} onClick={() => moveAppendItem(entry.id, 1)} data-testid={`append-image-down-${entry.id}`} title="Move later" aria-label={`Move ${entry.name} later`}>
-                      <ChevronDown className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button variant="secondary" size="sm" className="h-8 w-8" onClick={() => removeAppendItem(entry.id)} data-testid={`append-image-remove-${entry.id}`} title="Remove this image" aria-label={`Remove ${entry.name}`}>
-                      <X className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                  <ControlSlider label="Show for" value={entry.seconds ?? IMAGE_SECONDS.default} min={IMAGE_SECONDS.min} max={IMAGE_SECONDS.max} step={IMAGE_SECONDS.step} onChange={(v) => setAppendImageSeconds(entry.id, v)} testId={`append-image-seconds-${entry.id}`} format={(v) => `${Number(v).toFixed(1)}s`} />
-                  <div className="space-y-2">
-                    <FieldLabel>Motion</FieldLabel>
-                    <AppSelect value={normalizeImageMotion(entry.motion)} onChange={(v) => setAppendImageMotion(entry.id, v)} className={CONTROL_CLASS} wrapClassName="w-full" ariaLabel={`Motion for ${entry.name}`} testId={`append-image-motion-${entry.id}`}
-                      options={IMAGE_MOTIONS.map((motion) => ({ value: motion.id, label: motion.label }))}
-                    />
-                  </div>
+                  <ImageIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 flex-1 truncate text-sm" title={entry.name}>Item {index + 1} · {entry.name}</span>
+                  <Button variant="secondary" size="sm" className="h-8 w-8" disabled={index === 0} onClick={() => moveAppendItem(entry.id, -1)} data-testid={`append-image-up-${entry.id}`} title="Move earlier" aria-label={`Move ${entry.name} earlier`}>
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button variant="secondary" size="sm" className="h-8 w-8" disabled={index === appendItems.length - 1} onClick={() => moveAppendItem(entry.id, 1)} data-testid={`append-image-down-${entry.id}`} title="Move later" aria-label={`Move ${entry.name} later`}>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button variant="secondary" size="sm" className="h-8 w-8" onClick={() => removeAppendItem(entry.id)} data-testid={`append-image-remove-${entry.id}`} title="Remove this image" aria-label={`Remove ${entry.name}`}>
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
                 </div>
               ) : (
                 <div
                   key={entry.id}
-                  className={`min-w-[13rem] flex-1 rounded-xl border bg-secondary/20 px-3 py-2 ${appendDropIndex === index ? "border-[color:var(--brand-indigo)]" : "border-[color:var(--hairline)]"}`}
+                  className={`flex min-w-[10rem] flex-1 items-center gap-1 rounded-xl border bg-secondary/20 px-2.5 py-1.5 ${appendDropIndex === index ? "border-[color:var(--brand-indigo)]" : "border-[color:var(--hairline)]"}`}
                   data-testid={`append-item-row-${entry.id}`}
                   onDragOver={(event) => { if (dragCarriesFiles(event)) setAppendDropIndex(index); }}
                 >
-                  <div className="flex items-center gap-1">
-                    <Film className="h-4 w-4 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 flex-1 truncate text-sm" title={entry.name}>Item {index + 1} · {entry.name}</span>
-                    {(() => {
-                      const rowDuration = appendShape === "single" ? appendMeta?.d : appendVideoMeta[entry.id]?.d;
-                      return Number.isFinite(rowDuration) ? <span className="shrink-0 text-sm text-muted-foreground">{rowDuration.toFixed(1)}s</span> : null;
-                    })()}
-                    <Button variant="secondary" size="sm" className="h-8 w-8" disabled={index === 0} onClick={() => moveAppendItem(entry.id, -1)} data-testid={`append-item-up-${entry.id}`} title="Move earlier" aria-label={`Move ${entry.name} earlier`}>
-                      <ChevronUp className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button variant="secondary" size="sm" className="h-8 w-8" disabled={index === appendItems.length - 1} onClick={() => moveAppendItem(entry.id, 1)} data-testid={`append-item-down-${entry.id}`} title="Move later" aria-label={`Move ${entry.name} later`}>
-                      <ChevronDown className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button variant="secondary" size="sm" className="h-8 w-8" onClick={() => removeAppendItem(entry.id)} data-testid={`append-item-remove-${entry.id}`} title="Remove this clip" aria-label={`Remove ${entry.name}`}>
-                      <X className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
+                  <Film className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 flex-1 truncate text-sm" title={entry.name}>Item {index + 1} · {entry.name}</span>
+                  {(() => {
+                    const rowDuration = appendShape === "single" ? appendMeta?.d : appendVideoMeta[entry.id]?.d;
+                    return Number.isFinite(rowDuration) ? <span className="shrink-0 text-sm text-muted-foreground">{rowDuration.toFixed(1)}s</span> : null;
+                  })()}
+                  <Button variant="secondary" size="sm" className="h-8 w-8" disabled={index === 0} onClick={() => moveAppendItem(entry.id, -1)} data-testid={`append-item-up-${entry.id}`} title="Move earlier" aria-label={`Move ${entry.name} earlier`}>
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button variant="secondary" size="sm" className="h-8 w-8" disabled={index === appendItems.length - 1} onClick={() => moveAppendItem(entry.id, 1)} data-testid={`append-item-down-${entry.id}`} title="Move later" aria-label={`Move ${entry.name} later`}>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button variant="secondary" size="sm" className="h-8 w-8" onClick={() => removeAppendItem(entry.id)} data-testid={`append-item-remove-${entry.id}`} title="Remove this clip" aria-label={`Remove ${entry.name}`}>
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
                 </div>
               ))}
+                <button
+                  type="button"
+                  onClick={() => setPickerSlot("append")}
+                  data-testid="append-add-tile"
+                  title="Add to the second clip"
+                  aria-label="Add to the second clip"
+                  className="focus-ring flex min-w-[3.5rem] flex-1 items-center justify-center gap-1.5 rounded-xl border border-dashed border-[color:var(--hairline-strong)] px-2.5 py-1.5 text-sm text-[color:var(--brand-indigo)] transition-colors hover:border-[color:var(--brand-indigo)]"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Add</span>
+                </button>
               </div>
+              {appendItems.some((entry) => entry.kind === "image") && (
+                <div className="space-y-2">
+                  {appendItems.map((entry, index) => entry.kind === "image" ? (
+                    <div key={entry.id} className="flex flex-wrap items-end gap-3" data-testid={`append-image-settings-${entry.id}`}>
+                      <span className="pb-2 text-sm text-muted-foreground">Item {index + 1}</span>
+                      <div className="min-w-[10rem] flex-1">
+                        <ControlSlider label="Show for" value={entry.seconds ?? IMAGE_SECONDS.default} min={IMAGE_SECONDS.min} max={IMAGE_SECONDS.max} step={IMAGE_SECONDS.step} onChange={(v) => setAppendImageSeconds(entry.id, v)} testId={`append-image-seconds-${entry.id}`} format={(v) => `${Number(v).toFixed(1)}s`} />
+                      </div>
+                      <div className="min-w-[10rem] flex-1 space-y-2">
+                        <FieldLabel>Motion</FieldLabel>
+                        <AppSelect value={normalizeImageMotion(entry.motion)} onChange={(v) => setAppendImageMotion(entry.id, v)} className={CONTROL_CLASS} wrapClassName="w-full" ariaLabel={`Motion for ${entry.name}`} testId={`append-image-motion-${entry.id}`}
+                          options={IMAGE_MOTIONS.map((motion) => ({ value: motion.id, label: motion.label }))}
+                        />
+                      </div>
+                    </div>
+                  ) : null)}
+                </div>
+              )}
             </div>
           )}
-          {appendItems.length > 0 && (
-            <StylePicker
-              label="Second clip style"
-              value={appendMode}
-              onChange={(id) => { invalidateSequence(); setAppendMode(id); }}
-              prefix="append-mode-"
-            />
-          )}
-          {appendMeta && (
-            <TransitionPicker
-              value={transition}
-              onChange={(id) => { invalidateSequence(); setTransition(id); startTransitionPreview(); }}
-            />
+          {(appendItems.length > 0 || appendMeta) && (
+            <div className="inset-panel" data-testid="append-look-row">
+              {/* The second clip's look controls stand in ONE aligned
+                  row, in a card wearing the trim cards' face (Kasra's
+                  approved editor mockup v3, Nov 27 2026; build ordered
+                  Nov 28 2026): Style, Transition, and — for the floating
+                  phone — Animation, side by side. The pickers, their
+                  choices and the standing defaults are unchanged; only
+                  their seats moved into the row. The device frame and
+                  Background stay below with the floating block they
+                  belong to, and the environment pick stays with the
+                  hand and propped styles. */}
+              <div className="flex flex-wrap gap-x-5 gap-y-3">
+                {appendItems.length > 0 && (
+                  <div className="min-w-[10rem] flex-1">
+                    <StylePicker
+                      label="Second clip style"
+                      value={appendMode}
+                      onChange={(id) => { invalidateSequence(); setAppendMode(id); }}
+                      prefix="append-mode-"
+                    />
+                  </div>
+                )}
+                {appendMeta && (
+                  <div className="min-w-[10rem] flex-1">
+                    <TransitionPicker
+                      value={transition}
+                      onChange={(id) => { invalidateSequence(); setTransition(id); startTransitionPreview(); }}
+                    />
+                  </div>
+                )}
+                {appendMeta && appendMode === "floating" && (
+                  <div className="min-w-[10rem] flex-1">
+                    <AnimationPicker value={appendAnim} onChange={setAppendAnim} prefix="append-" />
+                  </div>
+                )}
+              </div>
+            </div>
           )}
           {appendMeta && reduceMotion && (
             <p className="text-sm text-muted-foreground" data-testid="transition-reduced-motion">
@@ -2608,7 +2651,6 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                 />
               </div>
               <BackgroundPicker value={appendBg} onChange={setAppendBg} prefix="append-" />
-              <AnimationPicker value={appendAnim} onChange={setAppendAnim} prefix="append-" />
             </>
           )}
           {appendItems.length > 0 && (
@@ -3364,14 +3406,121 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
              player that otherwise fits. Tooltips are portalled, so
              clipping here cuts nothing interactive. */
           <div className="space-y-3 overflow-x-clip" data-testid="demo-cta-player" inert={recording ? true : undefined}>
-              <TrimTimeline disabled={recording} onTrim={applyClipTrim} clips={[
-                { id: "base", label: "Base clip", duration: videoMeta.d, start: baseStart, end: baseEnd, active: !isAppendTime(currentTime), playhead: baseStart + currentTime },
-                { id: "append", label: "Second clip", duration: appendMeta?.d, start: appendStart, end: appendEnd, active: isAppendTime(currentTime), playhead: appendStart + currentTime - baseDuration },
-              ]} />
-              {/* Scrubber first: tick marks and zoom zones stay clickable but lose
-                  their text labels — the readout lives once, beside the play
-                  button — so the whole block is a compact strip above the one
-                  control row instead of a tall timeline. */}
+              {/* Order follows Kasra's approved editor mockup v3 (Nov 27
+                  2026; build ordered Nov 28 2026): the transport row stands
+                  directly under the frame, the scrubber and the locked-
+                  segments disclosure ride in that same playback cluster,
+                  and the two trim cards close the player. The mute stays
+                  in the row — the mockup's row has no seat for it, but it
+                  is a working control and no function is dropped. */}
+                {/* Single control row: transport group on the left, Export +
+                    Lock + Clear buttons on the right. The time readout moved up here from below the
+                    scrubber so nothing reads twice. Gaps are gap-x-3/gap-y-3 —
+                    the header-action-row token — so the seven 44px targets stop
+                    reading as one dense block; the buttons keep their measured
+                    size. Wrap below xl so the row never overflows narrow
+                    columns; nowrap at xl where the 650px column is measured to
+                    hold it. */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-3 xl:flex-nowrap">
+                  <div className="flex items-center gap-2" role="group" aria-label="Playback controls">
+                    <TransportButton
+                      label={isPlaying ? "Pause" : "Play"}
+                      onClick={togglePlayPause}
+                      testId="transport-play"
+                      variant="accent"
+                    >
+                      {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
+                    </TransportButton>
+                    <TransportButton
+                      label="Back 1 second"
+                      onClick={() => handleSeek(Math.max(0, currentTime - 1))}
+                      testId="transport-back-1s"
+                    >
+                      <span className="font-mono text-xs">−1s</span>
+                    </TransportButton>
+                    <TransportButton
+                      label="Back 1 frame (1/30s)"
+                      onClick={() => handleSeek(Math.max(0, currentTime - 1 / 30))}
+                      testId="transport-back-frame"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </TransportButton>
+                    <TransportButton
+                      label="Forward 1 frame (1/30s)"
+                      onClick={() => handleSeek(Math.min(duration, currentTime + 1 / 30))}
+                      testId="transport-forward-frame"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </TransportButton>
+                    <TransportButton
+                      label="Forward 1 second"
+                      onClick={() => handleSeek(Math.min(duration, currentTime + 1))}
+                      testId="transport-forward-1s"
+                    >
+                      <span className="font-mono text-xs">+1s</span>
+                    </TransportButton>
+                    <TransportButton
+                      label={previewMuted ? "Unmute preview audio" : "Mute preview audio"}
+                      onClick={togglePreviewMuted}
+                      testId="transport-mute"
+                    >
+                      {previewMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                    </TransportButton>
+                  </div>
+                  <div className="flex flex-col leading-tight">
+                    <span className="font-mono text-base font-semibold tabular-nums tracking-tight text-foreground">
+                      {formatTime(currentTime)}
+                    </span>
+                    <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                      {formatTime(duration)}
+                    </span>
+                  </div>
+                  {/* Button-only cluster on the right: Export, + Lock, Clear.
+                      No label or description — the timeline strip above and the
+                      locked-segments disclosure below already say what locks
+                      exist. w-full drops this cluster onto its own line below
+                      xl; xl:w-auto rejoins the single row where the 650px
+                      column holds it. */}
+                  <div className="ml-auto flex min-w-0 flex-wrap w-full items-center justify-end gap-x-2 gap-y-2 xl:w-auto">
+                    {/* Export lives here, not in a bar of its own. The primary
+                        action beside the lock controls is where a decision gets
+                        made — a separate bottom bar meant the column spent 44px
+                        plus a gap on a button that could just as well sit in
+                        the row it belongs to. */}
+                    <Button
+                      type="button"
+                      variant="accent"
+                      size="sm"
+                      onClick={exportVideo}
+                      data-testid="demo-cta-export"
+                      className="shrink-0"
+                      busy={recording}
+                      progress={recording ? progress : null}
+                      disabled={!videoUrl || !videoMeta || recording || saving || appendNotReady}
+                      title="Export TikTok MP4 · 1080×1920 · 30 fps"
+                    >
+                      {recording ? (
+                        <>{Math.round(progress * 100)}%</>
+                      ) : (
+                        <><Smartphone className="h-3.5 w-3.5" /> Export</>
+                      )}
+                    </Button>
+                    <Button type="button" variant="secondary" size="sm" className="shrink-0" onClick={handleCaptureZoomLock} title={`Lock the current zoom at ${formatTime(currentTime)}`}>
+                      + Lock
+                    </Button>
+                    {zoomKeyframes.length > 0 && (
+                      <Button type="button" variant="secondary" size="sm" onClick={handleClearZoomKeyframes}>
+                        Clear
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+              {/* The scrubber rides in the one playback cluster under the
+                  transport row: tick marks and zoom zones stay clickable but
+                  lose their text labels — the readout lives once, beside the
+                  play button — so the whole block is a compact strip in that
+                  cluster instead of a tall timeline. */}
               <div className="space-y-1 px-2" data-testid="demo-cta-scrubber">
                 <div className="relative h-3 select-none" role="group" aria-label="Seek to a time">
                   {ticks.map((t) => (
@@ -3477,111 +3626,8 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                 </div>
               </div>
 
-                {/* Single control row: transport group on the left, Export +
-                    Lock + Clear buttons on the right. The time readout moved up here from below the
-                    scrubber so nothing reads twice. Gaps are gap-x-3/gap-y-3 —
-                    the header-action-row token — so the seven 44px targets stop
-                    reading as one dense block; the buttons keep their measured
-                    size. Wrap below xl so the row never overflows narrow
-                    columns; nowrap at xl where the 650px column is measured to
-                    hold it. */}
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-3 xl:flex-nowrap">
-                  <div className="flex items-center gap-2" role="group" aria-label="Playback controls">
-                    <TransportButton
-                      label={isPlaying ? "Pause" : "Play"}
-                      onClick={togglePlayPause}
-                      testId="transport-play"
-                      variant="accent"
-                    >
-                      {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
-                    </TransportButton>
-                    <TransportButton
-                      label="Back 1 second"
-                      onClick={() => handleSeek(Math.max(0, currentTime - 1))}
-                      testId="transport-back-1s"
-                    >
-                      <span className="font-mono text-xs">−1s</span>
-                    </TransportButton>
-                    <TransportButton
-                      label="Back 1 frame (1/30s)"
-                      onClick={() => handleSeek(Math.max(0, currentTime - 1 / 30))}
-                      testId="transport-back-frame"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </TransportButton>
-                    <TransportButton
-                      label="Forward 1 frame (1/30s)"
-                      onClick={() => handleSeek(Math.min(duration, currentTime + 1 / 30))}
-                      testId="transport-forward-frame"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </TransportButton>
-                    <TransportButton
-                      label="Forward 1 second"
-                      onClick={() => handleSeek(Math.min(duration, currentTime + 1))}
-                      testId="transport-forward-1s"
-                    >
-                      <span className="font-mono text-xs">+1s</span>
-                    </TransportButton>
-                    <TransportButton
-                      label={previewMuted ? "Unmute preview audio" : "Mute preview audio"}
-                      onClick={togglePreviewMuted}
-                      testId="transport-mute"
-                    >
-                      {previewMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                    </TransportButton>
-                  </div>
-                  <div className="flex flex-col leading-tight">
-                    <span className="font-mono text-base font-semibold tabular-nums tracking-tight text-foreground">
-                      {formatTime(currentTime)}
-                    </span>
-                    <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                      {formatTime(duration)}
-                    </span>
-                  </div>
-                  {/* Button-only cluster on the right: Export, + Lock, Clear.
-                      No label or description — the timeline strip above and the
-                      locked-segments disclosure below already say what locks
-                      exist. w-full drops this cluster onto its own line below
-                      xl; xl:w-auto rejoins the single row where the 650px
-                      column holds it. */}
-                  <div className="ml-auto flex min-w-0 flex-wrap w-full items-center justify-end gap-x-2 gap-y-2 xl:w-auto">
-                    {/* Export lives here, not in a bar of its own. The primary
-                        action beside the lock controls is where a decision gets
-                        made — a separate bottom bar meant the column spent 44px
-                        plus a gap on a button that could just as well sit in
-                        the row it belongs to. */}
-                    <Button
-                      type="button"
-                      variant="accent"
-                      size="sm"
-                      onClick={exportVideo}
-                      data-testid="demo-cta-export"
-                      className="shrink-0"
-                      busy={recording}
-                      progress={recording ? progress : null}
-                      disabled={!videoUrl || !videoMeta || recording || saving || appendNotReady}
-                      title="Export TikTok MP4 · 1080×1920 · 30 fps"
-                    >
-                      {recording ? (
-                        <>{Math.round(progress * 100)}%</>
-                      ) : (
-                        <><Smartphone className="h-3.5 w-3.5" /> Export</>
-                      )}
-                    </Button>
-                    <Button type="button" variant="secondary" size="sm" className="shrink-0" onClick={handleCaptureZoomLock} title={`Lock the current zoom at ${formatTime(currentTime)}`}>
-                      + Lock
-                    </Button>
-                    {zoomKeyframes.length > 0 && (
-                      <Button type="button" variant="secondary" size="sm" onClick={handleClearZoomKeyframes}>
-                        Clear
-                      </Button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Locked segments disclose below the row so the card stays one
-                    scrubber plus one row until someone actually locks zooms. */}
+                {/* Locked segments disclose below the scrubber so the player
+                    stays compact until someone actually locks zooms. */}
                 {sortedKeyframes.length > 0 && (
                   <details className="group rounded-xl border border-[color:var(--hairline)] bg-secondary/40 px-3 py-1.5" data-testid="demo-cta-keyframes">
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm text-muted-foreground [&::-webkit-details-marker]:hidden">
@@ -3622,6 +3668,10 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                     </div>
                   </details>
                 )}
+              <TrimTimeline disabled={recording} onTrim={applyClipTrim} clips={[
+                { id: "base", label: "Base clip", duration: videoMeta.d, start: baseStart, end: baseEnd, active: !isAppendTime(currentTime), playhead: baseStart + currentTime },
+                { id: "append", label: "Second clip", duration: appendMeta?.d, start: appendStart, end: appendEnd, active: isAppendTime(currentTime), playhead: appendStart + currentTime - baseDuration },
+              ]} />
           </div>
         )}
 

@@ -23293,11 +23293,25 @@ async function runDemoCtaChecks() {
       }
       // Adding more images appends as many additional images as the founder picks
       // rather than wiping the existing sequence. The pick runs through the
-      // top row's door and the library pop-up onto this same input — the
-      // sequence area itself carries no add tile (Kasra's order, Nov 27
-      // 2026: only the top shows).
-      if (ctx.container.querySelector('[data-testid="append-images-add-more"]')) {
-        throw new Error("the sequence area still carries its own Add more images tile");
+      // top row's door and the library pop-up onto this same input. The
+      // tile row itself ends in the dashed add tile (Kasra's approved
+      // editor mockup v3, Nov 27 2026; build ordered Nov 28 2026 —
+      // superseding the later Nov 27 2026 order that took the tile out
+      // of the row): it stands as the row's last seat, dashed, and the
+      // per-still hold and motion controls stand under the row, one
+      // line per still, so the tiles stay short.
+      const addTile = ctx.container.querySelector('[data-testid="append-add-tile"]');
+      if (!addTile) throw new Error("the tile row carries no add tile at its end");
+      const tileRowEl = addTile.parentElement;
+      if (!tileRowEl || tileRowEl.lastElementChild !== addTile) {
+        throw new Error("the add tile does not stand last in the tile row");
+      }
+      if (!addTile.className.includes("border-dashed")) {
+        throw new Error("the add tile lost its dashed face");
+      }
+      const firstStillId = rows[0].getAttribute("data-testid").replace("append-image-row-", "");
+      if (!ctx.container.querySelector(`[data-testid="append-image-settings-${firstStillId}"] [data-testid="append-image-seconds-${firstStillId}"]`)) {
+        throw new Error("the first still's hold control does not stand under the tile row");
       }
       liveFileList.push(
         new dom.window.File([new Uint8Array(8)], "profile.png", { type: "image/png" }),
@@ -23629,16 +23643,17 @@ async function runDemoCtaChecks() {
           if (labels.some((label) => /Video \d/.test(label))) throw new Error("a sequence row is named for a video");
           // The sequence stands as a row of tiles in the founder's
           // order (Kasra's order, Nov 27 2026): every item row shares
-          // one wrapping flex row, and the row holds item tiles only —
-          // the add tile that once stood last is gone (Kasra's order,
-          // later Nov 27 2026: only the top row carries the add door).
+          // one wrapping flex row, and the row ends in the dashed add
+          // tile (Kasra's approved editor mockup v3, Nov 27 2026;
+          // build ordered Nov 28 2026 — superseding the later Nov 27
+          // 2026 order that held the row to item tiles alone).
           const tileRow = sequenceRows()[0]?.parentElement;
           if (!tileRow || !tileRow.classList.contains("flex") || !tileRow.classList.contains("flex-wrap")) {
             throw new Error("the sequence items do not stand in a wrapping tile row");
           }
           const tileSeats = [...tileRow.children].map((el) => el.getAttribute("data-testid") || "");
-          if (tileSeats.length !== 3 || !tileSeats.every((id) => /append-(item|image)-row-/.test(id))) {
-            throw new Error(`the tile row does not hold the three item tiles alone, in order: ${JSON.stringify(tileSeats)}`);
+          if (tileSeats.length !== 4 || !tileSeats.slice(0, 3).every((id) => /append-(item|image)-row-/.test(id)) || tileSeats[3] !== "append-add-tile") {
+            throw new Error(`the tile row does not hold the three item tiles in order with the add tile last: ${JSON.stringify(tileSeats)}`);
           }
           // Drop a clip on the second tile: it inserts at that seat and
           // files its library copy on the way in.
@@ -23899,6 +23914,118 @@ async function runDemoCtaChecks() {
       if (seek() !== 3) throw new Error("redo did not restore the out point");
       await setRange("base-trim-end", 0);
       if (seek() < 0.5) throw new Error("trim produced an empty clip");
+    } finally {
+      await act(async () => ctx.root.unmount());
+      clip.restore();
+    }
+  });
+
+  await check("the Demo + CTA editor stands in the approved mockup v3 stack", async (ctx) => {
+    // Kasra's approved editor mockup v3 (Nov 27 2026; his tap "Build
+    // it like this" and the "get it to 9" refinements, Nov 28 2026):
+    // the transport row stands directly under the preview, the two
+    // trim cards wear one face with a pill trim bar and one full-width
+    // In/Out row apiece and no ruler, the trim bar shows the indigo
+    // only across the kept range, the In/Out sliders carry full-size
+    // touch targets, the second clip's tiles stand in one row inside
+    // its section ending in the dashed add tile, and the look controls
+    // stand in one aligned row. jsdom has no layout engine, so the
+    // stack's order and the sizes are pinned in source and CSS, and
+    // the kept-range fill is pinned on the rendered bar.
+    const editorSrc = fs.readFileSync(path.join(SRC, "demoCta", "DemoCtaEditor.jsx"), "utf8");
+    const trimSrc = fs.readFileSync(path.join(SRC, "demoCta", "TrimTimeline.jsx"), "utf8");
+    const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
+    // No ruler stands over either trim bar.
+    if (/Ruler/.test(trimSrc)) throw new Error("the trim timeline still draws its time ruler");
+    // The trim bar and its kept-range fill are the rendered seats.
+    if (!trimSrc.includes("-trim-bar") || !trimSrc.includes("-trim-kept")) {
+      throw new Error("the trim cards lost their trim bar or its kept-range fill");
+    }
+    // Full-size trim targets, as the stylesheet states them: an 8px
+    // pill track and a 22px knob (Kasra's "get it to 9", Nov 28 2026).
+    if (!/\.trim-range::-webkit-slider-runnable-track\s*\{[^}]*height:\s*8px/.test(css)) {
+      throw new Error("the trim slider track is not the stated 8px");
+    }
+    if (!/\.trim-range::-webkit-slider-thumb\s*\{[^}]*width:\s*22px/.test(css)) {
+      throw new Error("the trim slider knob is not the stated 22px");
+    }
+    if (!/className="trim-range /.test(trimSrc)) throw new Error("the In/Out sliders do not wear the trim-range targets");
+    // Player order: transport row first under the frame, then the
+    // scrubber, then the trim cards.
+    const playerIdx = editorSrc.indexOf('data-testid="demo-cta-player"');
+    const playIdx = editorSrc.indexOf('testId="transport-play"', playerIdx);
+    const scrubIdx = editorSrc.indexOf('data-testid="demo-cta-scrubber"', playerIdx);
+    const trimIdx = editorSrc.indexOf("<TrimTimeline", playerIdx);
+    if ([playIdx, scrubIdx, trimIdx].some((i) => i === -1) || !(playIdx < scrubIdx && scrubIdx < trimIdx)) {
+      throw new Error("the player stack is not transport, scrubber, trim cards");
+    }
+    // The mute is a working control the mockup's row has no seat for;
+    // it stays reachable in the transport row rather than being dropped.
+    if (!editorSrc.includes('testId="transport-mute"')) throw new Error("the transport row lost its mute control");
+    // The look controls stand in one aligned row: Style, Transition
+    // and Animation inside the append-look-row card.
+    const lookIdx = editorSrc.indexOf('data-testid="append-look-row"');
+    const lookEnd = editorSrc.indexOf('data-testid="transition-reduced-motion"', lookIdx);
+    const lookSlice = lookIdx === -1 ? "" : editorSrc.slice(lookIdx, lookEnd === -1 ? undefined : lookEnd);
+    if (!lookSlice.includes('label="Second clip style"') || !lookSlice.includes("TransitionPicker") || !lookSlice.includes("AnimationPicker")) {
+      throw new Error("the look controls do not stand together in the one aligned row");
+    }
+    // The add tile stands in the sequence's tile row.
+    const seqIdx = editorSrc.indexOf('data-testid="append-sequence-list"');
+    const tileIdx = editorSrc.indexOf('data-testid="append-add-tile"', seqIdx);
+    if (seqIdx === -1 || tileIdx === -1) throw new Error("the sequence's tile row lost its add tile");
+
+    const clip = installLoadedClipStubs({ width: 1080, height: 1920 });
+    try {
+      await clip.loadClip(ctx);
+      const player = ctx.container.querySelector('[data-testid="demo-cta-player"]');
+      if (!player) throw new Error("the loaded clip has no player");
+      // The transport row is the player's first block; the trim
+      // timeline stands after the scrubber.
+      if (!player.firstElementChild?.querySelector('[data-testid="transport-play"]')) {
+        throw new Error("the transport row does not stand first under the preview");
+      }
+      const scrubber = player.querySelector('[data-testid="demo-cta-scrubber"]');
+      const timeline = player.querySelector('[data-testid="trim-timeline"]');
+      if (!scrubber || !timeline || !(scrubber.compareDocumentPosition(timeline) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
+        throw new Error("the trim cards do not stand below the scrubber");
+      }
+      // One trim card for the base, wearing the shared face, with its
+      // kept pill, and no ruler element inside it.
+      const track = ctx.container.querySelector('[data-testid="base-trim-track"]');
+      if (!track || !track.classList.contains("inset-panel")) throw new Error("the base trim card lost the shared card face");
+      if (!track.textContent.includes("Base clip") || !track.textContent.includes("8.0s kept")) {
+        throw new Error(`the base trim card's title row is wrong: ${track.textContent}`);
+      }
+      if (track.querySelector("[aria-hidden]")) throw new Error("a ruler still stands inside the base trim card");
+      // The bar tells the truth: untrimmed, the indigo spans the whole
+      // track; trimmed to 2s–5s of the 8s clip, it spans the kept range.
+      const kept = () => ctx.container.querySelector('[data-testid="base-trim-kept"]');
+      if (!kept() || kept().style.left !== "0%" || kept().style.width !== "100%") {
+        throw new Error(`the untrimmed bar does not span the whole track: left=${kept()?.style.left} width=${kept()?.style.width}`);
+      }
+      const setRange = async (id, value) => {
+        const input = ctx.container.querySelector(`[data-testid="${id}"]`);
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(input, String(value));
+          input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+        });
+      };
+      await setRange("base-trim-start", 2);
+      await setRange("base-trim-end", 5);
+      const left = parseFloat(kept().style.left);
+      const width = parseFloat(kept().style.width);
+      if (Math.abs(left - 25) > 0.01 || Math.abs(width - 37.5) > 0.01) {
+        throw new Error(`the trimmed bar does not show the kept range: left=${kept().style.left} width=${kept().style.width}`);
+      }
+      if (!track.textContent.includes("3.0s kept")) throw new Error("the kept pill did not follow the trim");
+      // Both In/Out sliders run full width on the big targets.
+      for (const id of ["base-trim-start", "base-trim-end"]) {
+        const input = ctx.container.querySelector(`[data-testid="${id}"]`);
+        if (!input.classList.contains("trim-range") || !input.classList.contains("flex-1")) {
+          throw new Error(`${id} does not run full width on the trim-range targets`);
+        }
+      }
     } finally {
       await act(async () => ctx.root.unmount());
       clip.restore();
@@ -24469,14 +24596,16 @@ async function runDemoCtaChecks() {
   );
 
   await check(
-    "the player stacks scrubber, one control row, then export",
+    "the player stacks one control row, then the scrubber, per mockup v3",
     async () => {
       // The player only mounts once a real clip supplies metadata, and jsdom
       // has no video pipeline — so no DOM here ever contains it. This asserts
-      // the order in source instead: scrubber strip, then the single
-      // transport + Export/Lock row, then export. A row that drifted above the
-      // scrubber or a player that drifted below export means the compact
-      // layout regressed, and no render test would notice.
+      // the order in source instead: the single transport + Export/Lock row
+      // first, directly under the frame, then the scrubber strip (Kasra's
+      // approved editor mockup v3, Nov 27 2026; build ordered Nov 28 2026 —
+      // superseding the scrubber-first stack this check used to pin). A row
+      // that drifted below the scrubber means the mockup layout regressed,
+      // and no render test would notice.
       const src = fs.readFileSync(
         path.join(__dirname, "..", "src", "demoCta", "DemoCtaEditor.jsx"),
         "utf8"
@@ -24486,19 +24615,20 @@ async function runDemoCtaChecks() {
       // not by exact class string.
       const order = [
         "demo-cta-player",
-        "demo-cta-scrubber",
         "transport-play",
         'data-testid="demo-cta-export"',
       ].map((m) => src.indexOf(m));
       const lockMatch = />\s*\+ Lock\s*</.exec(src);
       order.push(lockMatch ? lockMatch.index : -1);
+      order.push(src.indexOf("demo-cta-scrubber"));
       if (order.some((i) => i === -1)) {
-        throw new Error("the player card, scrubber, transport, Export, or + Lock is missing from source");
+        throw new Error("the player card, transport, Export, + Lock, or scrubber is missing from source");
       }
       if (!order.every((v, i, a) => i === 0 || a[i - 1] < v)) {
         throw new Error(
-          "the player is out of order in source. Scrubber first, then the single " +
-            "transport row with Export immediately left of the + Lock button."
+          "the player is out of order in source. The single transport row " +
+            "first, with Export immediately left of the + Lock button, " +
+            "then the scrubber strip."
         );
       }
       if (/Zoom Lock<\/span>|Hold this zoom from this point on/.test(src)) {

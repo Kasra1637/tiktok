@@ -556,6 +556,32 @@ One render path, single-pass video generation via OpenRouter.
   and the preview is just the video in its frame — the
   platform toggle and zone lines are gone from this
   page only; Create keeps PlatformPreview whole.
+- Demo + CTA editor matches mockup v3 (Nov 28 2026,
+  Kasra's order, his "Build it like this" on the
+  recovered Nov 27 2026 mockup): the player stack is
+  transport row directly under the frame, scrubber and
+  locked-segments disclosure in that cluster, then the
+  two trim cards — one `.inset-panel` face apiece, a
+  title row with the kept pill, a pill trim bar, and
+  one full-width In/Out row with time chips; the time
+  ruler is gone. The transport's mute stays in the row
+  (the mockup has no seat for it; no function drops).
+  The second clip's sequence stands as one row of short
+  tiles inside its section, ending in the dashed add
+  tile (superseding the later Nov 27 2026 no-tile
+  order); the top row stands as the one other add door,
+  and a still's hold and motion controls stand under
+  the row. The look controls (Style / Transition /
+  Animation) stand in one aligned row in the same card
+  face; choices and defaults unchanged.
+- Trim targets grow, trim bar quiets (Nov 28 2026,
+  Kasra's "get it to 9" order): the In/Out sliders wear
+  `.trim-range` — an 8px pill track and a 22px knob —
+  with more vertical room in the row, on both trim
+  cards; and the pill trim bar is a muted track with
+  the indigo shown only across the kept range, computed
+  from the same clip window the sliders send, so the
+  bar tells the truth about the trim.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no
