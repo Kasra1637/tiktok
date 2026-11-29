@@ -1561,12 +1561,16 @@ class TestGeneratedPlanEditorialFlow:
         assert overflow == {}
         # 2 editorial payloads + 1 hook candidates call (ADR 0130)
         # + 1 script-only craft correction at the 80 bar
+        # + 1 craft evaluation at plan generation (Nov 29 2026: the
+        # plan's words are judged inside the generation's own wait
+        # and stored on the project; here the evaluation reads a
+        # canned plan reply, fails validation and stores nothing)
         # + 1 craft evaluation on the project read above (ADR 0312:
         # the Review read's report is the model's, against the
-        # checklist's rubric; here it reads a canned plan reply,
-        # fails validation and falls back to the deterministic
+        # checklist's rubric; with nothing stored it judges again,
+        # fails the same way and falls back to the deterministic
         # report the assertions above never look at).
-        assert len(rec.payloads) == 5
+        assert len(rec.payloads) == 6
 
     def test_generation_uses_project_hook_length_not_template_length(self, api, monkeypatch):
         from models import GeneratePlanRequest, UpdateStudioProjectRequest

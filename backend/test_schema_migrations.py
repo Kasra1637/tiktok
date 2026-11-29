@@ -289,7 +289,7 @@ class TestMigrationConvergence:
         async def main():
             import schema
 
-            assert schema.MIGRATION_STEPS[-1][0] == 12
+            assert 12 in [step[0] for step in schema.MIGRATION_STEPS]
 
             db_path = tmp_path / "hook-opening.db"
             await _apply(api, db_path)
@@ -312,6 +312,39 @@ class TestMigrationConvergence:
                 # (the Opening pick, Nov 27 2026).
                 assert notnull == 1
                 assert dflt == "'auto'"
+            finally:
+                await conn.close()
+
+        asyncio.run(main())
+
+    def test_project_stored_craft_report_step_is_recorded(self, api, tmp_path):
+        async def main():
+            import schema
+
+            assert schema.MIGRATION_STEPS[-1][0] == 13
+
+            db_path = tmp_path / "stored-craft-report.db"
+            await _apply(api, db_path)
+            conn = await aiosqlite.connect(str(db_path))
+            try:
+                cur = await conn.execute(
+                    "SELECT name FROM schema_migrations WHERE version = 13"
+                )
+                row = await cur.fetchone()
+                assert row is not None and "craft report" in row[0]
+
+                cur = await conn.execute("PRAGMA table_info(studio_projects)")
+                cols = {r[1]: r for r in await cur.fetchall()}
+                for column in ("quality_report_model", "quality_report_stamp"):
+                    assert column in cols
+                    _cid, _name, col_type, notnull, dflt, _pk = cols[column]
+                    assert col_type == "TEXT"
+                    # Nullable with no default: a row carries a stored
+                    # judgment only once one has been made and stored
+                    # for its words; every existing row starts
+                    # unstamped and is judged once on its next open.
+                    assert notnull == 0
+                    assert dflt is None
             finally:
                 await conn.close()
 

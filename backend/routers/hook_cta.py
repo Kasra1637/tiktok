@@ -321,7 +321,15 @@ async def generate_hook_cta_hook(
     # exactly as the studio single-project read replaces it; the
     # evaluation's own fallback is that same mirror, so a failed
     # model call still returns a report.
-    payload["quality_report"] = await ai_service.assess_spoken_quality_with_model(
+    #
+    # The judgment is also stored on the row (Nov 29 2026), under a
+    # stamp of the exact inputs judged here — the hook alone, this
+    # page's seconds and cover — so the page's own read, the studio
+    # single-project read, serves this report while the line stands
+    # instead of judging it again on every open. A failed evaluation
+    # stores nothing: the fallback mirror is never frozen as the
+    # line's judgment, and the next read judges afresh.
+    report, evaluated = await ai_service.assess_spoken_quality_with_model_flagged(
         payload.get("hook_line"),
         "",
         hook_seconds=payload.get("hook_seconds") or 3,
@@ -330,6 +338,24 @@ async def generate_hook_cta_hook(
         spoken_check=payload.get("spoken_check"),
         cover_text=payload.get("cover_text") or "",
     )
+    payload["quality_report"] = report
+    if evaluated:
+        await _execute(
+            "UPDATE studio_projects SET quality_report_model = ?, "
+            "quality_report_stamp = ? WHERE id = ? AND user_id = ?",
+            (
+                json.dumps(report),
+                ai_service.quality_report_stamp(
+                    payload.get("hook_line"),
+                    "",
+                    hook_seconds=payload.get("hook_seconds") or 3,
+                    total_seconds=payload.get("duration_seconds") or 0,
+                    app_name="",
+                    cover_text=payload.get("cover_text") or "",
+                ),
+                project_id, user_id,
+            ),
+        )
     return payload
 
 

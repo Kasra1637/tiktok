@@ -694,6 +694,17 @@ One render path, single-pass video generation via OpenRouter.
   .hook-render-area pattern), so the hook line and its
   Generate row align with the presenter photo row.
   The area stays bare; nothing inside it changes.
+- Craft judgment stored on the project (Nov 29 2026,
+  Kasra's order): the model craft report is stored on
+  the project row under a stamp of the exact inputs it
+  judged (migration step 13), written by the generations
+  that already pay for it (HookSnap hook, Create plan)
+  and by the single-project read's judge-once fallback;
+  the read serves the stored report while the words
+  stand instead of a live evaluation per open. A failed
+  evaluation stores nothing — the deterministic mirror
+  stays the fallback and a later read retries. Scores
+  for unchanged words are identical.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no

@@ -1245,6 +1245,33 @@ async def _migration_0012_project_hook_opening(conn):
     await conn.commit()
 
 
+async def _migration_0013_project_quality_report(conn):
+    """The project's stored model craft report (Nov 29 2026): the
+    single-project read used to await a live model evaluation on every
+    open, re-judging words that usually had not changed since the
+    generation that wrote them — a judgment that generation had
+    already paid for and thrown away. The row now carries that
+    judgment (quality_report_model, the report as JSON) beside a stamp
+    of the exact inputs it judged (quality_report_stamp), so the read
+    can serve the stored report while the words stand and re-judge
+    once when they move. Both columns stay NULL until a judgment is
+    stored — every existing row starts unstamped, is judged once on
+    its next open, and is instant from then on. Added only when
+    missing, so a database that already has them passes through
+    untouched."""
+    cursor = await conn.execute("PRAGMA table_info(studio_projects)")
+    cols = {row[1] for row in await cursor.fetchall()}
+    if "quality_report_model" not in cols:
+        await conn.execute(
+            "ALTER TABLE studio_projects ADD COLUMN quality_report_model TEXT"
+        )
+    if "quality_report_stamp" not in cols:
+        await conn.execute(
+            "ALTER TABLE studio_projects ADD COLUMN quality_report_stamp TEXT"
+        )
+    await conn.commit()
+
+
 MIGRATION_STEPS = (
     (2, "jobs queue for post-render persistence", _migration_0002_jobs),
     (3, "whole-video verdicts with frozen bundles", _migration_0003_video_verdicts),
@@ -1257,6 +1284,7 @@ MIGRATION_STEPS = (
     (10, "project voice mode", _migration_0010_project_voice_mode),
     (11, "project hook picks", _migration_0011_project_hook_picks),
     (12, "project hook opening", _migration_0012_project_hook_opening),
+    (13, "project stored craft report", _migration_0013_project_quality_report),
 )
 
 

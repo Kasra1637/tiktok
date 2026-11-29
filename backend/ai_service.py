@@ -8,6 +8,7 @@ AI service layer using OpenRouter API.
 import ast
 import asyncio
 import base64
+import hashlib
 import json
 import logging
 import mimetypes
@@ -1165,6 +1166,92 @@ async def assess_spoken_quality_with_model(
         spoken_check=spoken_check,
         cover_text=cover_text,
     )
+
+
+def quality_report_stamp(
+    hook_line,
+    script,
+    *,
+    hook_seconds=3,
+    total_seconds=0,
+    app_name="",
+    cover_text="",
+):
+    """A fingerprint of the exact inputs one craft evaluation judges.
+
+    A stored model report (migration step 13) is served only while the
+    words it judged stand: the read recomputes this stamp from the
+    project's current values and compares, so any change to a judged
+    input — the hook, the script, the cover, either length — misses
+    the stored report and is judged afresh, once.
+
+    `spoken_check` is deliberately not an input here. It never
+    reaches the model evaluation at all (the evaluation prompt is
+    built from the words, the cover, the app name and the two
+    lengths); it only feeds the deterministic fallback, which is
+    never stored. At the read seat it is also a pure function of the
+    stamped values, so it cannot vary while they stand.
+    """
+    inputs = {
+        "hook_line": str(hook_line or ""),
+        "script": str(script or ""),
+        "cover_text": str(cover_text or ""),
+        "hook_seconds": int(hook_seconds or 0),
+        "total_seconds": int(total_seconds or 0),
+        "app_name": str(app_name or ""),
+    }
+    canonical = json.dumps(inputs, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+async def assess_spoken_quality_with_model_flagged(
+    hook_line,
+    script,
+    *,
+    hook_seconds=3,
+    total_seconds=15,
+    app_name="",
+    allows_question=True,
+    spoken_check=None,
+    cover_text="",
+):
+    """`assess_spoken_quality_with_model`, plus whether the model judged.
+
+    Returns (report, evaluated): evaluated is True when the report is
+    the model's own evaluation, False when it is the deterministic
+    fallback (a failed call, or no words to judge). Callers that store
+    the report — the project row's stored craft report — store only
+    an evaluated one: freezing a fallback as the words' judgment
+    would serve the mirror forever and never retry the model, where
+    today every read retries.
+
+    The flag is read off a comparison with the deterministic scorer
+    run on the same inputs: the fallback IS that scorer's report, so
+    an equal report is treated as unevaluated. A model report that
+    happened to agree with the checklist on every field would be
+    misread the same way — and serving it changes nothing, since the
+    report is identical either way; the next change of words is
+    judged again regardless.
+    """
+    report = await assess_spoken_quality_with_model(
+        hook_line, script,
+        hook_seconds=hook_seconds,
+        total_seconds=total_seconds,
+        app_name=app_name,
+        allows_question=allows_question,
+        spoken_check=spoken_check,
+        cover_text=cover_text,
+    )
+    mirror = creative_quality.assess_spoken_quality(
+        hook_line, script,
+        hook_seconds=hook_seconds,
+        total_seconds=total_seconds,
+        app_name=app_name,
+        allows_question=allows_question,
+        spoken_check=spoken_check,
+        cover_text=cover_text,
+    )
+    return report, report != mirror
 
 
 async def analyze_hook(frame_paths: list, session_id: str, music_context: dict = None, transcript_text: str = "") -> dict:

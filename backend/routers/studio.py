@@ -244,6 +244,14 @@ def _public_project(row: dict, brand_name: str = "") -> dict:
     # the schema, but no project response carries the verdict fields anymore.
     out.pop("safety_report", None)
     out.pop("safety_summary", None)
+    # The stored model craft report and its stamp (migration step 13)
+    # are the row's storage, not a response field: the single-project
+    # read swaps the report itself into `quality_report`, and every
+    # other payload keeps the deterministic mirror — so the columns
+    # are popped here beside the safety pair, and the read consults
+    # the row directly.
+    out.pop("quality_report_model", None)
+    out.pop("quality_report_stamp", None)
     # The saved direction, raw (ADR 0146). The studio's drift gate diffs the
     # strategy's direction_snapshot against the direction the project was
     # saved with — but the display transforms below rewrite `location`
@@ -1157,6 +1165,79 @@ async def create_studio_project(
         brand_name=(profile.get("brand_name") or "").strip(),
     )
 
+
+def _stored_model_report(row: dict, stamp: str):
+    """The row's stored model craft report, when its stamp matches.
+
+    The stamp is the whole contract: it fingerprints the exact inputs
+    the stored judgment was made on, so a matching stamp means the
+    words on the row are the words in the report. A missing stamp, a
+    different one, or a stored value that no longer parses is no
+    report at all — the caller judges afresh rather than serving a
+    judgment it cannot tie to these words.
+    """
+    if not stamp or (row.get("quality_report_stamp") or "") != stamp:
+        return None
+    raw = row.get("quality_report_model")
+    if not raw:
+        return None
+    try:
+        report = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    return report if isinstance(report, dict) else None
+
+
+async def _store_model_report(project_id: str, user_id: str, report: dict, stamp: str) -> None:
+    """Persist a model craft report on the project row, under its stamp."""
+    await _execute(
+        "UPDATE studio_projects SET quality_report_model = ?, "
+        "quality_report_stamp = ? WHERE id = ? AND user_id = ?",
+        (json.dumps(report), stamp, project_id, user_id),
+    )
+
+
+async def _model_quality_report(row: dict, payload: dict, user_id: str):
+    """The model craft report for the payload's exact words.
+
+    Returns (report, evaluated). The stored report is served when its
+    stamp matches the words as they stand — no model call, which is
+    the point: opening a project stops re-judging words that have not
+    moved since the generation that wrote them. A miss (a legacy row,
+    a hand edit, a cover or length change) is judged once and stored,
+    so the wait happens at most once per change, never once per open,
+    and the score shown is always the model's judgment of the exact
+    current words — identical to what the per-open evaluation showed.
+    evaluated is False only when the model could not judge and the
+    report is the deterministic fallback; a fallback is never stored,
+    so a later read retries the model, exactly as every read did
+    before the store existed.
+    """
+    stamp = ai_service.quality_report_stamp(
+        payload.get("hook_line"),
+        payload.get("script"),
+        hook_seconds=payload.get("hook_seconds") or 3,
+        total_seconds=payload.get("duration_seconds") or 0,
+        app_name="",
+        cover_text=payload.get("cover_text") or "",
+    )
+    stored = _stored_model_report(row, stamp)
+    if stored is not None:
+        return stored, True
+    report, evaluated = await ai_service.assess_spoken_quality_with_model_flagged(
+        payload.get("hook_line"),
+        payload.get("script"),
+        hook_seconds=payload.get("hook_seconds") or 3,
+        total_seconds=payload.get("duration_seconds") or 0,
+        app_name="",
+        spoken_check=payload.get("spoken_check"),
+        cover_text=payload.get("cover_text") or "",
+    )
+    if evaluated:
+        await _store_model_report(row.get("id"), user_id, report, stamp)
+    return report, evaluated
+
+
 @router.get("/studio/projects/{project_id}")
 async def get_studio_project(project_id: str, user_id: str = Depends(get_current_user_id)):
     row = await _fetch_one(
@@ -1177,16 +1258,17 @@ async def get_studio_project(project_id: str, user_id: str = Depends(get_current
     # failed model call still returns the mirror's report. List and
     # mutation payloads keep the deterministic mirror: a list read
     # cannot wait on a model per project.
+    #
+    # The evaluation itself is no longer paid per open (Nov 29 2026):
+    # the judgment is stored on the row under a stamp of the inputs
+    # it judged, and this read serves the stored judgment while the
+    # words stand. Only a change — a hand edit, a legacy row that was
+    # never stamped — is judged, once, and stored for the opens that
+    # follow. The score the founder sees is unchanged: the model's
+    # judgment of the exact current words, whenever it was made.
     if payload.get("hook_line") or payload.get("script"):
-        payload["quality_report"] = await ai_service.assess_spoken_quality_with_model(
-            payload.get("hook_line"),
-            payload.get("script"),
-            hook_seconds=payload.get("hook_seconds") or 3,
-            total_seconds=payload.get("duration_seconds") or 0,
-            app_name="",
-            spoken_check=payload.get("spoken_check"),
-            cover_text=payload.get("cover_text") or "",
-        )
+        report, _evaluated = await _model_quality_report(row, payload, user_id)
+        payload["quality_report"] = report
     # The Review step's verdict evidence (ADR 0127): a pure read of the
     # profile's verdict summary, attached for display only — it never
     # generates anything (ADR 0122) and is absent when there are none.
@@ -2268,10 +2350,24 @@ async def generate_plan(
     logger.info(
         f"Generated plan for project {project_id} (script v{int(row.get('script_version') or 0) + 1})"
     )
+    fresh = await _fetch_one(
+        "SELECT * FROM studio_projects WHERE id = ?", (project_id,))
     payload = _public_project(
-        await _fetch_one("SELECT * FROM studio_projects WHERE id = ?", (project_id,)),
+        fresh,
         brand_name=(profile.get("brand_name") or "").strip(),
     )
+    # The plan's words are judged here, once, inside the wait the
+    # founder already takes for the plan (Nov 29 2026): the model
+    # evaluation (ADR 0312) runs on the words just written and is
+    # stored on the row, so the read that follows serves this
+    # judgment instead of paying for the same one again. The response
+    # carries it too, replacing the deterministic mirror exactly as
+    # the single-project read replaces it. A failed evaluation
+    # stores nothing and the response keeps the mirror, as before.
+    if payload.get("hook_line") or payload.get("script"):
+        report, evaluated = await _model_quality_report(fresh, payload, user_id)
+        if evaluated:
+            payload["quality_report"] = report
     # Review's verdict evidence rides the plan response (ADR 0127): the
     # summary this plan just steered from, shown — never re-derived.
     payload.update(_verdict_summary_payload(verdict_feedback))
