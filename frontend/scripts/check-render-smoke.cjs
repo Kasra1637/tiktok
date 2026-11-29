@@ -26133,6 +26133,50 @@ async function runDemoCtaChecks() {
     }
   });
 
+  // The Export ready player stands capped and centered (Kasra's
+  // order, Nov 29 2026): at the column's full width the 9:16 video
+  // towered over its card — about 1.78x the width in height. The
+  // cap holds it at a judgeable size, w-full under the cap lets it
+  // shrink with the column on tablet and phone, and the cap belongs
+  // to this player alone: the preview stage keeps the column.
+  await check("the Export ready player stands capped and centered, and the cap is its alone (Nov 29 2026)", async () => {
+    const src = fs.readFileSync(
+      path.join(__dirname, "..", "src", "demoCta", "DemoCtaEditor.jsx"),
+      "utf8"
+    );
+    const cardAt = src.indexOf('title="Export ready"');
+    if (cardAt === -1) throw new Error("no Export ready card in the editor");
+    const videoAt = src.indexOf("<video", cardAt);
+    const tagEnd = videoAt === -1 ? -1 : src.indexOf("/>", videoAt);
+    if (videoAt === -1 || tagEnd === -1) {
+      throw new Error("the Export ready card carries no video player");
+    }
+    const tag = src.slice(videoAt, tagEnd);
+    for (const needed of ["max-w-[300px]", "mx-auto", "w-full"]) {
+      if (!tag.includes(needed)) {
+        throw new Error(
+          `the Export ready player is missing ${needed} — uncapped it renders ` +
+            "at the column's full width and towers at 9:16."
+        );
+      }
+    }
+    const caps = src.split("max-w-[300px]").length - 1;
+    if (caps !== 1) {
+      throw new Error(
+        `the 300px cap stands in ${caps} seats — it belongs to the Export ready player alone; ` +
+          "the preview stage and every other player keep their own size."
+      );
+    }
+    const canvasAt = src.indexOf("<canvas");
+    const canvasEnd = canvasAt === -1 ? -1 : src.indexOf("/>", canvasAt);
+    if (canvasAt === -1 || canvasEnd === -1) {
+      throw new Error("the editor's preview stage canvas is gone");
+    }
+    if (src.slice(canvasAt, canvasEnd).includes("max-w-[")) {
+      throw new Error("the preview stage wears a width cap — the Export ready cap leaked onto it");
+    }
+  });
+
   await check(
     "the empty frame offers a real upload control",
     async (ctx) => {

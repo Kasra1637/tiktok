@@ -705,6 +705,15 @@ One render path, single-pass video generation via OpenRouter.
   evaluation stores nothing — the deterministic mirror
   stays the fallback and a later read retries. Scores
   for unchanged words are identical.
+- Export ready player capped (Nov 29 2026, Kasra's
+  order): the Demo + CTA editor's Export ready video
+  stands capped at max-w-[300px] and centered instead
+  of the column's full width, which made the 9:16
+  player tower over its card; the height follows the
+  ratio and w-full under the cap shrinks it with the
+  column on tablet and phone. The cap is this player's
+  alone — the preview stage and every other player
+  stand as they were.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no

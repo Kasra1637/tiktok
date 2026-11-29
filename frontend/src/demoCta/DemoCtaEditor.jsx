@@ -3689,7 +3689,14 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                   ? `Hook holds the first ${(duration > 0 ? Math.min(hookDuration, duration * 0.45) : hookDuration).toFixed(1)}s — aim the payoff inside 2s.`
                   : "No hook text — the opening frame carries no on-screen line."}
               </p>
-              <video key={result.url} src={result.url} controls loop playsInline preload="auto" className="w-full rounded-xl border border-[color:var(--hairline)] bg-black" />
+              {/* Capped and centered (Kasra's order, Nov 29 2026): at the
+                  column's full width this 9:16 player towered over the
+                  card. 300px wide stands 533px tall — large enough to
+                  judge the export, small enough to sit in the column —
+                  and w-full under the cap lets it shrink with the column
+                  on tablet and phone. The cap is this player's alone;
+                  the preview stage above keeps the column. */}
+              <video key={result.url} src={result.url} controls loop playsInline preload="auto" className="mx-auto block w-full max-w-[300px] rounded-xl border border-[color:var(--hairline)] bg-black" />
               <div className="flex flex-wrap gap-2">
                 <Button variant="secondary" size="sm" asChild>
                   <a
