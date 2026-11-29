@@ -582,6 +582,19 @@ One render path, single-pass video generation via OpenRouter.
   the indigo shown only across the kept range, computed
   from the same clip window the sliders send, so the
   bar tells the truth about the trim.
+- Presenter photo hidden until the hook line (Nov 28
+  2026, Kasra's order): on HookSnap the presenter photo
+  section renders only once the hook line exists — no
+  card, no headline, no collapsed shell, no placeholder
+  before that — superseding its ADR 0356 collapse seat
+  in the cascade. The gate is the line alone: an
+  attached photo does not stand it early (the photo
+  stays on the project and the render still opens on
+  it). In flow it appears with the unlock reveal
+  (revealOnAppear on PresenterPhotoControl, armed by
+  the page's first interaction); at first paint with a
+  line on file it stands unanimated. Create's section
+  is unchanged.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no

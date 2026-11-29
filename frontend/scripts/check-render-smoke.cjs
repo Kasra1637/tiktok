@@ -17553,6 +17553,17 @@ async function runHookCtaChecks() {
         if (!panel.className.includes("surface")) {
           throw new Error("the presenter photo section lost its own card — the one container that stays");
         }
+        // ADR 0358: the section's heading glyph wears the section
+        // size, not the inset aside's smaller group size. This pin
+        // used to ride the fresh-draft cascade check; the section
+        // no longer stands in that state (Kasra's order, Nov 28
+        // 2026 — it renders only once a hook line exists), so the
+        // glyph is read here, on a project whose line stands it.
+        const photoGlyph = panel.querySelector("h2 svg");
+        const glyphCls = (photoGlyph && photoGlyph.getAttribute("class")) || "";
+        if (!photoGlyph || !(glyphCls.includes("h-4") && glyphCls.includes("w-4"))) {
+          throw new Error("the presenter photo heading glyph does not wear the section size");
+        }
         const uploadPanel = panel.querySelector('[data-testid="asset-upload-panel"]');
         if (!uploadPanel) throw new Error("the upload panel did not render inside the section");
         if (uploadPanel.classList.contains("surface") || uploadPanel.classList.contains("inset-panel")) {
@@ -18586,7 +18597,14 @@ async function runHookCtaChecks() {
     await inHookCta(
       ctx,
       {
-        createHookCtaProject: async () => hookRow({ id: "hook-cta-1" }),
+        // The row carries its hook line: the harness's completed
+        // segment means the render finished, and a render is made
+        // from a written line — the serialized row of a project in
+        // this state carries it. The line matters to this pin
+        // because the presenter photo section renders only once a
+        // line exists (Kasra's order, Nov 28 2026); without it the
+        // section would not stand to be ordered.
+        createHookCtaProject: async () => hookRow({ id: "hook-cta-1", hook_line: HOOK }),
         getAssets: async () => ({
           assets: [
             {
@@ -18652,20 +18670,24 @@ async function runHookCtaChecks() {
         // the draft exists. The hook still waits (ADR 0357): the
         // direction read settling is not progress — place and
         // wardrobe stand unselected on a fresh draft, so The hook
-        // shows only its headline, like the four below it.
+        // shows only its headline. The render below it does the
+        // same; the presenter photo does not stand at all (pinned
+        // just below).
         for (const testid of ["hook-cta-setup-card", "hook-cta-direction-card"]) {
           if (bodyCollapsed(ctx, testid)) {
             throw new Error(`the ${testid} body is collapsed on a fresh draft whose setup is done`);
           }
         }
-        // The later three show only their headlines. (The render
-        // section's own headline is gone entirely — Kasra's
-        // order, Nov 28 2026: only the all-caps title and its
-        // icon came off; the section and everything in it stand
-        // as before, so it is read by its testid alone here.)
+        // The hook shows only its headline. (The render section's
+        // own headline is gone entirely — Kasra's order, Nov 28
+        // 2026: only the all-caps title and its icon came off; the
+        // section and everything in it stand as before, so it is
+        // read by its testid alone here. The presenter photo is
+        // not in this list at all: it does not stand on a fresh
+        // draft — Kasra's later order, Nov 28 2026, pinned just
+        // below.)
         const headlines = {
           "hook-cta-hook-card": "The hook",
-          "template-photo": "Presenter photo",
         };
         for (const [testid, headline] of Object.entries(headlines)) {
           const card = ctx.container.querySelector(`[data-testid="${testid}"]`);
@@ -18697,26 +18719,19 @@ async function runHookCtaChecks() {
             throw new Error(`the ${testid} section stands on a fresh draft before any video exists (Nov 28 2026)`);
           }
         }
-        // ADR 0358: the presenter photo stands as a section card,
-        // and its heading glyph wears the section size, not the
-        // inset aside's smaller group size. The glyph used to be
-        // compared against the render card's own heading glyph;
-        // that heading is removed whole (Kasra's order, Nov 28
-        // 2026), so the photo glyph's section size now stands on
-        // its own face.
-        const photoPanel = ctx.container.querySelector('[data-testid="template-photo"]');
-        if (!photoPanel.className.includes("surface") || photoPanel.className.includes("inset-panel")) {
-          throw new Error("the presenter photo panel does not wear the section card's surface");
-        }
-        const photoGlyph = photoPanel.querySelector("h2 svg");
-        const glyphSize = (svg) => {
-          const cls = (svg && svg.getAttribute("class")) || "";
-          if (cls.includes("h-4") && cls.includes("w-4")) return "section";
-          if (cls.includes("h-3") && cls.includes("w-3")) return "group";
-          return "other";
-        };
-        if (!photoGlyph || glyphSize(photoGlyph) !== "section") {
-          throw new Error("the presenter photo heading glyph does not wear the section size");
+        // The presenter photo section does not stand at all on a
+        // fresh draft (Kasra's order, Nov 28 2026): it renders
+        // only once the hook line exists — no headline, no
+        // collapsed shell, no placeholder in its seat between
+        // The hook and the render. Its gate is pinned on its own
+        // by the "does not stand until the hook line exists"
+        // check below, and ADR 0358's face pins for the section
+        // (its surface, its section-size heading glyph) moved to
+        // the flat presenter check: the section does not stand
+        // in this state anymore, and that check's project
+        // carries the hook line that stands it.
+        if (ctx.container.querySelector('[data-testid="template-photo"]')) {
+          throw new Error("the presenter photo section stands on a fresh draft before any hook line exists (Nov 28 2026)");
         }
       }
     );
@@ -18771,7 +18786,7 @@ async function runHookCtaChecks() {
       "",
       async () => {
         // Fresh: the app and direction sections stand open; The
-        // hook and the later two show only their headlines — the
+        // hook and the render show only their headlines — the
         // hook waits for the place and wardrobe picks (ADR 0357),
         // not for the direction read settling behind the scenes.
         // Demo + CTA does not stand at all (Kasra's order, Nov 28
@@ -18780,12 +18795,16 @@ async function runHookCtaChecks() {
         // The post kit section is absent in every state: removed
         // from the page entirely (Kasra's later order, Nov 28
         // 2026), so the same loop below pins its removal too.
-        for (const testid of ["hook-cta-hook-card", "template-photo", "hook-cta-render-card"]) {
+        // The presenter photo is absent here on its own gate: it
+        // renders only once the hook line exists (Kasra's order,
+        // Nov 28 2026), so it joins the absence loop, not the
+        // collapsed loop.
+        for (const testid of ["hook-cta-hook-card", "hook-cta-render-card"]) {
           if (!bodyCollapsed(ctx, testid)) {
             throw new Error(`the ${testid} section stands open before any work is done`);
           }
         }
-        for (const testid of ["hook-cta-finish-card", "hook-cta-post-kit"]) {
+        for (const testid of ["hook-cta-finish-card", "hook-cta-post-kit", "template-photo"]) {
           if (ctx.container.querySelector(`[data-testid="${testid}"]`)) {
             throw new Error(`the ${testid} section stands before any work is done (Nov 28 2026)`);
           }
@@ -18802,7 +18821,15 @@ async function runHookCtaChecks() {
         if (bodyCollapsed(ctx, "hook-cta-hook-card")) {
           throw new Error("the hook section did not open once place and wardrobe were both selected");
         }
-        // Step two: write the hook. The presenter photo opens.
+        // The picks alone do not stand the presenter photo: its
+        // gate is the line itself, not the step above it.
+        if (ctx.container.querySelector('[data-testid="template-photo"]')) {
+          throw new Error("the presenter photo section stands once the picks are made, before any hook line exists (Nov 28 2026)");
+        }
+        // Step two: write the hook. The presenter photo appears,
+        // open — it renders now that the line exists, where
+        // before this order it stood collapsed from the start
+        // and merely opened here.
         // The post kit used to open here too — its first work,
         // the caption preview, was written from the hook line
         // alone (ADR 0353) — but the section is removed from the
@@ -18859,6 +18886,68 @@ async function runHookCtaChecks() {
         }
         if (ctx.container.querySelector('[data-testid="hook-cta-post-kit"]')) {
           throw new Error("the post kit section stands once the render finished — it is removed from the page (Nov 28 2026)");
+        }
+      }
+    );
+  });
+
+  await check("the presenter photo section does not stand until the hook line exists (Nov 28 2026)", async (ctx) => {
+    // Kasra's order (Nov 28 2026, later the same day as the
+    // cascade): the presenter photo section is off the page
+    // entirely until the hook line exists — no container, no
+    // headline, no collapsed shell, no placeholder standing in
+    // its seat. The gate is the line alone: a photo already
+    // attached does NOT stand the section early. The photo is
+    // not stranded by that — it stays on the project, the
+    // render section still opens on it, and the section
+    // returns with the photo shown the moment a line exists.
+    // Once the line exists the section stands open, and a
+    // project that loads with its line on file shows it at
+    // first paint, unanimated, like every section on page load.
+    const face = [{ asset_id: "a1", kind: "character_reference", label: "Founder face" }];
+    await inHookCta(
+      ctx,
+      {
+        getStudioProject: async () => blankRow({ id: "hook-cta-1", assets: face }),
+        getAssets: async () => ({ assets: [] }),
+        getGenerations: async () => ({ generations: [] }),
+      },
+      "?project=hook-cta-1",
+      async () => {
+        if (ctx.container.querySelector('[data-testid="template-photo"]')) {
+          throw new Error("the presenter photo section stands on a project with a photo attached but no hook line (Nov 28 2026)");
+        }
+        for (const heading of ctx.container.querySelectorAll("h2")) {
+          if ((heading.textContent || "").trim() === "Presenter photo") {
+            throw new Error("a Presenter photo headline stands in the section's place before the hook line exists (Nov 28 2026)");
+          }
+        }
+        // The photo still counts where it always counted: the
+        // render section stands open on it.
+        if (bodyCollapsed(ctx, "hook-cta-render-card")) {
+          throw new Error("the render section closed on a project whose photo is attached — the gate stranded the photo");
+        }
+      }
+    );
+    // Unmount between scenarios: a bare re-render would keep
+    // the first mount's draft state.
+    await act(async () => ctx.root.render(null));
+    await inHookCta(
+      ctx,
+      {
+        getStudioProject: async () => hookRow({ id: "hook-cta-1", hook_line: HOOK }),
+        getAssets: async () => ({ assets: [] }),
+        getGenerations: async () => ({ generations: [] }),
+      },
+      "?project=hook-cta-1",
+      async () => {
+        const panel = ctx.container.querySelector('[data-testid="template-photo"]');
+        if (!panel) throw new Error("the presenter photo section did not render once the hook line existed");
+        if (bodyCollapsed(ctx, "template-photo")) {
+          throw new Error("the presenter photo section stands collapsed on a project whose hook line exists");
+        }
+        if (panel.className.includes("section-reveal-glow") || panel.querySelector(".section-reveal")) {
+          throw new Error("the presenter photo section carries the unlock reveal at first paint — it was never unlocked in this session");
         }
       }
     );

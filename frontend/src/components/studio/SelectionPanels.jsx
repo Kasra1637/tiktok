@@ -1082,6 +1082,7 @@ export function PresenterPhotoControl({
   collapsed = false,
   card = false,
   flat = false,
+  revealOnAppear = false,
   onEnsureProject,
   onProjectChanged,
   onRefreshProject,
@@ -1109,7 +1110,14 @@ export function PresenterPhotoControl({
   // `onProjectAssetsChanged` carries the attach/detach answers
   // (the project's resulting assets) to the page for adoption on
   // the click, so the section shows each action's result at once.
-  const { revealing, inFlow } = useUnlockReveal(collapsed);
+  // `revealOnAppear` (HookSnap only, Kasra's order, Nov 28 2026):
+  // on that page this section does not stand at all until the
+  // hook line exists, so it has no collapsed state to unlock
+  // from — the host arms its appearance instead, the same opt-in
+  // SectionCard's finish section uses, and the mount plays the
+  // one reveal. Callers that never pass it (the Create wizard)
+  // render as before.
+  const { revealing, inFlow } = useUnlockReveal(collapsed, revealOnAppear);
   const body = (
     <>
       <p className="text-sm text-muted-foreground" data-subtitle="">

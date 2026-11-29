@@ -601,12 +601,12 @@ export default function HookCta() {
   // read matched in from the saved draft count, so a returning
   // project opens from its own state, and a hook already on file
   // proves the step was passed either way.
-  // The presenter photo opens when a hook line exists; the render
-  // opens when a presenter photo is attached; Demo + CTA opens
-  // when the render has finished. A section whose own content
-  // already exists (a photo attached, a finished render) stands
-  // open on that alone, so a returning project resolves open in
-  // sequence from state.
+  // The render opens when a presenter photo is attached; Demo
+  // + CTA opens when the render has finished. A section whose
+  // own content already exists (a finished render) stands open
+  // on that alone, so a returning project resolves open in
+  // sequence from state. The presenter photo no longer follows
+  // the collapse rule at all — see the last note below.
   //
   // Nov 28 2026 (Kasra's order, superseding the rule above for
   // this section): Demo + CTA does not stand at all until the
@@ -620,6 +620,21 @@ export default function HookCta() {
   // that shared this gate left the page entirely under Kasra's
   // later same-day order — it renders in no state now, and its
   // caption preview (ADR 0353) went with it.
+  //
+  // Nov 28 2026 (Kasra's later order the same day, superseding
+  // the cascade rule for this section): the presenter photo
+  // does not stand at all until the hook line exists — no card,
+  // no headline, no collapsed shell, no placeholder; it renders
+  // only on hasHook. The gate is the line alone: a photo
+  // already attached does not stand it early. The photo is not
+  // stranded by that — it stays on the project, the render
+  // still opens on it, and the section returns with the photo
+  // shown the moment a line exists. When the line lands in the
+  // flow of work the section appears with the unlock reveal
+  // (revealOnAppear, armed by this page's first interaction —
+  // the finish section's pattern); a project that loads with
+  // its line on file shows it standing from the start,
+  // unanimated, as every section does at first paint.
   const photoAttached = (project?.assets || []).some(
     (asset) => Boolean(asset) && asset.kind === "character_reference"
   );
@@ -627,7 +642,6 @@ export default function HookCta() {
     Boolean(String(dirSel.location || "").trim()) &&
     Boolean(String(dirSel.wardrobe || "").trim());
   const hookSectionOpen = directionPicked || hasHook;
-  const presenterSectionOpen = hasHook || photoAttached;
   const renderSectionOpen = photoAttached || hookFinished;
   const finishSectionOpen = hookFinished;
   // The appear arm for the finish-gated section: the
@@ -1032,19 +1046,25 @@ export default function HookCta() {
 
           {/* ADR 0355: the presenter photo section stands above the
               Render the hook card — Kasra's reorder, superseding ADR
-              0326's bottom placement — and Demo + CTA and the Post
-              kit close the page. Its list is faces only: the embedded
-              library keeps character_reference assets (see
-              AssetLibrary, ADR 0326). The control keeps its own
-              panel and label, as in the wizard. */}
-          {project && (
+              0326's bottom placement — and Demo + CTA closes the
+              page. Its list is faces only: the embedded library
+              keeps character_reference assets (see AssetLibrary,
+              ADR 0326). The control keeps its own panel and label,
+              as in the wizard.
+              Nov 28 2026 (Kasra's later order): the section renders
+              only once the hook line exists — before that it is
+              absent from the page entirely, not collapsed — and
+              when the line lands in the flow of work it appears
+              with the unlock reveal (revealOnAppear, armed by the
+              page's first interaction, like the finish section). */}
+          {project && hasHook && (
             <PresenterPhotoControl
               project={project}
               profileId={profileId}
               busy={false}
               card
               flat
-              collapsed={!presenterSectionOpen}
+              revealOnAppear={pageArmed}
               onEnsureProject={async () => project}
               onProjectChanged={(updated) => dispatch({ type: "project-received", project: updated || project })}
               onRefreshProject={refreshProject}
