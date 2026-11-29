@@ -1396,24 +1396,16 @@ async def _studio_identity_references(
     return reference_path
 
 
-# The silent performer's direction (ADR 0246): when the founder picks
-# silence, the render still performs the opening and closing beats —
-# only the voice and the mouth turn off. Stated plainly and in full,
-# because a model told a script is "spoken" will mouth it unless the
-# prompt says, in so many words, that the presenter does not. The
-# wording is gender-neutral, like every direction the app writes
-# (ADR 0089): the founder uploads the face, and the app does not
-# presume whose it is (ADR 0248).
-SILENT_PERFORMANCE_DIRECTION = (
-    "\n\nSILENT PERFORMANCE — NO VOICE, NO LIP MOVEMENT: this clip is "
-    "silent. The presenter does not speak, does not say the words "
-    "above aloud, and does not mouth them — the mouth stays closed "
-    "and still for the whole clip, with no lip movement at all. The "
-    "presenter still performs the opening and closing actions exactly "
-    "as directed: the beats, gestures, gaze and posture all happen, "
-    "in silence. The words above are the moment being lived, not "
-    "lines delivered aloud."
-)
+# The silent performer's direction (ADR 0246) lives in the prompt
+# builders now (generation_planning's silent performance sections,
+# Nov 28 2026): the builders take the resolved voice mode and restate
+# the performance as acting inside the prompt, ahead of the words it
+# governs. It used to be appended here, at the assembled prompt's
+# tail, after every speaking instruction it had to override — the
+# model dropped the behavior that hung on the speech and improvised.
+# The ADR 0246 wording's pinned phrases are carried into the builders'
+# text, and the builders price the section in their fit floors, so no
+# reserve is taken from the budget here any more.
 
 
 # The voice pick's three stops (Nov 27 2026). "auto" is the pick
@@ -1543,9 +1535,10 @@ async def _submit_generation(
     # a caller that forgot it (a retry, an older client) must not
     # resurrect a voice the founder turned off. A project still
     # stored with the removed "voiceover" stop heals to talking
-    # here, so it can neither 400 nor render mute. The prompt
-    # carries the matching direction further down, where the prompt
-    # is finished, and the generations row records the resolved mode.
+    # here, so it can neither 400 nor render mute. The resolved
+    # mode is handed to the prompt builders further down, which
+    # restate a silent render's performance as acting, and the
+    # generations row records the resolved mode.
     voice_pick = str(project.get("voice_mode") or "auto").strip().lower()
     if voice_pick == "voiceover":
         voice_pick = "talking"
@@ -1726,16 +1719,11 @@ async def _submit_generation(
     # own words.
     prompt_ceiling = video_providers.capability(model_key).get("prompt_char_limit")
     prompt_budget = prompt_ceiling
-    # The performance direction this render carries at the prompt's
-    # tail: the silence direction for a silent render (ADR 0246),
-    # and nothing for a talking one.
-    performance_direction = SILENT_PERFORMANCE_DIRECTION if silent else ""
-    if performance_direction and prompt_budget:
-        # The direction appended below is a fixed instruction: reserve
-        # its characters from the BUILDER's budget so the assembled
-        # prompt, direction included, still fits the provider's
-        # ceiling. The reserve is a building allowance, not a new limit.
-        prompt_budget = max(1, prompt_budget - len(performance_direction))
+    # The builders take the resolved mode itself (Nov 28 2026): a
+    # silent build restates the performance as acting inside the
+    # prompt and prices its silent performance section in its own fit
+    # floor, so the budget passes through whole — no tail append and
+    # no reserve, which is what this seat used to do.
     if strategy:
         try:
             prompt = generation_planning.build_segment_prompt(
@@ -1748,6 +1736,7 @@ async def _submit_generation(
                 prompt_budget=prompt_budget,
                 script_sacred=video_providers.script_is_sacred(model_key),
                 angle=content_angle,
+                silent=silent,
             )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=_with_request_id(str(exc))) from exc
@@ -1767,25 +1756,18 @@ async def _submit_generation(
             is_extension=is_extension,
             prompt_budget=prompt_budget,
             script_sacred=video_providers.script_is_sacred(model_key),
+            silent=silent,
         )
-
-    if performance_direction:
-        # The performance direction rides at the prompt's tail, after
-        # every speaking instruction it overrides: the presenter
-        # performs the beats but does not deliver the words — silently
-        # (ADR 0246). Appended before the ceiling
-        # check below so the check prices it like any other fixed
-        # instruction.
-        prompt = prompt + performance_direction
 
     # No ceiling guard stands here any more (ADR 0327). It used to refuse
     # a prompt that still landed over its ceiling after fitting — latterly
     # suggesting a switch to the roomier model — but that model is removed
     # and the founder ruled the refusal itself out: the builder's fit,
-    # tightest tier included, guarantees the assembled prompt (silence
-    # direction included, reserved above) fits HeyGen's 4,090, so there
-    # is nothing left to refuse. An over-limit assembly would be a builder
-    # defect, pinned by the builders' saturated-fixture tests.
+    # tightest tier included, guarantees the assembled prompt (the silent
+    # restatement included — the builders price it in their floors) fits
+    # HeyGen's 4,090, so there is nothing left to refuse. An over-limit
+    # assembly would be a builder defect, pinned by the builders'
+    # saturated-fixture tests.
 
     # Stamp the strategy version whenever the project has one, not only when a
     # strategy was passed in, so the generation record says which strategy it

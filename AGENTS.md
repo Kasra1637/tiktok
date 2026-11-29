@@ -595,6 +595,21 @@ One render path, single-pass video generation via OpenRouter.
   the page's first interaction); at first paint with a
   line on file it stands unanimated. Create's section
   is unchanged.
+- Silent renders perform, not speak (Nov 28 2026,
+  Kasra's report): the prompt builders take the
+  resolved voice mode — a silent prompt restates the
+  performance as acting (the line is the moment lived;
+  gesture, posture and expression carry it; no spoken
+  framing, no voice audio rule), superseding the
+  server-side tail append of ADR 0246's direction,
+  which the model read after every instruction it had
+  to override. The no-phone rule covers the whole
+  clip: the silent performance section states it, and
+  the selfie final beat's guard states it whole-clip
+  on every selfie render, talking included. Talking
+  prompts are otherwise byte-for-byte what they were;
+  the silent section is priced in the builders' fit
+  floors, so the 4,090 fit guarantee stands.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no

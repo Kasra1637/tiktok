@@ -168,6 +168,19 @@ _PROMPT_CONDENSED: ContextVar = ContextVar("hookforge_prompt_condensed", default
 # 4,090 lands 65 under.
 _PROMPT_TIGHTEST: ContextVar = ContextVar("hookforge_prompt_tightest", default=False)
 
+# Whether this render is silent (Nov 28 2026, Kasra's report). Set by
+# both builders from their `silent` argument — the resolved voice mode
+# the submit path hands them — and read by the assemblers, which
+# restate every speaking-framed passage as acting when it stands: the
+# opening's voice clause, the hook line's and sections' spoken labels,
+# the audio rule. Before this the builders never learned the mode, so
+# a silent render was assembled as a talking one and the submit path
+# appended the silence direction at the very tail, after every
+# instruction it had to override; the model dropped the behavior that
+# was hanging on the speech and improvised. Default False, so every
+# caller that passes no mode builds the talking prompt it always built.
+_PROMPT_SILENT: ContextVar = ContextVar("hookforge_prompt_silent", default=False)
+
 # Any ceiling under this renders with the condensed instructions.
 #
 # Scaling the variable budget alone is not enough to fit a tight ceiling,
@@ -291,8 +304,21 @@ CONDENSE_BELOW = 5000
 #
 # ADR 0256 drops "mobile " from the fixed header ("for the app {app_name}"),
 # reducing all five measured floors by 7 characters.
-FULL_PROMPT_FLOOR = 4010
-CONDENSED_PROMPT_FLOOR = 2468
+#
+# Nov 28 2026 (Kasra's order): the selfie final beat's no-phone guard
+# widened from the final 1-2 seconds to the whole clip — a silent
+# HookSnap render picked up a phone mid-clip, inside the letter of the
+# final-beat-only rule — so both selfie templates now state the rule
+# whole-clip ("for the whole clip", "at any point", the pick-up verb
+# beside the reach). Measured on the empty assembly: full floor rose
+# 41 (4010 -> 4051), condensed rose 76 (2468 -> 2544) — the condensed
+# parenthetical was the terser of the two and grew more. The fixed
+# floors did not move (a fixed camera's handoff is the design, not a
+# violation) and neither did the single-pass floor (that builder's
+# talking text is untouched; its silent builds count their added
+# section through _silent_floor_extra instead).
+FULL_PROMPT_FLOOR = 4051
+CONDENSED_PROMPT_FLOOR = 2544
 
 # The same floors for a FIXED camera (ADR 0255). The pair above is the
 # handheld assembly's: a fixed camera swaps the handheld sentences for
@@ -383,7 +409,29 @@ def _hook_floor_extra(condensed: bool) -> int:
     )
 
 
-def _prompt_floors(strategy, condensed: bool, hook_surface: bool = False) -> int:
+def _silent_floor_extra(condensed: bool) -> int:
+    """The silent performance section's length, in the form the budget
+    selects (Nov 28 2026).
+
+    The measured floor constants are taken on a talking assembly, so
+    the one passage a silent build ADDS is not inside them — yet it is
+    fixed text in exactly the floor's sense: it does not scale, and
+    the fit correction divides the variable text by the room the floor
+    leaves. Uncounted, the correction would divide by room this text
+    already spent, and the 4,090 fit guarantee (ADR 0327) would rest
+    on the retry loop alone. The passages silence SWAPS rather than
+    adds — the opening's voice clause, the audio rule, the spoken
+    labels — are near-equal trades, absorbed by the measured
+    correction like the other fixed swaps in the ledger above. The
+    section resolves here, at call time, because it is defined below
+    this function in the module."""
+    if condensed:
+        return len(_CONDENSED_SILENT_PERFORMANCE)
+    return len(_SILENT_PERFORMANCE)
+
+
+def _prompt_floors(strategy, condensed: bool, hook_surface: bool = False,
+                   silent: bool = False) -> int:
     """The measured fixed-text floor for this render's camera (ADR 0255)."""
     if str((strategy or {}).get("camera_setup") or "handheld") == "fixed":
         floor = FIXED_CONDENSED_PROMPT_FLOOR if condensed else FIXED_FULL_PROMPT_FLOOR
@@ -391,6 +439,8 @@ def _prompt_floors(strategy, condensed: bool, hook_surface: bool = False) -> int
         floor = CONDENSED_PROMPT_FLOOR if condensed else FULL_PROMPT_FLOOR
     if hook_surface:
         floor += _hook_floor_extra(condensed)
+    if silent:
+        floor += _silent_floor_extra(condensed)
     return floor
 
 
@@ -560,6 +610,64 @@ _TIGHTEST_AUDIO = (
     "Audio: the presenter's voice only. No music, no sound effects."
 )
 
+# The silent performer's direction (Nov 28 2026, Kasra's report; the
+# wording ADR 0246 wrote for the submit path's tail append, moved into
+# the builders and restated to stand mid-prompt): when the founder
+# picks silence, the render still performs the hook — only the voice
+# and the mouth turn off. It stands ahead of the words it governs, so
+# the model reads the line as the moment being lived rather than as
+# lines delivered aloud and then un-delivered by a tail override. It
+# also carries Kasra's absolute HookSnap rule for the whole clip: she
+# is already recording a selfie, so no phone can be picked up, held,
+# raised or filmed with at any point — the improvisation a tail-only
+# direction left room for produced exactly that grab. The wording is
+# gender-neutral, like every direction the app writes (ADR 0089).
+_SILENT_PERFORMANCE = (
+    "SILENT PERFORMANCE — NO VOICE, NO LIP MOVEMENT: this clip is "
+    "silent. The presenter does not speak, does not say the words "
+    "aloud and does not mouth them — the mouth stays closed and "
+    "still for the whole clip, with no lip movement at all. The "
+    "words are the moment being lived, not lines delivered aloud: "
+    "the presenter acts the feeling and situation they name through "
+    "gesture, posture and expression, and every beat, gesture, gaze "
+    "and posture directed here happens exactly as written, in "
+    "silence. For the whole clip the presenter never picks up, "
+    "holds, raises or films with a phone — this take is already a "
+    "selfie, and the camera is the phone in the presenter's hand."
+)
+
+_CONDENSED_SILENT_PERFORMANCE = (
+    "SILENT PERFORMANCE — no voice, no lip movement: the presenter "
+    "does not speak or mouth the words; the mouth stays closed and "
+    "still for the whole clip. The words are the moment being lived, "
+    "acted through gesture, posture and expression — every directed "
+    "beat happens exactly as written, in silence. Whole clip: the "
+    "presenter never picks up, holds, raises or films with a phone "
+    "— this take is already a selfie; the camera is the phone in "
+    "the presenter's hand."
+)
+
+_TIGHTEST_SILENT_PERFORMANCE = (
+    "SILENT PERFORMANCE: no voice, no lip movement — the presenter "
+    "does not speak or mouth the words, mouth closed and still. The "
+    "words are the moment lived, acted via gesture, posture and "
+    "expression; every beat happens in silence. Never picks up, "
+    "holds, raises or films with a phone, whole clip: already a "
+    "selfie, the camera is the phone in hand."
+)
+
+# The audio rule's silent forms: a silent render has no presenter
+# voice for the voice-only rule to protect, so the rule states the
+# silence itself rather than contradicting the performance above.
+_SILENT_AUDIO = (
+    "No audio at all: this clip is completely silent — no voice, no "
+    "music, no songs, no ambient sound, no sound effects."
+)
+
+_TIGHTEST_SILENT_AUDIO = (
+    "Audio: none — the clip is completely silent."
+)
+
 # The tightest opening: ADR 0187/0223's rule whole — mid-motion, the
 # story's own channel, the snap inside the first half second, voice from
 # the first frame, escalation, no resting pose — with the two clauses
@@ -574,6 +682,21 @@ _TIGHTEST_OPENING = (
     "camera) — snap inside the first half-second; then escalate via face, "
     "gaze, hands, posture; no resting pose, hand on the chest, or slow "
     "settle. Ground beats in this video's own situation."
+)
+
+# The tightest opening's silent form (Nov 28 2026): the same rule with
+# the voice clause restated — the mouth is closed from the first frame
+# and the performance is physical, so the mouth also leaves the
+# channel list (a closed mouth is not a channel; the face carries it).
+_TIGHTEST_OPENING_SILENT = (
+    "Pattern interrupt: first frame already moving, mouth closed — no "
+    "speech; 1-2s: clearly visible movement, gesture or position change "
+    "— no neutral pose, fade, greeting. One beat enacts this story's "
+    "central action at its sharpest instant via this video's channel "
+    "(hand, face, body, camera) — snap inside the first half-second; "
+    "then escalate via face, gaze, hands, posture; no resting pose, "
+    "hand on the chest, or slow settle. Ground beats in this video's "
+    "own situation."
 )
 
 # The tightest phone handoff (fixed camera): every constraint of the
@@ -638,6 +761,17 @@ WALKING_STARTING_SHOT = (
     "not a polished studio shoot."
 )
 
+# The walking shot's silent form (Nov 28 2026): the same walk, with
+# "while talking" restated as the silent performance it becomes — a
+# silent render must not be told she walks while talking.
+WALKING_STARTING_SHOT_SILENT = (
+    "Walking selfie: the presenter holds the phone at arm's length and walks "
+    "steadily through the scene, performing the moment in silence, the "
+    "background moving slowly past. Frame head and shoulders with headroom, "
+    "face central and lit, the gentle bob of real walking in the frame. "
+    "Natural amateur phone footage, not a polished studio shoot."
+)
+
 
 # The camera pick's four stops (Nov 27 2026: every fixed setting toggle
 # carries exactly four real choices). "auto" is the pick as stored; it is
@@ -664,11 +798,11 @@ def resolve_camera_setup(pick, angle=None) -> str:
     return "handheld"
 
 
-def starting_shot(camera_setup="handheld") -> str:
+def starting_shot(camera_setup="handheld", silent: bool = False) -> str:
     if camera_setup == "fixed":
         return FIXED_STARTING_SHOT
     if camera_setup == "walking":
-        return WALKING_STARTING_SHOT
+        return WALKING_STARTING_SHOT_SILENT if silent else WALKING_STARTING_SHOT
     return SELFIE_STARTING_SHOT
 
 
@@ -777,6 +911,31 @@ _CONDENSED_HOOK_SELFIE_CAMERA_MOVE = (
     "on lens. Never crop the head or hair."
 )
 
+# The hook move's silent forms (Nov 28 2026): the same start-wide,
+# land-close move, with the delivery restated as acting — the hand
+# still eases the phone toward her face, but on the moment being
+# lived, not on a line being spoken.
+_HOOK_SELFIE_CAMERA_MOVE_SILENT = (
+    "START WIDE, LAND CLOSE (this hook's own framing): the take opens on the "
+    "wide framing above — waist up, full head and all her hair in frame, the "
+    "place visible around her — and as she acts the line out her own hand "
+    "eases the phone naturally toward her face, landing at the close "
+    "straight-on framing by the moment's end. The move in is hers alone: "
+    "unhurried, continuous, no zoom and no cut. Starting on her face "
+    "filling the frame is a failed opening; arriving close is the design. "
+    "In the same moment the actor makes one small story-specific "
+    "action{gesture}. Keep it subtle and natural, eyes on the lens. No "
+    "cut. Keep the full head, hair and chin inside frame throughout."
+)
+
+_CONDENSED_HOOK_SELFIE_CAMERA_MOVE_SILENT = (
+    "Start wide (waist up, the place visible around her); as she acts "
+    "it out, her own hand eases the phone toward her face, landing "
+    "close by the moment's end — no zoom, no cut; never open on a "
+    "face filling the frame. Simultaneous actor gesture{gesture}; "
+    "subtle, natural, eyes on lens. Never crop the head or hair."
+)
+
 _CONDENSED_SELFIE_CAMERA_MOVE = (
     "Hold that straight-on selfie framing — keep the phone steady, no zoom. "
     "Simultaneous actor gesture{gesture}; "
@@ -830,21 +989,31 @@ _CONDENSED_PHONE_HANDOFF_FRAMING = (
 # action needs a second free hand. This is where the rule is stated: it is
 # the only place in the prompt that has to carry it, so the rest of the fixed
 # text can stay short enough for the tightest provider ceiling.
+#
+# The rule's scope widened to the whole clip (Nov 28 2026, Kasra's
+# order): as first written it guarded the final 1-2 seconds alone, and
+# a silent HookSnap render picked up a phone mid-clip, inside the
+# letter of the rule. Kasra's rule is absolute for a selfie — the
+# camera is the phone, for the whole clip — so the guard now says so,
+# on every selfie render this builder assembles, talking included
+# (the silent performance section restates it for silent renders).
 _SELFIE_FINAL_BEAT = (
-    "Final 1-2s (selfie: the camera is the phone in their hand, so never reach toward, "
-    "hold, raise or show a phone or camera, and never need a second free hand): "
+    "Final 1-2s (selfie: the camera is the phone in their hand for the whole clip, "
+    "so never reach toward, pick up, hold, raise or show a phone or camera at any "
+    "point, and never need a second free hand): "
     "{ending} Physical only \u2014 no new words, no "
     "extra time \u2014 sharp, no soft fade, no passive smile hold — hold the last pose a split second, face in "
     "the central 88% to the final frame."
 )
 
 _CONDENSED_SELFIE_FINAL_BEAT = (
-    "Final 1-2s (selfie, never reach toward or show a phone/camera; one hand holds it): "
+    "Final 1-2s (selfie, for the whole clip: never reach toward, pick up, hold, raise "
+    "or show a phone/camera at any point; one hand holds it, no second free hand): "
     "{ending} No words; sharp, opening energy; no fade, no passive smile hold; split-second hold before the cut; face central."
 )
 
 
-def camera_move_section(strategy: dict, hook_seconds=None, condensed: bool = False, hook_surface: bool = False) -> str:
+def camera_move_section(strategy: dict, hook_seconds=None, condensed: bool = False, hook_surface: bool = False, silent: bool = False) -> str:
     """Model-only orbit and gesture, not timestamped or synced to a spoken word.
 
     Timing is qualitative because generation cannot guarantee frame-exact action.
@@ -873,7 +1042,13 @@ def camera_move_section(strategy: dict, hook_seconds=None, condensed: bool = Fal
         gesture = gesture[3:].lstrip(" ,—-")
     clause = f": {gesture}" if gesture else " (a slight head tilt or expression shift)"
     if hook_surface and (strategy or {}).get("camera_setup") != "fixed":
-        template = _CONDENSED_HOOK_SELFIE_CAMERA_MOVE if condensed else _HOOK_SELFIE_CAMERA_MOVE
+        # A silent hook's move is the same move with the delivery
+        # restated as acting (Nov 28 2026): the hand eases the phone
+        # in on the moment being lived, not on a spoken line.
+        if silent:
+            template = _CONDENSED_HOOK_SELFIE_CAMERA_MOVE_SILENT if condensed else _HOOK_SELFIE_CAMERA_MOVE_SILENT
+        else:
+            template = _CONDENSED_HOOK_SELFIE_CAMERA_MOVE if condensed else _HOOK_SELFIE_CAMERA_MOVE
         return template.format(gesture=clause)
     if (strategy or {}).get("camera_setup") == "walking":
         return (
@@ -944,6 +1119,42 @@ _CONDENSED_OPENING = (
     "1-2s: clearly visible movement, gesture or position change \u2014 "
     "no neutral pose, fade, greeting. "
     "One beat enacts this story's central action at its sharpest instant via this video's channel (hand, face, mouth, body, camera) — snap inside the first half-second; then escalate via face, gaze, hands, "
+    "posture; no resting pose, hand on the chest, or slow settle. Follow the score. Ground beats in this video's own "
+    "situation; leave a question the rest answers."
+)
+
+# The opening rule's silent forms (Nov 28 2026, Kasra's report): every
+# constraint of the talking rule survives — mid-motion, the snap, the
+# escalation, the grounding — with the voice clause restated as the
+# performance it becomes in silence: the presenter does not speak at
+# all, the mouth stays closed and still, and the face, gaze, hands and
+# posture carry the beat from the first frame. The mouth leaves the
+# channel list for the same reason as in the tightest form above.
+_OPENING_INTERRUPT_SILENT = (
+    "HOW THE OPENING MUST PLAY: the first frame is already in motion, "
+    "and the first 1-2 seconds show a clearly visible movement, gesture or position "
+    "change \\u2014"
+    " no neutral pose, no fade, drift or slow push-in, no "
+    "greeting to camera. Inside the first half-second, ONE thing a "
+    "thumb must pause for: the beat that physically performs this "
+    "story's central action at its sharpest instant, through this video's channel (hand or "
+    "fingers, a face, the body, or a camera move "
+    "toward the presenter) — snap done inside that half-second, no resting "
+    "pose, no hand sitting on the chest, no slow settle. Beats escalate: two or three, "
+    "each bigger than the last, never settling. The face, gaze, hands and posture carry it, "
+    "and the presenter does not speak at all — no voice, no mouthing: the mouth "
+    "stays closed and still, and the performance is physical from the first frame. "
+    "Read the beats below as the physical score.\n"
+    "Every beat comes out of THIS video\u2019s own situation \u2014 its props, place and "
+    "problem \u2014 and leaves a question the rest answers."
+)
+
+_CONDENSED_OPENING_SILENT = (
+    "Pattern interrupt: first frame is already moving, mouth closed — the "
+    "presenter does not speak; "
+    "1-2s: clearly visible movement, gesture or position change — "
+    "no neutral pose, fade, greeting. "
+    "One beat enacts this story's central action at its sharpest instant via this video's channel (hand, face, body, camera) — snap inside the first half-second; then escalate via face, gaze, hands, "
     "posture; no resting pose, hand on the chest, or slow settle. Follow the score. Ground beats in this video's own "
     "situation; leave a question the rest answers."
 )
@@ -1087,6 +1298,7 @@ def build_single_pass_prompt(
     is_extension: bool = False,
     prompt_budget: Optional[int] = None,
     script_sacred: bool = False,
+    silent: bool = False,
 ) -> str:
     """
     Build the render prompt for a project that has no video strategy yet.
@@ -1107,6 +1319,12 @@ def build_single_pass_prompt(
     `script_sacred` carries the same meaning as in `build_segment_prompt`: the
     founder's spoken words hold their full budget and the direction absorbs the
     squeeze, so fitting a tight ceiling never costs the script a character.
+
+    `silent` carries the same meaning as in `build_segment_prompt` (Nov 28
+    2026): the resolved voice mode. A silent build restates the performance
+    as acting — the words are the moment lived, never spoken or mouthed —
+    and carries the whole-clip no-phone rule; its floor counts the silent
+    performance section, so the fit arithmetic prices it the same way.
     """
     if prompt_budget is None:
         prompt_budget = RENDER_PROMPT_LIMIT
@@ -1120,10 +1338,16 @@ def build_single_pass_prompt(
         budget = float(RENDER_PROMPT_LIMIT)
 
     condensed = budget < CONDENSE_BELOW
+    # A silent build's floor counts the silent performance section, the
+    # one passage it adds (Nov 28 2026); a talking build's floor is the
+    # measured constant, untouched.
+    prompt_floor = SINGLE_PASS_PROMPT_FLOOR + (
+        _silent_floor_extra(condensed) if silent else 0
+    )
     # The same arithmetic as _budget_scale, against this builder's own floor.
     scale = max(
         MIN_SCALE,
-        min(1.0, (budget - SINGLE_PASS_PROMPT_FLOOR) / float(NATURAL_VARIABLE_SPACE)),
+        min(1.0, (budget - prompt_floor) / float(NATURAL_VARIABLE_SPACE)),
     )
     # A plan saved before the identity rule was enforced still carries its old
     # words; the prompt is the last place that matters (ADR 0089).
@@ -1135,11 +1359,13 @@ def build_single_pass_prompt(
         t_condensed = _PROMPT_CONDENSED.set(condensed)
         t_protect = _PROMPT_PROTECT.set(attempt == 0)
         t_sacred = _PROMPT_SCRIPT_SACRED.set(bool(script_sacred))
+        t_silent = _PROMPT_SILENT.set(bool(silent))
         try:
             prompt = _assemble_single_pass_prompt(
                 plan, profile, template, duration, segment, is_extension,
             )
         finally:
+            _PROMPT_SILENT.reset(t_silent)
             _PROMPT_SCRIPT_SACRED.reset(t_sacred)
             _PROMPT_PROTECT.reset(t_protect)
             _PROMPT_CONDENSED.reset(t_condensed)
@@ -1151,8 +1377,8 @@ def build_single_pass_prompt(
         # Correct from the measured overshoot, dividing the variable text by the
         # variable room: the fixed instructions are most of what is left on a
         # tight provider and they do not scale at all.
-        variable = max(1, len(prompt) - SINGLE_PASS_PROMPT_FLOOR)
-        room = budget - SINGLE_PASS_PROMPT_FLOOR
+        variable = max(1, len(prompt) - prompt_floor)
+        room = budget - prompt_floor
         if room <= 0:
             break
         scale = max(MIN_SCALE, scale * room / variable * 0.99)
@@ -1164,8 +1390,8 @@ def build_single_pass_prompt(
     # The walk only ever tightens the app's direction wording; the
     # spoken words ride under the same sacred rule as above.
     if len(prompt) > budget:
-        variable = max(1, len(prompt) - SINGLE_PASS_PROMPT_FLOOR)
-        room = budget - SINGLE_PASS_PROMPT_FLOOR
+        variable = max(1, len(prompt) - prompt_floor)
+        room = budget - prompt_floor
         step = min(1.0, room / variable * 0.95) if room > 0 else 1.0
         step = min(step, scale)
         for _ in range(FINAL_FIT_MAX_STEPS):
@@ -1174,11 +1400,13 @@ def build_single_pass_prompt(
             t_condensed = _PROMPT_CONDENSED.set(condensed)
             t_protect = _PROMPT_PROTECT.set(False)
             t_sacred = _PROMPT_SCRIPT_SACRED.set(bool(script_sacred))
+            t_silent = _PROMPT_SILENT.set(bool(silent))
             try:
                 prompt = _assemble_single_pass_prompt(
                     plan, profile, template, duration, segment, is_extension,
                 )
             finally:
+                _PROMPT_SILENT.reset(t_silent)
                 _PROMPT_SCRIPT_SACRED.reset(t_sacred)
                 _PROMPT_PROTECT.reset(t_protect)
                 _PROMPT_CONDENSED.reset(t_condensed)
@@ -1198,11 +1426,13 @@ def build_single_pass_prompt(
             t_protect = _PROMPT_PROTECT.set(False)
             t_sacred = _PROMPT_SCRIPT_SACRED.set(bool(script_sacred))
             t_tightest = _PROMPT_TIGHTEST.set(True)
+            t_silent = _PROMPT_SILENT.set(bool(silent))
             try:
                 prompt = _assemble_single_pass_prompt(
                     plan, profile, template, duration, segment, is_extension,
                 )
             finally:
+                _PROMPT_SILENT.reset(t_silent)
                 _PROMPT_TIGHTEST.reset(t_tightest)
                 _PROMPT_SCRIPT_SACRED.reset(t_sacred)
                 _PROMPT_PROTECT.reset(t_protect)
@@ -1243,6 +1473,9 @@ def _assemble_single_pass_prompt(
     voice = _clip(plan.get("voice_direction"), 120)
     tpl = template or {}
     tone = _clip(plan.get("tone") or tpl.get("tone"), 120)
+    # The resolved voice mode the builder was handed (Nov 28 2026): a
+    # silent build restates the performance as acting below.
+    silent = _PROMPT_SILENT.get()
 
     # The template's own opening length, clamped. This is directorial — how much
     # of the opening the hook has to land in — and NOT a render length: the whole
@@ -1277,6 +1510,11 @@ def _assemble_single_pass_prompt(
         # mechanism the founder selected.
         sections.append(
             f"The first {hook_seconds} seconds are the hook and must land immediately \u2014 "
+            f"she is already acting from the first frame, mouth closed and still, no "
+            f"lead-in pause: "
+            f"{hook or 'open on the strongest visual beat'}."
+            if silent else
+            f"The first {hook_seconds} seconds are the hook and must land immediately \u2014 "
             f"she is already speaking from the first frame, no lead-in pause or silent "
             f"beat before the first word: "
             f"{hook or 'open on the strongest visual beat'}."
@@ -1291,6 +1529,25 @@ def _assemble_single_pass_prompt(
             "carries a sharp closing beat with the opening's energy, never a soft "
             "fade or a passive smile hold."
         )
+        # A silent middle ends on the payoff MOMENT, not the payoff
+        # words (Nov 28 2026), and its phone rule covers the whole
+        # clip, not just the ending — the silent performance section
+        # below states the same rule; the two agree.
+        handheld_ending = (
+            f"before the last second on the payoff moment, then one short physical ending \u2014 "
+            f"never, at any point in the clip, reach toward, hold, raise or show a phone or camera, "
+            f"and never need a second free hand (one hand holds the camera). This is the last thing "
+            f"in the video — the founder records their own product demo and adds their own call to "
+            f"action after it, so do not film the app being used, do not show a screen, and do not "
+            f"ask the viewer to do anything."
+            if silent else
+            f"before the last second on the payoff words, then one short physical ending \u2014 "
+            f"never reach toward, hold, raise or show a phone or camera, and never need a second "
+            f"free hand (one hand holds the camera). This is the last thing in the "
+            f"video — the founder records their own product demo and adds their own call to action "
+            f"after it, so do not film the app being used, do not show a screen, and do not ask the "
+            f"viewer to do anything."
+        )
         sections.append(
             f"The rest of the {duration} seconds are the middle: they develop the hook through "
             f"the situation, the friction, or the reaction, then the mechanism as the resulting "
@@ -1300,18 +1557,28 @@ def _assemble_single_pass_prompt(
                 f"video — the founder records their own product demo and adds their own call to action "
                 f"after it, so do not film the app being used, do not show a screen, and do not ask the "
                 f"viewer to do anything."
-                if fixed else
-                f"before the last second on the payoff words, then one short physical ending \u2014 "
-                f"never reach toward, hold, raise or show a phone or camera, and never need a second "
-                f"free hand (one hand holds the camera). This is the last thing in the "
-                f"video — the founder records their own product demo and adds their own call to action "
-                f"after it, so do not film the app being used, do not show a screen, and do not ask the "
-                f"viewer to do anything."
+                if fixed else handheld_ending
             )
         )
 
+    if silent:
+        # The performance itself, stated before the words it governs
+        # (Nov 28 2026): the script below is the moment lived, acted —
+        # never spoken or mouthed.
+        sections.append(
+            _TIGHTEST_SILENT_PERFORMANCE
+            if _PROMPT_TIGHTEST.get() else
+            _CONDENSED_SILENT_PERFORMANCE
+            if _PROMPT_CONDENSED.get() else
+            _SILENT_PERFORMANCE
+        )
+
     if script:
-        sections.append(f"Spoken script, performed naturally on camera or as voiceover:\n\"{script}\"")
+        sections.append(
+            f"The script — the moment lived, acted silently, never spoken or mouthed:\n\"{script}\""
+            if silent else
+            f"Spoken script, performed naturally on camera or as voiceover:\n\"{script}\""
+        )
 
     sections.append(
         "Beat-by-beat timeline — follow these timings:\n"
@@ -1334,7 +1601,19 @@ def _assemble_single_pass_prompt(
     if tpl.get("middle_structure"):
         sections.append(f"Middle structure to honour: {_clip(tpl['middle_structure'], 100)}")
     if voice:
-        sections.append(f"Voice direction: {voice}")
+        sections.append(
+            f"Performance direction, for silent acting: {voice}"
+            if silent else
+            f"Voice direction: {voice}"
+        )
+    elif silent:
+        # A silent plan with no voice direction still needs a delivery:
+        # the same brisk energy, carried by gesture and expression
+        # alone (Nov 28 2026).
+        sections.append(
+            "Performance: fast, upbeat, high-energy acting — brisk, "
+            "confident, all gesture and expression, no voice."
+        )
     else:
         # A plan with no voice direction still needs a delivery: without this
         # the model invents its own pace, usually slow and flat.
@@ -1348,6 +1627,10 @@ def _assemble_single_pass_prompt(
     # is banned from these renders, so the founder's saved sound direction —
     # which this line used to print — is deliberately not read here.
     sections.append(
+        _TIGHTEST_SILENT_AUDIO
+        if silent and _PROMPT_TIGHTEST.get() else
+        _SILENT_AUDIO
+        if silent else
         _TIGHTEST_AUDIO
         if _PROMPT_TIGHTEST.get() else
         "The only audio is the presenter's spoken voice. No background music, "
@@ -1597,7 +1880,7 @@ _SECTION_LABELS = {
 }
 
 
-def character_scene_lock(strategy: dict, location: str = "") -> str:
+def character_scene_lock(strategy: dict, location: str = "", silent: bool = False) -> str:
     """
     Render the strategy's scene and performance as an explicit do-not-change
     block.
@@ -1663,9 +1946,18 @@ def character_scene_lock(strategy: dict, location: str = "") -> str:
 
     if not lines:
         return ""
-    lock = (
+    # A silent render's lock must not frame the delivery as speaking
+    # (Nov 28 2026): the delivery it locks is a silent performance.
+    lock_header = (
+        "THE SCENE AND THE DELIVERY ARE LOCKED. Reproduce these exactly — same place, "
+        "same light, same wardrobe and props, same way of moving and performing, "
+        "in silence:\n"
+        if silent else
         "THE SCENE AND THE DELIVERY ARE LOCKED. Reproduce these exactly — same place, "
         "same light, same wardrobe and props, same way of moving and speaking:\n"
+    )
+    lock = (
+        lock_header
         + "\n".join(lines)
         + "\n\nDo not swap in a different location, prop or outfit, even if the "
         "later part of the story would seem to call for it."
@@ -1890,6 +2182,7 @@ def build_segment_prompt(
     prompt_budget: Optional[int] = None,
     script_sacred: bool = False,
     angle: Optional[dict] = None,
+    silent: bool = False,
 ) -> str:
     """
     Build the prompt for the whole generated piece: a hook and a middle.
@@ -1941,6 +2234,17 @@ def build_segment_prompt(
             has it. It carries the opening moment the plan Location must agree
             with. The server resolves it from the database and passes it here;
             this module stays pure. Absent means there is no row to compare.
+        silent: the render's resolved voice mode (Nov 28 2026, Kasra's
+            report). The submit path resolves the Voice pick to talking
+            or silent and hands the answer here; a silent build restates
+            the performance as acting — the line is the moment being
+            lived, acted through gesture, posture and expression, never
+            spoken or mouthed — and carries the whole-clip no-phone
+            rule, while a talking build assembles exactly the prompt it
+            always did. Before this the builder never learned the mode:
+            the submit path appended the silence direction at the very
+            tail, after every speaking instruction it had to override,
+            and the model dropped the behavior that hung on the speech.
     """
     require_camera_setup_directions(strategy)
     # A strategy stored before the identity rule was enforced still carries its
@@ -2035,7 +2339,7 @@ def build_segment_prompt(
     # A hook-surface render carries its own fixed passages (ADRs
     # 0250/0352); its floor counts them (see _hook_floor_extra).
     hook_surface = str((plan or {}).get("surface") or "") == "hook_cta"
-    scale = _budget_scale(budget, condensed, _prompt_floors(strategy, condensed, hook_surface))
+    scale = _budget_scale(budget, condensed, _prompt_floors(strategy, condensed, hook_surface, silent))
 
     # Protected values hold their full budget, so the scale is no longer a
     # reliable predictor of the assembled length and can undershoot on a very
@@ -2049,9 +2353,11 @@ def build_segment_prompt(
         token2 = _PROMPT_CONDENSED.set(condensed)
         token3 = _PROMPT_PROTECT.set(attempt == 0)
         token4 = _PROMPT_SCRIPT_SACRED.set(bool(script_sacred))
+        token5 = _PROMPT_SILENT.set(bool(silent))
         try:
             prompt = _assemble_prompt(strategy, profile, template, duration, assets, plan)
         finally:
+            _PROMPT_SILENT.reset(token5)
             _PROMPT_SCRIPT_SACRED.reset(token4)
             _PROMPT_PROTECT.reset(token3)
             _PROMPT_CONDENSED.reset(token2)
@@ -2072,7 +2378,7 @@ def build_segment_prompt(
         # pass inside.
         if scale <= MIN_SCALE:
             break
-        fixed = _prompt_floors(strategy, condensed, hook_surface)
+        fixed = _prompt_floors(strategy, condensed, hook_surface, silent)
         variable = max(1, len(prompt) - fixed)
         room = budget - fixed
         if room <= 0:
@@ -2096,7 +2402,7 @@ def build_segment_prompt(
     # ceiling becomes a guarantee rather than a hope that every value reaching
     # the prompt happens to be clipped.
     if budget and len(prompt) > budget:
-        fixed = _prompt_floors(strategy, condensed, hook_surface)
+        fixed = _prompt_floors(strategy, condensed, hook_surface, silent)
         variable = max(1, len(prompt) - fixed)
         room = budget - fixed
         # Walk the scale down and MEASURE, rather than predicting one value and
@@ -2143,10 +2449,12 @@ def build_segment_prompt(
             token2 = _PROMPT_CONDENSED.set(condensed)
             token3 = _PROMPT_PROTECT.set(False)
             token4 = _PROMPT_SCRIPT_SACRED.set(bool(script_sacred))
+            token5 = _PROMPT_SILENT.set(bool(silent))
             try:
                 prompt = _assemble_prompt(
                     strategy, profile, template, duration, assets, plan)
             finally:
+                _PROMPT_SILENT.reset(token5)
                 _PROMPT_SCRIPT_SACRED.reset(token4)
                 _PROMPT_PROTECT.reset(token3)
                 _PROMPT_CONDENSED.reset(token2)
@@ -2174,10 +2482,12 @@ def build_segment_prompt(
             token3 = _PROMPT_PROTECT.set(False)
             token4 = _PROMPT_SCRIPT_SACRED.set(bool(script_sacred))
             token5 = _PROMPT_TIGHTEST.set(True)
+            token6 = _PROMPT_SILENT.set(bool(silent))
             try:
                 prompt = _assemble_prompt(
                     strategy, profile, template, duration, assets, plan)
             finally:
+                _PROMPT_SILENT.reset(token6)
                 _PROMPT_TIGHTEST.reset(token5)
                 _PROMPT_SCRIPT_SACRED.reset(token4)
                 _PROMPT_PROTECT.reset(token3)
@@ -2219,6 +2529,9 @@ def _assemble_prompt(
     sections = []
 
     condensed = _PROMPT_CONDENSED.get()
+    # The resolved voice mode (Nov 28 2026): when it stands, every
+    # speaking-framed passage below is restated as acting.
+    silent = _PROMPT_SILENT.get()
     # The whole piece is one render with two sections, so both are always
     # described: index 0 is the hook and index 1 is the middle. Which is which
     # comes from the section's role, not its position, so a strategy whose
@@ -2271,9 +2584,14 @@ def _assemble_prompt(
     # the model reads it as the standard for what follows rather than as another
     # fact about the video.
     sections.append(
+        _TIGHTEST_OPENING_SILENT
+        if silent and _PROMPT_TIGHTEST.get() and condensed else
         _TIGHTEST_OPENING
         if _PROMPT_TIGHTEST.get() and condensed else
-        _CONDENSED_OPENING if condensed else _OPENING_INTERRUPT
+        _CONDENSED_OPENING_SILENT
+        if silent and condensed else
+        _CONDENSED_OPENING if condensed else
+        _OPENING_INTERRUPT_SILENT if silent else _OPENING_INTERRUPT
     )
 
     # A hook render's opening is its physical gesture, not a face
@@ -2283,6 +2601,21 @@ def _assemble_prompt(
     if str(plan.get("surface") or "") == "hook_cta":
         sections.append(
             _CONDENSED_HOOK_PHYSICAL_OPENING if condensed else _HOOK_PHYSICAL_OPENING
+        )
+
+    if silent:
+        # The performance itself, stated ahead of the words it governs
+        # (Nov 28 2026, Kasra's report): the hook line, the physical
+        # score and the section scripts below are the moment being
+        # lived — acted through gesture, posture and expression —
+        # never spoken or mouthed. It replaces the direction the
+        # submit path used to append at the prompt's tail, after
+        # every speaking instruction it had to override.
+        sections.append(
+            _TIGHTEST_SILENT_PERFORMANCE
+            if _PROMPT_TIGHTEST.get() else
+            _CONDENSED_SILENT_PERFORMANCE
+            if condensed else _SILENT_PERFORMANCE
         )
 
     hook_line = _clip(strategy.get("hook_line"), 200, protect=True, sacred=True)
@@ -2309,7 +2642,12 @@ def _assemble_prompt(
     if hook_concept:
         sections.append(f"What the opening must DO: {hook_concept}")
     if hook_line:
-        sections.append(f"The spoken hook line, delivered on camera: \"{hook_line}\"")
+        sections.append(
+            f"The hook line — the moment being lived, acted silently, never spoken "
+            f"or mouthed: \"{hook_line}\""
+            if silent else
+            f"The spoken hook line, delivered on camera: \"{hook_line}\""
+        )
     # The top-level hook action is the full score (280-char budget); the hook
     # section's copy is dropped when verbatim identical so the score is stated
     # once, whole. With no hook section the top-level line is the only carrier.
@@ -2318,7 +2656,11 @@ def _assemble_prompt(
     if hook_dialogue and _hook_dialogue_raw not in (
         _hook_line_raw, _hook_script_raw,
     ):
-        sections.append(f"Dialogue and delivery: {hook_dialogue}")
+        sections.append(
+            f"Delivery, as silent acting: {hook_dialogue}"
+            if silent else
+            f"Dialogue and delivery: {hook_dialogue}"
+        )
     if promise:
         sections.append(f"What the hook promises: {promise}")
 
@@ -2357,7 +2699,7 @@ def _assemble_prompt(
                 _CONDENSED_HOOK_SCENE_MOTION if condensed else _HOOK_SCENE_MOTION
             )
 
-    lock = character_scene_lock(strategy, location)
+    lock = character_scene_lock(strategy, location, silent=silent)
     if lock:
         sections.append(lock)
 
@@ -2425,7 +2767,11 @@ def _assemble_prompt(
         if action:
             block.append(f"  what happens on camera: {action}")
         if script:
-            block.append(f"  spoken, performed naturally: \"{script}\"")
+            block.append(
+                f"  lived silently, acted — never spoken or mouthed: \"{script}\""
+                if silent else
+                f"  spoken, performed naturally: \"{script}\""
+            )
         if not (goal or action or script):
             # A strategy missing a section is a real gap — a model that returned
             # one beat. Say what the section is for rather than borrowing the
@@ -2464,10 +2810,11 @@ def _assemble_prompt(
     # After the sections it governs and before the general look, which is where
     # the opening-interrupt directive sits for the same reason: the model reads a
     # standard immediately before the material it is a standard for.
-    sections.append(starting_shot(strategy.get("camera_setup")))
+    sections.append(starting_shot(strategy.get("camera_setup"), silent=silent))
     sections.append(camera_move_section(
         strategy, hook_seconds, condensed,
         hook_surface=str(plan.get("surface") or "") == "hook_cta",
+        silent=silent,
     ))
     # The final moment: the phone handoff when both hands are free, the chosen
     # physical ending when the camera is the phone in their hand (ADR 0093).
@@ -2492,6 +2839,10 @@ def _assemble_prompt(
     # music in one pass with no way to separate them afterwards, so without
     # this every render arrives with a music bed under the speech.
     sections.append(
+        _TIGHTEST_SILENT_AUDIO
+        if silent and _PROMPT_TIGHTEST.get() else
+        _SILENT_AUDIO
+        if silent else
         _TIGHTEST_AUDIO
         if _PROMPT_TIGHTEST.get() else
         "The only audio is the presenter's spoken voice. No background music, "
