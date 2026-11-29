@@ -649,6 +649,13 @@ One render path, single-pass video generation via OpenRouter.
   leading-[1.12] below sm so the gradient span's
   background-clip:text no longer cuts wrapped lines
   (sm:leading-[1.05] stands).
+- Hero button wording unified (Nov 29 2026, Kasra's
+  order): the hero's and FinalCta's signed-in faces
+  read "Create your first video" too — the AuthedOnly
+  /create links no longer read "Create Video", so the
+  one button reads the same in every auth face. The
+  footer's "Create Video" product link is a different
+  seat and stands.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no

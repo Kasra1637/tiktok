@@ -13074,6 +13074,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
           for (const section of ['[data-testid="landing-hero"]', '[data-testid="landing-final-cta"]']) {
             const button = ctx.container.querySelector(`${section} button`);
             if (!button) throw new Error(`missing sign-up action: ${section}`);
+            if (!button.textContent.includes("Create your first video")) throw new Error(`signed-out action does not read "Create your first video": ${section}`);
             await act(async () => button.click());
           }
           const signIn = [...header.querySelectorAll("button")].find((b) => b.textContent.trim() === "Sign In");
@@ -13084,11 +13085,23 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
           await act(async () => heroSignIn.click());
           if (global.__SMOKE_AUTH_ACTIONS.join(",") !== "sign-up,sign-up,sign-in,sign-in") throw new Error("auth actions did not reach the correct triggers");
         } else {
+          // Wording unified (Kasra's order, Nov 29 2026): the hero and
+          // FinalCta buttons read "Create your first video" in EVERY auth
+          // face — the signed-in /create link used to read "Create Video",
+          // which is why the founder, signed in, never saw the hero round.
+          // This branch used to ban "Create your first video" outright as a
+          // signed-out leak; that guard is replaced by the absence of the
+          // genuinely signed-out-only seat (the hero's "Already have an
+          // account?" sign-in line), and the stale-wording hunt stays
+          // inside the two CTA sections — the footer's "Create Video"
+          // product link is a different seat and stands.
           for (const section of ["landing-hero", "landing-final-cta"]) {
             const link = ctx.container.querySelector(`[data-testid="${section}"] a[href="/create"]`);
-            if (!link || !link.textContent.includes("Create Video")) throw new Error(`missing creation action: ${section}`);
+            if (!link || link.textContent.replace(/\s+/g, " ").trim() !== "Create your first video") throw new Error(`missing creation action: ${section}`);
+            const stale = [...ctx.container.querySelectorAll(`[data-testid="${section}"] button, [data-testid="${section}"] a`)].find((b) => b.textContent.replace(/\s+/g, " ").trim() === "Create Video");
+            if (stale) throw new Error(`a standalone "Create Video" button still stands: ${section}`);
           }
-          if (ctx.text().includes("Create your first video")) throw new Error("signed-out actions leaked into an authenticated view");
+          if (ctx.text().includes("Already have an account?")) throw new Error("signed-out actions leaked into an authenticated view");
         }
         if (!ctx.container.querySelector('[data-testid="landing-final-cta"] a[href="/demo-cta"]')) throw new Error("missing standalone editor action");
       } finally {
@@ -13878,6 +13891,13 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
   // #how-it-works section further down the page is untouched and
   // still stands; only the hero's jump button goes. The header's
   // own "How it works" nav link is a different seat and stands.
+  // Wording unified the same day: the signed-in face of this
+  // button used to read "Create Video", so this pin no longer
+  // accepts that label as the hero's button — the one button
+  // reads "Create your first video" in every auth face, and no
+  // standalone "Create Video" button stands in the hero. (The
+  // footer's "Create Video" product link is a different seat,
+  // outside the hero, and stands.)
   await check("the hero holds one button and no See how it works, while the how-it-works section stands", async (ctx) => {
     await mount(load("pages/Landing.jsx").default)(ctx);
     const hero = ctx.container.querySelector('[data-testid="landing-hero"]');
@@ -13888,8 +13908,12 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     if (hero.querySelector('a[href="#how-it-works"]')) {
       throw new Error("the hero still carries a #how-it-works jump link");
     }
-    if (!hero.textContent.includes("Create your first video") && !hero.textContent.includes("Create Video")) {
+    if (!hero.textContent.includes("Create your first video")) {
       throw new Error("the hero lost its one create button");
+    }
+    const staleHeroCta = [...hero.querySelectorAll("button, a")].find((b) => b.textContent.replace(/\s+/g, " ").trim() === "Create Video");
+    if (staleHeroCta) {
+      throw new Error("the hero still carries a standalone \"Create Video\" button — the wording is unified on \"Create your first video\"");
     }
     if (!ctx.container.querySelector('[data-testid="landing-how-it-works"]')) {
       throw new Error("the how-it-works section is gone — only its hero button was ordered removed");
@@ -13919,9 +13943,10 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     }
     // In the gate's no-auth mount the create CTA renders as its
     // /create link (AuthedOnly stands, UnauthedOnly hides); in a
-    // signed-out mount it is the sign-up button. Either face is
-    // the hero's one button.
-    const cta = [...hero.querySelectorAll("button, a")].find((b) => b.textContent.includes("Create your first video") || b.textContent.includes("Create Video"));
+    // signed-out mount it is the sign-up button. The wording is
+    // unified (Nov 29 2026), so either face reads "Create your
+    // first video" — that one label finds the hero's one button.
+    const cta = [...hero.querySelectorAll("button, a")].find((b) => b.textContent.includes("Create your first video"));
     if (!cta) throw new Error("the hero create button is missing");
     const rows = [...hero.querySelectorAll("div")].filter((d) => d.contains(cta) && d.className.split(/\s+/).includes("flex-col"));
     if (rows.length !== 1) throw new Error(`expected exactly one hero button row, found ${rows.length}`);

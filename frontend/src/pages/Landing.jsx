@@ -482,7 +482,7 @@ export default function Landing() {
                 size="lg"
                 className="w-full gap-2.5 px-9 sm:w-auto"
               >
-                <Link to="/create"><Sparkles className="h-4 w-4" /> Create Video</Link>
+                <Link to="/create"><Sparkles className="h-4 w-4" /> Create your first video</Link>
               </Button>
             </AuthedOnly>
           </div>
