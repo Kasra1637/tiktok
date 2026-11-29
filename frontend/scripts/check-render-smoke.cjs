@@ -6646,10 +6646,14 @@ async function main() {
     // resolution pair's own default-lit face is untouched: this
     // round changes the heading only. (E): PostKitSection's heading
     // gains an icon only where a caller passes headingIcon —
-    // HookSnap passes Share2, its card's own glyph; History and
-    // every other caller pass nothing and render exactly as
-    // before. The same round removes the HookSnap render, finish
-    // and post kit cards' descriptive lines.
+    // History and every other caller pass nothing and render
+    // exactly as before. HookSnap passed Share2 under this rule
+    // until Kasra removed the Post kit section from that page
+    // entirely (Nov 28 2026): the page renders no PostKitSection
+    // now, so the contract below pins the component's prop and
+    // HookSnap's absence instead. The same round removes the
+    // HookSnap render, finish and post kit cards' descriptive
+    // lines.
     const hookPanel = fs.readFileSync(path.join(SRC, "components/studio/HookRenderPanel.jsx"), "utf8");
     const genPanel = fs.readFileSync(path.join(SRC, "components/GenerationPanel.jsx"), "utf8");
     for (const [name, src] of [["HookRenderPanel", hookPanel], ["GenerationPanel", genPanel]]) {
@@ -6665,8 +6669,11 @@ async function main() {
       throw new Error("PostKitSection's heading does not take its icon from the headingIcon prop (ADR 0366)");
     }
     const cta = fs.readFileSync(path.join(SRC, "pages/HookCta.jsx"), "utf8");
-    if (!/headingIcon=\{Share2\}/.test(cta)) {
-      throw new Error("HookSnap does not pass its post kit heading icon (ADR 0366)");
+    // Kasra removed the Post kit section from HookSnap entirely
+    // (Nov 28 2026, superseding this round's HookSnap half of
+    // (E)): the page must not render PostKitSection at all now.
+    if (/PostKitSection/.test(cta) || /headingIcon=\{Share2\}/.test(cta)) {
+      throw new Error("HookSnap still renders the removed Post kit section (Nov 28 2026)");
     }
     const history = fs.readFileSync(path.join(SRC, "pages/GenerationHistory.jsx"), "utf8");
     if (/headingIcon/.test(history)) {
@@ -15866,9 +15873,13 @@ async function runHookCtaChecks() {
         }
         // The page's later cards stand from the moment the draft
         // exists: direction, the hook and the render. The finish
-        // and the post kit do NOT stand yet (Kasra's order,
-        // Nov 28 2026): no container, no heading, no placeholder
-        // — they render only once the generated video shows.
+        // does NOT stand yet (Kasra's order, Nov 28 2026): no
+        // container, no heading, no placeholder — it renders
+        // only once the generated video shows. The post kit does
+        // not stand either, and never will: its section is
+        // removed from the page entirely (Kasra's later order,
+        // Nov 28 2026), so the same absence assertion below now
+        // reads as a removal pin for it.
         for (const testid of [
           "hook-cta-direction-card",
           "hook-cta-hook-card",
@@ -16315,16 +16326,19 @@ async function runHookCtaChecks() {
     );
   });
 
-  await check("the HookSnap post kit stands only once the video shows — no caption preview before it (Nov 28 2026)", async (ctx) => {
-    // ADR 0353's caption preview lived in the Post kit card
-    // before the finish, written from the hook line on the card's
-    // own click; this pin used to walk that whole flow. Kasra's
-    // order (Nov 28 2026) hides the Post kit section entirely
-    // until the generated video shows — no container, no
-    // heading, no text — so no preview control stands before the
-    // finish and no preview call can be spent from this page
-    // state. The kit itself, once the video shows, is pinned by
-    // the sequence and returning-project checks below.
+  await check("the HookSnap post kit section never renders — it is off the page entirely (Nov 28 2026)", async (ctx) => {
+    // This pin used to walk the section's whole life: ADR 0353's
+    // caption preview before the finish, then Kasra's same-day
+    // order hiding the section until the generated video shows.
+    // His later order (Nov 28 2026, confirmed by name on a call)
+    // removes the Post kit section from HookSnap entirely — it
+    // renders in NO page state, not before the hook, not after
+    // it, and not once the video shows with a frozen kit on the
+    // row. The kit itself still exists where it always did: the
+    // backend writes it at completion and History shows it (the
+    // History pins below stand untouched); only this page's
+    // section is gone, and with it the caption preview control
+    // and its spend.
     const previewCalls = [];
     await inHookCta(
       ctx,
@@ -16348,12 +16362,44 @@ async function runHookCtaChecks() {
           throw new Error("the post kit section stands once a hook exists but before the video shows (Nov 28 2026)");
         }
         if (ctx.container.querySelector('[data-testid="hook-cta-caption-preview-button"]')) {
-          throw new Error("the caption preview button stands before the video shows (Nov 28 2026)");
+          throw new Error("the caption preview button stands on a page whose post kit section is removed (Nov 28 2026)");
         }
         // Writing the hook does NOT spend a preview call (ADR
-        // 0122) — and with the section hidden, nothing here can.
+        // 0122) — and with the section gone, nothing here can.
         if (previewCalls.length !== 0) {
           throw new Error("writing the hook spent a caption preview call on its own");
+        }
+      }
+    );
+    // The finished state: a completed render whose row carries
+    // its frozen kit — the state where the section stood until
+    // today. Demo + CTA still appears; the post kit never does.
+    // (The scenario mirrors the completed-project check below:
+    // the draft opened through its own link.)
+    const face = [{ asset_id: "a1", kind: "character_reference", label: "Founder face" }];
+    const doneGen = {
+      ...SEGMENT, id: "gen-hook-done", studio_project_id: "hook-cta-7", status: "completed",
+      post_kit: { caption: "A caption for the finished hook.", hashtags: ["#focus"], cover_text: "Cover" },
+    };
+    const hookedRow = hookRow({ id: "hook-cta-7", hook_line: HOOK, assets: face });
+    await inHookCta(
+      ctx,
+      {
+        getHookCtaProjects: async () => ({ projects: [hookedRow] }),
+        getStudioProject: async () => hookedRow,
+        getGenerations: async () => ({ generations: [doneGen] }),
+        getAssets: async () => ({ assets: [] }),
+      },
+      "?project=hook-cta-7",
+      async () => {
+        if (!ctx.container.querySelector('[data-testid="hook-cta-finish-card"]')) {
+          throw new Error("the Demo + CTA section did not stand on the finished render");
+        }
+        if (ctx.container.querySelector('[data-testid="hook-cta-post-kit"]')) {
+          throw new Error("the post kit section stands on the finished render — it is removed from the page (Nov 28 2026)");
+        }
+        if (ctx.container.querySelector('[data-testid="hook-cta-post-kit"] [data-testid="post-kit"]')) {
+          throw new Error("the frozen kit renders on HookSnap after the section's removal (Nov 28 2026)");
         }
       }
     );
@@ -16367,7 +16413,9 @@ async function runHookCtaChecks() {
     // Focus and the line under Shape are gone, and so is the
     // spoken-line subtitle inside the shared HookLineEditor. The
     // Focus pop-up's header wears the eyebrow face with the Focus
-    // icon, and the Caption preview label gains the Captions icon.
+    // icon. (The Caption preview label's Captions icon left with
+    // the whole Post kit section — Kasra's removal order, later
+    // Nov 28 2026; the tail below pins the section's absence.)
     const PREVIEW = "I quit replaying the whole day in my head and said it out loud instead — you?";
     await inHookCta(
       ctx,
@@ -16431,10 +16479,10 @@ async function runHookCtaChecks() {
           throw new Error("a Focus pop-up stands on the slider page (Nov 27 2026)");
         }
         // This tail used to read the caption preview's label in
-        // the post kit card; the whole Post kit section now
-        // stands only once the video shows (Kasra's order,
+        // the post kit card; the whole Post kit section is
+        // removed from the page entirely (Kasra's order, later
         // Nov 28 2026), so in this state — a hook, no video —
-        // the card is absent entirely.
+        // nothing of it stands, as in every other state.
         if (ctx.container.querySelector('[data-testid="hook-cta-post-kit"]')) {
           throw new Error("the post kit section stands before the video shows (Nov 28 2026)");
         }
@@ -17014,7 +17062,7 @@ async function runHookCtaChecks() {
     );
   });
 
-  await check("the Hook + CTA tour walks the page's six stages", async () => {
+  await check("the Hook + CTA tour walks the page's stages — and never the removed post kit (Nov 28 2026)", async () => {
     const { TOURS, getTourIdForPath } = load("lib/onboarding/tours.js");
     if (getTourIdForPath("/hook-cta") !== "hook-cta") {
       throw new Error("/hook-cta does not resolve to the hook-cta tour");
@@ -17029,11 +17077,16 @@ async function runHookCtaChecks() {
       "hook-editors",
       "hook-render-panel",
       "hook-cta-finish-card",
-      "hook-cta-post-kit",
     ]) {
       if (!targets.some((t) => t.includes(anchor))) {
         throw new Error(`the tour never visits ${anchor}`);
       }
+    }
+    // The post kit step left with its section (Kasra's removal
+    // order, Nov 28 2026): the tour must not point at a section
+    // the page no longer renders.
+    if (targets.some((t) => t.includes("hook-cta-post-kit"))) {
+      throw new Error("the tour still visits the removed post kit section (Nov 28 2026)");
     }
     // ADR 0118's fork-page split: the first step is the one anchor
     // that exists on a first-run page; the rest are optional so a
@@ -17096,14 +17149,16 @@ async function runHookCtaChecks() {
         if (ctx.container.querySelector("#review-hook_line")) {
           throw new Error("the last draft's hook field stands on a fresh visit (ADR 0329)");
         }
-        if (ctx.container.querySelector('[data-testid="platform-preview-video"]')) {
+        if (ctx.container.querySelector('[data-testid="hook-render-preview-video"]')) {
           throw new Error("the last draft's finished render is standing in the frame on a fresh visit");
         }
         // The fresh visit is unrendered, so Demo + CTA does not
         // stand at all (Kasra's order, Nov 28 2026 — this pin
         // used to read its "Render the hook above first"
         // placeholder here; the section, placeholder and all, is
-        // gone until the video shows). Post kit likewise.
+        // gone until the video shows). The post kit section is
+        // gone in every state — removed from the page entirely
+        // (Kasra's later order, Nov 28 2026).
         for (const testid of ["hook-cta-finish-card", "hook-cta-post-kit"]) {
           if (ctx.container.querySelector(`[data-testid="${testid}"]`)) {
             throw new Error(`the ${testid} section stands on a fresh, unrendered visit (Nov 28 2026)`);
@@ -17137,7 +17192,7 @@ async function runHookCtaChecks() {
         if (!opened || opened.value !== HOOK) {
           throw new Error("opening the draft from the list did not restore its hook line");
         }
-        if (!ctx.container.querySelector('[data-testid="platform-preview-video"]')) {
+        if (!ctx.container.querySelector('[data-testid="hook-render-preview-video"]')) {
           throw new Error("opening the draft from the list did not restore its finished render");
         }
         const gate = ctx.container.querySelector('[data-testid="hook-render-gate"]');
@@ -17942,7 +17997,7 @@ async function runHookCtaChecks() {
       async () => {
         // ADR 0287 (Kasra's order): the preview area stands only
         // once the render is done — before that, no frame at all.
-        if (ctx.container.querySelector('[data-testid="platform-preview"]')) {
+        if (ctx.container.querySelector('[data-testid="hook-render-preview"]')) {
           throw new Error("the preview area stands before any render exists");
         }
         if (ctx.container.querySelector("video")) {
@@ -17952,7 +18007,19 @@ async function runHookCtaChecks() {
     );
   });
 
-  await check("the render stage frames the finished hook and toggles its zones", async (ctx) => {
+  await check("the render stage frames the finished hook clean — no platform toggle, no zone lines, beside the controls (Nov 28 2026)", async (ctx) => {
+    // Kasra's order (Nov 28 2026, approved from his mock): the
+    // HookSnap preview is just the video in its frame — the
+    // TikTok/Instagram toggle and the dashed safe-zone bands
+    // PlatformPreview drew over the picture are gone from this
+    // page. (Create's render panel keeps its platform frame —
+    // its pins above stand untouched; this removal is scoped to
+    // HookSnap's render preview.) The finished video also stands
+    // BESIDE the controls now, not below everything: in the
+    // render layout it is the second column from 1024px, and on
+    // smaller screens the stack puts it first — both carried by
+    // the stylesheet rules scanned below, since jsdom reports
+    // zero-size boxes and cannot measure the columns itself.
     const face = [{ asset_id: "a1", kind: "character_reference", label: "Founder face" }];
     const done = { ...SEGMENT, id: "gen-hook-done", status: "completed" };
     await inHookCta(
@@ -17963,18 +18030,109 @@ async function runHookCtaChecks() {
       },
       "",
       async () => {
-        const video = ctx.container.querySelector('[data-testid="platform-preview-video"]');
-        if (!video) throw new Error("the finished hook is not playing in the phone frame");
+        const video = ctx.container.querySelector('[data-testid="hook-render-preview-video"]');
+        if (!video) throw new Error("the finished hook is not playing in its frame");
         if (!(video.getAttribute("src") || "").includes("/api/media/videos/")) {
           throw new Error("the frame is not playing the durable hook URL");
         }
-        const zones = ctx.container.querySelector('[data-testid="platform-preview-zones"]');
-        if (!zones || zones.dataset.platform !== "instagram") {
-          throw new Error("the frame does not open on the Instagram zones");
+        // The cleaned preview: no platform frame, no toggle, no
+        // zones anywhere on this page.
+        for (const gone of ["platform-preview", "platform-preview-zones", "platform-preview-platform-tiktok", "platform-preview-platform-instagram"]) {
+          if (ctx.container.querySelector(`[data-testid="${gone}"]`)) {
+            throw new Error(`the preview still carries ${gone} — the cleaned preview has no platform furniture (Nov 28 2026)`);
+          }
         }
-        await clickEl(ctx, ctx.container.querySelector('[data-testid="platform-preview-platform-tiktok"]'));
-        if (zones.dataset.platform !== "tiktok") {
-          throw new Error("the toggle did not switch the frame to the TikTok zones");
+        // Beside the controls: the preview aside stands in the
+        // render layout after the controls column.
+        const panel = ctx.container.querySelector('[data-testid="hook-render-panel"]');
+        const layout = panel && panel.querySelector(".hook-render-layout");
+        if (!layout) throw new Error("the render panel has no render layout wrapper");
+        const controls = layout.querySelector(".hook-render-controls");
+        const aside = layout.querySelector('[data-testid="hook-render-preview"]');
+        if (!controls || !aside) throw new Error("the render layout does not carry a controls column and a preview column");
+        if (controls.parentElement !== layout || aside.parentElement !== layout) {
+          throw new Error("the controls and the preview are not siblings in the render layout");
+        }
+        if (!(controls.compareDocumentPosition(aside) & 4)) {
+          throw new Error("the preview does not stand after the controls in the layout's order");
+        }
+        if (!aside.contains(video)) {
+          throw new Error("the finished video does not stand in the preview column");
+        }
+      }
+    );
+    const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
+    if (!/@media \(min-width: 1024px\) \{\s*\.hook-render-layout \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\) 300px;/.test(css)) {
+      throw new Error("the render layout does not take its beside-the-controls grid at desktop widths");
+    }
+    if (!/\.hook-render-preview \{\s*order: -1;/.test(css)) {
+      throw new Error("the preview does not stack first below desktop widths");
+    }
+  });
+
+  await check("the HookSnap render area wears the cards' inset, a pill progress bar and its own time pill (Nov 28 2026)", async (ctx) => {
+    // Kasra's order (Nov 28 2026, approved from his mock): the
+    // render area stood bare at full width while the sections
+    // above sit inside inset cards, so it read wider than the
+    // page. It now takes the same inset the cards carry — the
+    // .surface gutter (20px, 28px from 768px) as inline padding,
+    // carried by the .hook-render-area rule scanned below (jsdom
+    // reports zero-size boxes, so the token is pinned by name and
+    // value, not measured). The long flat progress bar becomes a
+    // rounded pill, and the elapsed time rides in its own small
+    // pill beside it instead of the plain "2:36 elapsed" text at
+    // the bar's end. The three steps and their words are
+    // unchanged.
+    const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
+    if (!/\.hook-render-area \{\s*padding-inline: 20px;/.test(css)) {
+      throw new Error("the render area does not carry the cards' 20px inset");
+    }
+    if (!/@media \(min-width: 768px\) \{\s*\.hook-render-area \{\s*padding-inline: 28px;/.test(css)) {
+      throw new Error("the render area does not take the cards' 28px inset from tablet up");
+    }
+    const face = [{ asset_id: "a1", kind: "character_reference", label: "Founder face" }];
+    // A live row carries no playable URL yet — with one, the
+    // progress block would honestly read the render as done.
+    const live = {
+      ...SEGMENT, id: "gen-hook-live", studio_project_id: "hook-cta-1", status: "generating",
+      video_url: null, r2_url: null, playback_url: null,
+    };
+    await inHookCta(
+      ctx,
+      {
+        createHookCtaProject: async () => hookRow({ id: "hook-cta-1", hook_line: HOOK, assets: face }),
+        getGenerations: async () => ({ generations: [live] }),
+      },
+      "",
+      async () => {
+        const panel = ctx.container.querySelector('[data-testid="hook-render-panel"]');
+        if (!panel || !panel.className.includes("hook-render-area")) {
+          throw new Error("the render panel does not wear the unified inset class");
+        }
+        const progress = ctx.container.querySelector('[data-testid="hook-render-progress"]');
+        if (!progress) throw new Error("the in-flight render shows no progress block");
+        const bar = progress.querySelector('[data-testid="hook-render-progress-bar"]');
+        if (!bar || bar.getAttribute("role") !== "progressbar") {
+          throw new Error("the progress bar is not the progressbar element");
+        }
+        if (!bar.className.includes("rounded-full") || /(^|\s)h-2(\s|$)/.test(bar.className)) {
+          throw new Error("the progress bar is still the long flat bar, not the rounded pill (Nov 28 2026)");
+        }
+        const pill = progress.querySelector('[data-testid="hook-render-elapsed"]');
+        if (!pill) throw new Error("the elapsed time has no pill of its own (Nov 28 2026)");
+        if (!/^\d+:\d{2}$/.test((pill.textContent || "").trim())) {
+          throw new Error(`the time pill reads "${pill.textContent}", expected the bare elapsed time`);
+        }
+        if (!pill.className.includes("rounded-full")) {
+          throw new Error("the elapsed time does not ride in a rounded pill");
+        }
+        if (/\d+:\d{2} elapsed/.test(progress.textContent || "")) {
+          throw new Error("the plain 'elapsed' text still stands at the bar's end (Nov 28 2026)");
+        }
+        for (const step of ["Sending your approved script", "Rendering your hook", "Saving your finished video"]) {
+          if (!(progress.textContent || "").includes(step)) {
+            throw new Error(`the progress steps lost "${step}" in the redesign`);
+          }
         }
       }
     );
@@ -18410,18 +18568,21 @@ async function runHookCtaChecks() {
     );
   });
 
-  await check("the HookSnap sections stand in order — photo above the render, post kit last", async (ctx) => {
+  await check("the HookSnap sections stand in order — photo above the render, Demo + CTA closes the page", async (ctx) => {
     // ADR 0355 (superseding ADR 0326's placement): Kasra reordered
     // the page — the presenter photo section stands above Render
-    // the hook, and Demo + CTA and the Post kit close the page.
-    // The first three sections keep their seats, and ADR 0326's
-    // other half stands untouched: the photo section lives outside
-    // the direction card, faces only. (Nov 28 2026: Demo + CTA and
-    // Post kit render only once the video shows — this project
-    // carries the harness's completed segment, so both stand in
-    // their closing seats here; their absence before the video
-    // shows is pinned by the draft, sequence and fresh-visit
-    // checks.)
+    // the hook, and Demo + CTA closes the page. The first three
+    // sections keep their seats, and ADR 0326's other half stands
+    // untouched: the photo section lives outside the direction
+    // card, faces only. (Nov 28 2026: Demo + CTA renders only once
+    // the video shows — this project carries the harness's
+    // completed segment, so it stands in its closing seat here;
+    // its absence before the video shows is pinned by the draft,
+    // sequence and fresh-visit checks. The Post kit section that
+    // used to close the page after it is removed entirely —
+    // Kasra's later order, Nov 28 2026 — so the order below ends
+    // at the finish card and the kit's testid is asserted absent
+    // by the removal pin above.)
     await inHookCta(
       ctx,
       {
@@ -18445,7 +18606,6 @@ async function runHookCtaChecks() {
           "template-photo",
           "hook-cta-render-card",
           "hook-cta-finish-card",
-          "hook-cta-post-kit",
         ];
         // querySelectorAll walks in document order, so the matched
         // testids read back the page's standing order directly.
@@ -18524,11 +18684,14 @@ async function runHookCtaChecks() {
         if (!bodyCollapsed(ctx, "hook-cta-render-card")) {
           throw new Error("the render section body stands open on a fresh draft, before its work exists");
         }
-        // Demo + CTA and Post kit do not stand at all on a fresh
-        // draft (Kasra's order, Nov 28 2026): no headline, no
-        // collapsed shell, no placeholder — this block used to
-        // read the finish body's "Render the hook above first"
-        // placeholder through the collapse.
+        // Demo + CTA does not stand at all on a fresh draft
+        // (Kasra's order, Nov 28 2026): no headline, no collapsed
+        // shell, no placeholder — this block used to read the
+        // finish body's "Render the hook above first" placeholder
+        // through the collapse. The post kit section stands in no
+        // state at all — removed from the page entirely (Kasra's
+        // later order, Nov 28 2026) — so its absence here is the
+        // removal pin, not the finish gate.
         for (const testid of ["hook-cta-finish-card", "hook-cta-post-kit"]) {
           if (ctx.container.querySelector(`[data-testid="${testid}"]`)) {
             throw new Error(`the ${testid} section stands on a fresh draft before any video exists (Nov 28 2026)`);
@@ -18611,10 +18774,12 @@ async function runHookCtaChecks() {
         // hook and the later two show only their headlines — the
         // hook waits for the place and wardrobe picks (ADR 0357),
         // not for the direction read settling behind the scenes.
-        // Demo + CTA and Post kit do not stand at all (Kasra's
-        // order, Nov 28 2026): they render only once the video
-        // shows, so "collapsed" is not their pre-video state —
-        // absence is.
+        // Demo + CTA does not stand at all (Kasra's order, Nov 28
+        // 2026): it renders only once the video shows, so
+        // "collapsed" is not its pre-video state — absence is.
+        // The post kit section is absent in every state: removed
+        // from the page entirely (Kasra's later order, Nov 28
+        // 2026), so the same loop below pins its removal too.
         for (const testid of ["hook-cta-hook-card", "template-photo", "hook-cta-render-card"]) {
           if (!bodyCollapsed(ctx, testid)) {
             throw new Error(`the ${testid} section stands open before any work is done`);
@@ -18640,9 +18805,10 @@ async function runHookCtaChecks() {
         // Step two: write the hook. The presenter photo opens.
         // The post kit used to open here too — its first work,
         // the caption preview, was written from the hook line
-        // alone (ADR 0353) — but the whole section now waits for
-        // the video (Kasra's order, Nov 28 2026), as does Demo +
-        // CTA: neither stands yet. The render still waits.
+        // alone (ADR 0353) — but the section is removed from the
+        // page entirely now (Kasra's order, later Nov 28 2026),
+        // and Demo + CTA still waits for the video: neither
+        // stands yet. The render still waits.
         await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-generate"]'));
         await act(async () => {});
         if (bodyCollapsed(ctx, "template-photo")) {
@@ -18670,8 +18836,11 @@ async function runHookCtaChecks() {
           throw new Error("the Demo + CTA section stands before the render finished (Nov 28 2026)");
         }
         // Step four: render the hook to completion. The finish
-        // appears open, and the post kit appears with the frozen
-        // kit.
+        // appears open. The post kit does NOT appear with it —
+        // the section is removed from the page entirely (Kasra's
+        // order, later Nov 28 2026), even though the finished row
+        // carries its frozen kit (doneGen above) exactly as the
+        // backend still writes it.
         const renderButton = ctx.container.querySelector('[data-testid="hook-render-generate"]');
         if (!renderButton) throw new Error("the render button did not render");
         await clickEl(ctx, renderButton);
@@ -18680,17 +18849,16 @@ async function runHookCtaChecks() {
           throw new Error("the Demo + CTA section did not open once the render finished");
         }
         // The appearance is an in-flow unlock, so it plays the
-        // Expand reveal (Kasra, Nov 28 2026: the two sections
-        // appear "with the new animation we made"): the finish
+        // Expand reveal (Kasra, Nov 28 2026: the section appears
+        // "with the new animation we made"): the finish
         // body rides the reveal's grow wrapper rather than
         // standing bare as a first-paint section does.
         const finishCard = ctx.container.querySelector('[data-testid="hook-cta-finish-card"]');
         if (!finishCard.querySelector(".section-reveal")) {
           throw new Error("the Demo + CTA section appeared without the unlock reveal (Nov 28 2026)");
         }
-        const kit = ctx.container.querySelector('[data-testid="hook-cta-post-kit"] [data-testid="post-kit"]');
-        if (!kit || !kit.textContent.includes(KIT.caption)) {
-          throw new Error("the finished render's post kit did not stand in the opened post kit section");
+        if (ctx.container.querySelector('[data-testid="hook-cta-post-kit"]')) {
+          throw new Error("the post kit section stands once the render finished — it is removed from the page (Nov 28 2026)");
         }
       }
     );
@@ -18725,7 +18893,12 @@ async function runHookCtaChecks() {
       "?project=hook-cta-7",
       async () => {
         // The cascade settles from state: every section whose
-        // work exists stands open, with its full content.
+        // work exists stands open, with its full content. The
+        // post kit section is not among them — it is removed
+        // from the page entirely (Kasra's order, later Nov 28
+        // 2026), so a complete project asserts its ABSENCE even
+        // though its row carries the frozen kit (doneGen above),
+        // which History still shows.
         for (const testid of [
           "hook-cta-setup-card",
           "hook-cta-direction-card",
@@ -18733,7 +18906,6 @@ async function runHookCtaChecks() {
           "template-photo",
           "hook-cta-render-card",
           "hook-cta-finish-card",
-          "hook-cta-post-kit",
         ]) {
           if (bodyCollapsed(ctx, testid)) {
             throw new Error(`the ${testid} section stands collapsed on a project whose work is complete`);
@@ -18743,12 +18915,11 @@ async function runHookCtaChecks() {
         if (!field || field.value !== HOOK) {
           throw new Error("the written hook does not stand in its editor");
         }
-        if (!ctx.container.querySelector('[data-testid="platform-preview-video"]')) {
+        if (!ctx.container.querySelector('[data-testid="hook-render-preview-video"]')) {
           throw new Error("the finished render does not stand in its frame");
         }
-        const kit = ctx.container.querySelector('[data-testid="hook-cta-post-kit"] [data-testid="post-kit"]');
-        if (!kit || !kit.textContent.includes(KIT.caption)) {
-          throw new Error("the finished kit's caption does not stand in the post kit section");
+        if (ctx.container.querySelector('[data-testid="hook-cta-post-kit"]')) {
+          throw new Error("the post kit section stands on a completed project — it is removed from the page (Nov 28 2026)");
         }
       }
     );
@@ -18915,13 +19086,18 @@ async function runHookCtaChecks() {
           "template-photo",
           "hook-cta-render-card",
           "hook-cta-finish-card",
-          "hook-cta-post-kit",
         ]) {
           const card = ctx.container.querySelector(`[data-testid="${testid}"]`);
           if (!card) throw new Error(`the ${testid} section did not render`);
           if (card.querySelector(".section-reveal") || card.className.includes("section-reveal-glow")) {
             throw new Error(`the ${testid} section carries the unlock reveal at first paint — it was never unlocked in this session`);
           }
+        }
+        // The post kit section is not a first-paint question at
+        // all — it renders in no state (Kasra's removal order,
+        // Nov 28 2026), reveal or otherwise.
+        if (ctx.container.querySelector('[data-testid="hook-cta-post-kit"]')) {
+          throw new Error("the post kit section renders at first paint — it is removed from the page (Nov 28 2026)");
         }
       }
     );

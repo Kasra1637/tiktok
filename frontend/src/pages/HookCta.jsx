@@ -3,11 +3,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   Briefcase,
-  Captions,
   Compass,
   Film,
   MapPin,
-  Share2,
   Shirt,
   Sparkles,
   Zap,
@@ -25,13 +23,11 @@ import HookLineEditor from "../components/studio/HookLineEditor";
 import HookRenderPanel from "../components/studio/HookRenderPanel";
 import VoiceModeControl from "../components/studio/VoiceModeControl";
 import HookPicksControl, { profileOutcomeLines, profileOutcomeMenuStale } from "../components/studio/HookPicksControl";
-import PostKitSection from "../components/PostKitSection";
 import { DemoCtaGenerationEditor } from "./DemoCtaStudio";
 import { useWizardDirections } from "./useWizardDirections";
 import { useTourEligibility } from "../components/onboarding/OnboardingProvider";
 import { api, getErrorMessage } from "../lib/api";
 import { signalSaved } from "../lib/saveSignal";
-import { BUSY_ETA_SECONDS } from "../lib/busyEta";
 import { sentenceCase } from "../lib/copyCase";
 import {
   describeEmptySelection,
@@ -566,38 +562,11 @@ export default function HookCta() {
     }
   };
 
-  // The caption preview (ADR 0353): the Post kit card's own click
-  // writes the caption from the hook line, long before the render
-  // finishes and the frozen kit arrives. Page state only — the
-  // server saves nothing — and the preview is keyed to the hook
-  // line it was written from, so an edited or regenerated line
-  // retires it instead of letting stale copy stand as current.
-  const [captionPreview, setCaptionPreview] = useState(null);
-  const [previewBusy, setPreviewBusy] = useState(false);
-  const [previewError, setPreviewError] = useState(null);
-  useEffect(() => {
-    setCaptionPreview(null);
-    setPreviewError(null);
-  }, [project?.id]);
-  const previewCaption = async () => {
-    if (!project || previewBusy) return;
-    const hookLineAtClick = String(editValue("hook_line", "") || "").trim();
-    setPreviewBusy(true);
-    setPreviewError(null);
-    try {
-      // The preview reads the SAVED row, as the hook does: flush
-      // pending edits first so it is written from the line on screen.
-      await savePicksRef.current?.();
-      const res = await api.previewHookCtaCaption(project.id);
-      const caption = String((res && res.caption) || "").trim();
-      if (!caption) throw new Error("The caption preview came back empty.");
-      setCaptionPreview({ caption, hookLine: hookLineAtClick });
-    } catch (err) {
-      setPreviewError(getErrorMessage(err));
-    } finally {
-      setPreviewBusy(false);
-    }
-  };
+  // The caption preview (ADR 0353) lived in the Post kit card;
+  // the card and the preview left the page together when Kasra
+  // removed the Post kit section entirely (Nov 28 2026). The
+  // preview endpoint itself is backend behavior and stands —
+  // this page simply has no caller for it anymore.
 
   const { approved, unapproved } = partitionProfiles(profiles);
   // The Hook + CTA tour's first-run state (ADR 0244, on ADR 0118's
@@ -634,28 +603,23 @@ export default function HookCta() {
   // proves the step was passed either way.
   // The presenter photo opens when a hook line exists; the render
   // opens when a presenter photo is attached; Demo + CTA opens
-  // when the render has finished. The post kit opens with the
-  // hook too: its first work, the caption preview, is written
-  // from the hook line alone (ADR 0353), and its frozen kit is
-  // the render's own artifact — nothing in it waits on the Demo
-  // + CTA export, which no page state records and nothing here
-  // requires. A section whose own content already exists (a
-  // photo attached, a finished render) stands open on that alone,
-  // so a returning project resolves open in sequence from state.
+  // when the render has finished. A section whose own content
+  // already exists (a photo attached, a finished render) stands
+  // open on that alone, so a returning project resolves open in
+  // sequence from state.
   //
-  // Nov 28 2026 (Kasra's order, superseding the two rules above
-  // for these sections): Demo + CTA and the Post kit do not
-  // stand at all until the render has finished — no card, no
-  // heading, no placeholder, no blank space; both render only
-  // on hookFinished. The post kit's open-on-the-hook rule and
-  // its caption preview (ADR 0353) wait behind the same gate
-  // now: the section's insides are unchanged, they simply have
-  // no standing place before the video shows. When the finish
-  // lands in the flow of work the two sections appear with the
-  // unlock reveal (revealOnAppear below, armed by this page's
-  // first interaction); a project that loads already finished
-  // shows them standing from the start, unanimated, as every
-  // section does at first paint.
+  // Nov 28 2026 (Kasra's order, superseding the rule above for
+  // this section): Demo + CTA does not stand at all until the
+  // render has finished — no card, no heading, no placeholder,
+  // no blank space; it renders only on hookFinished. When the
+  // finish lands in the flow of work the section appears with
+  // the unlock reveal (revealOnAppear below, armed by this
+  // page's first interaction); a project that loads already
+  // finished shows it standing from the start, unanimated, as
+  // every section does at first paint. The Post kit section
+  // that shared this gate left the page entirely under Kasra's
+  // later same-day order — it renders in no state now, and its
+  // caption preview (ADR 0353) went with it.
   const photoAttached = (project?.assets || []).some(
     (asset) => Boolean(asset) && asset.kind === "character_reference"
   );
@@ -666,13 +630,12 @@ export default function HookCta() {
   const presenterSectionOpen = hasHook || photoAttached;
   const renderSectionOpen = photoAttached || hookFinished;
   const finishSectionOpen = hookFinished;
-  const postKitSectionOpen = hasHook || hookFinished;
-  // The appear arm for the two finish-gated sections: the
+  // The appear arm for the finish-gated section: the
   // page's first interaction (a pick, a tap on Generate or
-  // Render) is what makes their later appearance an in-flow
+  // Render) is what makes its later appearance an in-flow
   // unlock worth animating. A page that loads with the video
-  // already on file never arms before they mount, so they stand
-  // at first paint exactly as they do today.
+  // already on file never arms before it mounts, so it stands
+  // at first paint exactly as it does today.
   const [pageArmed, setPageArmed] = useState(false);
   useEffect(() => {
     const arm = () => setPageArmed(true);
@@ -690,11 +653,6 @@ export default function HookCta() {
   // only), and it opens under this same gate with the same
   // unlock reveal, so the step still reads as one opening.
   const hookEditorsReveal = useUnlockReveal(!hookSectionOpen);
-  // The preview stands only while the line on screen is the line
-  // it was written from (ADR 0353).
-  const currentHookLine = String(editValue("hook_line", "") || "").trim();
-  const livePreview =
-    captionPreview && captionPreview.hookLine === currentHookLine ? captionPreview : null;
   // The steering picks (ADR 0247) ride the same draft edits as every
   // other pick on the page; changing one over a written hook marks
   // the line as predating them — the note in the picks control says
@@ -1124,89 +1082,6 @@ export default function HookCta() {
                   The export is saved beside the hook in History, ready to post as one
                   video — hook first, then your demo and call to action.
                 </p>
-              </div>
-            </SectionCard>
-          )}
-
-          {project && hookFinished && (
-            <SectionCard title="Post kit" icon={Share2} data-testid="hook-cta-post-kit" collapsed={!postKitSectionOpen} revealOnAppear={pageArmed}>
-              <div className="space-y-4">
-                {hookFinished ? (
-                  generation.post_kit ? (
-                    <PostKitSection
-                      headingIcon={Share2}
-                      postKit={generation.post_kit}
-                      generationId={generation.id}
-                      ttsText={
-                        editValue("voice_mode", "talking") === "silent"
-                          ? String(editValue("hook_line", "") || "").trim()
-                          : ""
-                      }
-                      onUpdated={(kit) =>
-                        setGeneration((current) =>
-                          current ? { ...current, post_kit: kit } : current
-                        )
-                      }
-                    />
-                  ) : (
-                    <p role="status" className="text-sm text-muted-foreground">
-                      The hook is finished — its post copy is being written and will appear
-                      here in a moment.
-                    </p>
-                  )
-                ) : (
-                  <div className="space-y-4">
-                    {/* ADR 0353: the caption alone can be previewed
-                        from the hook line, on this card's own click —
-                        nothing generates on its own. The preview is
-                        an early look, never the kit: the frozen kit
-                        above replaces it when the render completes. */}
-                    {hasHook && (
-                      <div className="space-y-3">
-                        {livePreview && (
-                          <div className="space-y-3" data-testid="hook-cta-caption-preview">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <GroupLabel icon={Captions}>Caption preview</GroupLabel>
-                              <span
-                                className="text-sm text-muted-foreground"
-                                data-testid="hook-cta-caption-preview-count"
-                              >
-                                {livePreview.caption.length} / 50–80
-                              </span>
-                            </div>
-                            <p className="break-words text-base leading-relaxed text-foreground/90">
-                              <span className="generated-highlight">{livePreview.caption}</span>
-                            </p>
-                          </div>
-                        )}
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={previewCaption}
-                          disabled={previewBusy}
-                          busy={previewBusy}
-                          etaSeconds={BUSY_ETA_SECONDS.postKit}
-                          data-testid="hook-cta-caption-preview-button"
-                        >
-                          {previewBusy
-                            ? "Writing the preview"
-                            : livePreview
-                              ? "Preview the caption again"
-                              : "Preview the caption"}
-                        </Button>
-                        {previewError && (
-                          <p
-                            className="text-sm text-destructive-text"
-                            role="alert"
-                            data-testid="hook-cta-caption-preview-error"
-                          >
-                            {previewError}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
               </div>
             </SectionCard>
           )}

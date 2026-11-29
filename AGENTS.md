@@ -538,6 +538,24 @@ One render path, single-pass video generation via OpenRouter.
   so they are picked before it is generated. Placement
   only: toggles, wiring and payload unchanged, and
   tailoring still starts only from the button's click.
+- Post kit section removed from HookSnap (Nov 28 2026,
+  Kasra's order): the section is off the page entirely —
+  no state renders it, and its caption preview (ADR
+  0353), the page's kit watch and the tour step went
+  with it. Backend behavior unchanged: the kit is still
+  written at render completion and History still shows
+  it; Demo + CTA's editor keeps its own kit as before.
+- Render area unified and cleaned (Nov 28 2026, Kasra's
+  order, approved from his mock): the HookSnap render
+  area takes the carded sections' inset (.hook-render-
+  area: the .surface gutter as inline padding), the
+  finished video stands beside the controls
+  (.hook-render-layout: preview first in the stack,
+  side column from 1024px), the progress bar is a
+  rounded pill with the elapsed time in its own pill,
+  and the preview is just the video in its frame — the
+  platform toggle and zone lines are gone from this
+  page only; Create keeps PlatformPreview whole.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no

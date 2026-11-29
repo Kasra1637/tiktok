@@ -187,13 +187,11 @@ export const TOURS = {
         body:
           "Attach your demo — a screen recording, or your app screens as a sequence of images — and your call to action. The export joins them onto the end of the hook and saves beside it in History: one feed-ready video.",
       },
-      {
-        target: '[data-testid="hook-cta-post-kit"]',
-        title: "Post copy comes with it",
-        optional: true,
-        body:
-          "When the render finishes, its post kit is written here — a caption that sells the watch and the hashtags for the post. The same kit rides with the render in History.",
-      },
+      // The "Post copy comes with it" step left with the Post kit
+      // section itself (Kasra's removal order, Nov 28 2026): the
+      // section is off the HookSnap page entirely, and the kit
+      // rides with the render in History, where the History tour
+      // already meets it.
     ],
   },
 

@@ -140,8 +140,10 @@ export function useUnlockReveal(collapsed, revealOnAppear = false) {
   //
   // `revealOnAppear` (Nov 28 2026) is for a section that does not
   // stand at all until its work exists — HookSnap's Demo + CTA
-  // and Post kit render only once the hook video shows (Kasra's
-  // order: no container, no heading, nothing before that). Such
+  // renders only once the hook video shows (Kasra's order: no
+  // container, no heading, nothing before that; the Post kit
+  // section that shared this treatment was removed from the page
+  // entirely later the same day). Such
   // a section has no collapsed state to flip from, so its host
   // arms the appearance itself: the host passes the flag only
   // when the appearance is an in-flow unlock (its own page has
