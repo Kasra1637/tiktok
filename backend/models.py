@@ -319,7 +319,8 @@ STUDIO_EDITABLE_FIELDS = STUDIO_TEXT_FIELDS + (
     "voice_mode",
     # The Hook + CTA hook picks (ADR 0247): the founder's focus (one
     # of the app profile's own outcome lines, stored verbatim) and
-    # shape ("auto", "question" or "statement"). Deliberately NOT
+    # shape ("question", "statement" or "command" since the App's
+    # choice removal, Nov 28 2026). Deliberately NOT
     # studio text fields, like voice_mode beside them: the picks
     # steer the next hook the founder generates — and its clearer-
     # hook rewrite — and never move the words already written. The
@@ -330,7 +331,7 @@ STUDIO_EDITABLE_FIELDS = STUDIO_TEXT_FIELDS + (
     "hook_focus",
     "hook_shape",
     # The Opening pick (Nov 27 2026) rides the same way as the shape
-    # beside it: a closed pick ("auto", "action" or "feeling"),
+    # beside it: a closed pick ("action", "feeling" or "reaction"),
     # validated in the update path, steering the next hook only.
     "hook_opening",
     # `cover_text` is editable but deliberately NOT a studio text field:
@@ -360,7 +361,10 @@ class CreateStudioProjectRequest(BaseModel):
     # story rows anymore, but existing rows keep the marker and History
     # reads it to show their saved story kits.
     kind: Literal["video", "story"] = "video"
-    camera_setup: Literal["auto", "handheld", "walking", "fixed"] = "auto"
+    # The camera pick's standing stops (the "auto" App's choice was
+    # removed Nov 28 2026): a fresh project rests on the first real
+    # pick, handheld.
+    camera_setup: Literal["handheld", "walking", "fixed"] = "handheld"
     content_angle_id: Optional[str] = ""
     template_id: Optional[str] = ""
     objective: Optional[str] = ""
@@ -376,7 +380,10 @@ class CreateStudioProjectRequest(BaseModel):
 
 class UpdateStudioProjectRequest(BaseModel):
     """Edit any draft field. Every field optional; only set fields change."""
-    camera_setup: Literal["auto", "handheld", "walking", "fixed"] = "auto"
+    # The camera pick is validated in the update path with a worded
+    # refusal (Nov 28 2026), the seat the other picks' refusals live
+    # in — so the field itself takes any string here.
+    camera_setup: Optional[str] = None
     content_angle_id: Optional[str] = None
     template_id: Optional[str] = None
     objective: Optional[str] = None

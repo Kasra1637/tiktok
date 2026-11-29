@@ -3341,45 +3341,65 @@ FOCUS_LINE_LIMIT = 6
 
 # The Hook + CTA hook picks (ADR 0247): the closed sets the founder
 # steers the hook with. The tone pick rides the project's tone
-# column, the shape pick its own; an unpicked tone is empty and an
-# unpicked shape is "auto" — both are the behavior the hook had
-# before the picks existed.
+# column, the shape pick its own. Until Nov 28 2026 each set also
+# carried the app's choice ("auto", and an empty tone) — the
+# behavior the hook had before the picks existed. Kasra ordered
+# the App's choice stop removed from every toggle that day, so
+# the sets below are the standing picks alone, and a value outside
+# them — a row still stored with the removed stop included —
+# heals to the first standing pick in the normalizers below, the
+# voiceover heal's pattern.
 HOOK_TONE_PICKS = ("plain", "warm", "bold")
-HOOK_SHAPE_PICKS = ("auto", "question", "statement", "command")
-HOOK_OPENING_PICKS = ("auto", "action", "feeling", "reaction")
+HOOK_SHAPE_PICKS = ("question", "statement", "command")
+HOOK_OPENING_PICKS = ("action", "feeling", "reaction")
 
 
 def _hook_shape_pick(project: dict) -> str:
-    """The project's shape pick, normalized: an unknown value reads
-    as "auto", so a row written by anything else steers nothing."""
-    shape = str((project or {}).get("hook_shape") or "auto").strip().lower()
-    return shape if shape in HOOK_SHAPE_PICKS else "auto"
+    """The project's shape pick, normalized: a value outside the
+    standing set — the removed "auto" included — reads as the
+    first standing pick, so a row still stored with the dead
+    value stands on Question, the pick its page shows."""
+    shape = str((project or {}).get("hook_shape") or "").strip().lower()
+    return shape if shape in HOOK_SHAPE_PICKS else HOOK_SHAPE_PICKS[0]
 
 
 def _hook_opening_pick(project: dict) -> str:
     """The project's opening pick, normalized the shape pick's way:
-    an unknown value reads as "auto", so a row written by anything
-    else steers nothing."""
-    opening = str((project or {}).get("hook_opening") or "auto").strip().lower()
-    return opening if opening in HOOK_OPENING_PICKS else "auto"
+    a value outside the standing set reads as the first standing
+    pick, Action."""
+    opening = str((project or {}).get("hook_opening") or "").strip().lower()
+    return opening if opening in HOOK_OPENING_PICKS else HOOK_OPENING_PICKS[0]
 
 
 def _hook_steering_block(project: dict, profile: dict) -> str:
-    """The founder's picks as prompt lines, or "" when nothing steers.
+    """The founder's picks as prompt lines.
 
-    One block, appended to the hook prompt only when at least one
-    pick is set — unpicked, the prompt stays byte-for-byte the one
-    generate_hook_line has always built (pinned in
-    test_hook_cta_api.py). The picks steer WITHIN the doctrine: the
-    goal still leads, the resolution still stays withheld, and the
-    budgets and the finished-sentence gate still bind — the shape
-    is enforced beside them in the validation loop, not just asked
-    for here.
+    One block, appended to the hook prompt. Until Nov 28 2026 the
+    block joined only when at least one pick was set — unpicked,
+    the prompt stayed byte-for-byte the one generate_hook_line had
+    always built. Kasra's App's choice removal ended the unpicked
+    state: every pick stands on a real choice, so the block always
+    joins, carrying the standing picks — a stored value the
+    profile or the sets no longer carry heals to the first
+    standing pick here, the same heal the read path applies, so
+    generation steers with the picks the page shows. The picks
+    steer WITHIN the doctrine: the goal still leads, the
+    resolution still stays withheld, and the budgets and the
+    finished-sentence gate still bind — the shape is enforced
+    beside them in the validation loop, not just asked for here.
     """
     project = project or {}
     lines = []
+    focus_lines = profile_focus_lines(profile)
     focus = " ".join(str(project.get("hook_focus") or "").split()).strip()
-    if focus and focus in profile_focus_lines(profile):
+    if focus not in focus_lines:
+        # The heal: an unpicked focus, or a stored line the
+        # profile no longer carries, reads as the first standing
+        # line — the pick the page shows in its place. A profile
+        # with no complete line offers no pick, and the focus
+        # steers nothing, exactly as it did before the removal.
+        focus = focus_lines[0] if focus_lines else ""
+    if focus:
         lines.append(
             f"- FOCUS: the founder picked the outcome this hook leads "
             f"with: \"{focus}\". The GOAL the hook opens with is this "
@@ -3388,12 +3408,7 @@ def _hook_steering_block(project: dict, profile: dict) -> str:
             "different outcome from the facts above."
         )
     tone = str(project.get("tone") or "").strip().lower()
-    if tone == "plain":
-        lines.append(
-            "- TONE: plain — the plainest everyday words, said flat "
-            "and true; no warmth added, no punch added."
-        )
-    elif tone == "warm":
+    if tone == "warm":
         lines.append(
             "- TONE: warm — gentle and kind in its word choice, like "
             "a friend who gets it; warmth in the words, never hype."
@@ -3402,6 +3417,15 @@ def _hook_steering_block(project: dict, profile: dict) -> str:
         lines.append(
             "- TONE: bold — direct and punchy, said with confidence; "
             "short, hard words and no hedging."
+        )
+    else:
+        # Plain — the standing first pick, and the heal for the
+        # removed empty stop (Nov 28 2026): an unpicked tone, or a
+        # value outside the set, stands on Plain, the pick the
+        # page shows.
+        lines.append(
+            "- TONE: plain — the plainest everyday words, said flat "
+            "and true; no warmth added, no punch added."
         )
     shape = _hook_shape_pick(project)
     if shape == "question":

@@ -773,28 +773,30 @@ WALKING_STARTING_SHOT_SILENT = (
 )
 
 
-# The camera pick's four stops (Nov 27 2026: every fixed setting toggle
-# carries exactly four real choices). "auto" is the pick as stored; it is
-# never a setup a prompt may carry — resolve_camera_setup turns it into a
-# concrete setup before any prompt is built.
-CAMERA_SETUPS = ("auto", "handheld", "walking", "fixed")
+# The camera pick's stops (Nov 27 2026: four, including an "auto"
+# App's choice; Nov 28 2026, Kasra's App's choice removal: three —
+# the standing real picks alone). A pick is never a setup a prompt
+# may carry until resolve_camera_setup has turned it into a
+# concrete setup.
+CAMERA_SETUPS = ("handheld", "walking", "fixed")
 
 
 def resolve_camera_setup(pick, angle=None) -> str:
     """Resolve a stored camera pick to the concrete setup a prompt carries.
 
-    "auto" (and anything unset or unknown) resolves per angle: the angle's
-    own camera direction wins when the angle carries one, else handheld.
-    Every other pick resolves to itself. Fixed stays exactly what it was —
-    the indoor-only chain keys off the resolved value, unchanged.
+    A standing pick resolves to itself. Anything else — unset,
+    unknown, or the removed "auto" — heals to handheld, the first
+    standing pick. While the App's choice stop stood, "auto"
+    resolved per angle (the angle's own camera direction won);
+    that delegation died with the stop, so the angle no longer
+    steers a healed pick — the `angle` parameter stands for the
+    callers that still pass it and is deliberately unread. Fixed
+    stays exactly what it was — the indoor-only chain keys off
+    the resolved value, unchanged.
     """
     value = str(pick or "").strip().lower()
-    if value in ("handheld", "walking", "fixed"):
+    if value in CAMERA_SETUPS:
         return value
-    angle = angle if isinstance(angle, dict) else {}
-    own = str(angle.get("camera_setup") or "").strip().lower()
-    if own in ("handheld", "walking", "fixed"):
-        return own
     return "handheld"
 
 

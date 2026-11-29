@@ -18,6 +18,11 @@ async function mount(props = {}) {
   await act(async () => {
     root.render(
       <HookPicksControl
+        // The legacy stored values on purpose: an unpicked focus
+        // and tone and a shape stored "auto" — the state a project
+        // from before the App's choice removal (Nov 28 2026)
+        // arrives in. The control heals each to its first standing
+        // pick, which is what the pick tests below assert.
         focusOptions={OUTCOMES}
         focus=""
         tone=""
@@ -156,17 +161,23 @@ describe("HookPicksControl", () => {
     await view.unmount();
   });
 
-  test("renders the three picks, each on the app's choice by default", async () => {
+  test("renders the three picks, each standing on its first pick", async () => {
+    // The App's choice removal (Nov 28 2026, Kasra's order): no
+    // toggle offers the removed stop — the mount's legacy values
+    // (unpicked tone, "auto" shape, unpicked focus) heal to the
+    // first standing picks, and the removed stops' testids do
+    // not exist.
     const view = await mount();
     const focus = view.q("hook-picks-focus");
     expect(focus).not.toBeNull();
-    expect(focus.textContent).toContain("Let the app choose");
-    expect(view.q("hook-picks-tone-auto").getAttribute("aria-pressed")).toBe("true");
-    expect(view.q("hook-picks-tone-plain").getAttribute("aria-pressed")).toBe("false");
+    expect(focus.textContent).toContain(OUTCOMES[0]);
+    expect(focus.textContent).not.toContain("Let the app choose");
+    expect(view.q("hook-picks-tone-auto")).toBeNull();
+    expect(view.q("hook-picks-tone-plain").getAttribute("aria-pressed")).toBe("true");
     expect(view.q("hook-picks-tone-warm").getAttribute("aria-pressed")).toBe("false");
     expect(view.q("hook-picks-tone-bold").getAttribute("aria-pressed")).toBe("false");
-    expect(view.q("hook-picks-shape-auto").getAttribute("aria-pressed")).toBe("true");
-    expect(view.q("hook-picks-shape-question").getAttribute("aria-pressed")).toBe("false");
+    expect(view.q("hook-picks-shape-auto")).toBeNull();
+    expect(view.q("hook-picks-shape-question").getAttribute("aria-pressed")).toBe("true");
     expect(view.q("hook-picks-shape-statement").getAttribute("aria-pressed")).toBe("false");
     expect(view.q("hook-picks-stale-note")).toBeNull();
     await view.unmount();
@@ -178,7 +189,9 @@ describe("HookPicksControl", () => {
     await act(async () => { focus.click(); });
     const scope = focus.closest(".app-select") || view.container;
     const values = [...scope.querySelectorAll('[role="option"]')].map((o) => o.dataset.value);
-    expect(values).toEqual(["", ...OUTCOMES]);
+    // The standing lines alone (Nov 28 2026): the menu's old
+    // first row — the empty app's-choice value — is gone.
+    expect(values).toEqual([...OUTCOMES]);
     await view.unmount();
   });
 
@@ -212,18 +225,23 @@ describe("HookPicksControl", () => {
 
   test("the slider form renders four sliders, Focus first among them", async () => {
     // Focus stands in the pick row as its first group (Kasra's
-    // order, Nov 27 2026) — four sliders on one line.
+    // order, Nov 27 2026) — four sliders on one line. Every knob
+    // rests on its first stop (Nov 28 2026): the mount's legacy
+    // values heal — focus to the first line, tone to Plain,
+    // shape to Question, opening to Action — and each slider's
+    // one name line names that first pick.
     const onOpeningChange = jest.fn();
     const view = await mount({ picksAsSliders: true, opening: "auto", onOpeningChange });
+    const firstNames = {
+      focus: OUTCOMES[0], tone: "Plain", shape: "Question", opening: "Action",
+    };
     for (const key of ["focus", "tone", "shape", "opening"]) {
       expect(view.q(`hook-picks-${key}-slider`)).not.toBeNull();
       const knob = view.q(`hook-picks-${key}-knob`);
       expect(knob).not.toBeNull();
       expect(knob.getAttribute("role")).toBe("slider");
       expect(knob.getAttribute("aria-valuenow")).toBe("0");
-      expect(view.q(`hook-picks-${key}-value`).textContent).toBe(
-        key === "focus" ? "Let the app choose" : "App's choice"
-      );
+      expect(view.q(`hook-picks-${key}-value`).textContent).toBe(firstNames[key]);
     }
     // The unified face (Nov 27 2026): no stop-names row stands
     // under any slider — only the one pick-name line, asserted
@@ -240,27 +258,34 @@ describe("HookPicksControl", () => {
 
   test("the slider form caps the Focus stops at four standing (Nov 27 2026)", async () => {
     // Kasra's 3–4 range rule: the Focus slider's standing stops
-    // are the app's choice plus the first three complete lines;
-    // a chosen line outside them takes the fourth seat. The
-    // option list itself (the pop-up form's menu) keeps every
-    // line — profileOutcomeLines' six-line cap above stands.
+    // are the first four complete lines (the app's-choice stop
+    // that used to lead them was removed Nov 28 2026); a chosen
+    // line outside them takes the fourth seat. The option list
+    // itself (the pop-up form's menu) keeps every line —
+    // profileOutcomeLines' six-line cap above stands.
     const lines = ["Line one", "Line two", "Line three", "Line four", "Line five"];
     const stopsOf = (view) =>
       [...view.container.querySelectorAll('[data-testid="hook-picks-focus-slider"] .pick-slider-stop')]
         .map((b) => b.dataset.value);
     const plain = await mount({ picksAsSliders: true, focusOptions: lines, focus: "" });
-    expect(stopsOf(plain)).toEqual(["", "Line one", "Line two", "Line three"]);
+    expect(stopsOf(plain)).toEqual(["Line one", "Line two", "Line three", "Line four"]);
+    // Unpicked, the knob stands on the first line — the heal.
+    expect(plain.q("hook-picks-focus-knob").getAttribute("aria-valuenow")).toBe("0");
+    expect(plain.q("hook-picks-focus-value").textContent).toBe("Line one");
     await plain.unmount();
     const chosen = await mount({ picksAsSliders: true, focusOptions: lines, focus: "Line five" });
-    expect(stopsOf(chosen)).toEqual(["", "Line one", "Line two", "Line five"]);
+    expect(stopsOf(chosen)).toEqual(["Line one", "Line two", "Line three", "Line five"]);
     expect(chosen.q("hook-picks-focus-knob").getAttribute("aria-valuenow")).toBe("3");
     expect(chosen.q("hook-picks-focus-value").textContent).toBe("Line five");
     await chosen.unmount();
   });
 
-  test("a saved focus the profile no longer carries reads as the app's choice", async () => {
+  test("a saved focus the profile no longer carries reads as the first standing line", async () => {
+    // The heal (Nov 28 2026): the dropped line's seat is taken by
+    // the first line the profile still carries — the pick the
+    // page shows, and the one generation steers with.
     const view = await mount({ focus: "An outcome the profile dropped" });
-    expect(view.q("hook-picks-focus").textContent).toContain("Let the app choose");
+    expect(view.q("hook-picks-focus").textContent).toContain(OUTCOMES[0]);
     await view.unmount();
   });
 

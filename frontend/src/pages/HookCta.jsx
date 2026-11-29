@@ -170,9 +170,13 @@ function isHookCtaProject(project) {
 // (ADR 0262): no hook and no script, no strategy, no photo attached,
 // and every pick the page offers still at its create-time value —
 // the voice on talking (Kasra's order, Nov 27 2026: the left stop
-// is the default; ADR 0248's silent start superseded), the length
-// at the create's 5
-// seconds, no place, wardrobe, focus or tone chosen. A render cannot
+// is the default; ADR 0248's silent start superseded), the tone on
+// plain, the shape a question and the opening an action (the first
+// stops since the App's choice removal, Nov 28 2026 — a draft that
+// stands on them, whether it was created onto them or picked back
+// to them, is untouched in every way this page can tell), the
+// length at the create's 5 seconds, no place, wardrobe or focus
+// chosen. A render cannot
 // hide behind these fields either: a render needs a hook, and a
 // hook writes the line, the strategy and the script version. Such a
 // row is indistinguishable from a brand-new draft, so it is the one
@@ -192,10 +196,10 @@ function isUntouchedHookCtaDraft(project) {
     !(project.assets || []).length &&
     !String(project.location || "").trim() &&
     !String(project.visual_direction || "").trim() &&
-    !String(project.tone || "").trim() &&
+    (project.tone || "plain") === "plain" &&
     !String(project.hook_focus || "").trim() &&
-    (project.hook_shape || "auto") === "auto" &&
-    (project.hook_opening || "auto") === "auto" &&
+    (project.hook_shape || "question") === "question" &&
+    (project.hook_opening || "action") === "action" &&
     (project.voice_mode || "") === "talking" &&
     Number(project.duration_seconds || 5) === 5
   );
@@ -448,9 +452,10 @@ export default function HookCta() {
   // The picked app's full profile, read for its outcome lines: the
   // profiles list is a trimmed picker projection without them, so
   // the focus pick's options (ADR 0247) come from this detail read.
-  // A failed read leaves the focus on the app's choice — the tone
-  // and shape picks do not depend on it — rather than failing the
-  // page over one control's options (the drafts read's rule).
+  // A failed read leaves the focus without options — the control
+  // then renders no Focus slider at all, and the tone and shape
+  // picks do not depend on it — rather than failing the page over
+  // one control's options (the drafts read's rule).
   const [profileDetail, setProfileDetail] = useState(null);
   useEffect(() => {
     setProfileDetail(null);
@@ -475,9 +480,9 @@ export default function HookCta() {
   // layer onto the profile from its stored facts and the returned
   // profile becomes the detail read, so the pick's options are the
   // fresh lines at once. A pick the new layer no longer carries
-  // reads as the app's choice, the same as any line a profile stops
-  // carrying (ADR 0247). The failure is the refresh's own line,
-  // beside the control that asked.
+  // reads as the first standing line, the same as any line a
+  // profile stops carrying (ADR 0247). The failure is the
+  // refresh's own line, beside the control that asked.
   const [focusRefreshing, setFocusRefreshing] = useState(false);
   const [focusRefreshError, setFocusRefreshError] = useState("");
   const refreshFocusOutcomes = async () => {
@@ -895,7 +900,8 @@ export default function HookCta() {
                 {/* The steering picks (ADR 0247) stand above the
                     generate action they steer: the focus, tone,
                     shape and opening the hook is written with, each
-                    defaulting to the app's own choice. On this page
+                    standing on its first pick (the App's choice
+                    stop was removed Nov 28 2026). On this page
                     the tone, shape and opening stand as drag
                     sliders (Kasra's order, Nov 27 2026). */}
                 <HookPicksControl
@@ -906,12 +912,12 @@ export default function HookCta() {
                   focusRefreshAsLink
                   focusRefreshing={focusRefreshing}
                   focusRefreshError={focusRefreshError}
-                  tone={editValue("tone", "")}
-                  onToneChange={(value) => changePick("tone", value, { omitDefault: true, fallback: "" })}
-                  shape={editValue("hook_shape", "auto")}
-                  onShapeChange={(value) => changePick("hook_shape", value, { omitDefault: true, fallback: "auto" })}
-                  opening={editValue("hook_opening", "auto")}
-                  onOpeningChange={(value) => changePick("hook_opening", value, { omitDefault: true, fallback: "auto" })}
+                  tone={editValue("tone", "plain")}
+                  onToneChange={(value) => changePick("tone", value, { omitDefault: true, fallback: "plain" })}
+                  shape={editValue("hook_shape", "question")}
+                  onShapeChange={(value) => changePick("hook_shape", value, { omitDefault: true, fallback: "question" })}
+                  opening={editValue("hook_opening", "action")}
+                  onOpeningChange={(value) => changePick("hook_opening", value, { omitDefault: true, fallback: "action" })}
                   picksAsSliders
                   hasHook={hasHook}
                   focusStale={focusMenuStale}

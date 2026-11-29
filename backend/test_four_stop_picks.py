@@ -17,6 +17,19 @@ choices. The new stops under test:
     (TikTok itself offers a voiceover) — Voice stands on three
     stops, and the legacy heal for projects still stored with the
     dead value is pinned at the bottom of this file.
+
+The App's choice removal (Nov 28 2026, Kasra's order — "REMOVE
+App's choice AS SELECTION FOR TOGGLES"): the "auto" stop the
+four-stop round added to Voice, Camera, Shape and Opening, the
+tone's empty stop and the Focus "Let the app choose" stop are
+all removed as selections. Every toggle opens on a real pick:
+Voice stands on two stops (Character talks / Character stays
+silent — both real, no third invented), Camera, Shape and
+Opening on three, Tone on three. A project still stored with a
+removed value heals on read to the first standing pick — the
+voiceover heal's pattern — and the removed values no longer
+save. The heals and refusals are pinned at the bottom of this
+file (TestAppsChoiceRemoval).
 """
 import asyncio
 import importlib
@@ -181,12 +194,15 @@ class TestTheSetsCarryFourStops:
         import ai_service
         import generation_planning
         import server
-        assert ai_service.HOOK_SHAPE_PICKS == ("auto", "question", "statement", "command")
-        assert ai_service.HOOK_OPENING_PICKS == ("auto", "action", "feeling", "reaction")
-        assert generation_planning.CAMERA_SETUPS == ("auto", "handheld", "walking", "fixed")
-        # Voice stands on three stops since the Voiceover removal
-        # (Nov 27 2026) — the other three sets carry four.
-        assert server.VOICE_MODES == ("auto", "talking", "silent")
+        # The App's choice removal (Nov 28 2026, Kasra's order):
+        # the "auto" stop is gone from every set — Shape, Opening
+        # and Camera stand on their three real picks, and Voice
+        # on its two (Kasra was told Voice drops to two and did
+        # not object; no third stop is invented to fill a range).
+        assert ai_service.HOOK_SHAPE_PICKS == ("question", "statement", "command")
+        assert ai_service.HOOK_OPENING_PICKS == ("action", "feeling", "reaction")
+        assert generation_planning.CAMERA_SETUPS == ("handheld", "walking", "fixed")
+        assert server.VOICE_MODES == ("talking", "silent")
 
 
 # ------------------------------------------------------- shape: command
@@ -200,10 +216,16 @@ class TestCommandShape:
         assert "imperative" in block
         assert "dare" in block
 
-    def test_a_command_pick_normalizes_and_unknown_reads_auto(self):
+    def test_a_command_pick_normalizes_and_unknown_heals_to_the_first_pick(self):
         import ai_service
         assert ai_service._hook_shape_pick({"hook_shape": "command"}) == "command"
-        assert ai_service._hook_shape_pick({"hook_shape": "bogus"}) == "auto"
+        # The App's choice removal (Nov 28 2026): the removed
+        # "auto" — and anything unknown — reads as the first
+        # standing pick, the voiceover heal's pattern, so a row
+        # still stored with the dead value stands on Question.
+        assert ai_service._hook_shape_pick({"hook_shape": "bogus"}) == "question"
+        assert ai_service._hook_shape_pick({"hook_shape": "auto"}) == "question"
+        assert ai_service._hook_shape_pick({}) == "question"
 
     def test_a_first_person_reply_is_charged_and_corrected(self, monkeypatch):
         import ai_service
@@ -250,9 +272,14 @@ class TestReactionOpening:
 
     def test_the_hook_prompt_carries_the_reaction_pick(self, monkeypatch):
         import ai_service
+        # The fixture stands on the Statement shape pick: since
+        # the App's choice removal (Nov 28 2026) an unpicked shape
+        # stands on Question, whose gate would charge this test's
+        # statement reply — the shape is not this test's subject.
         calls = _stub_chat(monkeypatch, [_hook_reply()])
         _run(ai_service.generate_hook_line(
-            _hook_project(hook_opening="reaction"), PROFILE_FACTS))
+            _hook_project(hook_opening="reaction", hook_shape="statement"),
+            PROFILE_FACTS))
         assert "OPENING: reaction" in calls[0]["prompt"]
         assert ai_service._hook_opening_pick({"hook_opening": "reaction"}) == "reaction"
 
@@ -266,12 +293,20 @@ class TestCameraResolution:
         assert generation_planning.resolve_camera_setup("") == "handheld"
         assert generation_planning.resolve_camera_setup(None) == "handheld"
 
-    def test_auto_resolves_to_the_angles_own_direction(self):
+    def test_the_removed_auto_pick_heals_to_handheld_even_with_an_angle(self):
+        # The App's choice removal (Nov 28 2026): "auto" resolved
+        # per angle while the stop stood — the angle's own setup
+        # won. The stop is gone, so the dead value heals flat to
+        # the first standing pick, Handheld selfie (auto's own
+        # fallback), and an angle direction no longer overrides
+        # it. Named difference: a project still stored "auto"
+        # whose angle carries its own setup now renders handheld
+        # instead of the angle's setup.
         import generation_planning
         angle = {"camera_setup": "fixed"}
-        assert generation_planning.resolve_camera_setup("auto", angle) == "fixed"
+        assert generation_planning.resolve_camera_setup("auto", angle) == "handheld"
         angle = {"camera_setup": "walking"}
-        assert generation_planning.resolve_camera_setup("auto", angle) == "walking"
+        assert generation_planning.resolve_camera_setup("auto", angle) == "handheld"
 
     def test_explicit_picks_resolve_to_themselves(self):
         import generation_planning
@@ -336,11 +371,19 @@ class TestVoiceResolution:
         assert api.resolve_voice_mode(None) == "talking"
         assert api.resolve_voice_mode("bogus") == "talking"
 
-    def test_auto_resolves_silent_from_an_angle_or_profile_direction(self, api):
+    def test_the_removed_auto_pick_heals_to_talking_over_a_silent_direction(self, api):
+        # The App's choice removal (Nov 28 2026): while the stop
+        # stood, "auto" delegated — an angle or profile carrying
+        # a silent direction resolved the render silent. The stop
+        # is gone, so the dead value heals flat to the first
+        # standing pick, talking, the voiceover heal's pattern.
+        # Named difference: a project still stored "auto" whose
+        # angle or profile carries a silent direction now talks;
+        # only the founder's explicit silent pick renders silent.
         assert api.resolve_voice_mode(
-            "auto", angle={"voice_delivery": "silent"}) == "silent"
+            "auto", angle={"voice_delivery": "silent"}) == "talking"
         assert api.resolve_voice_mode(
-            "auto", profile={"voice_mode": "silent"}) == "silent"
+            "auto", profile={"voice_mode": "silent"}) == "talking"
 
     def test_explicit_picks_resolve_to_themselves(self, api):
         for pick in ("talking", "silent"):
@@ -364,10 +407,22 @@ class TestPickValidation:
     def test_the_new_voice_stops_save(self, api):
         from models import UpdateStudioProjectRequest
         project, _ = _hook_cta(api, "Four Stop Voice Saves")
-        for value in ("auto", "talking", "silent"):
+        for value in ("talking", "silent"):
             out = _run(api.update_studio_project(
                 project["id"], UpdateStudioProjectRequest(voice_mode=value), ANON))
             assert out["voice_mode"] == value
+
+    def test_the_removed_auto_voice_stop_no_longer_saves(self, api):
+        # The App's choice removal (Nov 28 2026): the dead value
+        # is refused at the API like the removed voiceover stop —
+        # only a row already stored with it heals.
+        from models import UpdateStudioProjectRequest
+        project, _ = _hook_cta(api, "Auto Voice No Longer Saves")
+        with pytest.raises(HTTPException) as exc:
+            _run(api.update_studio_project(
+                project["id"], UpdateStudioProjectRequest(voice_mode="auto"), ANON))
+        assert exc.value.status_code == 400
+        assert "auto" not in exc.value.detail
 
     def test_the_removed_voiceover_stop_no_longer_saves(self, api):
         # The Voiceover removal (Nov 27 2026): the dead value is
@@ -387,9 +442,11 @@ class TestPickValidation:
             _run(api.update_studio_project(
                 project["id"], UpdateStudioProjectRequest(voice_mode="loud"), ANON))
         assert exc.value.status_code == 400
-        # The refusal names the three standing stops (Nov 27 2026)
-        # — the removed voiceover stop is not among them.
+        # The refusal names the standing stops — neither removed
+        # stop (voiceover, Nov 27 2026; the app's choice, Nov 28
+        # 2026) is among them.
         assert "voiceover" not in exc.value.detail
+        assert "app's choice" not in exc.value.detail
         assert "talking" in exc.value.detail
 
     def test_the_new_shape_and_opening_stops_save(self, api):
@@ -402,24 +459,35 @@ class TestPickValidation:
             project["id"], UpdateStudioProjectRequest(hook_opening="reaction"), ANON))
         assert out["hook_opening"] == "reaction"
 
-    def test_a_fresh_wizard_project_opens_on_the_apps_choice_camera(self, api):
+    def test_a_fresh_wizard_project_opens_on_handheld(self, api):
+        # The App's choice removal (Nov 28 2026): a fresh project
+        # rests on the first real pick — the create default is
+        # handheld now, where the four-stop round's fresh project
+        # opened on the app's choice ("auto").
         from models import CreateStudioProjectRequest
         profile = _profile(api, "Four Stop Camera Fresh")
         wizard = _run(api.create_studio_project(payload=CreateStudioProjectRequest(
             brand_profile_id=profile["id"]), user_id=ANON))
-        assert wizard["camera_setup"] == "auto"
+        assert wizard["camera_setup"] == "handheld"
 
     def test_the_camera_stops_save_and_bogus_values_are_refused(self, api):
         from models import CreateStudioProjectRequest, UpdateStudioProjectRequest
         profile = _profile(api, "Four Stop Camera Saves")
         wizard = _run(api.create_studio_project(payload=CreateStudioProjectRequest(
             brand_profile_id=profile["id"]), user_id=ANON))
-        for value in ("walking", "fixed", "handheld", "auto"):
+        for value in ("walking", "fixed", "handheld"):
             out = _run(api.update_studio_project(
                 wizard["id"], UpdateStudioProjectRequest(camera_setup=value), ANON))
             assert out["camera_setup"] == value
-        with pytest.raises(Exception):
-            UpdateStudioProjectRequest(camera_setup="orbit")
+        # The removed "auto" and any bogus value are refused in
+        # words at the update path (Nov 28 2026) — the refusal
+        # moved there from the request model's Literal, the same
+        # seat the other picks' refusals live in.
+        for value in ("auto", "orbit"):
+            with pytest.raises(HTTPException) as exc:
+                _run(api.update_studio_project(
+                    wizard["id"], UpdateStudioProjectRequest(camera_setup=value), ANON))
+            assert exc.value.status_code == 400
 
 
 # --------------------------------------- submit: the legacy heal
@@ -513,16 +581,24 @@ class TestVoiceSubmit:
             (generation["id"],)))
         assert row["voice_mode"] == "talking"
 
-    def test_an_auto_hook_resolves_to_talking_at_submit(self, api, monkeypatch):
-        from models import GenerateHookRequest, UpdateStudioProjectRequest
-        project = _ready_hook(api, monkeypatch, "Four Stop Auto Submit")
-        _run(api.update_studio_project(
-            project["id"], UpdateStudioProjectRequest(voice_mode="auto"), ANON))
+    def test_a_stored_auto_hook_heals_to_talking_at_submit(self, api, monkeypatch):
+        # The App's choice removal (Nov 28 2026): the API refuses
+        # "auto" now, so the stored value is written directly, the
+        # voiceover heal's test shape — the row reads back as
+        # talking and submits as a talking render, and its
+        # generations row records the healed mode.
+        from models import GenerateHookRequest
+        project = _ready_hook(api, monkeypatch, "Stored Auto Submit Heal")
+        _run(api._execute(
+            "UPDATE studio_projects SET voice_mode = 'auto' WHERE id = ?",
+            (project["id"],)))
+        read = _run(api.get_studio_project(project["id"], ANON))
+        assert read["voice_mode"] == "talking"
         calls = _mock_submit(api, monkeypatch)
         _silence_poster(api, monkeypatch)
         generation = _run(api.generate_hook_cta(
             project["id"], GenerateHookRequest(), ANON))
-        # Auto resolved to talking; its audio request resolves off for
+        # Healed to talking; its audio request resolves off for
         # the same Nov 28 2026 reason as the heal case above.
         assert calls[0]["generate_audio"] is False
         assert "VOICEOVER PERFORMANCE" not in calls[0]["prompt"]
@@ -546,3 +622,119 @@ class TestVoiceSubmit:
             "SELECT voice_mode FROM generations WHERE id = ?",
             (generation["id"],)))
         assert row["voice_mode"] == "silent"
+
+
+# --------------------------------- the App's choice removal (Nov 28 2026)
+
+class TestAppsChoiceRemoval:
+    """Kasra's order: "REMOVE App's choice AS SELECTION FOR
+    TOGGLES". No toggle offers the stop; a project still stored
+    with a removed value heals on read to the first standing
+    pick — the voiceover heal's pattern — and the heal never
+    rewrites the stored row itself."""
+
+    def test_stored_auto_picks_read_back_as_the_first_real_pick(self, api):
+        project, _ = _hook_cta(api, "Removal Read Heal Hook")
+        _run(api._execute(
+            "UPDATE studio_projects SET voice_mode = 'auto',"
+            " hook_shape = 'auto', hook_opening = 'auto', tone = NULL"
+            " WHERE id = ?",
+            (project["id"],)))
+        read = _run(api.get_studio_project(project["id"], ANON))
+        assert read["voice_mode"] == "talking"
+        assert read["hook_shape"] == "question"
+        assert read["hook_opening"] == "action"
+        assert read["tone"] == "plain"
+        # The heal is a read, not a rewrite: the row still
+        # carries the dead values until a real pick saves.
+        row = _run(api._fetch_one(
+            "SELECT voice_mode, hook_shape, hook_opening, tone"
+            " FROM studio_projects WHERE id = ?",
+            (project["id"],)))
+        assert row["voice_mode"] == "auto"
+        assert row["hook_shape"] == "auto"
+        assert row["hook_opening"] == "auto"
+        assert row["tone"] is None
+
+    def test_a_stored_auto_camera_reads_back_as_handheld(self, api):
+        from models import CreateStudioProjectRequest
+        profile = _profile(api, "Removal Read Heal Camera")
+        wizard = _run(api.create_studio_project(payload=CreateStudioProjectRequest(
+            brand_profile_id=profile["id"]), user_id=ANON))
+        _run(api._execute(
+            "UPDATE studio_projects SET camera_setup = 'auto' WHERE id = ?",
+            (wizard["id"],)))
+        read = _run(api.get_studio_project(wizard["id"], ANON))
+        assert read["camera_setup"] == "handheld"
+
+    def test_fresh_projects_rest_on_the_first_real_pick(self, api):
+        from models import CreateStudioProjectRequest
+        project, _ = _hook_cta(api, "Removal Fresh Hook")
+        assert project["voice_mode"] == "talking"
+        assert project["hook_shape"] == "question"
+        assert project["hook_opening"] == "action"
+        assert project["tone"] == "plain"
+        # Focus has no API-level heal: its cleared state stays a
+        # readable "" — the first-line heal lives in the control
+        # and the steering block (pinned below), because clearing
+        # the focus is a real save whose end state is "".
+        assert project["hook_focus"] == ""
+        profile = _profile(api, "Removal Fresh Wizard")
+        wizard = _run(api.create_studio_project(payload=CreateStudioProjectRequest(
+            brand_profile_id=profile["id"]), user_id=ANON))
+        assert wizard["camera_setup"] == "handheld"
+        assert wizard["voice_mode"] == "talking"
+
+    def test_the_removed_shape_opening_and_tone_values_no_longer_save(self, api):
+        from models import UpdateStudioProjectRequest
+        project, _ = _hook_cta(api, "Removal Refusals")
+        for field, value in (
+            ("hook_shape", "auto"),
+            ("hook_opening", "auto"),
+            ("tone", ""),
+        ):
+            with pytest.raises(HTTPException) as exc:
+                _run(api.update_studio_project(
+                    project["id"],
+                    UpdateStudioProjectRequest(**{field: value}), ANON))
+            assert exc.value.status_code == 400, field
+            assert "app's choice" not in exc.value.detail
+
+    def test_the_steering_block_heals_unpicked_picks_to_the_first_stops(self):
+        # Generation reads the same standing picks the page
+        # shows: an unpicked hook_cta project steers with the
+        # profile's first complete outcome line, a plain tone, a
+        # question shape and an action opening — where the
+        # removed stops steered nothing at all. That is the
+        # named difference of this round: there is no unsteered
+        # state left to preserve.
+        import ai_service
+        block = ai_service._hook_steering_block(_hook_project(), PROFILE_FACTS)
+        assert "FOCUS:" in block
+        assert "Clearing the day's thoughts out loud" in block
+        assert "TONE: plain" in block
+        assert "SHAPE: a question" in block
+        assert "OPENING: action" in block
+
+    def test_a_stale_focus_pick_heals_to_the_first_line_at_generation(self):
+        # A stored line the profile no longer carries used to
+        # steer nothing; it now reads as the first standing
+        # line, the pick the page shows in its place.
+        import ai_service
+        block = ai_service._hook_steering_block(
+            _hook_project(hook_focus="An outcome the profile dropped"),
+            PROFILE_FACTS)
+        assert "FOCUS:" in block
+        assert "Clearing the day's thoughts out loud" in block
+        assert "An outcome the profile dropped" not in block
+
+    def test_a_profile_with_no_complete_lines_steers_no_focus(self):
+        # The degenerate seat: no line stands alone, so there is
+        # no real Focus pick to heal to — the focus steers
+        # nothing, exactly as today, and the other heals stand.
+        import ai_service
+        profile = {**PROFILE_FACTS, "desired_outcomes": [],
+                   "outcome_statements": []}
+        block = ai_service._hook_steering_block(_hook_project(), profile)
+        assert "FOCUS:" not in block
+        assert "TONE: plain" in block

@@ -623,6 +623,20 @@ One render path, single-pass video generation via OpenRouter.
   alone. The device frame selection is gone from the
   second clip too; a stored frame pick heals to the
   default at restore.
+- App's choice stop removed from every toggle (Nov 28
+  2026, Kasra's order): Voice stands on two stops
+  (talking / silent), Camera, Shape and Opening on
+  three, Tone on three, Focus on its lines alone — no
+  toggle offers the app's choice, and every toggle
+  opens on its first real pick. A value stored before
+  the removal heals on read to the first standing
+  pick (the voiceover heal's pattern); the removed
+  values no longer save. Generation steers with the
+  standing picks: an unpicked or stale focus steers
+  with the profile's first complete line, and the
+  delegations the dead stop carried (per-angle
+  camera, silent-by-direction voice) are gone — only
+  an explicit pick steers a render silent or fixed.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no

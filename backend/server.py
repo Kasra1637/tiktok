@@ -1408,38 +1408,35 @@ async def _studio_identity_references(
 # reserve is taken from the budget here any more.
 
 
-# The voice pick's three stops (Nov 27 2026). "auto" is the pick
-# as stored; it resolves at generation to a concrete mode, below.
-# A fourth stop, "voiceover", stood here for a few hours the same
-# day and Kasra ordered it removed (TikTok itself offers a
-# voiceover); a project still stored with it heals to talking —
+# The voice pick's stops (Nov 27 2026: three, including an "auto"
+# App's choice; Nov 28 2026, Kasra's App's choice removal: two —
+# Character talks / Character stays silent, both real choices, and
+# no third stop invented to fill the count range). Two earlier
+# stops are dead values now: "voiceover" (removed Nov 27 2026 —
+# TikTok itself offers a voiceover) and "auto" (removed Nov 28
+# 2026). A project still stored with either heals to talking —
 # see resolve_voice_mode and the read path in routers/studio.py.
-VOICE_MODES = ("auto", "talking", "silent")
+VOICE_MODES = ("talking", "silent")
 
 
 def resolve_voice_mode(pick, angle=None, profile=None) -> str:
     """Resolve a stored voice pick to the mode a render actually uses.
 
-    "auto" (and anything unset or unknown) resolves to talking unless
-    the angle or the profile carries a silent direction — a "silent"
-    marker in the angle's own fields or the profile's voice fields —
-    in which case it resolves to silent. Every other pick resolves to
-    itself.
+    A standing pick resolves to itself. Anything else — unset,
+    unknown, or a removed stop ("voiceover", "auto") — heals to
+    talking, the first standing pick: voice on is the closest
+    standing behavior to what the dead values delivered, never a
+    dead mode or silence. While the App's choice stop stood,
+    "auto" delegated: an angle or profile carrying a silent
+    direction resolved the render silent. That delegation died
+    with the stop, so the `angle` and `profile` parameters stand
+    for the callers that still pass them and are deliberately
+    unread — only the founder's explicit silent pick renders
+    silent now.
     """
     value = str(pick or "").strip().lower()
-    if value == "voiceover":
-        # The legacy heal: the removed stop (Nov 27 2026) resolves
-        # to talking — voice on is the closest standing behavior
-        # to what it delivered — never to a dead mode or silence.
-        return "talking"
-    if value in ("talking", "silent"):
+    if value in VOICE_MODES:
         return value
-    for source in (angle, profile):
-        if not isinstance(source, dict):
-            continue
-        for key in ("voice_mode", "voice_direction", "delivery", "voice_delivery"):
-            if str(source.get(key) or "").strip().lower() == "silent":
-                return "silent"
     return "talking"
 
 
@@ -1526,32 +1523,25 @@ async def _submit_generation(
     # the pick (Nov 27 2026): resolve the pick now — the same
     # resolution the prompt chain restamps from the strategy below.
     camera_setup = generation_planning.resolve_camera_setup(camera_setup)
-    # The presenter voice pick (ADR 0246; three stops since the
-    # Voiceover removal, Nov 27 2026): the pick resolves to the mode
-    # this render actually uses before anything bills audio — "auto"
-    # talks unless the angle or profile carries a silent direction.
-    # A silent render never bills audio, whatever the caller passed:
-    # the pick is the founder's standing choice for this project, and
-    # a caller that forgot it (a retry, an older client) must not
-    # resurrect a voice the founder turned off. A project still
-    # stored with the removed "voiceover" stop heals to talking
-    # here, so it can neither 400 nor render mute. The resolved
+    # The presenter voice pick (ADR 0246; two stops since the
+    # App's choice removal, Nov 28 2026): the pick resolves to the
+    # mode this render actually uses before anything bills audio.
+    # A silent render never bills audio, whatever the caller
+    # passed: the pick is the founder's standing choice for this
+    # project, and a caller that forgot it (a retry, an older
+    # client) must not resurrect a voice the founder turned off. A
+    # project still stored with a removed stop — "voiceover"
+    # (removed Nov 27 2026) or "auto" (removed Nov 28 2026) —
+    # heals to talking here, so it can neither 400 nor render
+    # mute; the angle fetch that served the dead stop's silent
+    # delegation is gone with the delegation itself. The resolved
     # mode is handed to the prompt builders further down, which
     # restate a silent render's performance as acting, and the
     # generations row records the resolved mode.
-    voice_pick = str(project.get("voice_mode") or "auto").strip().lower()
-    if voice_pick == "voiceover":
-        voice_pick = "talking"
+    voice_pick = str(project.get("voice_mode") or "").strip().lower()
     if voice_pick not in VOICE_MODES:
-        voice_pick = "auto"
-    voice_angle = None
-    if voice_pick == "auto" and project.get("content_angle_id"):
-        voice_angle = await _fetch_one(
-            "SELECT * FROM content_angles WHERE id = ? AND user_id = ?",
-            (project["content_angle_id"], user_id),
-        )
-    resolved_voice_mode = resolve_voice_mode(
-        voice_pick, angle=voice_angle, profile=profile)
+        voice_pick = "talking"
+    resolved_voice_mode = resolve_voice_mode(voice_pick)
     silent = resolved_voice_mode == "silent"
     if silent:
         generate_audio = False
@@ -1638,24 +1628,18 @@ async def _submit_generation(
     if strategy and (project.get("surface") or "") != "hook_cta":
         # The prompt chain reads the strategy's camera_setup: restamp
         # the working copy with the setup the project's pick resolves
-        # to against THIS render's angle (Nov 27 2026), so a pick
-        # changed after the strategy was built — or an "auto" pick —
-        # still renders the setup the founder's pick means now. The
-        # stored strategy is untouched.
+        # to (Nov 27 2026), so a pick changed after the strategy was
+        # built — or a row still stored with the removed "auto",
+        # which heals to handheld (Nov 28 2026) — still renders the
+        # setup the founder's pick means now. The stored strategy is
+        # untouched.
         strategy = {**strategy, "camera_setup": generation_planning.resolve_camera_setup(
             project.get("camera_setup"), angle=content_angle)}
-    if voice_pick == "auto" and not silent and strategy:
-        # The strategy is the last carrier of a silent direction for
-        # an "auto" voice pick: its performance delivery can hold the
-        # silent marker the angle/profile check above could not see
-        # yet. Only an auto pick re-resolves here — an explicit pick
-        # settled above stands.
-        _performance = strategy.get("performance")
-        _performance = _performance if isinstance(_performance, dict) else {}
-        if str(_performance.get("voice_delivery") or "").strip().lower() == "silent":
-            resolved_voice_mode = "silent"
-            silent = True
-            generate_audio = False
+    # No strategy voice re-resolution stands here anymore (removed
+    # Nov 28 2026 with the App's choice stop): while "auto" stood,
+    # a strategy carrying a silent performance direction could flip
+    # an auto pick to silent at this seat. Only the founder's
+    # explicit silent pick renders silent now.
     # The strategy carries the spoken words too — the hook in section 0 and
     # the middle in section 1. They are bound from the plan's approved words
     # inside _guard_render_scene, immediately before the audit that judges

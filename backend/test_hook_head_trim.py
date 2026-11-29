@@ -464,6 +464,12 @@ class TestHookLineInstruction:
             "id": "hook-cta-1", "kind": "video", "surface": "hook_cta",
             "duration_seconds": 5, "camera_setup": "handheld",
             "location": "", "visual_direction": "",
+            # The Statement pick, named: since the App's choice
+            # removal (Nov 28 2026) an unpicked project stands on
+            # Question, whose gate would charge this test's
+            # statement reply — the shape is not this test's
+            # subject (the action instruction is).
+            "hook_shape": "statement",
         }
         out = _run(ai_service.generate_hook_line(project, PROFILE_FACTS))
         assert out["hook_line"] == HOOK_REPLY["hook_line"]

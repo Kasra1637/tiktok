@@ -155,8 +155,8 @@ def _patch_plan(monkey, server, plan):
 
 class TestProjectCreation:
     def test_camera_setup_survives_create_edit_and_reload(self, api):
+        from fastapi import HTTPException
         from models import CreateStudioProjectRequest, UpdateStudioProjectRequest
-        from pydantic import ValidationError
 
         profile = _approved_profile(api, "Camera setups")
         project = _run(api.create_studio_project(CreateStudioProjectRequest(
@@ -172,14 +172,19 @@ class TestProjectCreation:
         unchanged = _run(api.update_studio_project(project["id"],
             UpdateStudioProjectRequest(camera_setup="handheld"), ANON))
         assert unchanged["script_version"] == version
-        # A project created with no camera pick opens on the app's
-        # choice (Nov 27 2026, the four-stop rule): "auto" is the
-        # pick's left stop and the create default, resolving to a
-        # concrete setup only at generation.
-        assert _a_project(api, profile, _a_template(api))["camera_setup"] == "auto"
-        for value in ("orbit", None):
-            with pytest.raises(ValidationError):
-                UpdateStudioProjectRequest(camera_setup=value)
+        # A project created with no camera pick opens on the first
+        # real pick (the App's choice removal, Nov 28 2026): where
+        # the four-stop round's fresh project opened on "auto", it
+        # now rests on handheld, the create default.
+        assert _a_project(api, profile, _a_template(api))["camera_setup"] == "handheld"
+        # A bogus value — and the removed "auto" — are refused in
+        # words at the update path (Nov 28 2026), where the request
+        # model's Literal used to refuse them at construction.
+        for value in ("orbit", "auto", None):
+            with pytest.raises(HTTPException) as exc:
+                _run(api.update_studio_project(project["id"],
+                    UpdateStudioProjectRequest(camera_setup=value), ANON))
+            assert exc.value.status_code == 400
 
     def test_create_against_approved_profile(self, api):
         profile = _approved_profile(api, "Create OK")

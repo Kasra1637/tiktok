@@ -263,23 +263,51 @@ def _public_project(row: dict, brand_name: str = "") -> dict:
     # a missing kind through to a reader that branches on it.
     out["kind"] = out.get("kind") or "video"
     out["camera_setup"] = out.get("camera_setup") or "handheld"
+    # The camera heal (Nov 28 2026): a row still stored with the
+    # removed "auto" App's choice reads as handheld — auto's own
+    # fallback, and the first standing pick.
+    if out["camera_setup"] == "auto":
+        out["camera_setup"] = "handheld"
     # The presenter voice pick (ADR 0246): a row from before migration
     # step 10 has no value at all, and it talks — say so rather than
     # pass a missing pick through to a reader that branches on it.
     out["voice_mode"] = out.get("voice_mode") or "talking"
-    # The legacy heal (Nov 27 2026): a row stored with the removed
-    # "voiceover" stop reads as talking — the closest standing
-    # behavior — so no stored project surfaces a dead pick.
-    if out["voice_mode"] == "voiceover":
+    # The legacy heals: a row stored with a removed stop — the
+    # "voiceover" stop (Nov 27 2026) or the "auto" App's choice
+    # (Nov 28 2026) — reads as talking, the closest standing
+    # behavior and the first standing pick, so no stored project
+    # surfaces a dead pick.
+    if out["voice_mode"] in ("voiceover", "auto"):
         out["voice_mode"] = "talking"
     # The hook picks (ADR 0247): a row from before migration step 11
-    # has no shape at all — it reads as the app's choice, the
-    # behavior its hooks have always had — and no focus.
-    out["hook_shape"] = out.get("hook_shape") or "auto"
-    # The Opening pick (Nov 27 2026): a row from before migration
-    # step 12 has no opening at all — it reads as the app's choice,
-    # the behavior its hooks have always had.
-    out["hook_opening"] = out.get("hook_opening") or "auto"
+    # has no shape at all, and a row can still carry the removed
+    # "auto" — both read as the first standing pick, Question, the
+    # pick the page shows. (Before Nov 28 2026 a missing shape read
+    # as the app's choice; that stop no longer exists.)
+    _shape = str(out.get("hook_shape") or "").strip().lower()
+    out["hook_shape"] = (
+        _shape if _shape in ai_service.HOOK_SHAPE_PICKS
+        else ai_service.HOOK_SHAPE_PICKS[0]
+    )
+    # The Opening pick (Nov 27 2026) heals the same way: a row from
+    # before migration step 12, or one still stored "auto", reads
+    # as Action.
+    _opening = str(out.get("hook_opening") or "").strip().lower()
+    out["hook_opening"] = (
+        _opening if _opening in ai_service.HOOK_OPENING_PICKS
+        else ai_service.HOOK_OPENING_PICKS[0]
+    )
+    # The hook tone pick, on the Hook + CTA surface only: an
+    # unpicked tone (NULL, the way this surface's create writes
+    # it) reads as Plain, the first standing pick, since the empty
+    # App's choice stop was removed (Nov 28 2026). Wizard rows keep
+    # their free-text tone untouched.
+    if (out.get("surface") or "") == "hook_cta":
+        _tone = str(out.get("tone") or "").strip().lower()
+        out["tone"] = (
+            _tone if _tone in ai_service.HOOK_TONE_PICKS
+            else ai_service.HOOK_TONE_PICKS[0]
+        )
     out["hook_focus"] = out.get("hook_focus") or ""
     out["hook_seconds"] = int(out.get("hook_seconds") or 0)
     out["strategy_version"] = int(out.get("strategy_version") or 0)
@@ -1326,48 +1354,63 @@ async def update_studio_project(
             # The presenter voice pick (ADR 0246) is a closed set, like
             # the hook lengths above: anything else is a value no
             # control offers, refused in words rather than stored for
-            # a reader to trip over at render time.
+            # a reader to trip over at render time. The set is the
+            # two standing stops since the App's choice removal
+            # (Nov 28 2026).
             value = (value or "").strip().lower()
-            if value not in ("auto", "talking", "silent"):
+            if value not in ("talking", "silent"):
                 raise HTTPException(
                     status_code=400,
-                    detail="Voice is the app's choice, talking, or silent.",
+                    detail="Voice is talking, or silent.",
                 )
         elif key == "hook_shape":
             # The hook shape pick (ADR 0247) is a closed set like the
-            # voice pick above: the app's choice, a question, or a
-            # statement. Anything else is a value no control offers.
+            # voice pick above: a question, a statement, or a
+            # command. Anything else is a value no control offers —
+            # the removed "auto" included (Nov 28 2026).
             value = (value or "").strip().lower()
-            if value not in ("auto", "question", "statement", "command"):
+            if value not in ("question", "statement", "command"):
                 raise HTTPException(
                     status_code=400,
-                    detail="Shape is the app's choice, a question, a statement, or a command.",
+                    detail="Shape is a question, a statement, or a command.",
                 )
         elif key == "hook_opening":
             # The hook opening pick (Nov 27 2026) is a closed set
-            # like the shape pick above: the app's choice, an action,
-            # or a feeling. Anything else is a value no control
-            # offers.
+            # like the shape pick above: an action, a feeling, or a
+            # reaction. Anything else is a value no control offers.
             value = (value or "").strip().lower()
-            if value not in ("auto", "action", "feeling", "reaction"):
+            if value not in ("action", "feeling", "reaction"):
                 raise HTTPException(
                     status_code=400,
-                    detail="Opening is the app's choice, an action, a feeling, or a reaction.",
+                    detail="Opening is an action, a feeling, or a reaction.",
                 )
         elif key == "tone" and (row.get("surface") or "") == "hook_cta":
             # On the Hook + CTA surface the tone column carries the
             # hook's tone pick (ADR 0247), not the wizard's free-text
-            # plan tone: a closed set — plain, warm or bold, or empty
-            # for the app's own choice, stored as NULL the way this
-            # surface's create writes it. Wizard rows fall through to
-            # the generic text write below and keep their free text.
+            # plan tone: a closed set — plain, warm or bold. The
+            # empty value that stood for the app's own choice until
+            # Nov 28 2026 is refused now like any other non-pick; an
+            # unpicked row keeps its NULL and reads as plain.
+            # Wizard rows fall through to the generic text write
+            # below and keep their free text.
             value = (value or "").strip().lower()
-            if value not in ("", "plain", "warm", "bold"):
+            if value not in ("plain", "warm", "bold"):
                 raise HTTPException(
                     status_code=400,
-                    detail="Tone is plain, warm or bold — or the app's own choice.",
+                    detail="Tone is plain, warm or bold.",
                 )
-            value = value or None
+        elif key == "camera_setup":
+            # The camera pick is a closed set like the voice pick
+            # above (validated here since Nov 28 2026, where the
+            # request model's Literal used to refuse it): handheld
+            # selfie, walking, or fixed camera. Anything else — the
+            # removed "auto" included — is refused in words.
+            value = (value or "").strip().lower()
+            if value not in ("handheld", "walking", "fixed"):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Camera setup is handheld selfie, walking, or fixed camera.",
+                )
         elif key == "hook_seconds":
             # Where the middle begins. Directorial, not a render length: the whole
             # piece is one render. 0 means "follow the template", and anything out
@@ -1735,10 +1778,24 @@ def _hook_cta_steering(row: dict) -> dict:
     """
     if (row.get("surface") or "") != "hook_cta":
         return {}
+    tone = str(row.get("tone") or "").strip().lower()
     return {
+        # Focus stays the raw stored pick: this helper carries no
+        # profile to resolve the first standing line against, and
+        # the rewrite is advisory — the heal to the first line
+        # lives in generation's steering block, which does carry
+        # the profile.
         "hook_focus": row.get("hook_focus") or "",
-        "hook_tone": row.get("tone") or "",
-        "hook_shape": row.get("hook_shape") or "auto",
+        # The standing picks, healed the read path's way (Nov 28
+        # 2026): a stored value outside the set — the removed
+        # "auto", an unpicked tone — reads as the first standing
+        # pick, so the rewrite shapes the line the way the page's
+        # picks say.
+        "hook_tone": (
+            tone if tone in ai_service.HOOK_TONE_PICKS
+            else ai_service.HOOK_TONE_PICKS[0]
+        ),
+        "hook_shape": ai_service._hook_shape_pick(row),
     }
 
 
@@ -2090,7 +2147,7 @@ async def generate_plan(
                 visual_direction=look["visual_direction"],
                 # Selfie plans must not write a phone ending into the timeline
                 # (ADR 0093); fixed-camera plans may.
-                camera_setup=row.get("camera_setup") or "auto",
+                camera_setup=row.get("camera_setup") or "handheld",
                 brand_voice=(profile.get("tone_voice") or "").strip(),
                 verdict_feedback=verdict_feedback,
                 recent_hooks=recent_hooks,
@@ -2522,7 +2579,7 @@ async def generate_project_strategy(
                 brand_voice=profile.get("tone_voice") or "",
                 verdict_feedback=verdict_feedback,
                 plan=approved_plan,
-                camera_setup=row.get("camera_setup") or "auto",
+                camera_setup=row.get("camera_setup") or "handheld",
                 recent_hooks=recent_hooks,
                 goal_rationale=goal_rationale,
             ),
@@ -2772,7 +2829,7 @@ async def suggest_strategy_refresh(
                 audience=(row.get("audience") or "").strip(),
                 location=(row.get("location") or "").strip(),
                 visual_direction=look["visual_direction"],
-                camera_setup=row.get("camera_setup") or "auto",
+                camera_setup=row.get("camera_setup") or "handheld",
                 brand_voice=(profile.get("tone_voice") or "").strip(),
                 verdict_feedback=verdict_feedback,
                 recent_hooks=recent_hooks,

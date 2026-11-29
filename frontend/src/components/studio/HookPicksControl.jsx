@@ -56,9 +56,12 @@ const PICK_INFO = {
 /**
  * The founder's steering picks for the Hook + CTA hook (ADR 0247),
  * standing in the Hook card above the generate action: a focus, a
- * tone, and a shape. Three small choices, each with the app's own
- * choice as its default — an untouched set of picks generates
- * exactly the hook this page has always generated. A fourth pick,
+ * tone, and a shape. Until Nov 28 2026 each set also carried the
+ * app's own choice as a stop; Kasra ordered the App's choice stop
+ * removed from every toggle that day, so every pick here stands
+ * on a real choice and an untouched set of picks stands on the
+ * first picks — the first focus line, Plain, Question, Action —
+ * and generation steers with those. A fourth pick,
  * the opening, joined them on Nov 27 2026 (Kasra's order), and on
  * the HookSnap surface the tone, shape and opening render as drag
  * sliders (the picksAsSliders prop) instead of pill rows.
@@ -72,13 +75,13 @@ const PICK_INFO = {
  * completeness bar below, ADR 0307). It is NOT the
  * retired angle picker: no angle is created, stored or scored —
  * the pick names which of the app's outcomes the hook leads with,
- * and the backend proves membership again when the pick saves and
- * when the hook is written, so a line the profile no longer
- * carries steers nothing (and reads here as the app's choice).
+ * and the backend proves membership again when the pick saves; a
+ * line the profile no longer carries reads here as the first
+ * standing line, and generation heals it the same way.
  *
  * TONE is a closed set of three — plain, warm, bold — riding the
- * project's tone column; SHAPE is the app's choice, a question, or
- * a statement: Kasra's framing of a good hook — it names a feeling
+ * project's tone column; SHAPE is a question, a statement, or a
+ * command: Kasra's framing of a good hook — it names a feeling
  * or a pain point fast, as a quick question or a bold statement,
  * and holds the answer back for the demo.
  *
@@ -163,27 +166,30 @@ export function profileOutcomeMenuStale(profile) {
   return storedOutcomeTexts(profile).some((line) => !outcomeStandsAlone(line));
 }
 
+// The standing picks (Nov 28 2026): each set's first entry used
+// to be the app's choice — an empty tone, an "auto" shape and
+// opening — until Kasra ordered that stop removed from every
+// toggle. The sets below are the real picks alone, and a stored
+// value outside a set reads as its first pick (the heal in the
+// component below, matching the backend's read heal).
 const TONE_OPTIONS = [
-  { value: "", label: "App's choice" },
   { value: "plain", label: "Plain" },
   { value: "warm", label: "Warm" },
   { value: "bold", label: "Bold" },
 ];
 
 const SHAPE_OPTIONS = [
-  { value: "auto", label: "App's choice" },
   { value: "question", label: "Question" },
   { value: "statement", label: "Statement" },
   { value: "command", label: "Command" },
 ];
 
 // The third pick (Kasra's order, Nov 27 2026): how the hook opens —
-// the app's choice, on the verb in motion (Action, the racing
-// form), or on the concrete felt sensation (Feeling). It rides the
-// project's hook_opening column the same way the shape rides its
-// own, and "auto" is the behavior every hook has had until now.
+// on the verb in motion (Action, the racing form), on the concrete
+// felt sensation (Feeling), or on the presenter's reaction. It
+// rides the project's hook_opening column the same way the shape
+// rides its own.
 const OPENING_OPTIONS = [
-  { value: "auto", label: "App's choice" },
   { value: "action", label: "Action" },
   { value: "feeling", label: "Feeling" },
   { value: "reaction", label: "Reaction" },
@@ -368,23 +374,31 @@ export default function HookPicksControl({
   focusRefreshAsLink = false,
   hasHook = false,
   focusStale = false,
-  tone = "",
+  tone = "plain",
   onToneChange,
-  shape = "auto",
+  shape = "question",
   onShapeChange,
-  opening = "auto",
+  opening = "action",
   onOpeningChange,
   picksAsSliders = false,
   stale = false,
   disabled = false,
   testId = "hook-picks",
 }) {
-  const toneValue = TONE_OPTIONS.some((option) => option.value === tone) ? tone : "";
-  const shapeValue = SHAPE_OPTIONS.some((option) => option.value === shape) ? shape : "auto";
-  const openingValue = OPENING_OPTIONS.some((option) => option.value === opening) ? opening : "auto";
-  // A saved focus the profile no longer carries steers nothing on
-  // the backend; here it reads as what it now is — the app's choice.
-  const focusValue = focusOptions.includes(focus) ? focus : "";
+  // The heal (Nov 28 2026, the voiceover heal's pattern): a value
+  // outside a set — an unpicked tone, a stored "auto" shape or
+  // opening from before the App's choice removal — reads as the
+  // set's first pick, the stop the control stands on.
+  const toneValue = TONE_OPTIONS.some((option) => option.value === tone) ? tone : "plain";
+  const shapeValue = SHAPE_OPTIONS.some((option) => option.value === shape) ? shape : "question";
+  const openingValue = OPENING_OPTIONS.some((option) => option.value === opening) ? opening : "action";
+  // A saved focus the profile no longer carries reads as the
+  // first standing line — the pick that stands in its place —
+  // and generation heals it the same way on the backend. With no
+  // lines standing there is no pick to show, and the control
+  // renders no Focus slider or menu at all (the header above,
+  // with its refresh, still stands).
+  const focusValue = focusOptions.includes(focus) ? focus : (focusOptions[0] || "");
   // The Focus pick opens in a centered pop-up (ADR 0334, Kasra's
   // ruling, Nov 25 2026): the old dropdown stretched the full width
   // of its section for one line of text, and its options are whole
@@ -400,19 +414,18 @@ export default function HookPicksControl({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [focusOpen]);
-  const focusRows = [
-    { value: "", label: "Let the app choose" },
-    ...focusOptions.map((line) => ({ value: line, label: line })),
-  ];
+  // The pop-up's rows are the standing lines alone (Nov 28
+  // 2026): the "Let the app choose" row that led this list is
+  // removed with the App's choice stop everywhere else.
+  const focusRows = focusOptions.map((line) => ({ value: line, label: line }));
   // The slider's STANDING stops cap at four (Kasra's 3–4 range
-  // rule, Nov 27 2026): the app's choice plus the first three
-  // complete lines. A chosen line outside the standing four takes
-  // the fourth seat beside the app's choice and the first two
-  // lines, so the pick always stands visible and selected. The
-  // pop-up form above keeps the full list — it is a menu, not a
-  // standing toggle track.
+  // rule, Nov 27 2026): the first four complete lines. A chosen
+  // line outside the standing four takes the fourth seat beside
+  // the first three lines, so the pick always stands visible and
+  // selected. The pop-up form above keeps the full list — it is
+  // a menu, not a standing toggle track.
   const focusSliderRows =
-    focusValue && !focusRows.slice(1, 4).some((row) => row.value === focusValue)
+    focusValue && !focusRows.slice(0, 4).some((row) => row.value === focusValue)
       ? [...focusRows.slice(0, 3), focusRows.find((row) => row.value === focusValue)]
       : focusRows.slice(0, 4);
   const focusHeader = (
@@ -476,6 +489,7 @@ export default function HookPicksControl({
       {!picksAsSliders && (
       <div className="space-y-2">
         {focusHeader}
+        {focusRows.length > 0 && (
         <div>
           <button
             type="button"
@@ -486,7 +500,7 @@ export default function HookPicksControl({
             onClick={() => setFocusOpen((open) => !open)}
             className={`${CONTROL_CLASS.replace("w-full", "w-auto max-w-full")} inline-flex items-center gap-2 text-left`}
           >
-            <span className="min-w-0 truncate">{focusValue || "Let the app choose"}</span>
+            <span className="min-w-0 truncate">{focusValue}</span>
             <Maximize2 className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
           </button>
           {focusOpen && createPortal(
@@ -522,7 +536,7 @@ export default function HookPicksControl({
                     const picked = focusValue === row.value;
                     return (
                       <button
-                        key={row.value || "app-choice"}
+                        key={row.value}
                         type="button"
                         role="option"
                         aria-selected={picked}
@@ -552,6 +566,7 @@ export default function HookPicksControl({
             document.body
           )}
         </div>
+        )}
       </div>
       )}
 
@@ -577,6 +592,7 @@ export default function HookPicksControl({
         <div className="section-trio section-quad">
           <div className="space-y-2">
             {focusHeader}
+            {focusRows.length > 0 && (
             <div data-testid={`${testId}-focus`}>
               <PickSlider
                 options={focusSliderRows}
@@ -587,6 +603,7 @@ export default function HookPicksControl({
                 ariaLabel="Focus"
               />
             </div>
+            )}
           </div>
 
           <div className="space-y-2">

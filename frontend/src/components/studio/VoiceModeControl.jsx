@@ -8,18 +8,22 @@ import { PickSlider } from "./HookPicksControl";
  * direction card and Create Video's direction section — the two
  * places movement and direction are set.
  *
- * Three choices (Nov 27 2026): the app's choice (resolves at
- * generation — talking unless the angle or profile carries a
- * silent direction), the character talks (voice, lips moving
+ * Two choices: the character talks (voice, lips moving
  * with the words), or the character stays silent (no voice, and
  * NO lip movement at all: the mouth stays closed and still for
  * the whole clip, while the opening and closing actions still
- * happen). A fourth stop, Voiceover, stood here for a few hours
- * the same day and Kasra ordered it removed — TikTok itself
- * offers a voiceover, so the pick duplicated the platform; a
- * project still stored as "voiceover" heals to talking on read
- * and at generation. Three stops sit inside Kasra's 3–4 range
- * for every toggle, so no replacement stop stands.
+ * happen). The pick stood on three stops from Nov 27 2026 — the
+ * two above plus the app's choice, which resolved at generation
+ * (talking unless the angle or profile carried a silent
+ * direction) — until Kasra ordered the App's choice stop removed
+ * from every toggle on Nov 28 2026. Voice drops to two stops,
+ * both real choices; Kasra was told by name and did not object,
+ * and no third stop is invented to fill the count range. A
+ * fourth stop, Voiceover, stood here for a few hours on Nov 27
+ * 2026 and Kasra ordered it removed the same day — TikTok itself
+ * offers a voiceover, so the pick duplicated the platform. A
+ * project still stored as "voiceover" or "auto" heals to
+ * talking on read and at generation.
  *
  * The words are gender-neutral (ADR 0248): the founder uploads
  * the face, and the app does not know — or presume — whose it
@@ -41,7 +45,6 @@ import { PickSlider } from "./HookPicksControl";
  * pick's name is the whole information.
  */
 const OPTIONS = [
-  { value: "auto", label: "App's choice" },
   { value: "talking", label: "Character talks" },
   { value: "silent", label: "Character stays silent" },
 ];
@@ -55,10 +58,9 @@ export default function VoiceModeControl({
   asSlider = false,
 }) {
   // The current mode the slider names and rests on: the stored
-  // pick itself when it is one of the three stops — an "auto"
-  // pick stands as the app's choice, its resolution happening at
-  // generation — and the talking default for an unset or
-  // unrecognized value (a legacy "voiceover" included), never
+  // pick itself when it is one of the two stops, and talking for
+  // an unset or unrecognized value — a legacy "voiceover" and
+  // the removed "auto" included (the heal, Nov 28 2026) — never
   // silence.
   const current = OPTIONS.some((option) => option.value === value) ? value : "talking";
   // Which choice the buttons may show as picked (ADR 0361): a
@@ -78,7 +80,7 @@ export default function VoiceModeControl({
           and thumb-selected on the pick. The slider form (Kasra's
           order, Nov 27 2026) supersedes the row wherever a host
           passes asSlider — HookSnap first, then Create too, when
-          the unified toggle spread app-wide: the same three choices
+          the unified toggle spread app-wide: the same two choices
           as the one groove slider, the knob resting on the mode
           that will render while no pick stands (ADR 0361's
           unpicked state, restValue), a click or drag earning the

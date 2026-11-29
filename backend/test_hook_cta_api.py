@@ -415,6 +415,22 @@ def _hook_project(**overrides):
     return project
 
 
+def _statement_project(**overrides):
+    """A hook project standing on the Statement shape pick.
+
+    The generation-machinery tests below (budgets, gates, the
+    craft pass, the bake-off) were written against the statement
+    default the gate had while the App's choice stop stood — an
+    unpicked shape steered nothing and the gate refused questions.
+    Since the App's choice removal (Nov 28 2026, Kasra's order) an
+    unpicked project stands on Question instead, so a test whose
+    subject is the machinery names the Statement pick to keep the
+    regime it was written against.
+    """
+    overrides.setdefault("hook_shape", "statement")
+    return _hook_project(**overrides)
+
+
 class TestGenerateHookLine:
     def test_the_budgets_are_the_settled_numbers(self):
         import ai_spoken
@@ -435,7 +451,7 @@ class TestGenerateHookLine:
         calls = _stub_chat(monkeypatch, [
             _hook_reply(hook_line=HOOK), _hook_reply(hook_line=new_hook)])
         out = _run(ai_service.generate_hook_line(
-            _hook_project(hook_line=HOOK), PROFILE_FACTS))
+            _statement_project(hook_line=HOOK), PROFILE_FACTS))
         assert out["hook_line"] == new_hook
         assert "ALREADY ON FILE" in calls[0]["prompt"]
         assert HOOK in calls[0]["prompt"]
@@ -445,13 +461,13 @@ class TestGenerateHookLine:
     def test_a_first_generation_prompt_carries_no_already_on_file_block(self, monkeypatch):
         import ai_service
         calls = _stub_chat(monkeypatch, [_hook_reply()])
-        _run(ai_service.generate_hook_line(_hook_project(), PROFILE_FACTS))
+        _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
         assert "ALREADY ON FILE" not in calls[0]["prompt"]
 
     def test_a_good_reply_returns_the_line_and_its_direction(self, monkeypatch):
         import ai_service
         _stub_chat(monkeypatch, [_hook_reply()])
-        out = _run(ai_service.generate_hook_line(_hook_project(), PROFILE_FACTS))
+        out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
         assert out["hook_line"] == HOOK
         assert out["hook_action"].startswith("Jerks upright")
         assert out["closing_action"].startswith("Leans in")
@@ -462,7 +478,7 @@ class TestGenerateHookLine:
         long_hook = " ".join(["word"] * 13) + "."
         calls = _stub_chat(monkeypatch, [
             _hook_reply(hook_line=long_hook), _hook_reply()])
-        out = _run(ai_service.generate_hook_line(_hook_project(), PROFILE_FACTS))
+        out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
         assert out["hook_line"] == HOOK
         assert len(_draft_calls(calls)) == 2
         assert "correction" in str(calls[1]).lower() or "12 words" in str(calls[1])
@@ -478,7 +494,7 @@ class TestGenerateHookLine:
             _hook_reply(hook_line=long_hook),
             _hook_reply(hook_line=long_hook),
             _hook_reply()])
-        out = _run(ai_service.generate_hook_line(_hook_project(), PROFILE_FACTS))
+        out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
         assert out["hook_line"] == HOOK
         assert len(_draft_calls(calls)) == 3
 
@@ -488,7 +504,7 @@ class TestGenerateHookLine:
         _stub_chat(monkeypatch, [
             _hook_reply(hook_line=long_hook), _hook_reply(hook_line=long_hook)])
         with pytest.raises(RuntimeError):
-            _run(ai_service.generate_hook_line(_hook_project(), PROFILE_FACTS))
+            _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
 
     def test_an_unfinished_sentence_is_refused(self, monkeypatch):
         import ai_service
@@ -496,7 +512,7 @@ class TestGenerateHookLine:
         _stub_chat(monkeypatch, [
             _hook_reply(hook_line=fragment), _hook_reply(hook_line=fragment)])
         with pytest.raises(RuntimeError):
-            _run(ai_service.generate_hook_line(_hook_project(), PROFILE_FACTS))
+            _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
 
     def test_the_four_second_budget_is_nine_words(self, monkeypatch):
         import ai_service
@@ -507,7 +523,7 @@ class TestGenerateHookLine:
         _stub_chat(monkeypatch, [
             _hook_reply(hook_line=ten_words), _hook_reply(hook_line=nine)])
         out = _run(ai_service.generate_hook_line(
-            _hook_project(duration_seconds=4), PROFILE_FACTS))
+            _statement_project(duration_seconds=4), PROFILE_FACTS))
         assert out["hook_line"] == nine
 
 
@@ -538,7 +554,7 @@ class TestGenerateHookLineBakeOff:
             "Hook line": _hook_reply(),
             "Creative plan hook candidates": {"hooks": [LOW_HOOK, STRONG_HOOK]},
         })
-        out = _run(ai_service.generate_hook_line(_hook_project(), PROFILE_FACTS))
+        out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
         assert out["hook_line"] == STRONG_HOOK
         # The direction was written for the story's moment, which the
         # candidates share (the plan's own precedent: its direction
@@ -552,7 +568,7 @@ class TestGenerateHookLineBakeOff:
             "Hook line": _hook_reply(),
             "Creative plan hook candidates": {"hooks": [GATED_QUESTION_HOOK]},
         })
-        out = _run(ai_service.generate_hook_line(_hook_project(), PROFILE_FACTS))
+        out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
         assert out["hook_line"] == HOOK
         # Every candidate broke a gate, so the best of them got the
         # bake-off's one bounded correction — unscripted here, it
@@ -567,7 +583,7 @@ class TestGenerateHookLineBakeOff:
             "Creative plan hook candidates": {"hooks": [GATED_QUESTION_HOOK]},
             "Creative plan hook correction": {"hook_line": STRONG_HOOK},
         })
-        out = _run(ai_service.generate_hook_line(_hook_project(), PROFILE_FACTS))
+        out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
         assert out["hook_line"] == STRONG_HOOK
 
     def test_a_failed_candidates_call_keeps_the_draft_byte_for_byte(self, monkeypatch):
@@ -576,7 +592,7 @@ class TestGenerateHookLineBakeOff:
             "Hook line": _hook_reply(),
             "Creative plan hook candidates": RuntimeError("provider down"),
         })
-        out = _run(ai_service.generate_hook_line(_hook_project(), PROFILE_FACTS))
+        out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
         assert out == _hook_reply()
 
     def test_the_candidates_prompt_carries_the_demo_as_the_story(self, monkeypatch):
@@ -585,7 +601,7 @@ class TestGenerateHookLineBakeOff:
             "Hook line": _hook_reply(),
             "Creative plan hook candidates": {"hooks": []},
         })
-        _run(ai_service.generate_hook_line(_hook_project(), PROFILE_FACTS))
+        _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
         candidates = [c for c in calls if c.get("context") == "Creative plan hook candidates"]
         assert len(candidates) == 1
         prompt = candidates[0]["prompt"]
@@ -620,7 +636,7 @@ class TestGenerateHookLineCraftPass:
         import ai_service
         calls = self._script(monkeypatch, _hook_reply(
             hook_line=STRONG_HOOK, hook_action=self.CORRECTED_ACTION))
-        out = _run(ai_service.generate_hook_line(_hook_project(), PROFILE_FACTS))
+        out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
         assert out["hook_line"] == STRONG_HOOK
         # The package ships whole: the direction was rewritten for
         # the corrected line, not left describing the draft's moment.
@@ -637,19 +653,19 @@ class TestGenerateHookLineCraftPass:
         import ai_service
         self._script(monkeypatch, _hook_reply(
             hook_line=LOW_HOOK, hook_action=self.CORRECTED_ACTION))
-        out = _run(ai_service.generate_hook_line(_hook_project(), PROFILE_FACTS))
+        out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
         assert out == _hook_reply()
 
     def test_a_correction_that_breaks_a_gate_keeps_the_draft(self, monkeypatch):
         import ai_service
         self._script(monkeypatch, _hook_reply(hook_line=GATED_QUESTION_HOOK))
-        out = _run(ai_service.generate_hook_line(_hook_project(), PROFILE_FACTS))
+        out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
         assert out == _hook_reply()
 
     def test_a_failed_craft_call_keeps_the_draft(self, monkeypatch):
         import ai_service
         self._script(monkeypatch, RuntimeError("provider down"))
-        out = _run(ai_service.generate_hook_line(_hook_project(), PROFILE_FACTS))
+        out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
         assert out == _hook_reply()
 
     def test_a_strong_hook_gets_no_craft_call(self, monkeypatch):
@@ -658,7 +674,7 @@ class TestGenerateHookLineCraftPass:
             "Hook line": _hook_reply(hook_line=STRONG_HOOK),
             "Creative plan hook candidates": {"hooks": []},
         })
-        out = _run(ai_service.generate_hook_line(_hook_project(), PROFILE_FACTS))
+        out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
         assert out["hook_line"] == STRONG_HOOK
         assert not [c for c in calls if c.get("context") == "Hook line craft correction"]
 
@@ -673,7 +689,7 @@ class TestHookDirectionWording:
     def test_the_hook_action_is_a_scene_not_a_face(self, monkeypatch):
         import ai_service
         calls = _stub_chat(monkeypatch, [_hook_reply()])
-        _run(ai_service.generate_hook_line(_hook_project(), PROFILE_FACTS))
+        _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
         prompt = calls[0]["prompt"]
         assert "head already lifting" not in prompt
         assert "eyes already rising" not in prompt
@@ -900,11 +916,17 @@ class TestHookSteeringPicks:
         ), user_id=ANON))
         return project, profile
 
-    def test_a_fresh_project_lets_the_app_choose_everything(self, api):
+    def test_a_fresh_project_stands_on_the_first_picks(self, api):
+        # The App's choice removal (Nov 28 2026): this test used to
+        # pin a fresh project on the app's choice for everything.
+        # A fresh project now rests on the first real picks — the
+        # left-default rule. Focus alone still reads "": its heal
+        # to the first line lives in the control and in generation
+        # (the cleared state is a real save's end state here).
         project, _profile = self._draft(api, "Picks Fresh")
-        assert project["hook_shape"] == "auto"
+        assert project["hook_shape"] == "question"
         assert project["hook_focus"] == ""
-        assert not (project["tone"] or "")
+        assert project["tone"] == "plain"
 
     def test_the_picks_save_and_read_back(self, api):
         from models import UpdateStudioProjectRequest
@@ -938,11 +960,12 @@ class TestHookSteeringPicks:
         # carried the dropped one, the background draft sync resent
         # it with every unrelated edit, and EVERY autosave failed
         # with "Focus has to be one of this app's own outcomes".
-        # The read and generation paths already treat an
-        # unresolvable pick as steering nothing; the PATCH now
-        # lands in the same end state — an unresolvable incoming
-        # line is stored as cleared, never stored at all, and every
-        # other field in the patch saves normally.
+        # The read path already lands an unresolvable pick on
+        # the cleared state; the PATCH now lands in the same end
+        # state — an unresolvable incoming line is stored as
+        # cleared, never stored at all, and every other field in
+        # the patch saves normally. (Generation then heals the
+        # cleared state to the first standing line, Nov 28 2026.)
         from models import UpdateStudioProjectRequest
         project, _profile = self._draft(api, "Picks Focus Stale")
         out = _run(api.update_studio_project(
@@ -974,12 +997,12 @@ class TestHookSteeringPicks:
         assert exc.value.status_code == 400
         assert "Shape" in exc.value.detail
 
-    def test_a_fresh_project_lets_the_app_choose_the_opening(self, api):
-        # The third pick (Nov 27 2026): a fresh draft carries the
-        # app's choice for the opening too — no steering, exactly
-        # the behavior every hook has had until now.
+    def test_a_fresh_project_stands_on_the_first_opening(self, api):
+        # The third pick (Nov 27 2026) opened a fresh draft on the
+        # app's choice; since the App's choice removal (Nov 28
+        # 2026) a fresh draft rests on the first real pick, Action.
         project, _profile = self._draft(api, "Picks Opening Fresh")
-        assert project["hook_opening"] == "auto"
+        assert project["hook_opening"] == "action"
 
     def test_the_opening_pick_saves_and_reads_back(self, api):
         from models import UpdateStudioProjectRequest
@@ -1052,10 +1075,12 @@ assert len(LONG_QUESTION.split()) == 13  # one word over the 5-second budget
 
 
 class TestGenerateHookLineSteering:
-    """The picks in the prompt (ADR 0247): unpicked, the prompt is
-    byte-for-byte the one generate_hook_line has always built;
-    picked, exactly one steering block joins it — and the shape is
-    enforced beside the budgets, never instead of them."""
+    """The picks in the prompt (ADR 0247): exactly one steering
+    block joins the prompt, carrying the standing picks — and the
+    shape is enforced beside the budgets, never instead of them.
+    Since the App's choice removal (Nov 28 2026) there is no
+    unpicked state: a project with nothing stored stands on the
+    first picks, and the block carries those."""
 
     def test_the_outcome_lines_flatten_statements_first(self):
         import ai_service
@@ -1127,14 +1152,26 @@ class TestGenerateHookLineSteering:
             "Trust what your body is saying",
         ]
 
-    def test_unpicked_the_prompt_is_the_prompt_it_always_was(self, monkeypatch):
+    def test_an_unpicked_project_steers_with_the_first_standing_picks(self, monkeypatch):
         import ai_service
-        calls = _stub_chat(monkeypatch, [_hook_reply()])
+        # The App's choice removal (Nov 28 2026): this test used to
+        # pin the opposite — unpicked, no steering block at all and
+        # the prompt byte-for-byte the historical one. That state
+        # no longer exists: an unpicked project stands on the first
+        # picks, so the block joins carrying the profile's first
+        # focus line, a plain tone, a question shape and an action
+        # opening — and the question-shaped reply passes the gate
+        # the standing shape now sets, in one draft.
+        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
         out = _run(ai_service.generate_hook_line(_hook_project(), STEERING_PROFILE))
-        assert out["hook_line"] == HOOK
+        assert out["hook_line"] == QUESTION_HOOK
         assert len(_draft_calls(calls)) == 1
         prompt = calls[0]["prompt"]
-        assert "FOUNDER'S STEERING" not in prompt
+        assert "FOUNDER'S STEERING" in prompt
+        assert STATEMENT_OUTCOME in prompt
+        assert "TONE: plain" in prompt
+        assert "SHAPE: a question" in prompt
+        assert "OPENING: action" in prompt
         assert "HOOK RULES (this hook, on top of the craft above):" in prompt
         assert "- hook_line opens with the GOAL:" in prompt
         # The pain-first doctrine (ADR 0289, Kasra's order Nov 23
@@ -1146,9 +1183,13 @@ class TestGenerateHookLineSteering:
         assert "the demo that follows lands as the answer to this exact pain" in prompt
         assert "Return ONLY a JSON object" in prompt
 
-    def test_the_picked_prompt_differs_only_by_the_steering_block(self, monkeypatch):
+    def test_the_prompts_differ_only_by_their_steering_blocks(self, monkeypatch):
         import ai_service
-        plain = _stub_chat(monkeypatch, [_hook_reply()])
+        # Both prompts carry a steering block since the App's
+        # choice removal (Nov 28 2026) — the standing-picks one and
+        # the picked one — and outside their blocks they are the
+        # same prompt, word for word.
+        plain = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
         _run(ai_service.generate_hook_line(_hook_project(), STEERING_PROFILE))
         picked = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
         _run(ai_service.generate_hook_line(
@@ -1157,20 +1198,32 @@ class TestGenerateHookLineSteering:
             STEERING_PROFILE))
         default_prompt = plain[0]["prompt"]
         picked_prompt = picked[0]["prompt"]
-        start = picked_prompt.index("\nFOUNDER'S STEERING")
-        end = picked_prompt.index("\nReturn ONLY")
-        assert picked_prompt[:start] + picked_prompt[end:] == default_prompt
-        block = picked_prompt[start:end]
-        assert STATEMENT_OUTCOME in block
-        assert "TONE: bold" in block
-        assert "SHAPE: a question" in block
+
+        def without_block(prompt):
+            start = prompt.index("\nFOUNDER'S STEERING")
+            end = prompt.index("\nReturn ONLY")
+            return prompt[:start] + prompt[end:], prompt[start:end]
+
+        default_rest, default_block = without_block(default_prompt)
+        picked_rest, picked_block = without_block(picked_prompt)
+        assert picked_rest == default_rest
+        assert STATEMENT_OUTCOME in picked_block
+        assert "TONE: bold" in picked_block
+        assert "SHAPE: a question" in picked_block
+        # The standing block: the first focus line, plain, action.
+        assert STATEMENT_OUTCOME in default_block
+        assert "TONE: plain" in default_block
+        assert "OPENING: action" in default_block
 
     def test_an_action_opening_steers_the_prompt(self, monkeypatch):
         import ai_service
         # The Opening pick (Nov 27 2026): "action" steers the hook
         # to open on the verb in motion — the racing form — inside
-        # the same single steering block the other picks join.
-        calls = _stub_chat(monkeypatch, [_hook_reply()])
+        # the same single steering block the other picks join. The
+        # reply is question-shaped because the shape pick stands on
+        # Question (Nov 28 2026) — the gate follows the standing
+        # picks, not this test's subject.
+        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
         _run(ai_service.generate_hook_line(
             _hook_project(hook_opening="action"), STEERING_PROFILE))
         prompt = calls[0]["prompt"]
@@ -1181,8 +1234,10 @@ class TestGenerateHookLineSteering:
     def test_a_feeling_opening_steers_the_prompt(self, monkeypatch):
         import ai_service
         # "feeling" steers the hook to open on the concrete felt
-        # sensation, before the effort.
-        calls = _stub_chat(monkeypatch, [_hook_reply()])
+        # sensation, before the effort. (Question-shaped reply: the
+        # standing shape pick governs the gate — see the action
+        # test above.)
+        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
         _run(ai_service.generate_hook_line(
             _hook_project(hook_opening="feeling"), STEERING_PROFILE))
         prompt = calls[0]["prompt"]
@@ -1190,14 +1245,16 @@ class TestGenerateHookLineSteering:
         assert "OPENING: feeling" in prompt
         assert "felt sensation" in prompt
 
-    def test_an_unknown_opening_value_steers_nothing(self, monkeypatch):
+    def test_an_unknown_opening_value_heals_to_the_first_pick(self, monkeypatch):
         import ai_service
-        # A value no control offers reads as the app's choice, the
-        # shape pick's rule: the prompt stays the unpicked one.
-        calls = _stub_chat(monkeypatch, [_hook_reply()])
+        # A value no control offers used to read as the app's
+        # choice and steer nothing; since the removal (Nov 28
+        # 2026) it heals to the first standing pick, Action, the
+        # shape pick's rule — and steers with it.
+        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
         _run(ai_service.generate_hook_line(
             _hook_project(hook_opening="sideways"), STEERING_PROFILE))
-        assert "FOUNDER'S STEERING" not in calls[0]["prompt"]
+        assert "OPENING: action" in calls[0]["prompt"]
 
     def test_a_question_pick_keeps_the_trying_in_its_steering(self, monkeypatch):
         import ai_service
@@ -1212,13 +1269,20 @@ class TestGenerateHookLineSteering:
         assert "keeps the trying and what it costs her" in prompt
         assert "never" in prompt and "bare" in prompt and "ask that drops the effort" in prompt
 
-    def test_a_stale_focus_pick_steers_nothing(self, monkeypatch):
+    def test_a_stale_focus_pick_heals_to_the_first_line(self, monkeypatch):
         import ai_service
-        calls = _stub_chat(monkeypatch, [_hook_reply()])
+        # A stored line the profile no longer carries used to
+        # steer nothing; since the App's choice removal (Nov 28
+        # 2026) it reads as the first standing line — the pick the
+        # page shows in its place — and steers with that line.
+        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
         _run(ai_service.generate_hook_line(
             _hook_project(hook_focus="An outcome the profile no longer carries"),
             STEERING_PROFILE))
-        assert "FOUNDER'S STEERING" not in calls[0]["prompt"]
+        prompt = calls[0]["prompt"]
+        assert "FOUNDER'S STEERING" in prompt
+        assert STATEMENT_OUTCOME in prompt
+        assert "An outcome the profile no longer carries" not in prompt
 
     def test_a_question_pick_lets_a_question_hook_pass(self, monkeypatch):
         import ai_service

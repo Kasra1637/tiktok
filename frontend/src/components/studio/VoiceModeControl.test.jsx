@@ -20,11 +20,13 @@ async function mount(props = {}) {
 }
 
 describe("VoiceModeControl", () => {
-  test("offers exactly the three choices, in gender-neutral words", async () => {
-    // Three stops since the Voiceover removal (Nov 27 2026):
-    // App's choice / Character talks / Character stays silent.
+  test("offers exactly the two choices, in gender-neutral words", async () => {
+    // Two stops since the App's choice removal (Nov 28 2026,
+    // Kasra's order): Character talks / Character stays silent.
+    // The App's choice stop that led the set is gone, and the
+    // Voiceover stop was already removed on Nov 27 2026.
     const view = await mount();
-    expect(view.q("voice-mode-auto").textContent).toBe("App's choice");
+    expect(view.q("voice-mode-auto")).toBeNull();
     expect(view.q("voice-mode-voiceover")).toBeNull();
     expect(view.q("voice-mode-talking").textContent).toBe("Character talks");
     expect(view.q("voice-mode-silent").textContent).toBe("Character stays silent");
@@ -115,9 +117,9 @@ describe("VoiceModeControl", () => {
     const knob = view.q("voice-mode-knob");
     expect(knob).not.toBeNull();
     expect(knob.getAttribute("role")).toBe("slider");
-    // Silent is the third stop since the Voiceover removal
-    // (Nov 27 2026), so the resting knob reads 2.
-    expect(knob.getAttribute("aria-valuenow")).toBe("2");
+    // Silent is the second stop since the App's choice removal
+    // (Nov 28 2026), so the resting knob reads 1.
+    expect(knob.getAttribute("aria-valuenow")).toBe("1");
     expect(view.q("voice-mode-talking").getAttribute("aria-pressed")).toBe("false");
     expect(view.q("voice-mode-silent").getAttribute("aria-pressed")).toBe("false");
     expect(view.q("voice-mode-value").textContent).toBe("Character stays silent");
@@ -145,15 +147,18 @@ describe("VoiceModeControl", () => {
     await view.unmount();
   });
 
-  test("the slider carries three stops and no explainer ever stands", async () => {
-    // Kasra's orders (Nov 27 2026): the Voiceover stop is removed
-    // (three stops remain, inside his 3–4 range), and no explainer
-    // line stands under any toggle — standing or after a change,
-    // the pick's name is the whole information.
+  test("the slider carries two stops and no explainer ever stands", async () => {
+    // Kasra's orders: the Voiceover stop was removed Nov 27 2026
+    // and the App's choice stop Nov 28 2026 — two stops remain,
+    // both real choices, and no third is invented to fill his
+    // 3–4 range (he was told Voice drops to two by name and did
+    // not object). No explainer line stands under any toggle —
+    // standing or after a change, the pick's name is the whole
+    // information.
     const view = await mount({ value: "talking", pickedValue: "", asSlider: true });
     const stops = [...view.container.querySelectorAll('[data-testid="voice-mode-slider"] .pick-slider-stop')]
       .map((b) => b.dataset.value);
-    expect(stops).toEqual(["auto", "talking", "silent"]);
+    expect(stops).toEqual(["talking", "silent"]);
     expect(view.q("voice-mode-explain")).toBeNull();
     await act(async () => { view.q("voice-mode-silent").click(); });
     expect(view.q("voice-mode-explain")).toBeNull();
@@ -168,6 +173,16 @@ describe("VoiceModeControl", () => {
     // talking, the closest standing behavior.
     const view = await mount({ value: "voiceover" });
     expect(view.q("voice-mode-talking").getAttribute("aria-pressed")).toBe("true");
+    await view.unmount();
+  });
+
+  test("a stored auto value reads as talking, never as a dead stop", async () => {
+    // The heal for the removed App's choice stop (Nov 28 2026):
+    // a project still stored "auto" stands on talking, the first
+    // standing pick — the same heal the read path applies.
+    const view = await mount({ value: "auto" });
+    expect(view.q("voice-mode-talking").getAttribute("aria-pressed")).toBe("true");
+    expect(view.q("voice-mode-auto")).toBeNull();
     await view.unmount();
   });
 });

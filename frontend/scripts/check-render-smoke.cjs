@@ -1737,25 +1737,32 @@ async function main() {
         if (ctx.container.querySelector('[data-testid="voice-mode-talking"]').getAttribute("aria-pressed") !== "true") {
           throw new Error("the clicked voice pick does not stand picked");
         }
-        // The four-stop rule (Nov 27 2026): the camera slider
-        // carries exactly four stops, in the settled order, and the
-        // new stops save like the old ones. Voice carries THREE
-        // stops since Kasra ordered the Voiceover selection removed
-        // later the same night — App's choice / Character talks /
-        // Character stays silent, and three sits inside his 3–4
-        // range, so no replacement stop stands.
+        // The stop sets (Nov 28 2026): the camera slider carried
+        // four stops under the Nov 27 2026 four-stop rule until
+        // Kasra ordered the App's choice stop removed from every
+        // toggle — it now carries the three real setups in order.
+        // Voice carries TWO stops since the same order removed
+        // its App's choice (the Voiceover stop was already removed
+        // the night before) — Character talks / Character stays
+        // silent, both real, no replacement stop invented.
         const cameraStops = [...camGroup.querySelectorAll(".pick-slider-stop")].map((b) => b.dataset.value);
-        if (cameraStops.join(",") !== "auto,handheld,walking,fixed") {
-          throw new Error(`the camera slider carries ${cameraStops.join(",") || "no stops"}, not the four stops in order`);
+        if (cameraStops.join(",") !== "handheld,walking,fixed") {
+          throw new Error(`the camera slider carries ${cameraStops.join(",") || "no stops"}, not the three stops in order`);
         }
         const voiceGroup = ctx.container.querySelector('[data-testid="voice-mode-slider"]');
         if (!voiceGroup) throw new Error("the voice slider is gone");
         const voiceStops = [...voiceGroup.querySelectorAll(".pick-slider-stop")].map((b) => b.dataset.value);
-        if (voiceStops.join(",") !== "auto,talking,silent") {
-          throw new Error(`the voice slider carries ${voiceStops.join(",") || "no stops"}, not the three stops in order`);
+        if (voiceStops.join(",") !== "talking,silent") {
+          throw new Error(`the voice slider carries ${voiceStops.join(",") || "no stops"}, not the two stops in order`);
         }
         if (ctx.container.querySelector('[data-testid="voice-mode-voiceover"]')) {
           throw new Error("the removed Voiceover stop still stands on the voice slider");
+        }
+        if (ctx.container.querySelector('[data-testid="voice-mode-auto"]')) {
+          throw new Error("the removed App's choice stop still stands on the voice slider");
+        }
+        if (camGroup.querySelector('[data-value="auto"]')) {
+          throw new Error("the removed App's choice stop still stands on the camera slider");
         }
         await pickPairButton(ctx, "camera-setup", "walking");
         await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-mode-silent"]'));
@@ -1769,11 +1776,6 @@ async function main() {
         if (saved.voice_mode !== "silent") {
           throw new Error(`the silent pick never saved: ${JSON.stringify(saved.voice_mode)}`);
         }
-        await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-mode-auto"]'));
-        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
-        if (saved.voice_mode !== "auto") {
-          throw new Error(`the voice app's-choice pick never saved: ${JSON.stringify(saved.voice_mode)}`);
-        }
         // A saved pick off the default stands picked on return.
         await act(async () => ctx.root.render(null));
         saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "fixed", voice_mode: "silent" };
@@ -1784,6 +1786,17 @@ async function main() {
         }
         if (ctx.container.querySelector('[data-testid="voice-mode-silent"]').getAttribute("aria-pressed") !== "true") {
           throw new Error("the saved voice pick does not stand picked on return (ADR 0361)");
+        }
+        // The first stop saves like any other (Nov 28 2026: this
+        // beat used to click the App's choice stop and pin its
+        // save; that stop is removed, so the beat now stands on
+        // the returned silent project and clicks Character talks
+        // — a real change off the saved value, which the reducer
+        // carries to the autosave like any other pick).
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-mode-talking"]'));
+        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+        if (saved.voice_mode !== "talking") {
+          throw new Error(`the voice talking pick never saved: ${JSON.stringify(saved.voice_mode)}`);
         }
       });
     } finally {
@@ -4611,18 +4624,20 @@ async function main() {
         }
         // ADR 0330: the camera setup and the direction fields are
         // pairs of black buttons — no dropdown stands among them.
-        // The camera setup is the unified slider now, and since
-        // the four-stop rule (Nov 27 2026) it stands four stops;
-        // the direction fields stand their first four picks since
-        // the same rule reached them (later Nov 27 2026) — this
-        // fixture offers only two of each, so both stand here.
+        // The camera setup is the unified slider now; it stood
+        // four stops under the four-stop rule (Nov 27 2026) and
+        // stands three since the App's choice removal (Nov 28
+        // 2026); the direction fields stand their first four
+        // picks since the same rule reached them (later Nov 27
+        // 2026) — this fixture offers only two of each, so both
+        // stand here.
         for (const id of ["camera-setup", "review-location-direction", "review-wardrobe"]) {
           const control = ctx.container.querySelector(`[data-testid="${id}"]`);
           if (!control) throw new Error(`the ${id} pair is missing`);
           if (control.getAttribute("aria-haspopup") === "listbox" || control.querySelector("select")) {
             throw new Error(`${id} still renders as a dropdown`);
           }
-          const expected = id === "camera-setup" ? 4 : 2;
+          const expected = id === "camera-setup" ? 3 : 2;
           if (control.querySelectorAll("button").length !== expected) {
             throw new Error(`${id} does not stand ${expected} options side by side`);
           }
@@ -15780,9 +15795,12 @@ async function runHookCtaChecks() {
   // script, no strategy, no photo, and every pick the page offers at
   // its create-time value — the voice on talking (Kasra's order,
   // Nov 27 2026: toggles rest on the left by default; ADR 0248's
-  // silent start superseded), the length at the create's 5
-  // seconds, no place, wardrobe, focus or tone chosen. The
-  // fresh-start checks below are written against this shape
+  // silent start superseded), the tone on plain, the shape a
+  // question and the opening an action (the first stops since the
+  // App's choice removal, Nov 28 2026 — the serialized read heals
+  // a fresh row's stored values to exactly these), the length at
+  // the create's 5 seconds, no place, wardrobe or focus chosen.
+  // The fresh-start checks below are written against this shape
   // because it is the shape the page treats as a blank canvas.
   const blankRow = (overrides = {}) => hookRow({
     hook_line: "",
@@ -15791,10 +15809,11 @@ async function runHookCtaChecks() {
     script_version: 0,
     location: "",
     visual_direction: "",
-    tone: "",
+    tone: "plain",
     voice_mode: "talking",
     hook_focus: "",
-    hook_shape: "auto",
+    hook_shape: "question",
+    hook_opening: "action",
     ...overrides,
   });
   // Mounts the page inside the stub scope and runs the check's
@@ -16425,6 +16444,16 @@ async function runHookCtaChecks() {
       ctx,
       {
         createHookCtaProject: async () => hookRow({ id: "hook-cta-1", hook_line: HOOK }),
+        // The profile carries outcome lines, as a researched
+        // profile does: since the App's choice removal (Nov 28
+        // 2026) the Focus group renders its slider only when a
+        // line stands to pick — with no lines there is no Focus
+        // slider at all, and this check pins the row's structure.
+        getAppProfile: async () => ({
+          ...PROFILE,
+          outcome_statements: [{ outcome: "Clearing the day's thoughts out loud", from_feature: "Voice entries" }],
+          desired_outcomes: ["Fall asleep without replaying the day"],
+        }),
         getGenerations: async () => ({ generations: [] }),
         previewHookCtaCaption: async () => ({ caption: PREVIEW, char_count: PREVIEW.length }),
       },
@@ -16550,6 +16579,14 @@ async function runHookCtaChecks() {
       ctx,
       {
         createHookCtaProject: async () => row,
+        // Outcome lines for the Focus slider, as in the
+        // descriptive-lines check above (Nov 28 2026): no lines,
+        // no Focus slider to stand in the row.
+        getAppProfile: async () => ({
+          ...PROFILE,
+          outcome_statements: [{ outcome: "Clearing the day's thoughts out loud", from_feature: "Voice entries" }],
+          desired_outcomes: ["Fall asleep without replaying the day"],
+        }),
         updateStudioProject: async (_id, patch) => {
           patches.push(patch);
           return { ...row, ...patch };
@@ -16565,10 +16602,14 @@ async function runHookCtaChecks() {
         if (trio.querySelector(".thumb-pair")) {
           throw new Error("a pill row still stands in the HookSnap picks — the sliders replace the pills on this page");
         }
+        // The standing stops (Nov 28 2026): each set's old first
+        // stop — the app's choice — is removed at Kasra's order,
+        // so the sliders carry the real picks alone and every
+        // knob stands on the first of them, naming it.
         const groups = [
-          { key: "tone", stops: ["auto", "plain", "warm", "bold"], names: ["App's choice", "Plain", "Warm", "Bold"] },
-          { key: "shape", stops: ["auto", "question", "statement", "command"], names: ["App's choice", "Question", "Statement", "Command"] },
-          { key: "opening", stops: ["auto", "action", "feeling", "reaction"], names: ["App's choice", "Action", "Feeling", "Reaction"] },
+          { key: "tone", stops: ["plain", "warm", "bold"], names: ["Plain", "Warm", "Bold"] },
+          { key: "shape", stops: ["question", "statement", "command"], names: ["Question", "Statement", "Command"] },
+          { key: "opening", stops: ["action", "feeling", "reaction"], names: ["Action", "Feeling", "Reaction"] },
         ];
         for (const group of groups) {
           const slider = card.querySelector(`[data-testid="hook-picks-${group.key}-slider"]`);
@@ -16579,13 +16620,16 @@ async function runHookCtaChecks() {
               throw new Error(`the ${group.key} slider carries no tappable ${stop} stop`);
             }
           }
+          if (slider.querySelector('[data-value="auto"]') || slider.querySelector('[data-value=""]')) {
+            throw new Error(`the ${group.key} slider still carries the removed App's choice stop`);
+          }
           const knob = slider.querySelector(`[data-testid="hook-picks-${group.key}-knob"]`);
           if (!knob) throw new Error(`the ${group.key} slider carries no knob`);
           if (knob.getAttribute("role") !== "slider" || knob.getAttribute("aria-valuenow") !== "0") {
-            throw new Error(`the ${group.key} knob does not stand on the first stop (the app's choice)`);
+            throw new Error(`the ${group.key} knob does not stand on the first stop (${group.names[0]})`);
           }
           const value = slider.querySelector(`[data-testid="hook-picks-${group.key}-value"]`);
-          if (!value || value.textContent.trim() !== "App's choice") {
+          if (!value || value.textContent.trim() !== group.names[0]) {
             throw new Error(`the ${group.key} slider does not name its current pick under the knob`);
           }
           // The unified face: no stop-names row, no smaller
@@ -16622,19 +16666,21 @@ async function runHookCtaChecks() {
         // Tapping a stop jumps the pick and saves it through the
         // same draft PATCH the pills used — the Opening pick rides
         // it as hook_opening, and the stale note names the remedy
-        // for all three picks alike.
-        await clickEl(ctx, card.querySelector('[data-testid="hook-picks-opening-action"]'));
+        // for all three picks alike. The tap lands on Feeling:
+        // Action is the standing first stop now (Nov 28 2026), so
+        // tapping it would restate the standing pick, not move it.
+        await clickEl(ctx, card.querySelector('[data-testid="hook-picks-opening-feeling"]'));
         await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
-        if (!patches.some((p) => p.hook_opening === "action")) {
+        if (!patches.some((p) => p.hook_opening === "feeling")) {
           throw new Error(`the opening pick never saved: ${JSON.stringify(patches)}`);
         }
         const openingKnob = card.querySelector('[data-testid="hook-picks-opening-knob"]');
         if (!openingKnob || openingKnob.getAttribute("aria-valuenow") !== "1") {
-          throw new Error("the opening knob did not move to the Action stop");
+          throw new Error("the opening knob did not move to the Feeling stop");
         }
         const openingValue = card.querySelector('[data-testid="hook-picks-opening-value"]');
-        if (!openingValue || openingValue.textContent.trim() !== "Action") {
-          throw new Error("the opening slider does not name Action under its knob");
+        if (!openingValue || openingValue.textContent.trim() !== "Feeling") {
+          throw new Error("the opening slider does not name Feeling under its knob");
         }
         if (!ctx.container.querySelector('[data-testid="hook-picks-stale-note"]')) {
           throw new Error("changing the opening over a written hook raised no stale note");
@@ -16644,10 +16690,9 @@ async function runHookCtaChecks() {
         if (!patches.some((p) => p.tone === "warm")) {
           throw new Error(`the tone pick never saved from its slider: ${JSON.stringify(patches)}`);
         }
-        // The fourth stops save through the same PATCH (Nov 27
-        // 2026, the four-stop rule): Command rides as hook_shape,
-        // Reaction as hook_opening, and each names itself under
-        // its knob.
+        // The last stops save through the same PATCH: Command
+        // rides as hook_shape, Reaction as hook_opening, and each
+        // names itself under its knob.
         await clickEl(ctx, card.querySelector('[data-testid="hook-picks-shape-command"]'));
         await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
         if (!patches.some((p) => p.hook_shape === "command")) {
@@ -16816,8 +16861,9 @@ async function runHookCtaChecks() {
   await check("HookSnap's direction groups are sliders too — Voice, Location and Wardrobe (Nov 27 2026)", async (ctx) => {
     // Kasra's order (Nov 27 2026): the direction trio wears the
     // same slider form as The hook's picks — Voice a slider
-    // (three stops since the Voiceover removal later that
-    // night), Location
+    // (two stops since the App's choice removal, Nov 28 2026 —
+    // the Voiceover stop was already removed the night before),
+    // Location
     // and Wardrobe sliders whose stops are the four standing picks
     // (later Nov 27 2026, superseding ADR 0365's two-standing
     // rule, the last-seat rule included), the New options
@@ -16860,27 +16906,29 @@ async function runHookCtaChecks() {
         if (sliders.length !== 3) {
           throw new Error(`the direction trio carries ${sliders.length} sliders, not three`);
         }
-        // Voice: four stops (Nov 27 2026, the four-stop rule), no
-        // pick lit on a fresh draft (ADR 0361), the knob resting
-        // on the mode that will render — talking, the standing
-        // mode a fresh draft is born with (Kasra's left-stop
-        // order, Nov 27 2026), which is the second stop now that
-        // the app's choice stands at the left — with its name
-        // under the track. No note and no explainer line stands
-        // under the pick: both are removed whole (Nov 27 2026).
+        // Voice: two stops (Nov 28 2026, the App's choice
+        // removal), no pick lit on a fresh draft (ADR 0361), the
+        // knob resting on the mode that will render — talking,
+        // the standing mode a fresh draft is born with (Kasra's
+        // left-stop order, Nov 27 2026), which is the FIRST stop
+        // now that the app's choice no longer stands at the left
+        // — with its name under the track. No note and no
+        // explainer line stands under the pick: both are removed
+        // whole (Nov 27 2026).
         const voiceKnob = card.querySelector('[data-testid="voice-mode-knob"]');
         if (!voiceKnob || voiceKnob.getAttribute("role") !== "slider") {
           throw new Error("the voice pick carries no slider knob");
         }
-        if (voiceKnob.getAttribute("aria-valuenow") !== "1") {
+        if (voiceKnob.getAttribute("aria-valuenow") !== "0") {
           throw new Error("the voice knob does not rest on Character talks, the standing mode a fresh draft is born with");
         }
         const voiceStops = [...card.querySelectorAll('[data-testid="voice-mode-slider"] .pick-slider-stop')].map((b) => b.dataset.value);
-        // Three voice stops since the Voiceover removal (Nov 27
-        // 2026) — App's choice / Character talks / Character stays
-        // silent, inside Kasra's 3–4 range.
-        if (voiceStops.join(",") !== "auto,talking,silent") {
-          throw new Error(`the voice slider carries ${voiceStops.join(",") || "no stops"}, not the three stops in order`);
+        // Two voice stops since the App's choice removal (Nov 28
+        // 2026) — Character talks / Character stays silent, both
+        // real choices; Kasra was told Voice drops to two by name
+        // and did not object, so no third stop stands.
+        if (voiceStops.join(",") !== "talking,silent") {
+          throw new Error(`the voice slider carries ${voiceStops.join(",") || "no stops"}, not the two stops in order`);
         }
         for (const id of ["voice-mode-talking", "voice-mode-silent"]) {
           const stop = card.querySelector(`[data-testid="${id}"]`);
@@ -18205,18 +18253,25 @@ async function runHookCtaChecks() {
         if (!refreshEarly.textContent.includes("New options") || refreshEarly.textContent.includes("Buffet")) {
           throw new Error(`the Focus refresh reads "${refreshEarly.textContent}", expected the New options link (ADR 0325)`);
         }
-        await pickPairButton(ctx, "hook-picks-focus", OUTCOME);
+        // The taps move each pick OFF its standing first stop
+        // (Nov 28 2026): the draft stands on the first focus line,
+        // Plain and Question already, so tapping those would
+        // restate the standing pick and save nothing — the beats
+        // pick the second focus line, Warm and Statement instead,
+        // which is what a founder's first real tap does.
+        const SECOND_LINE = "Fall asleep without replaying the day";
+        await pickPairButton(ctx, "hook-picks-focus", SECOND_LINE);
         await clickEl(ctx, card.querySelector('[data-testid="hook-picks-tone-warm"]'));
-        await clickEl(ctx, card.querySelector('[data-testid="hook-picks-shape-question"]'));
+        await clickEl(ctx, card.querySelector('[data-testid="hook-picks-shape-statement"]'));
         await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
         const patches = events.filter((e) => e.patch).map((e) => e.patch);
-        if (!patches.some((p) => p.hook_focus === OUTCOME)) {
+        if (!patches.some((p) => p.hook_focus === SECOND_LINE)) {
           throw new Error(`the focus pick never saved: ${JSON.stringify(patches)}`);
         }
         if (!patches.some((p) => p.tone === "warm")) {
           throw new Error(`the tone pick never saved: ${JSON.stringify(patches)}`);
         }
-        if (!patches.some((p) => p.hook_shape === "question")) {
+        if (!patches.some((p) => p.hook_shape === "statement")) {
           throw new Error(`the shape pick never saved: ${JSON.stringify(patches)}`);
         }
         await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-generate"]'));
@@ -18224,7 +18279,7 @@ async function runHookCtaChecks() {
         const generateAt = events.findIndex((e) => e.generate);
         if (generateAt < 0) throw new Error("the Generate hook click never called the hook endpoint");
         const savedBefore = events.slice(0, generateAt).filter((e) => e.patch).map((e) => e.patch);
-        if (!savedBefore.some((p) => p.hook_shape === "question")) {
+        if (!savedBefore.some((p) => p.hook_shape === "statement")) {
           throw new Error("the hook was written before its picks had saved");
         }
         // ADR 0325: the refresh stands with a hook on file too —
@@ -18241,17 +18296,19 @@ async function runHookCtaChecks() {
   await check("the Focus pick is the unified slider on HookSnap (Nov 27 2026)", async (ctx) => {
     // Kasra's order (Nov 27 2026) supersedes ADR 0334's pop-up on
     // this surface: the Focus pick wears the one groove slider
-    // like every other pick — the app's choice and the profile's
-    // standing outcome lines are its stops, the chosen line names
-    // itself under the track, and tapping a stop saves the pick
+    // like every other pick — the profile's standing outcome
+    // lines are its stops (the app's-choice stop that led them
+    // was removed Nov 28 2026), the standing line names itself
+    // under the track, and tapping a stop saves the pick
     // through the same draft PATCH the pop-up's rows rode. The
     // control's pop-up form stands only in its default rendering,
     // which no page passes anymore.
     const OUTCOME = "Clearing the day's thoughts out loud";
+    const SECOND_LINE = "Fall asleep without replaying the day";
     const fullProfile = {
       ...PROFILE,
       outcome_statements: [{ outcome: OUTCOME, from_feature: "Voice entries" }],
-      desired_outcomes: ["Fall asleep without replaying the day"],
+      desired_outcomes: [SECOND_LINE],
     };
     const patches = [];
     await inHookCta(
@@ -18280,33 +18337,37 @@ async function runHookCtaChecks() {
           throw new Error("a Focus pop-up stands on the slider page");
         }
         const stopValues = [...slider.querySelectorAll("button[data-value]")].map((b) => b.dataset.value);
-        if (!stopValues.includes("") || !stopValues.includes(OUTCOME)) {
-          throw new Error(`the Focus slider's stops are ${JSON.stringify(stopValues)} — the app's choice and the profile's lines belong there`);
+        if (stopValues.includes("") || !stopValues.includes(OUTCOME)) {
+          throw new Error(`the Focus slider's stops are ${JSON.stringify(stopValues)} — the profile's lines belong there, and no app's-choice stop (Nov 28 2026)`);
         }
+        // An unpicked draft stands on the first line (Nov 28
+        // 2026): the slider names it under its track where it
+        // used to name the app's choice.
         const value = slider.querySelector('[data-testid="hook-picks-focus-value"]');
-        if (!value || value.textContent.trim() !== "Let the app choose") {
-          throw new Error("the Focus slider does not name the app's choice under its track");
+        if (!value || value.textContent.trim() !== OUTCOME) {
+          throw new Error("the Focus slider does not name the first standing line under its track");
         }
-        await pickPairButton(ctx, "hook-picks-focus", OUTCOME);
+        await pickPairButton(ctx, "hook-picks-focus", SECOND_LINE);
         await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
-        if (!patches.some((p) => p.hook_focus === OUTCOME)) {
+        if (!patches.some((p) => p.hook_focus === SECOND_LINE)) {
           throw new Error(`the Focus pick never saved from its slider: ${JSON.stringify(patches)}`);
         }
         const valueAfter = card.querySelector('[data-testid="hook-picks-focus-value"]');
-        if (!valueAfter || valueAfter.textContent.trim() !== OUTCOME) {
+        if (!valueAfter || valueAfter.textContent.trim() !== SECOND_LINE) {
           throw new Error("the Focus slider does not name the picked line under its track");
         }
       }
     );
   });
 
-  await check("the Focus slider stands on four stops — the app's choice and three lines (Nov 27 2026)", async (ctx) => {
+  await check("the Focus slider stands on four stops — lines only, a chosen line in the fourth seat (Nov 28 2026)", async (ctx) => {
     // Kasra's 3–4 range rule (Nov 27 2026, from his screenshot):
     // the Focus slider stood above the range with a stop per
-    // outcome line, so its STANDING stops cap at four — the app's
-    // choice plus the first three complete lines. A chosen line
-    // outside the standing four takes the fourth seat beside the
-    // app's choice and the first two lines, so the pick always
+    // outcome line, so its STANDING stops cap at four — the first
+    // four complete lines since the App's choice removal (Nov 28
+    // 2026; the app's choice plus three lines stood here before).
+    // A chosen line outside the standing four takes the fourth
+    // seat beside the first three lines, so the pick always
     // stands visible and selected. The profile still OFFERS up to
     // six complete lines — the cap is on the slider's standing
     // display only; the pop-up form's full list is untouched.
@@ -18339,7 +18400,7 @@ async function runHookCtaChecks() {
       "",
       async () => {
         const stops = stopsOf();
-        if (stops.join("|") !== ["", LINES[0], LINES[1], LINES[5]].join("|")) {
+        if (stops.join("|") !== [LINES[0], LINES[1], LINES[2], LINES[5]].join("|")) {
           throw new Error(`the Focus slider stands on ${JSON.stringify(stops)} — the chosen sixth line must take the fourth seat`);
         }
         const knob = ctx.container.querySelector('[data-testid="hook-picks-focus-knob"]');
@@ -18364,26 +18425,27 @@ async function runHookCtaChecks() {
       "",
       async () => {
         const stops = stopsOf();
-        if (stops.join("|") !== ["", LINES[0], LINES[1], LINES[2]].join("|")) {
-          throw new Error(`the Focus slider stands on ${JSON.stringify(stops)} — the app's choice and the first three lines belong there`);
+        if (stops.join("|") !== [LINES[0], LINES[1], LINES[2], LINES[3]].join("|")) {
+          throw new Error(`the Focus slider stands on ${JSON.stringify(stops)} — the first four lines belong there`);
         }
       }
     );
   });
 
-  await check("the Focus slider's left stop takes: App's choice clears a saved line and the clear saves (Nov 28 2026)", async (ctx) => {
-    // Kasra's live report (Nov 28 2026, with screenshot): on the
-    // Focus slider the very LEFT stop — "Let the app choose",
-    // value "" — could not be activated. Tapping it recorded
-    // nothing: the draft reducers treated a falsy pick value as
-    // no pick at all (the pick record skipped it) and deleted
-    // the edit that would have cleared the saved line, so
-    // editValue fell back to the saved line and the knob snapped
-    // back to it — the mirror of the ADR 0248/0373 dead tap.
-    // The fix: a pick-shaped edit restates only when its value
-    // equals the SAVED value; a "" pick over a saved line is a
-    // real edit, the pick record remembers it, and the autosave
-    // carries the clear to the server copy.
+  await check("the Focus slider's left stop is the first line, and tapping it over a saved line takes and saves (Nov 28 2026)", async (ctx) => {
+    // This check replaces the same day's left-stop check, whose
+    // seat is gone: it pinned Kasra's live report that the Focus
+    // slider's very LEFT stop — "Let the app choose", value "" —
+    // could not be activated (the draft reducers treated a falsy
+    // pick as no pick, and the knob snapped back to the saved
+    // line). Kasra's App's choice removal later that day took
+    // the stop itself off the slider, so the clear it made no
+    // longer exists to pin. What survives of the bug's lesson is
+    // the tap itself: the left stop is now the first standing
+    // line, and tapping it over a DIFFERENT saved line must take
+    // — the knob moves to it, its name stands under the track,
+    // and the autosave carries the new pick to the server copy
+    // instead of snapping back.
     const LINES = [
       "Naming the feeling before it grows",
       "Saying the thought out loud once",
@@ -18417,23 +18479,26 @@ async function runHookCtaChecks() {
         if (!knob() || knob().getAttribute("aria-valuenow") !== "3") {
           throw new Error("the Focus knob does not stand on the saved line's fourth seat before the tap");
         }
-        const leftStop = ctx.container.querySelector('[data-testid="hook-picks-focus-auto"]');
-        if (!leftStop) throw new Error("the Focus slider carries no left (app's choice) stop");
-        await clickEl(ctx, leftStop);
+        const slider = ctx.container.querySelector('[data-testid="hook-picks-focus-slider"]');
+        if (!slider) throw new Error("the Focus slider did not render");
+        if (slider.querySelector('[data-value=""]') || slider.querySelector('[data-testid="hook-picks-focus-auto"]')) {
+          throw new Error("the Focus slider still carries the removed app's-choice stop");
+        }
+        await pickPairButton(ctx, "hook-picks-focus", LINES[0]);
         await act(async () => {});
         if (!knob() || knob().getAttribute("aria-valuenow") !== "0") {
           throw new Error(`the Focus knob did not take the left stop — it rests at ${knob()?.getAttribute("aria-valuenow")}, not 0`);
         }
         const value = ctx.container.querySelector('[data-testid="hook-picks-focus-value"]');
-        if (!value || value.textContent.trim() !== "Let the app choose") {
-          throw new Error(`the Focus slider names ${JSON.stringify(value?.textContent?.trim())} under the knob, not "Let the app choose"`);
+        if (!value || value.textContent.trim() !== LINES[0]) {
+          throw new Error(`the Focus slider names ${JSON.stringify(value?.textContent?.trim())} under the knob, not the first line`);
         }
         await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
-        if (!patches.some((p) => p.hook_focus === "")) {
-          throw new Error(`the clear never saved — no patch carried hook_focus "": ${JSON.stringify(patches)}`);
+        if (!patches.some((p) => p.hook_focus === LINES[0])) {
+          throw new Error(`the left-stop pick never saved — no patch carried the first line: ${JSON.stringify(patches)}`);
         }
         if (!knob() || knob().getAttribute("aria-valuenow") !== "0") {
-          throw new Error("the Focus knob snapped back to the saved line after the clear saved");
+          throw new Error("the Focus knob snapped back to the saved line after the pick saved");
         }
       }
     );
@@ -19066,6 +19131,13 @@ async function runHookCtaChecks() {
       ctx,
       {
         createHookCtaProject: async () => blankRow({ id: "hook-cta-1" }),
+        // Outcome lines so the unlocked card's pick row holds
+        // its Focus slider (Nov 28 2026: no lines, no slider).
+        getAppProfile: async () => ({
+          ...PROFILE,
+          outcome_statements: [{ outcome: "Clearing the day's thoughts out loud", from_feature: "Voice entries" }],
+          desired_outcomes: ["Fall asleep without replaying the day"],
+        }),
         getDirectionOptions: async () => ({
           group: "default",
           location: ["A quiet bedroom in the evening", "A riverside path at dawn"],
