@@ -2995,7 +2995,22 @@ class TestStrategyBudget:
         # sharpening to the same block (the fully populated prompt
         # now measures 49,624), so the ceiling moves by a measured
         # 700 to 50,200, keeping ~575 of headroom.
-        CEILING = 50_200
+        #
+        # Kasra's one-object rule (Nov 29 2026, his own dictated
+        # sentence) adds the ONE OBJECT, VERBS THAT FIT bullet to
+        # the same block (+2,035 chars, exactly the block's growth
+        # 11,096 -> 13,131): the middle names a plain picturable
+        # effort, one object is held from start to end, every verb
+        # fits its object literally, a middle that needs a second
+        # read is rewritten inside the same generation — and the
+        # bullet carries his universal structure with it (the 8.5
+        # pattern: a grounded body signal, a verb in motion, one
+        # object, a live-race end), which the Tone, Focus, Shape
+        # and Opening picks modulate and never break. The fully
+        # populated prompt now measures 52,139, so the ceiling
+        # moves by a measured 2,550 to 52,750, keeping ~610 of
+        # headroom.
+        CEILING = 52_750
         assert len(prompt) <= CEILING, (
             f"fully-populated strategy prompt is {len(prompt)} chars "
             f"(~{len(prompt) // 4} tokens), over the {CEILING} ceiling. "

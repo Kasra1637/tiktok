@@ -656,6 +656,21 @@ One render path, single-pass video generation via OpenRouter.
   one button reads the same in every auth face. The
   footer's "Create Video" product link is a different
   seat and stands.
+- One-object hook rule (Nov 29 2026, Kasra's dictated
+  sentence): the shared spoken-line block gains ONE
+  OBJECT, VERBS THAT FIT — the middle names a plain
+  picturable effort, one object is held from start to
+  end, every verb fits it literally, and a middle that
+  needs a second read is rewritten inside the same
+  generation. The same bullet carries his universal
+  structure (the 8.5 pattern): a body signal grounded
+  in time, a verb in motion, one object, a live-race
+  end — the Tone, Focus, Shape and Opening picks
+  modulate it and never break it; the structure wins.
+  It rides the block into every prompt that writes a
+  hook (HookSnap + bake-off, rewrite, plan + bake-off,
+  strategy); no scorer, no new loop. The strategy
+  ceiling test moves measured to 52,750.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no
