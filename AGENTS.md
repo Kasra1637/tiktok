@@ -671,6 +671,22 @@ One render path, single-pass video generation via OpenRouter.
   hook (HookSnap + bake-off, rewrite, plan + bake-off,
   strategy); no scorer, no new loop. The strategy
   ceiling test moves measured to 52,750.
+- Finished hook's one home (Nov 29 2026, Kasra's orders):
+  the render area's own finished-video player is removed
+  whole — the completed hook stands only in Demo + CTA as
+  its base clip. The render area's completed face is a
+  done state at full width: Resolution and the Completed
+  badge on the top row, one done line, the full bar, the
+  three steps in one row, and one action row (re-run,
+  Download MP4, model and duration chips); the running
+  face is unchanged. The storage alert now names the copy
+  standing below in Demo + CTA. The export explainer line
+  under the editor is removed. The library pop-up's
+  loading face is skeleton tiles only — no header, helper
+  line or loading words — and the editor's base clip
+  paints its Real Video frame exactly as decoded, with
+  the loop's one blur filter staying the floating phone's
+  ground shadow.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no

@@ -8,7 +8,7 @@ import { CONTROL_CLASS } from "../formControls";
 import { GroupLabel } from "../SectionCard";
 import { PickSlider } from "./HookPicksControl";
 import { GenerateAnotherConfirmDialog } from "./GenerateAnotherConfirmDialog";
-import { api, getErrorMessage, mediaUrl, downloadMediaUrl, durableMediaUrl } from "../../lib/api";
+import { api, getErrorMessage, downloadMediaUrl, durableMediaUrl } from "../../lib/api";
 import { exceedsSinglePass, readPieceSeconds } from "../../lib/videoLength";
 
 /**
@@ -31,17 +31,20 @@ import { exceedsSinglePass, readPieceSeconds } from "../../lib/videoLength";
  * never retires a live render (ADR 0171): failures stretch the
  * interval and narrate themselves from the third.
  *
- * When the render lands, the finished clip stands here, beside
- * the controls (Kasra's order, Nov 28 2026, approved from his
- * mock): the render area takes the same width and inset as the
- * carded sections above it (.hook-render-area), the video stands
- * in the layout's side column at desktop widths and first in the
- * stack below them, and the preview is the clip alone in its
- * frame — no platform toggle, no safe-zone lines over the
- * picture (the platform frame survives on Create's panel, which
- * keeps PlatformPreview; this page's preview is its own). The
- * post kit the backend writes at completion no longer stands on
- * this page at all — Kasra removed that section the same day;
+ * When the render lands, the finished clip's one home is the
+ * Demo + CTA section below, where it stands as the base clip
+ * (Kasra's order, Nov 29 2026): this area mounts no player of
+ * its own. Its completed face is a done state at the area's
+ * full width — the resolution control and the Completed badge
+ * on the top row, one done line, the full progress bar, the
+ * three steps in one row, and one action row carrying the
+ * re-run control, Download MP4 and the model and duration
+ * chips. The running face is unchanged: the pill bar, the
+ * elapsed pill and the stacked steps, in the layout as
+ * shipped. The render area takes the same width and inset as
+ * the carded sections above it (.hook-render-area). The post
+ * kit the backend writes at completion no longer stands on
+ * this page at all — Kasra removed that section Nov 28 2026;
  * the kit still rides with the render in History.
  */
 const STAGES = [
@@ -63,7 +66,7 @@ function formatElapsed(ms) {
   return `${minutes}:${seconds}`;
 }
 
-function HookRenderProgress({ status, videoUrl, startedAt, persistInFlight = false }) {
+function HookRenderProgress({ status, videoUrl, startedAt, persistInFlight = false, stepsInRow = false }) {
   const hasUrl = Boolean(videoUrl);
   const isDone = status === "completed" || hasUrl;
   const stageIndex = isDone ? 3 : stageIndexFor(status, persistInFlight);
@@ -107,7 +110,11 @@ function HookRenderProgress({ status, videoUrl, startedAt, persistInFlight = fal
           </span>
         )}
       </div>
-      <ul className="space-y-1.5">
+      {/* The steps stack while the render runs; in the done
+          state they stand in one row of three across the width
+          (Kasra's approved done face, Nov 29 2026), carried by
+          the .hook-render-steps-row rule in index.css. */}
+      <ul className={stepsInRow ? "hook-render-steps-row" : "space-y-1.5"}>
         {STAGES.map((label, i) => (
           <li
             key={label}
@@ -140,51 +147,6 @@ function HookRenderProgress({ status, videoUrl, startedAt, persistInFlight = fal
   );
 }
 
-/**
- * The finished hook's preview on this page (Kasra's order, Nov 28
- * 2026): just the video in its phone frame — no platform toggle,
- * no safe-zone lines over the picture, no platform named. The
- * frame's geometry and the clip's controls contract (no browser
- * overflow menu, no picture-in-picture) are the platform frame's
- * own (ADR 0245 / 0137), carried here unchanged; Create's panel
- * keeps the full PlatformPreview with its toggle and zones. A
- * clip the browser cannot play says so inside the frame, in the
- * panels' own words; the host panel owns that state.
- */
-function HookVideoPreview({ videoUrl = "", posterUrl = "", videoBroken = false, onVideoError }) {
-  return (
-    <div className="relative mx-auto aspect-[9/16] w-full max-w-[280px] overflow-hidden rounded-[1.6rem] border border-[color:var(--hairline-strong)] bg-neutral-900 shadow-lg">
-      {videoBroken ? (
-        <div className="absolute inset-0 flex items-center justify-center px-6">
-          <p className="text-center text-sm text-muted-foreground">
-            Preview unavailable — download it to view.
-          </p>
-        </div>
-      ) : videoUrl ? (
-        <video
-          key={videoUrl}
-          src={videoUrl}
-          poster={posterUrl || undefined}
-          controls
-          playsInline
-          controlsList="nodownload noremoteplayback"
-          disablePictureInPicture
-          preload="none"
-          onError={() => onVideoError?.()}
-          className="absolute inset-0 h-full w-full object-cover"
-          data-testid="hook-render-preview-video"
-        />
-      ) : posterUrl ? (
-        <img
-          src={posterUrl}
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover"
-        />
-      ) : null}
-    </div>
-  );
-}
-
 const POLL_INTERVAL_MS = 6000;
 
 function modelStorageKey(projectId) {
@@ -206,7 +168,6 @@ export default function HookRenderPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
-  const [previewBroken, setPreviewBroken] = useState(false);
   const [retryingStorage, setRetryingStorage] = useState(false);
   const [pollStalled, setPollStalled] = useState(false);
   const [rerollConfirm, setRerollConfirm] = useState(false);
@@ -372,11 +333,6 @@ export default function HookRenderPanel({
   // — the kit still rides with the render in History, which
   // reads it there.
 
-  const trackedGenerationId = generation?.id || "";
-  useEffect(() => {
-    setPreviewBroken(false);
-  }, [trackedGenerationId]);
-
   const handleGenerate = async () => {
     // A second render on a hook the founder has already seen asks
     // first, in the branded dialog (ADR 0212) — the click waits on
@@ -465,240 +421,277 @@ export default function HookRenderPanel({
   const tooLong = exceedsSinglePass(pieceSeconds, capability);
   const downloadUrl = generation ? durableMediaUrl(generation) : null;
   const saveUrl = generation ? downloadMediaUrl(generation) || downloadUrl : null;
-  const posterUrl = generation?.poster_url ? mediaUrl(generation.poster_url) : null;
   // The button names the video it renders (ADR 0313): "Generate
   // the hook" collided with the hook card's Generate a new hook
   // above it — two near-identical labels for writing a line and
   // rendering a video.
   const generateLabel = generation ? "Generate another video" : "Generate the video";
 
+  const isCompleted = generation?.status === "completed";
+
+  // The panel's standing blocks, composed once and arranged by
+  // state in the return below: the running face keeps the
+  // shipped order exactly, and the completed face arranges the
+  // same blocks into Kasra's approved done state (Nov 29 2026).
+  const statusBadge = generation ? <StatusBadge status={generation.status} /> : null;
+
+  const errorAlert = error ? (
+    <Alert variant="destructive">
+      <AlertTriangle className="h-4 w-4" />
+      <AlertDescription className="break-words whitespace-pre-wrap">{error}</AlertDescription>
+    </Alert>
+  ) : null;
+
+  const noticeAlert = notice ? (
+    <Alert variant="warning">
+      <Info className="h-4 w-4 text-[color:var(--brand-indigo)]" />
+      <AlertDescription>{notice}</AlertDescription>
+    </Alert>
+  ) : null;
+
+  const gateLine = gate ? (
+    <p role="status" className="text-base text-muted-foreground" data-testid="hook-render-gate">
+      {gate}
+    </p>
+  ) : null;
+
+  const resolutionBlock = models ? (
+    // ADR 0329: no model dropdown — HeyGen Video is the only
+    // model (ADR 0327), so there is nothing to pick; the panel
+    // still resolves the model it renders on. The resolution
+    // wears the one unified slider when the model offers a
+    // choice beside its default.
+    <div className="space-y-2">
+      {(capability?.supported_resolutions || []).some((r) => r !== capability?.resolution) && (
+        <div className="space-y-2">
+          <GroupLabel icon={Monitor}>Resolution</GroupLabel>
+          {/* The unified slider (Kasra's order, Nov 27 2026): the
+              model's own resolution stands first and stays the
+              default — the slider's standing value is the
+              override or, with none, the default itself, and
+              picking the default stop clears the override
+              exactly as its button did. */}
+          <div data-testid="hook-gen-resolution" data-value={selectedResolution || capability.resolution}>
+            <PickSlider
+              options={[capability.resolution, ...(capability.supported_resolutions || []).filter((r) => r !== capability.resolution)]
+                .map((r) => ({ value: r, label: r }))}
+              current={selectedResolution || capability.resolution}
+              onChange={(r) => {
+                const next = r === capability.resolution ? "" : r;
+                setSelectedResolution(next);
+                try {
+                  if (projectId) {
+                    if (next) window.localStorage.setItem(resolutionStorageKey(projectId), next);
+                    else window.localStorage.removeItem(resolutionStorageKey(projectId));
+                  }
+                } catch {
+                  /* a choice that does not persist is still a choice for this render */
+                }
+              }}
+              disabled={Boolean(inFlight)}
+              testId="hook-gen-resolution"
+              ariaLabel="Resolution"
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  ) : null;
+
+  const modelLoadingBlock = !models ? (
+    <div role={modelError ? "alert" : "status"} className="space-y-2 text-base text-muted-foreground" data-testid="hook-render-model-status">
+      <p>{modelError ? `Video models could not load: ${modelError}` : "Loading video models before rendering…"}</p>
+      {modelError && (
+        <Button variant="secondary" size="sm" onClick={() => setModelRetry((value) => value + 1)}>
+          Retry loading models
+        </Button>
+      )}
+    </div>
+  ) : null;
+
+  const generateButton = (
+    <Button
+      variant="accent"
+      onClick={handleGenerate}
+      disabled={busy || Boolean(inFlight) || !models || Boolean(gate) || tooLong || !projectId}
+      busy={busy || Boolean(inFlight)}
+      data-testid="hook-render-generate"
+    >
+      <Play className="h-4 w-4" />
+      {inFlight || busy ? "Generating hook" : generateLabel}
+    </Button>
+  );
+
+  const tooLongLine = tooLong ? (
+    <p role="status" className="text-base text-muted-foreground">
+      Pick a shorter hook length.
+    </p>
+  ) : null;
+
+  const pollStalledBlock = pollStalled && inFlight ? (
+    <div
+      role="status"
+      data-testid="hook-render-poll-stalled"
+      className="flex flex-wrap items-center gap-2 text-base text-muted-foreground"
+    >
+      <p>
+        Still rendering — status checks are being slowed down right now, so this
+        panel is checking less often. It has not stopped: the finished hook
+        will appear here.
+      </p>
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() => {
+          const current = generationRef.current;
+          if (current) pollOnce(current.id);
+        }}
+      >
+        Check again now
+      </Button>
+    </div>
+  ) : null;
+
+  const progressBlock = busy || inFlight || (generation && (generation.playback_url || generation.r2_url || generation.video_url)) ? (
+    <HookRenderProgress
+      status={generation?.status || "submitted"}
+      videoUrl={generation?.playback_url || generation?.r2_url || generation?.video_url}
+      startedAt={generation?.created_at}
+      persistInFlight={Boolean(generation?.persist_in_flight)}
+      stepsInRow={isCompleted}
+    />
+  ) : null;
+
+  const failedBlock = generation?.status === "failed" ? (
+    <Alert variant="destructive">
+      <AlertTriangle className="h-4 w-4" />
+      <AlertTitle>This render did not finish</AlertTitle>
+      <AlertDescription>
+        {generation.error_message || generation.error || "The provider did not return a video."}
+        <div className="mt-2">
+          <Button variant="secondary" size="sm" onClick={handleRetry} disabled={busy} busy={busy}>
+            <RotateCcw className="h-3.5 w-3.5" />
+            Retry render
+          </Button>
+        </div>
+      </AlertDescription>
+    </Alert>
+  ) : null;
+
+  const chipsBlock = isCompleted ? (
+    <div className="flex flex-wrap items-center gap-2" data-testid="hook-render-chips">
+      {generation.model && <Badge variant="secondary" className="text-xs">{generation.model}</Badge>}
+      {generation.duration && (
+        <Badge variant="secondary" className="text-xs">
+          <Clock className="mr-1 h-2.5 w-2.5" />{generation.duration}s
+        </Badge>
+      )}
+    </div>
+  ) : null;
+
+  // The alert's copy names where the temporary copy stands now
+  // (Kasra's one-home order, Nov 29 2026): it used to say "what
+  // plays below", for the player this area no longer mounts.
+  // The alert and its Retry durable save stand unchanged, and
+  // Download MP4 below is how he keeps that copy.
+  const storageAlert = isCompleted && generation.storage_error ? (
+    <Alert variant="destructive">
+      <AlertTriangle className="h-4 w-4" />
+      <AlertTitle>Durable copy missing — download this video now</AlertTitle>
+      <AlertDescription>
+        The render finished, but saving a permanent copy failed
+        ({generation.storage_error}). The copy standing below in Demo + CTA is the
+        provider's temporary copy and it expires — download it now so
+        you keep the video either way, then retry the durable save.
+        <div className="mt-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleRetryStorage}
+            disabled={retryingStorage}
+            busy={retryingStorage}
+          >
+            Retry durable save
+          </Button>
+        </div>
+      </AlertDescription>
+    </Alert>
+  ) : null;
+
+  const downloadButton = isCompleted && saveUrl ? (
+    <Button variant="secondary" size="sm" asChild data-testid="hook-render-download">
+      <a href={saveUrl} download>
+        <Download className="h-3.5 w-3.5" />
+        Download MP4
+      </a>
+    </Button>
+  ) : null;
+
   return (
     <div className="hook-render-area" data-testid="hook-render-panel">
-      {/* The render area wears the carded sections' inset, and
-          its layout stands the finished video beside the controls
-          once it lands (Kasra's order, Nov 28 2026 — the
-          .hook-render-area and .hook-render-layout rules in
-          index.css carry both). */}
-      <div className="hook-render-layout">
+      {/* The render area wears the carded sections' inset. The
+          layout stands in its shipped arrangement while a render
+          runs; once the render lands it takes the done modifier
+          and the completed face works at the area's full width —
+          no preview column stands here anymore (Kasra's orders,
+          Nov 28–29 2026; the .hook-render-area and
+          .hook-render-layout rules in index.css carry both). */}
+      <div className={isCompleted ? "hook-render-layout hook-render-layout-done" : "hook-render-layout"}>
         <div className="hook-render-controls min-w-0 space-y-3">
-          {/* No label of the panel's own (ADR 0246): the card above
-              carries the section's one header, and a second "Render the
-              hook" here only restated it — the status badge is the only
-              thing this row still has to say. */}
-          {generation && (
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <StatusBadge status={generation.status} />
-            </div>
-          )}
-
-          {error && (
-            <Alert variant="destructive">
-              <AlertTriangle className="h-4 w-4" />
-              <AlertDescription className="break-words whitespace-pre-wrap">{error}</AlertDescription>
-            </Alert>
-          )}
-          {notice && (
-            <Alert variant="warning">
-              <Info className="h-4 w-4 text-[color:var(--brand-indigo)]" />
-              <AlertDescription>{notice}</AlertDescription>
-            </Alert>
-          )}
-
-          {gate && (
-            <p role="status" className="text-base text-muted-foreground" data-testid="hook-render-gate">
-              {gate}
-            </p>
-          )}
-
-          {models && (
-            // ADR 0329: no model dropdown — HeyGen Video is the only
-            // model (ADR 0327), so there is nothing to pick; the panel
-            // still resolves the model it renders on. The resolution
-            // wears the one unified slider when the model offers a
-            // choice beside its default.
-            <div className="space-y-2">
-              {(capability?.supported_resolutions || []).some((r) => r !== capability?.resolution) && (
-                <div className="space-y-2">
-                  <GroupLabel icon={Monitor}>Resolution</GroupLabel>
-                  {/* The unified slider (Kasra's order, Nov 27 2026): the
-                      model's own resolution stands first and stays the
-                      default — the slider's standing value is the
-                      override or, with none, the default itself, and
-                      picking the default stop clears the override
-                      exactly as its button did. */}
-                  <div data-testid="hook-gen-resolution" data-value={selectedResolution || capability.resolution}>
-                    <PickSlider
-                      options={[capability.resolution, ...(capability.supported_resolutions || []).filter((r) => r !== capability.resolution)]
-                        .map((r) => ({ value: r, label: r }))}
-                      current={selectedResolution || capability.resolution}
-                      onChange={(r) => {
-                        const next = r === capability.resolution ? "" : r;
-                        setSelectedResolution(next);
-                        try {
-                          if (projectId) {
-                            if (next) window.localStorage.setItem(resolutionStorageKey(projectId), next);
-                            else window.localStorage.removeItem(resolutionStorageKey(projectId));
-                          }
-                        } catch {
-                          /* a choice that does not persist is still a choice for this render */
-                        }
-                      }}
-                      disabled={Boolean(inFlight)}
-                      testId="hook-gen-resolution"
-                      ariaLabel="Resolution"
-                    />
-                  </div>
+          {isCompleted ? (
+            <>
+              {/* The done state's top row (Kasra's approved face,
+                  Nov 29 2026): the resolution control on the
+                  left, the Completed badge on the right. */}
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  {resolutionBlock}
+                  {modelLoadingBlock}
                 </div>
-              )}
-            </div>
-          )}
-
-          {!models && (
-            <div role={modelError ? "alert" : "status"} className="space-y-2 text-base text-muted-foreground" data-testid="hook-render-model-status">
-              <p>{modelError ? `Video models could not load: ${modelError}` : "Loading video models before rendering…"}</p>
-              {modelError && (
-                <Button variant="secondary" size="sm" onClick={() => setModelRetry((value) => value + 1)}>
-                  Retry loading models
-                </Button>
-              )}
-            </div>
-          )}
-
-          <Button
-            variant="accent"
-            onClick={handleGenerate}
-            disabled={busy || Boolean(inFlight) || !models || Boolean(gate) || tooLong || !projectId}
-            busy={busy || Boolean(inFlight)}
-            data-testid="hook-render-generate"
-          >
-            <Play className="h-4 w-4" />
-            {inFlight || busy ? "Generating hook" : generateLabel}
-          </Button>
-
-          {tooLong && (
-            <p role="status" className="text-base text-muted-foreground">
-              Pick a shorter hook length.
-            </p>
-          )}
-
-          {pollStalled && inFlight && (
-            <div
-              role="status"
-              data-testid="hook-render-poll-stalled"
-              className="flex flex-wrap items-center gap-2 text-base text-muted-foreground"
-            >
-              <p>
-                Still rendering — status checks are being slowed down right now, so this
-                panel is checking less often. It has not stopped: the finished hook
-                will appear here.
-              </p>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  const current = generationRef.current;
-                  if (current) pollOnce(current.id);
-                }}
-              >
-                Check again now
-              </Button>
-            </div>
-          )}
-
-          {(busy || inFlight || (generation && (generation.playback_url || generation.r2_url || generation.video_url))) && (
-            <HookRenderProgress
-              status={generation?.status || "submitted"}
-              videoUrl={generation?.playback_url || generation?.r2_url || generation?.video_url}
-              startedAt={generation?.created_at}
-              persistInFlight={Boolean(generation?.persist_in_flight)}
-            />
-          )}
-
-          {generation?.status === "failed" && (
-            <Alert variant="destructive">
-              <AlertTriangle className="h-4 w-4" />
-              <AlertTitle>This render did not finish</AlertTitle>
-              <AlertDescription>
-                {generation.error_message || generation.error || "The provider did not return a video."}
-                <div className="mt-2">
-                  <Button variant="secondary" size="sm" onClick={handleRetry} disabled={busy} busy={busy}>
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Retry render
-                  </Button>
-                </div>
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {generation && generation.status === "completed" && (
-            <div className="space-y-2 border-t border-[color:var(--hairline)] pt-3 text-base">
-              <div className="flex flex-wrap items-center gap-2">
-                {generation.model && <Badge variant="secondary" className="text-xs">{generation.model}</Badge>}
-                {generation.duration && (
-                  <Badge variant="secondary" className="text-xs">
-                    <Clock className="mr-1 h-2.5 w-2.5" />{generation.duration}s
-                  </Badge>
-                )}
+                {statusBadge}
               </div>
-
-              {generation.storage_error && (
-                <Alert variant="destructive">
-                  <AlertTriangle className="h-4 w-4" />
-                  <AlertTitle>Durable copy missing — download this video now</AlertTitle>
-                  <AlertDescription>
-                    The render finished, but saving a permanent copy failed
-                    ({generation.storage_error}). What plays below is the
-                    provider's temporary copy and it expires — download it now so
-                    you keep the video either way, then retry the durable save.
-                    <div className="mt-2">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={handleRetryStorage}
-                        disabled={retryingStorage}
-                        busy={retryingStorage}
-                      >
-                        Retry durable save
-                      </Button>
-                    </div>
-                  </AlertDescription>
-                </Alert>
-              )}
-
-              {saveUrl && (
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="secondary" size="sm" asChild>
-                    <a href={saveUrl} download>
-                      <Download className="h-3.5 w-3.5" />
-                      Download MP4
-                    </a>
-                  </Button>
+              {errorAlert}
+              {noticeAlert}
+              {gateLine}
+              <p className="text-base">
+                Video ready — it stands below in Demo + CTA, ready to trim and build on.
+              </p>
+              {progressBlock}
+              {storageAlert}
+              <div
+                className="flex flex-wrap items-center gap-2 border-t border-[color:var(--hairline)] pt-3"
+                data-testid="hook-render-actions"
+              >
+                {generateButton}
+                {downloadButton}
+                {chipsBlock}
+              </div>
+              {tooLongLine}
+            </>
+          ) : (
+            <>
+              {/* No label of the panel's own (ADR 0246): the card above
+                  carries the section's one header, and a second "Render the
+                  hook" here only restated it — the status badge is the only
+                  thing this row still has to say. */}
+              {generation && (
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {statusBadge}
                 </div>
               )}
-            </div>
+              {errorAlert}
+              {noticeAlert}
+              {gateLine}
+              {resolutionBlock}
+              {modelLoadingBlock}
+              {generateButton}
+              {tooLongLine}
+              {pollStalledBlock}
+              {progressBlock}
+              {failedBlock}
+            </>
           )}
-
         </div>
-
-        {/* The finished hook beside the controls (Kasra's order,
-            Nov 28 2026): the render layout's preview column —
-            second at desktop widths, first in the stack below
-            them. It stands ONLY once the render is done (ADR
-            0287): before that there is no frame and no placeholder
-            — the controls narrate the wait, and an empty frame
-            read as technical clutter. The preview itself is
-            cleaned: just the video in its frame, no platform
-            toggle, no zone lines over the picture. */}
-        {generation?.status === "completed" && (
-          <aside className="hook-render-preview" data-testid="hook-render-preview">
-            <HookVideoPreview
-              videoUrl={downloadUrl || ""}
-              posterUrl={posterUrl || ""}
-              videoBroken={previewBroken}
-              onVideoError={() => setPreviewBroken(true)}
-            />
-          </aside>
-        )}
       </div>
 
       <GenerateAnotherConfirmDialog

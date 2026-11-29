@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronLeft, ChevronRight, Film, Image as ImageIcon, ImageOff, Images, Upload, X } from "lucide-react";
 import { Button } from "../components/ui/button";
+import { Skeleton } from "../components/ui/skeleton";
 import { GroupLabel } from "../components/SectionCard";
 import { PILL_SELECT_CLASS } from "../components/AppPicker";
 import { api, getErrorMessage, mediaUrl } from "../lib/api";
@@ -32,6 +33,13 @@ import { api, getErrorMessage, mediaUrl } from "../lib/api";
  * lands it in the slot. Uploading from the device stays one tap away in
  * the footer — the pop-up is a door to the library, not a wall in front
  * of the file picker.
+ *
+ * While the library loads, the pop-up shows skeleton tiles in the
+ * page's own style and nothing else (Kasra's order, Nov 29 2026):
+ * no header, no close button, no helper line, no loading words.
+ * The full face stands when the load settles, and a failed load
+ * settles into its error face with its retry — never a skeleton
+ * that never ends, never a blank.
  */
 
 const CLIP_KINDS = ["screen_recording", "screenshot"];
@@ -96,7 +104,7 @@ export function LibraryPicker({
   onClose,
 }) {
   const [assets, setAssets] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loadSettled, setLoadSettled] = useState(false);
   const [error, setError] = useState(null);
   const [query, setQuery] = useState("");
   const [busyAssetId, setBusyAssetId] = useState("");
@@ -107,10 +115,10 @@ export function LibraryPicker({
       if (!profileId) {
         setAssets([]);
         setError(null);
-        setLoading(false);
+        setLoadSettled(true);
         return;
       }
-      setLoading(true);
+      setLoadSettled(false);
       setError(null);
       try {
         const data = await api.getAssets(profileId);
@@ -119,7 +127,7 @@ export function LibraryPicker({
         setAssets([]);
         setError(getErrorMessage(err));
       } finally {
-        setLoading(false);
+        setLoadSettled(true);
       }
     },
     [profileId]
@@ -138,6 +146,11 @@ export function LibraryPicker({
   }, [open, load, onClose]);
 
   if (!open) return null;
+
+  // While a load is in flight the pop-up is skeleton tiles only
+  // (Kasra's order, Nov 29 2026). With no app attached there is
+  // nothing to load, so that face stands settled at once.
+  const showSkeleton = Boolean(profileId) && !loadSettled;
 
   const selectedOrder = new Map(selectedAssetIds.map((id, index) => [id, index + 1]));
   const q = query.trim().toLowerCase();
@@ -173,6 +186,22 @@ export function LibraryPicker({
         aria-label="Choose from your library"
         className="relative flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[color:var(--hairline)] bg-card shadow-lg"
       >
+        {showSkeleton ? (
+          <div className="row-pad" data-testid="library-picker-loading" aria-hidden="true">
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {Array.from({ length: 8 }).map((_, index) => (
+                <div key={index} className="overflow-hidden rounded-xl border border-[color:var(--hairline)]">
+                  <Skeleton className="aspect-[3/4] w-full rounded-none border-0" />
+                  <div className="space-y-1.5 px-2 py-1.5">
+                    <Skeleton className="h-3 w-3/4 rounded-md border-0" />
+                    <Skeleton className="h-3 w-1/2 rounded-md border-0" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <>
         <div className="flex items-center justify-between gap-2 border-b border-[color:var(--hairline)] row-pad">
           <span className="min-w-0 truncate text-sm font-semibold">Choose from your library</span>
           <button
@@ -265,8 +294,6 @@ export function LibraryPicker({
             <p className="text-base text-muted-foreground" role="status">
               Your imported images and videos live with their app, and no app is attached to this edit yet. Uploading from this device still works below.
             </p>
-          ) : loading ? (
-            <p className="text-base text-muted-foreground" role="status">Loading your library…</p>
           ) : error ? (
             <div className="space-y-2">
               <p className="text-base text-destructive-text" role="alert">{error}</p>
@@ -385,6 +412,8 @@ export function LibraryPicker({
             </Button>
           )}
         </div>
+          </>
+        )}
       </div>
     </div>,
     document.body

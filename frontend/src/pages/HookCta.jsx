@@ -1104,10 +1104,6 @@ export default function HookCta() {
             <SectionCard title="Demo + CTA" icon={Film} data-testid="hook-cta-finish-card" collapsed={!finishSectionOpen} revealOnAppear={pageArmed}>
               <div className="space-y-4">
                 <DemoCtaGenerationEditor key={generation.id} generationId={generation.id} />
-                <p className="text-sm text-muted-foreground">
-                  The export is saved beside the hook in History, ready to post as one
-                  video — hook first, then your demo and call to action.
-                </p>
               </div>
             </SectionCard>
           )}

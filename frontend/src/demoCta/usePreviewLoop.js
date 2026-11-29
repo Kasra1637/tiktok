@@ -653,6 +653,9 @@ export function usePreviewLoop(settings) {
       // whole canvas, so the crop controls keep working and the export (which
       // calls this same painter per decoded frame) records exactly this.
       // The added segment uses its own uncoupled framing and overlay window.
+      // The frame stands exactly as decoded, over a plain black fill —
+      // nothing softened and nothing filled in around it (Kasra's order,
+      // Nov 29 2026: the base clip stands clear, first frame included).
       if (mode === "realistic") {
         ctx.fillStyle = "#000";
         ctx.fillRect(0, 0, cw, ch);

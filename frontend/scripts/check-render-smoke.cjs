@@ -17388,8 +17388,17 @@ async function runHookCtaChecks() {
         if (!opened || opened.value !== HOOK) {
           throw new Error("opening the draft from the list did not restore its hook line");
         }
-        if (!ctx.container.querySelector('[data-testid="hook-render-preview-video"]')) {
-          throw new Error("opening the draft from the list did not restore its finished render");
+        // The finished render's one home is the Demo + CTA
+        // section (Kasra's order, Nov 29 2026): opening the
+        // draft restores that section, and the render area
+        // mounts no player of its own. (This pin asserted the
+        // render area's own preview video until the player's
+        // removal; the finish card above is the restored face.)
+        if (!ctx.container.querySelector('[data-testid="hook-cta-finish-card"]')) {
+          throw new Error("opening the draft from the list did not restore its Demo + CTA section");
+        }
+        if (ctx.container.querySelector('[data-testid="hook-render-preview-video"]')) {
+          throw new Error("opening the draft from the list restored a second player in the render area");
         }
         const gate = ctx.container.querySelector('[data-testid="hook-render-gate"]');
         if (gate) throw new Error(`the render is gated on the draft opened through its link: ${gate.textContent}`);
@@ -18214,21 +18223,24 @@ async function runHookCtaChecks() {
     );
   });
 
-  await check("the render stage frames the finished hook clean — no platform toggle, no zone lines, beside the controls (Nov 28 2026)", async (ctx) => {
-    // Kasra's order (Nov 28 2026, approved from his mock): the
-    // HookSnap preview is just the video in its frame — the
-    // TikTok/Instagram toggle and the dashed safe-zone bands
-    // PlatformPreview drew over the picture are gone from this
-    // page. (Create's render panel keeps its platform frame —
-    // its pins above stand untouched; this removal is scoped to
-    // HookSnap's render preview.) The finished video also stands
-    // BESIDE the controls now, not below everything: in the
-    // render layout it is the second column from 1024px, and on
-    // smaller screens the stack puts it first — both carried by
-    // the stylesheet rules scanned below, since jsdom reports
-    // zero-size boxes and cannot measure the columns itself.
+  await check("the finished hook's one home is Demo + CTA — the render area's done state fills its width and mounts no player (Nov 29 2026)", async (ctx) => {
+    // Kasra's orders (Nov 29 2026, the done face approved from
+    // his mock): the finished hook stands in ONE place — the
+    // Demo + CTA section below, as its base clip. The render
+    // area no longer mounts a second player of its own (the
+    // Nov 28 2026 beside-the-controls preview is removed whole);
+    // its completed face is a done state at the area's full
+    // width: the Resolution control and the Completed badge on
+    // the top row, one done line, the progress bar full, the
+    // three steps in ONE row of three, and one action row —
+    // Generate another video, Download MP4 and the model and
+    // duration chips together. The layout's done modifier and
+    // the steps-row rule are carried by the stylesheet rules
+    // scanned below, since jsdom reports zero-size boxes and
+    // cannot measure columns itself. The running face is
+    // untouched — the pill-bar check below pins it as shipped.
     const face = [{ asset_id: "a1", kind: "character_reference", label: "Founder face" }];
-    const done = { ...SEGMENT, id: "gen-hook-done", status: "completed" };
+    const done = { ...SEGMENT, id: "gen-hook-done", status: "completed", model: "heygen-video-1", duration: 4 };
     await inHookCta(
       ctx,
       {
@@ -18237,43 +18249,111 @@ async function runHookCtaChecks() {
       },
       "",
       async () => {
-        const video = ctx.container.querySelector('[data-testid="hook-render-preview-video"]');
-        if (!video) throw new Error("the finished hook is not playing in its frame");
-        if (!(video.getAttribute("src") || "").includes("/api/media/videos/")) {
-          throw new Error("the frame is not playing the durable hook URL");
+        // The one home stands: the completed hook reveals the
+        // Demo + CTA section below.
+        if (!ctx.container.querySelector('[data-testid="hook-cta-finish-card"]')) {
+          throw new Error("the completed hook did not reveal its one home, the Demo + CTA section");
         }
-        // The cleaned preview: no platform frame, no toggle, no
-        // zones anywhere on this page.
+        const panel = ctx.container.querySelector('[data-testid="hook-render-panel"]');
+        if (!panel) throw new Error("the render panel is missing");
+        // No player of its own: no preview aside and no video
+        // element anywhere inside the render area.
+        if (panel.querySelector('[data-testid="hook-render-preview"]')) {
+          throw new Error("the render area still mounts its finished-video preview");
+        }
+        if (panel.querySelector('[data-testid="hook-render-preview-video"]')) {
+          throw new Error("the render area still mounts its finished-video player");
+        }
+        if (panel.querySelector("video")) {
+          throw new Error("the render area still carries a video element in its completed state");
+        }
+        // The cleaned picture's furniture stays off the page
+        // (the Nov 28 2026 pins, kept): no platform frame, no
+        // toggle, no zones anywhere on HookSnap.
         for (const gone of ["platform-preview", "platform-preview-zones", "platform-preview-platform-tiktok", "platform-preview-platform-instagram"]) {
           if (ctx.container.querySelector(`[data-testid="${gone}"]`)) {
-            throw new Error(`the preview still carries ${gone} — the cleaned preview has no platform furniture (Nov 28 2026)`);
+            throw new Error(`the page still carries ${gone} — the render area has no platform furniture (Nov 28 2026)`);
           }
         }
-        // Beside the controls: the preview aside stands in the
-        // render layout after the controls column.
-        const panel = ctx.container.querySelector('[data-testid="hook-render-panel"]');
-        const layout = panel && panel.querySelector(".hook-render-layout");
+        // The done state fills the width: the layout carries
+        // its done modifier, and the done line stands.
+        const layout = panel.querySelector(".hook-render-layout");
         if (!layout) throw new Error("the render panel has no render layout wrapper");
-        const controls = layout.querySelector(".hook-render-controls");
-        const aside = layout.querySelector('[data-testid="hook-render-preview"]');
-        if (!controls || !aside) throw new Error("the render layout does not carry a controls column and a preview column");
-        if (controls.parentElement !== layout || aside.parentElement !== layout) {
-          throw new Error("the controls and the preview are not siblings in the render layout");
+        if (!layout.classList.contains("hook-render-layout-done")) {
+          throw new Error("the completed layout does not carry the full-width done arrangement");
         }
-        if (!(controls.compareDocumentPosition(aside) & 4)) {
-          throw new Error("the preview does not stand after the controls in the layout's order");
+        expectText(ctx, "Video ready — it stands below in Demo + CTA, ready to trim and build on.", "the completed face carries no done line");
+        // The three steps stand in one row of three.
+        const stepsRow = panel.querySelector(".hook-render-steps-row");
+        if (!stepsRow) throw new Error("the completed steps do not stand in a row");
+        const stepItems = stepsRow.querySelectorAll(":scope > li");
+        if (stepItems.length !== 3) {
+          throw new Error(`the completed steps row holds ${stepItems.length} steps, not three`);
         }
-        if (!aside.contains(video)) {
-          throw new Error("the finished video does not stand in the preview column");
+        for (const label of ["Sending your approved script", "Rendering your hook", "Saving your finished video"]) {
+          if (![...stepItems].some((li) => (li.textContent || "").includes(label))) {
+            throw new Error(`the completed steps row is missing "${label}"`);
+          }
         }
+        // The progress bar stands in its completed state.
+        const bar = panel.querySelector('[data-testid="hook-render-progress-bar"]');
+        if (!bar) throw new Error("the completed face lost its progress bar");
+        const fill = bar.firstElementChild;
+        if (!fill || !fill.className.includes("w-full")) {
+          throw new Error("the completed progress bar does not stand full");
+        }
+        // One action row: the re-run control, Download MP4 and
+        // the model and duration chips together.
+        const actionRow = panel.querySelector('[data-testid="hook-render-actions"]');
+        if (!actionRow) throw new Error("the completed face has no single action row");
+        if (!actionRow.querySelector('[data-testid="hook-render-generate"]')) {
+          throw new Error("the action row lost the Generate another video control");
+        }
+        if (!actionRow.querySelector('[data-testid="hook-render-download"]')) {
+          throw new Error("the action row lost Download MP4");
+        }
+        const chips = actionRow.querySelector('[data-testid="hook-render-chips"]');
+        if (!chips || !(chips.textContent || "").includes("heygen-video-1") || !(chips.textContent || "").includes("4s")) {
+          throw new Error("the action row lost the model and duration chips");
+        }
+        // The export explainer line Kasra removed (Nov 29 2026)
+        // does not stand under the editor.
+        expectAbsent(ctx, "The export is saved beside the hook in History", "the removed export explainer line still stands under the Demo + CTA editor");
       }
     );
     const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
+    // The running layout keeps its shipped grid (the pill-bar
+    // check below mounts that face); the done modifier takes
+    // the completed layout to the area's full width, and no
+    // preview-column rule survives the player's removal.
     if (!/@media \(min-width: 1024px\) \{\s*\.hook-render-layout \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\) 300px;/.test(css)) {
-      throw new Error("the render layout does not take its beside-the-controls grid at desktop widths");
+      throw new Error("the render layout lost the grid its running face stands in at desktop widths");
     }
-    if (!/\.hook-render-preview \{\s*order: -1;/.test(css)) {
-      throw new Error("the preview does not stack first below desktop widths");
+    if (!/\.hook-render-layout\.hook-render-layout-done \{\s*grid-template-columns: minmax\(0, 1fr\);/.test(css)) {
+      throw new Error("the completed layout does not take the area's full width at desktop widths");
+    }
+    if (!/\.hook-render-steps-row \{\s*display: grid;\s*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/.test(css)) {
+      throw new Error("the completed steps do not stand in one row of three in the stylesheet");
+    }
+    if (css.includes(".hook-render-preview")) {
+      throw new Error("the stylesheet still carries the removed preview column's rules");
+    }
+  });
+
+  await check("the export explainer line is gone from HookSnap's Demo + CTA section (Nov 29 2026)", async () => {
+    // Kasra's order (Nov 29 2026): the paragraph that stood
+    // under the Demo + CTA editor — "The export is saved beside
+    // the hook in History, ready to post as one video…" — is
+    // removed whole and nothing replaces it. The mounted-page
+    // pin in the done-state check above covers what a founder
+    // sees; this source pin keeps the words from creeping back
+    // into the one file that carried them.
+    const src = fs.readFileSync(path.join(SRC, "pages/HookCta.jsx"), "utf8");
+    if (src.includes("saved beside the hook")) {
+      throw new Error("the export explainer sentence is back in HookCta.jsx");
+    }
+    if (src.includes("ready to post as one")) {
+      throw new Error("the export explainer sentence is back in HookCta.jsx");
     }
   });
 
@@ -19217,8 +19297,13 @@ async function runHookCtaChecks() {
         if (!field || field.value !== HOOK) {
           throw new Error("the written hook does not stand in its editor");
         }
-        if (!ctx.container.querySelector('[data-testid="hook-render-preview-video"]')) {
-          throw new Error("the finished render does not stand in its frame");
+        // The finished render stands in the Demo + CTA section
+        // (its one home, Kasra's order, Nov 29 2026) — the
+        // finish card in the body list above — and the render
+        // area mounts no player of its own. (This pin asserted
+        // the render area's preview video until the removal.)
+        if (ctx.container.querySelector('[data-testid="hook-render-preview-video"]')) {
+          throw new Error("the render area mounts a second player beside the finished render's one home");
         }
         if (ctx.container.querySelector('[data-testid="hook-cta-post-kit"]')) {
           throw new Error("the post kit section stands on a completed project — it is removed from the page (Nov 28 2026)");
@@ -23922,6 +24007,139 @@ async function runDemoCtaChecks() {
       global.fetch = originalFetch;
       clip.restore();
       delete global.__SMOKE_DRAFTS;
+    }
+  });
+
+  await check("the library pop-up shows only skeleton tiles while it loads, then the full face (Nov 29 2026)", async (ctx) => {
+    // Kasra's order (Nov 29 2026): while the library loads, the
+    // founder sees skeleton tiles in the page's own style — never
+    // the dialog's header with its close button, never the helper
+    // line, never a "Loading your library…" face. When the load
+    // settles, the full face stands exactly as ordered (header
+    // and close button, helper line, the sections, the upload
+    // buttons), and a failed load surfaces its error face with
+    // its retry — never a skeleton that never ends, never a
+    // blank. The picker mounts through a portal on the document
+    // body, so the assertions read the document, like the pop-up
+    // check above. The picker is shared by both pages' editors,
+    // so this face is the face wherever it opens.
+    const { LibraryPicker } = load("demoCta/LibraryPicker.jsx");
+    const doc = dom.window.document;
+    const LIB_ASSETS = [
+      { id: "lib-vid-1", kind: "screen_recording", status: "active", label: "Library clip one", media_url: "/media/lib1.mp4", duration_seconds: 6 },
+      { id: "lib-img-1", kind: "screenshot", status: "active", label: "Library still one", media_url: "/media/lib1.png" },
+    ];
+    let releaseLoad;
+    const gate = new Promise((resolve) => { releaseLoad = resolve; });
+    await withApi(
+      { getAssets: async () => gate },
+      async () => {
+        await mount(LibraryPicker, { open: true, slot: "second", profileId: "b1", onClose: () => {} })(ctx);
+        const dialog = doc.querySelector('[data-testid="library-picker"]');
+        if (!dialog) throw new Error("the picker did not open");
+        const skeleton = dialog.querySelector('[data-testid="library-picker-loading"]');
+        if (!skeleton) throw new Error("the loading face is not the skeleton tiles");
+        const tileRow = skeleton.querySelector(".grid");
+        if (!tileRow || tileRow.children.length < 6) {
+          throw new Error("the loading face does not stand as a grid of skeleton tiles");
+        }
+        if (!skeleton.querySelector('[class*="shimmer-sweep"]')) {
+          throw new Error("the skeleton tiles are not the app's shared Skeleton face");
+        }
+        if (dialog.querySelector('[data-testid="library-picker-close"]')) {
+          throw new Error("the loading face still shows the header's close button");
+        }
+        if (dialog.querySelector('[data-testid="library-picker-upload-video"]')) {
+          throw new Error("the loading face still shows the footer's upload buttons");
+        }
+        if ((dialog.textContent || "").includes("Loading your library")) {
+          throw new Error("the loading face still carries the loading words");
+        }
+        if ((dialog.textContent || "").includes("Pick videos and images")) {
+          throw new Error("the loading face still shows the helper line");
+        }
+        // The load settles: the full face stands.
+        await act(async () => { releaseLoad({ assets: LIB_ASSETS }); });
+        await act(async () => {});
+        if (dialog.querySelector('[data-testid="library-picker-loading"]')) {
+          throw new Error("the skeleton still stands after the load settled");
+        }
+        if (!dialog.querySelector('[data-testid="library-picker-close"]')) {
+          throw new Error("the loaded face lost its close button");
+        }
+        if (!(dialog.textContent || "").includes("Pick videos and images for the second clip.")) {
+          throw new Error("the loaded face lost its helper line");
+        }
+        if (!dialog.querySelector('[data-testid="library-picker-asset-lib-vid-1"]')) {
+          throw new Error("the loaded face does not list the library's clip");
+        }
+        if (!dialog.querySelector('[data-testid="library-picker-upload-video"]')) {
+          throw new Error("the loaded face lost its upload buttons");
+        }
+      }
+    );
+    // A failed load surfaces its error face.
+    await act(async () => ctx.root.unmount());
+    ctx.root = createRoot(ctx.container);
+    await withApi(
+      { getAssets: async () => { throw new Error("Library unavailable"); } },
+      async () => {
+        await mount(LibraryPicker, { open: true, slot: "second", profileId: "b1", onClose: () => {} })(ctx);
+        await act(async () => {});
+        const dialog = doc.querySelector('[data-testid="library-picker"]');
+        if (!dialog) throw new Error("the picker did not open for the failed load");
+        if (dialog.querySelector('[data-testid="library-picker-loading"]')) {
+          throw new Error("a failed load leaves the skeleton standing");
+        }
+        if (!(dialog.textContent || "").includes("Library unavailable")) {
+          throw new Error("a failed load does not surface its error");
+        }
+        if (!dialog.querySelector('[data-testid="library-picker-retry"]')) {
+          throw new Error("a failed load offers no retry");
+        }
+      }
+    );
+  });
+
+  await check("the Demo + CTA base clip paints clear — no blur filter on the Real Video paint (Nov 29 2026)", async () => {
+    // Kasra's order (Nov 29 2026): the finished hook — the
+    // editor's base clip — must stand clear, with no fuzzy or
+    // blurred fill around it. The trace behind this pin: the
+    // base always paints through the Real Video branch (its
+    // view mode heals to "realistic" on restore and no control
+    // in the editor changes the base's mode), and that branch
+    // is a plain drawImage of the decoded frame over a black
+    // fill — no filter, no fill copy, no poster. The one blur
+    // filter in the loop paints the floating phone's ground
+    // shadow, inside the floating branch only — a second-clip
+    // look the base never takes. (handView.js's environment
+    // blur is a different, standing treatment for the hand
+    // look and is not this pin's business; the backend's
+    // blurred-render delivery gate is a different rule again.)
+    // The harness cannot sample a canvas paint, so the contract
+    // is pinned at the source: the Real Video branch carries no
+    // filter and no blur, and the file's only blur filter stays
+    // the floating shadow's.
+    const src = fs.readFileSync(path.join(SRC, "demoCta/usePreviewLoop.js"), "utf8");
+    const realStart = src.indexOf('if (mode === "realistic")');
+    const realEnd = src.indexOf('if (mode === "propped")', realStart);
+    if (realStart < 0 || realEnd < 0 || realEnd <= realStart) {
+      throw new Error("the Real Video paint branch was not found in the preview loop");
+    }
+    const realBranch = src.slice(realStart, realEnd);
+    if (/filter|blur/i.test(realBranch)) {
+      throw new Error("the Real Video base paint carries a filter or a blur");
+    }
+    if (!realBranch.includes("ctx.drawImage(frame")) {
+      throw new Error("the Real Video branch no longer paints the decoded frame itself");
+    }
+    const blurFilters = src.match(/ctx\.filter = `blur\(/g) || [];
+    if (blurFilters.length !== 1) {
+      throw new Error(`the preview loop carries ${blurFilters.length} blur filters — the floating shadow's one is the only sanctioned blur`);
+    }
+    const blurAt = src.indexOf("ctx.filter = `blur(");
+    if (!src.slice(Math.max(0, blurAt - 500), blurAt).includes("shadow")) {
+      throw new Error("the preview loop's one blur filter is not the floating phone's ground shadow");
     }
   });
 
