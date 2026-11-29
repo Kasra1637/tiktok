@@ -1553,6 +1553,21 @@ h1,
         padding-inline: 28px;
     }
 }
+/* The spoken-line area under The Hook's card (Kasra's order,
+   Nov 29 2026): the hook line and its Generate row stood bare
+   with no inset at all, flush at the page's edge and 20/28px
+   proud of the presenter photo row and every other row. The
+   area stays bare — no card, border or background — and takes
+   the same inline inset as the cards and the render area, so
+   the whole block aligns on the one inset line. */
+.hook-editors-area {
+    padding-inline: 20px;
+}
+@media (min-width: 768px) {
+    .hook-editors-area {
+        padding-inline: 28px;
+    }
+}
 .hook-render-layout {
     display: flex;
     flex-direction: column;

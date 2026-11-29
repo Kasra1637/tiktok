@@ -18425,6 +18425,48 @@ async function runHookCtaChecks() {
     );
   });
 
+  await check("the spoken-line area wears the cards' inset, aligned with the presenter photo row (Nov 29 2026)", async (ctx) => {
+    // Kasra's order (Nov 29 2026, from the live page): the
+    // hook line output and its Generate row stood flush at
+    // the page's edge, 20/28px proud of the presenter photo
+    // row and every other row, because the bare hook-editors
+    // area carried no inline inset at all. The area now
+    // wears the same inset the cards carry — the .surface
+    // gutter (20px, 28px from 768px) as inline padding,
+    // carried by the .hook-editors-area rule scanned below
+    // (jsdom reports zero-size boxes, so the token is pinned
+    // by name and value, not measured — the same contract as
+    // the .hook-render-area pin above). The area stays bare:
+    // no card, border or background joins it, and nothing
+    // inside it changes.
+    const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
+    if (!/\.hook-editors-area \{\s*padding-inline: 20px;/.test(css)) {
+      throw new Error("the spoken-line area does not carry the cards' 20px inset");
+    }
+    if (!/@media \(min-width: 768px\) \{\s*\.hook-editors-area \{\s*padding-inline: 28px;/.test(css)) {
+      throw new Error("the spoken-line area does not take the cards' 28px inset from tablet up");
+    }
+    const face = [{ asset_id: "a1", kind: "character_reference", label: "Founder face" }];
+    await inHookCta(
+      ctx,
+      {
+        createHookCtaProject: async () => hookRow({ id: "hook-cta-1", hook_line: HOOK, assets: face }),
+        getGenerations: async () => ({ generations: [] }),
+      },
+      "",
+      async () => {
+        const area = ctx.container.querySelector('[data-testid="hook-editors"]');
+        if (!area) throw new Error("the spoken-line area did not render");
+        if (!area.className.includes("hook-editors-area")) {
+          throw new Error("the spoken-line area does not wear the unified inset class");
+        }
+        if (area.className.includes("surface")) {
+          throw new Error("the spoken-line area grew a card — it stands bare, inset only");
+        }
+      }
+    );
+  });
+
   await check("the hook picks render in the Hook card, save through the draft, and stand saved before the hook is written", async (ctx) => {
     // The steering picks (ADR 0247): focus (one of the app's own
     // outcome lines, read from the profile detail — the list

@@ -964,8 +964,12 @@ export default function HookCta() {
                   its button row start at the one inset line —
                   nothing centered. The area's label and subtitle
                   are deleted whole (Kasra's order, Nov 28 2026):
-                  no heading stands over the editor now. */}
-              <div className="space-y-4" data-testid="hook-editors">
+                  no heading stands over the editor now. The area
+                  carries the cards' inline inset through
+                  .hook-editors-area (Kasra's order, Nov 29 2026)
+                  — bare, it stood flush at the page's edge
+                  before, proud of the presenter photo row. */}
+              <div className="hook-editors-area space-y-4" data-testid="hook-editors">
 
                 {lineRevealed && (
                   <HookLineEditor

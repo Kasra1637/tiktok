@@ -687,6 +687,13 @@ One render path, single-pass video generation via OpenRouter.
   paints its Real Video frame exactly as decoded, with
   the loop's one blur filter staying the floating phone's
   ground shadow.
+- Spoken-line area inset (Nov 29 2026, Kasra's order):
+  the bare hook-editors area under The Hook's card
+  carries the cards' inline inset (.hook-editors-area:
+  20px, 28px from 768px — the .surface values, the
+  .hook-render-area pattern), so the hook line and its
+  Generate row align with the presenter photo row.
+  The area stays bare; nothing inside it changes.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no
