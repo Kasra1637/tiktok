@@ -1451,6 +1451,47 @@ async function main() {
     }
   });
 
+  await check("the direction section leads with the goal and ends with the Generate button", async (ctx) => {
+    // Kasra's order (Nov 28 2026, approved from mock v3): the goal
+    // and the direction picks feed the tailored template, so they
+    // must be decided before it is generated — Create's Visual &
+    // audio direction section now reads in that decision order.
+    // The video goal stands at the section's top (its own group:
+    // the GroupLabel it already wears, the pick shown by its
+    // existing card control), the direction picks stand under it
+    // exactly as before, and the Generate tailored templates
+    // button stands last inside the section. Before this round
+    // the goal stood in its own panel above the section and the
+    // button stood inside that panel, above the container it
+    // depends on — the order that confused users.
+    global.__SMOKE_PARAMS = "";
+    try {
+      await mount(CreateVideo, {})(ctx);
+      await openTemplateStep(ctx);
+      const section = ctx.container.querySelector('[data-testid="visual-audio-direction"]');
+      if (!section) throw new Error("the direction section is gone");
+      const goal = section.querySelector('[data-testid="angle-goal-picker"]');
+      if (!goal) throw new Error("the video goal does not stand inside the direction section");
+      if (!section.querySelector("#video-goal-label")) {
+        throw new Error("the goal group lost its Video goal heading inside the section");
+      }
+      const firstPair = section.querySelector(".section-pair");
+      if (!firstPair) throw new Error("the direction section lost its first section pair");
+      if (!(goal.compareDocumentPosition(firstPair) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+        throw new Error("the goal does not lead the direction section — a direction pair stands above it");
+      }
+      const cta = section.querySelector('[data-testid="templates-generate"]');
+      if (!cta) throw new Error("the Generate tailored templates button does not stand inside the direction section");
+      const pairs = section.querySelectorAll(".section-pair");
+      const lastPair = pairs[pairs.length - 1];
+      if (!(lastPair.compareDocumentPosition(cta) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+        throw new Error("the Generate button is not last inside the direction section — a direction pair stands below it");
+      }
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
   await check("camera setup and voice stand side by side inside the direction section", async (ctx) => {
     // ADR 0360 (Kasra's order, Nov 25 2026): inside Create's Visual
     // & audio direction section — the section itself untouched, no

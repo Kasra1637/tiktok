@@ -2119,14 +2119,32 @@ export default function CreateVideo() {
             />
             </div>
 
-            {/* The goal step is intentionally downstream of the angle. The panel
-                only exists once there is an angle to show goals for: before
-                that the picker renders just its waits marker, and wrapping an
-                empty marker in an inset-panel is how the stray empty box below
-                the angle panel happened. The rating lives inside this same
-                panel (flush, no nested box) so picker and verdict read as one
-                section, not two stacked cards. */}
-            <div id="substep-goal" className={angle ? "inset-panel scroll-mt-4 space-y-4" : "hidden"}>
+            {/* Visual & audio direction lives on this step (ADR 0220)
+                and leads its decision flow (Kasra's order, Nov 28
+                2026, approved from a mock): the goal and the
+                direction picks feed the tailored template, so they
+                are decided before it is generated — the section
+                opens with the goal, stands the direction picks
+                under it, and the Generate tailored templates button
+                stands last inside it. Placement only: the picks,
+                their wiring and the template payload are exactly as
+                before, and direction is still chosen before the
+                plan exists, so the plan is written already
+                respecting it. The goal stays downstream of the
+                angle: before an angle exists the picker renders
+                just its waits marker and the goal block stays
+                hidden, rather than wrapping an empty marker in a
+                panel (the stray empty box the old standalone goal
+                panel once made). */}
+            <Disclosure
+              testId="visual-audio-direction"
+              detailsClassName="group inset-panel space-y-3"
+              summaryClassName="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"
+              summary={
+                <GroupLabel icon={AudioLines}>Visual &amp; audio direction</GroupLabel>
+              }
+            >
+              <div id="substep-goal" className={angle ? "scroll-mt-4 space-y-4" : "hidden"}>
               {angle && facetsError && (
                 <p className="text-sm text-destructive-text" role="alert">
                   {facetsError}{" "}
@@ -2157,51 +2175,7 @@ export default function CreateVideo() {
               {/* No goal rating (ADR 0124): per-element thumbs stopped
                   teaching generation — the whole-video verdict in
                   History is the one feedback that steers now. */}
-              {/* Nothing starts on the goal pick — no powered generation and
-                  no ranked read: every template request waits for this click
-                  (ADR 0098). One reflexive tap on a neighbouring goal must
-                  cost exactly nothing. The button carries the work: idle it
-                  says Generate, processing it says Tailoring your template with
-                  a looping sweep — no helper line below while it runs. */}
-              {angle && objective && profileId && !(recommendationsVisible && visibleRecommendations.length > 0) && (
-                <div className="space-y-2">
-                  <Button
-                    variant="accent"
-                    className="w-full gap-1.5"
-                    onClick={() => runTailoring(false)}
-                    disabled={tailoring}
-                    busy={tailoring}
-                    etaSeconds={BUSY_ETA_SECONDS.templates}
-                    data-testid="templates-generate"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" /> {tailoring ? "Tailoring your template" : "Generate tailored templates"}
-                  </Button>
-                  {/* The helper line that stood under this button,
-                      saying tailoring runs only on its click, is
-                      removed on Kasra's explicit order (ADR 0367) —
-                      display only: tailoring still runs solely from
-                      this click, and switching goals still never
-                      starts it. */}
-                </div>
-              )}
-            </div>
-            {/* Visual & audio direction lives on this step now (ADR 0220),
-                below the angle and goal picks: camera setup and location
-                are chosen before the plan exists, so the plan is written
-                already respecting them, and a later change no longer
-                springs the rebuild trap their Review seat caused. The
-                section stays behind one disclosure whose summary says
-                what it holds, because it is optional refinement and this
-                step's required picks come first. Camera setup is inside
-                for the same reason: it is a framing choice, not a gate. */}
-            <Disclosure
-              testId="visual-audio-direction"
-              detailsClassName="group inset-panel space-y-3"
-              summaryClassName="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"
-              summary={
-                <GroupLabel icon={AudioLines}>Visual &amp; audio direction</GroupLabel>
-              }
-            >
+              </div>
               {/* Camera setup and Voice stand side by side inside the
                   section (ADR 0360): the reusable .section-pair lays
                   the section's first two areas in two columns with a
@@ -2209,10 +2183,11 @@ export default function CreateVideo() {
                   them on narrow ones. The section card itself is
                   untouched and the pair adds no container around
                   them — it is a layout, not a section. ADR 0362:
-                  the section carries no descriptive lines at all —
-                  no subtitle under the title, no copy under the
-                  buttons — and every group heading wears the one
-                  GroupLabel face, Voice's own, icon at the left.
+                  the direction groups carry no descriptive lines
+                  at all — no subtitle under the title, no copy
+                  under the picks — and every group heading wears
+                  the one GroupLabel face, Voice's own, icon at
+                  the left.
                   ADR 0363: the title's Optional chip is gone too —
                   the section explains itself, and the chip only
                   repeated what the empty picks already say. */}
@@ -2347,8 +2322,38 @@ export default function CreateVideo() {
                   this build): heading, Scene and Voice readouts and
                   subtitle alike. It was display only — a readout of
                   the draft's saved direction — so nothing about the
-                  save, the plan or the render changes with it gone;
-                  the picks above remain the section's whole state. */}
+                  save, the plan or the render changes with it gone. */}
+              {/* Nothing starts on the goal pick — no powered generation and
+                  no ranked read: every template request waits for this click
+                  (ADR 0098). One reflexive tap on a neighbouring goal must
+                  cost exactly nothing. The button carries the work: idle it
+                  says Generate, processing it says Tailoring your template with
+                  a looping sweep — no helper line below while it runs. It
+                  stands last inside this section (Kasra's order, Nov 28
+                  2026): the goal and the direction picks above it are
+                  what it generates from, so it is clicked only after
+                  they are set. */}
+              {angle && objective && profileId && !(recommendationsVisible && visibleRecommendations.length > 0) && (
+                <div className="space-y-2">
+                  <Button
+                    variant="accent"
+                    className="w-full gap-1.5"
+                    onClick={() => runTailoring(false)}
+                    disabled={tailoring}
+                    busy={tailoring}
+                    etaSeconds={BUSY_ETA_SECONDS.templates}
+                    data-testid="templates-generate"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" /> {tailoring ? "Tailoring your template" : "Generate tailored templates"}
+                  </Button>
+                  {/* The helper line that stood under this button,
+                      saying tailoring runs only on its click, is
+                      removed on Kasra's explicit order (ADR 0367) —
+                      display only: tailoring still runs solely from
+                      this click, and switching goals still never
+                      starts it. */}
+                </div>
+              )}
             </Disclosure>
 
             {/* Angle, goal, template and photo share one step now: the angle

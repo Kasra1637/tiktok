@@ -529,6 +529,15 @@ One render path, single-pass video generation via OpenRouter.
   panel adds no card, the photo stands as one row under
   a hairline (`flat` on PresenterPhotoControl). Fonts,
   colors, wording and button faces unchanged.
+- Template flow reads in decision order (Nov 28 2026,
+  Kasra's order, approved from a mock): Create's Visual
+  & audio direction section opens with the video goal,
+  stands the direction picks under it, and the Generate
+  tailored templates button stands last inside the
+  section — the goal and direction feed the template,
+  so they are picked before it is generated. Placement
+  only: toggles, wiring and payload unchanged, and
+  tailoring still starts only from the button's click.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no
