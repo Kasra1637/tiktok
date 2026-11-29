@@ -6752,7 +6752,11 @@ async function main() {
       [/<SubLabel icon=\{Move\}>Phone screen position<\/SubLabel>/, "Phone screen position"],
       [/<SubLabel icon=\{Crop\}>Video crop<\/SubLabel>/, "Video crop"],
       [/<SubLabel icon=\{Images\}>Image sequence/, "the image sequence"],
-      [/<SubLabel icon=\{MonitorSmartphone\}>Device frame<\/SubLabel>/, "Device frame"],
+      // The Device frame sub-label stood in this list until Nov 28
+      // 2026, when Kasra's round-2 order removed the frame
+      // selection whole — the seat is gone, so its face pin goes
+      // with it. The absence is pinned by the round-2 check below
+      // ("no frame selection stands anywhere in the editor").
       [/<SubLabel icon=\{Heart\}>Happy with your look\?<\/SubLabel>/, "Happy with your look?"],
       [/<SubLabel icon=\{Bookmark\}>Your looks<\/SubLabel>/, "Your looks"],
     ]) {
@@ -21292,11 +21296,13 @@ async function runDemoCtaChecks() {
 
   // ADR 0375: Base clip & look carries no frame selection — the frame
   // line, its type tag and the base's device picker are gone from that
-  // section. The Second clip's floating presentation keeps its own
-  // frame picker, and its tag still resolves from the active frame's
-  // catalog kind through the shared helper (ADR 0260's discipline on
-  // the control that remains).
-  await check("Base clip & look carries no frame selection; the second clip keeps its own (ADR 0375)", async () => {
+  // section. Nov 28 2026 (Kasra's round-2 order) removes the seat the
+  // ADR left standing: the Second clip's own frame picker and its tag
+  // go too — in this setup there is no frame selection anywhere in
+  // the editor, and the composition resolves the shared device state
+  // at its default (a stored pick heals to it at restore, pinned by
+  // the heal check in the Demo + CTA block below).
+  await check("no frame selection stands anywhere in the editor (ADR 0375; removed whole Nov 28 2026)", async () => {
     const src = fs.readFileSync(path.join(SRC, "demoCta", "DemoCtaEditor.jsx"), "utf8");
     if (src.includes('data-testid="demo-cta-frame-tag"')) {
       throw new Error("the base section still carries the frame-type tag");
@@ -21304,11 +21310,14 @@ async function runDemoCtaChecks() {
     if (src.includes('testId="device-frame-select"')) {
       throw new Error("the base section still carries the device frame picker");
     }
-    if (!src.includes("deviceKindTag(activeDevice)")) {
-      throw new Error("the remaining frame tag is not resolved from the active frame's catalog kind");
+    if (src.includes('testId="append-device-frame-select"')) {
+      throw new Error("the second clip still carries the device frame picker Kasra removed");
     }
-    if (!src.includes('testId="append-device-frame-select"')) {
-      throw new Error("the second clip lost its device frame picker");
+    if (src.includes("deviceKindTag(activeDevice)")) {
+      throw new Error("the second clip still carries the frame-type tag");
+    }
+    if (/<SubLabel icon=\{MonitorSmartphone\}>Device frame<\/SubLabel>/.test(src)) {
+      throw new Error("the Device frame sub-label is back in the floating block");
     }
   });
 
@@ -21823,30 +21832,41 @@ async function runDemoCtaChecks() {
   });
 
   await check(
-    "the preview column is pinned, and the settings column is what scrolls",
+    "the preview column is pinned, and neither column scrolls inside itself (Nov 28 2026)",
     async (ctx) => {
+      // The sticky half of this check is unchanged from the one
+      // that stood here: sticky belongs on the preview column
+      // itself, not on the preview card inside it — a sticky card
+      // is bounded by its column and scrolls away with the page.
+      // The scroll half inverts (Kasra's round-2 order, Nov 28
+      // 2026): the settings column used to scroll independently
+      // in its own container; now neither column scrolls inside
+      // itself — the page scrolls, the settings column stands in
+      // its flow, and the preview column sticks beside it.
       const DemoCtaEditor = load("demoCta/DemoCtaEditor.jsx").DemoCtaEditor;
       await withApi(
         { getGenerations: async () => ({ generations: [COMPLETED] }) },
         async () => {
           await mount(DemoCtaEditor, { generation: COMPLETED })(ctx);
-          const html = ctx.container.innerHTML;
-          // The regression this exists for: sticky had been on the preview card,
-          // which is bounded by its own column and therefore travelled almost
-          // nothing, so the video scrolled away with the page.
-          if (!/lg:sticky/.test(html)) {
+          const previewColumn = ctx.container.querySelector(".demo-cta-column");
+          if (!previewColumn) {
+            throw new Error("no preview column to check");
+          }
+          if (!/lg:sticky/.test(previewColumn.className)) {
             throw new Error(
-              "nothing in the preview column is sticky. Sticky belongs on the column " +
+              "the preview column is not sticky. Sticky belongs on the column " +
                 "itself, not on the preview card inside it — a sticky card is bounded " +
                 "by that column and scrolls away with the page."
             );
           }
-          if (!/overflow-y-auto/.test(html)) {
-            throw new Error(
-              "the settings column does not scroll independently. Without its own " +
-                "scroll container the whole page scrolls and the two columns cannot " +
-                "be peers."
-            );
+          const columns = [...previewColumn.parentElement.children];
+          for (const column of columns) {
+            if (/overflow-y-auto|max-h-\[/.test(column.className)) {
+              throw new Error(
+                "an editor column caps or scrolls inside itself again. The page " +
+                  "scrolls; neither column carries its own scroll container."
+              );
+            }
           }
         }
       );
@@ -23198,6 +23218,57 @@ async function runDemoCtaChecks() {
     }
   });
 
+  await check("a stored device frame pick heals to the default at restore (Nov 28 2026)", async (ctx) => {
+    // The frame selection is removed whole (Kasra's round-2
+    // order): no picker stands anywhere in the editor, so a
+    // draft saved while it existed must not steer the
+    // composition. The stored pick heals to the default frame
+    // at the restore funnel — the ADR 0374 pattern — so preview
+    // and export resolve the default, and the next save carries
+    // the healed value. No migration, no founder action.
+    const clip = installLoadedClipStubs({ width: 1080, height: 1920 });
+    const GEN = { id: "gen-device-heal", brand_profile_id: "b1" };
+    global.__SMOKE_DRAFTS = new Map();
+    const Editor = load("demoCta/DemoCtaEditor.jsx").DemoCtaEditor;
+    try {
+      await mount(Editor, { generation: GEN })(ctx);
+      const input = ctx.container.querySelector('[data-testid="demo-cta-file-input"]');
+      if (!input) throw new Error("no file input");
+      const file = new dom.window.File([new Uint8Array(16)], "clip.mp4", { type: "video/mp4" });
+      Object.defineProperty(input, "files", { value: [file], configurable: true });
+      await act(async () => {
+        input.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+      });
+      await clip.flush();
+      const probe = clip.createdVideos.find((v) => v.onloadedmetadata);
+      if (!probe) throw new Error("the uploaded clip was never probed");
+      await act(async () => {
+        probe.onloadedmetadata();
+      });
+      await clip.flush();
+      await clip.flush();
+      await act(async () => ctx.root.unmount());
+      const saved = global.__SMOKE_DRAFTS.get("anonymous:gen-device-heal");
+      if (!saved) throw new Error("no draft was saved");
+      if (saved.device !== "s24_ultra") throw new Error(`a fresh draft stored device=${saved.device}, expected the s24_ultra default`);
+      // A legacy pick: tamper the stored edit to a desktop frame
+      // the way a pre-removal save would have written it, reload,
+      // and the re-saved draft must carry the default again.
+      global.__SMOKE_DRAFTS.set("anonymous:gen-device-heal", { ...saved, device: "desktop_monitor" });
+      ctx.root = createRoot(ctx.container);
+      await mount(Editor, { generation: GEN })(ctx);
+      await clip.flush();
+      await clip.flush();
+      await act(async () => ctx.root.unmount());
+      const healed = global.__SMOKE_DRAFTS.get("anonymous:gen-device-heal");
+      if (!healed || healed.device !== "s24_ultra") throw new Error(`the stored frame pick re-saved as device=${healed?.device}, expected the healed s24_ultra default`);
+    } finally {
+      await act(async () => ctx.root.unmount());
+      clip.restore();
+      delete global.__SMOKE_DRAFTS;
+    }
+  });
+
   await check("the second clip's fine-tune framing rides its draft, and drafts saved before it open on defaults", async (ctx) => {
     // ADR 0266: the added clip's framing fields join the draft
     // snapshot like its crop fields did (ADR 0164) — a reload restores
@@ -24218,14 +24289,19 @@ async function runDemoCtaChecks() {
           if (ctx.container.querySelector('a[download]') || ctx.text().includes("Export ready")) throw new Error("an edit left the old export marked ready");
           if (!revoked.slice(before).includes("blob:fake-clip")) throw new Error("the stale export URL was not released");
         }
-        // Transport mirrors locked framing into sliders. Those readbacks are
-        // not edits and must not discard the exported file.
-        await clickEl(ctx, ctx.container.querySelector('button[title^="Lock the current zoom"]'), "lock framing");
+        // Transport alone never retires an export: a seek changes
+        // no edit field, so the file stands. This tail used to lock
+        // a zoom first and seek across the lock — the readback half
+        // of that claim (transport mirrors a lock's framing into
+        // the sliders without discarding the file) moved to the
+        // stored-locks check below when the Lock controls were
+        // removed (Nov 28 2026), where the locks arrive the only
+        // way they still can: restored from a draft.
         await exportReady();
         const scrubber = ctx.container.querySelector('[data-testid="demo-cta-scrubber"] [role="slider"]');
         await act(async () => scrubber.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Home", bubbles: true })));
         await clip.flush();
-        if (!ctx.container.querySelector('a[download]')) throw new Error("seeking across a zoom lock discarded a valid export");
+        if (!ctx.container.querySelector('a[download]')) throw new Error("a transport seek discarded a valid export");
       });
     } finally {
       await act(async () => ctx.root.unmount());
@@ -24237,16 +24313,23 @@ async function runDemoCtaChecks() {
     }
   });
 
-  // The lock lifecycle — capture, preview-over-lock, replay, export
-  // resolution, replace, remove, clear — used to run once per base
-  // presentation (hand, then floating). ADR 0374 leaves the base one
-  // presentation, so the lifecycle now runs on its surviving framing
-  // channel: the Real Video crop zoom, which the canvas wheel and the
-  // crop slider both drive. Every lifecycle assertion keeps its
-  // strength; the hand/phone snapshot fields still ride in every lock
-  // (zoom.js is unchanged) and the second clip's hand/floating
-  // painting is pinned by the framing-independence check above.
-  await check("multiple Real Video zoom locks preview new edits and replay zoom-in/out", async (ctx) => {
+  // Stored zoom locks still resolve — preview and export alike —
+  // with no lock UI left to change them (Kasra's order, Nov 28
+  // 2026: he never uses Lock, so the + Lock button, the Clear
+  // button and the locked-segments disclosure are removed whole).
+  // This check replaces the UI-driven lock lifecycle that stood
+  // here: capture, replace, remove and clear were operations on
+  // controls that no longer exist, so their assertions went with
+  // them. What must NOT change is the resolution contract — a
+  // draft saved while the controls existed still exports the
+  // same joined video — so the locks now arrive the only way
+  // they still can, restored from a stored draft, and the
+  // preview-paint and export resolutions are asserted at the
+  // same strengths the lifecycle pinned. The framing values are
+  // the ones the old flow produced: a 1x lock at 0s, a zoom-in
+  // lock at 2s, a zoom-out lock at 5s, in the slider namespaces
+  // a keyframe carries.
+  await check("stored Real Video zoom locks still resolve in preview and export, with no lock UI standing (Nov 28 2026)", async (ctx) => {
     const clip = installLoadedClipStubs({ width: 1280, height: 720 });
     const zoom = load("demoCta/zoom.js");
     const originalResolve = zoom.getEffectiveZoom;
@@ -24255,13 +24338,53 @@ async function runDemoCtaChecks() {
       paintedZoom = originalResolve(args);
       return paintedZoom;
     };
+    const GEN = { id: "gen-stored-locks", brand_profile_id: "b1" };
+    global.__SMOKE_DRAFTS = new Map();
+    const Editor = load("demoCta/DemoCtaEditor.jsx").DemoCtaEditor;
     try {
-      await clip.loadClip(ctx);
+      // Save a draft through the upload path, the way the
+      // ADR 0374 heal check does, then write the locks into the
+      // stored edit the way a pre-removal save would have.
+      await mount(Editor, { generation: GEN })(ctx);
+      const input = ctx.container.querySelector('[data-testid="demo-cta-file-input"]');
+      if (!input) throw new Error("no file input");
+      const file = new dom.window.File([new Uint8Array(16)], "clip.mp4", { type: "video/mp4" });
+      Object.defineProperty(input, "files", { value: [file], configurable: true });
+      await act(async () => {
+        input.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+      });
+      await clip.flush();
+      const probe = clip.createdVideos.find((v) => v.onloadedmetadata);
+      if (!probe) throw new Error("the uploaded clip was never probed");
+      await act(async () => {
+        probe.onloadedmetadata();
+      });
+      await clip.flush();
+      await clip.flush();
+      await act(async () => ctx.root.unmount());
+      const saved = global.__SMOKE_DRAFTS.get("anonymous:gen-stored-locks");
+      if (!saved) throw new Error("no draft was saved");
+      const lock = (id, time, scale) => ({ id, time, scale, offX: 0, offY: 0, handZoom: 1, handPanX: 0, handPanY: 0 });
+      global.__SMOKE_DRAFTS.set("anonymous:gen-stored-locks", {
+        ...saved,
+        zoomKeyframes: [lock("stored-0", 0, 1), lock("stored-2", 2, 1.5), lock("stored-5", 5, 0.75)],
+      });
+      ctx.root = createRoot(ctx.container);
+      await mount(Editor, { generation: GEN })(ctx);
+      await clip.flush();
+      await clip.flush();
+      const restoredProbe = [...clip.createdVideos].reverse().find((v) => v.onloadedmetadata);
+      if (restoredProbe) {
+        await act(async () => {
+          restoredProbe.onloadedmetadata();
+        });
+        await clip.flush();
+      }
       const video = ctx.container.querySelector("video");
-      const canvas = ctx.container.querySelector("canvas");
+      if (!video) throw new Error("the restored clip never mounted its preview element");
       Object.defineProperty(video, "paused", { configurable: true, value: true, writable: true });
       const click = async (el) => {
-        if (!el) throw new Error("required zoom control missing");
+        if (!el) throw new Error("required control missing");
         await act(async () => el.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })));
         await clip.flush();
       };
@@ -24274,52 +24397,48 @@ async function runDemoCtaChecks() {
         await act(async () => video.dispatchEvent(new dom.window.Event("seeked")));
         await clip.flush();
       };
-      const wheel = async (deltaY) => {
-        await act(async () => canvas.dispatchEvent(new dom.window.WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true })));
-        await clip.flush();
-      };
-      const lock = async () => click([...ctx.container.querySelectorAll("button")].find((b) => b.textContent.trim() === "+ Lock"));
       const value = () => paintedZoom.vScale;
-      // Fine-tuning discloses: the lock flow opens it before reading a slider.
-      await click(ctx.container.querySelector('[data-testid="fine-tune-framing"] summary'));
-      await seek(0);
-      await lock();
-      const baseline = value();
-      await seek(2);
-      await wheel(-200);
-      const zoomedIn = value();
-      if (!(zoomedIn > baseline)) throw new Error(`new Real Video zoom is hidden behind the first lock: ${zoomedIn} <= ${baseline}`);
-      if (video.currentTime !== 2 || !video.paused) throw new Error("framing edits must hold their timestamp");
-      await lock();
-      await seek(5);
-      await wheel(400);
-      const zoomedOut = value();
-      if (!(zoomedOut < baseline)) throw new Error(`new Real Video zoom-out is hidden: ${zoomedOut} >= ${baseline}`);
-      await lock();
-      if (!ctx.container.textContent.includes("3 locked segments")) throw new Error("three distinct locks were not saved");
-      for (const [time, expected] of [[0, baseline], [1, baseline], [2, zoomedIn], [4, zoomedIn], [5, zoomedOut], [7, zoomedOut]]) {
+      // No lock UI stands, even with three stored locks in force:
+      // no capture button, no clear button, no segments list.
+      if ([...ctx.container.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ Lock")) {
+        throw new Error("the + Lock button is back in the transport row");
+      }
+      if (ctx.container.querySelector('[data-testid="demo-cta-keyframes"]')) {
+        throw new Error("the locked-segments disclosure is back under the scrubber");
+      }
+      if (ctx.container.textContent.includes("locked segments")) {
+        throw new Error("the locked-segments list is back in the player");
+      }
+      // The strip is the locks' only readback: it names them.
+      const strip = ctx.container.querySelector('[data-testid="demo-cta-scrubber"] [role="img"]');
+      if (!strip || strip.getAttribute("aria-label") !== "3 zoom locks") {
+        throw new Error(`the timeline strip does not read the stored locks: ${strip?.getAttribute("aria-label")}`);
+      }
+      // Preview resolution: each lock holds from its timestamp to
+      // the next, in playing paint, exactly as the lifecycle
+      // pinned for UI-captured locks.
+      for (const [time, expected] of [[0, 1], [1, 1], [2, 1.5], [4, 1.5], [5, 0.75], [7, 0.75]]) {
         await seek(time);
-        // Exercise actual playing paint, not just a paused seek.
         await act(async () => {
           video.paused = false;
           video.dispatchEvent(new dom.window.Event("play"));
         });
         await clip.flush();
-        if (Math.abs(value() - expected) > 1e-9) throw new Error(`Real Video playback at ${time}s painted ${value()}, expected ${expected}`);
+        if (Math.abs(value() - expected) > 1e-9) throw new Error(`stored-lock playback at ${time}s painted ${value()}, expected ${expected}`);
         await act(async () => {
           video.paused = true;
           video.dispatchEvent(new dom.window.Event("pause"));
         });
       }
+      // The transport mirrors the lock under the playhead into
+      // the crop sliders — a readback, not an edit.
       await seek(2);
-      // The crop Zoom is the fine-tune disclosure's first slider; the
-      // transport mirrors the lock under the playhead into it.
+      await click(ctx.container.querySelector('[data-testid="fine-tune-framing"] summary'));
       const cropZoomThumb = ctx.container.querySelector('[data-testid="fine-tune-framing"]').querySelectorAll('[role="slider"]')[0];
       if (!cropZoomThumb) throw new Error("the base Video crop has no Zoom slider to reflect the lock");
-      if (Number(cropZoomThumb.getAttribute("aria-valuenow")) !== zoomedIn) throw new Error("crop controls do not reflect the active lock");
-      // The actual export callback must resolve saved locks too, even if a
-      // paused draft is still being auditioned. No codec/network is needed.
-      await wheel(-10);
+      if (Number(cropZoomThumb.getAttribute("aria-valuenow")) !== 1.5) throw new Error("crop controls do not reflect the stored lock");
+      // The export callback resolves the stored locks too, so a
+      // previously locked setup exports the same joined video.
       const encoder = load("demoCta/exportTikTok.js");
       const originalEncode = encoder.exportTikTok;
       const originalFetch = global.fetch;
@@ -24334,31 +24453,18 @@ async function runDemoCtaChecks() {
       global.fetch = async () => ({ ok: true, blob: async () => new Blob() });
       try {
         await click(ctx.container.querySelector('[data-testid="demo-cta-export"]'));
-        if (JSON.stringify(rendered) !== JSON.stringify([baseline, zoomedIn, zoomedOut, zoomedOut])) {
-          throw new Error(`export did not render the saved Real Video locks: ${JSON.stringify(rendered)}`);
+        if (JSON.stringify(rendered) !== JSON.stringify([1, 1.5, 0.75, 0.75])) {
+          throw new Error(`export did not render the stored locks: ${JSON.stringify(rendered)}`);
         }
         if (!ctx.container.textContent.includes("Zoom export callback verified")) throw new Error("the export callback was not exercised");
       } finally {
         encoder.exportTikTok = originalEncode;
         global.fetch = originalFetch;
       }
-      // Updating the same timestamp replaces one lock; removing it reveals
-      // the preceding lock again instead of leaving a stale live draft.
-      await seek(2);
-      await wheel(-20);
-      const replacement = value();
-      await lock();
-      if (!ctx.container.textContent.includes("3 locked segments")) throw new Error("updating a lock duplicated its timestamp");
-      await seek(3);
-      if (Math.abs(value() - replacement) > 1e-9) throw new Error("updated lock did not play back");
-      const remove = ctx.container.querySelectorAll('[title="Remove this keyframe"]')[1];
-      await click(remove);
-      if (Math.abs(value() - baseline) > 1e-9) throw new Error("removing a lock did not restore its predecessor");
-      await click([...ctx.container.querySelectorAll("button")].find((b) => b.textContent.trim() === "Clear"));
-      if (ctx.container.querySelector('[data-testid="demo-cta-keyframes"]')) throw new Error("Clear did not remove locks");
     } finally {
       zoom.getEffectiveZoom = originalResolve;
       clip.restore();
+      delete global.__SMOKE_DRAFTS;
     }
   });
 
@@ -24689,42 +24795,44 @@ async function runDemoCtaChecks() {
     async () => {
       // The player only mounts once a real clip supplies metadata, and jsdom
       // has no video pipeline — so no DOM here ever contains it. This asserts
-      // the order in source instead: the single transport + Export/Lock row
+      // the order in source instead: the single transport + Export row
       // first, directly under the frame, then the scrubber strip (Kasra's
       // approved editor mockup v3, Nov 27 2026; build ordered Nov 28 2026 —
       // superseding the scrubber-first stack this check used to pin). A row
       // that drifted below the scrubber means the mockup layout regressed,
-      // and no render test would notice.
+      // and no render test would notice. The + Lock button this order
+      // used to anchor on is removed whole (Nov 28 2026, Kasra's
+      // round-2 order): Export stands alone on the row's right.
       const src = fs.readFileSync(
         path.join(__dirname, "..", "src", "demoCta", "DemoCtaEditor.jsx"),
         "utf8"
       );
-      // The lock action is a bare `+ Lock` button now — the Zoom Lock label
-      // and its description were removed, so match the button by pattern,
-      // not by exact class string.
       const order = [
         "demo-cta-player",
         "transport-play",
         'data-testid="demo-cta-export"',
       ].map((m) => src.indexOf(m));
-      const lockMatch = />\s*\+ Lock\s*</.exec(src);
-      order.push(lockMatch ? lockMatch.index : -1);
       order.push(src.indexOf("demo-cta-scrubber"));
       if (order.some((i) => i === -1)) {
-        throw new Error("the player card, transport, Export, + Lock, or scrubber is missing from source");
+        throw new Error("the player card, transport, Export, or scrubber is missing from source");
       }
       if (!order.every((v, i, a) => i === 0 || a[i - 1] < v)) {
         throw new Error(
           "the player is out of order in source. The single transport row " +
-            "first, with Export immediately left of the + Lock button, " +
-            "then the scrubber strip."
+            "first, with Export on its right, then the scrubber strip."
+        );
+      }
+      if (/>\s*\+ Lock\s*<|Lock the current zoom/.test(src)) {
+        throw new Error(
+          "the Lock button is back in the player row. Kasra removed the " +
+            "Lock controls whole on Nov 28 2026; Export stands alone."
         );
       }
       if (/Zoom Lock<\/span>|Hold this zoom from this point on/.test(src)) {
         throw new Error(
           "the Zoom Lock label or its description is back in the player row. " +
-            "The row is buttons only now; lock state reads off the timeline " +
-            "strip and the locked-segments disclosure."
+            "The row is buttons only now; a stored lock's state reads off " +
+            "the timeline strip alone."
         );
       }
       if (/On screen:|0:00\.0 → \{formatTime\(duration\)\}|justify-between px-0\.5/.test(src)) {
@@ -24757,7 +24865,7 @@ async function runDemoCtaChecks() {
       if (!/variant="accent"[\s\S]{0,160}?size="sm"[\s\S]{0,200}?data-testid="demo-cta-export"/.test(src)) {
         throw new Error(
           "the Export button is not the compact accent button inside the player " +
-            "row. A full-width variant there cannot fit beside the lock buttons."
+            "row. A full-width variant there cannot fit the row it stands in."
         );
       }
       if (/h-11 w-full[\s\S]{0,120}?demo-cta-export/.test(src)) {
@@ -24903,18 +25011,21 @@ async function runDemoCtaChecks() {
             // this is only a smoke test that the export-specific override is
             // gone rather than restored.
           }
-          // Order inside the player row: transport, time, Export, + Lock.
+          // Order inside the player row: transport, time, Export —
+          // Export stands alone on the right since the + Lock and
+          // Clear buttons were removed whole (Nov 28 2026).
           const exportIdx = src.indexOf('data-testid="demo-cta-export"');
-          const lockMatch2 = />\s*\+ Lock\s*</.exec(src);
-          const lockIdx = lockMatch2 ? lockMatch2.index : -1;
           const playIdx = src.indexOf('testId="transport-play"');
-          if ([exportIdx, lockIdx, playIdx].some((i) => i === -1)) {
-            throw new Error("the player row is missing transport, Export, or + Lock");
+          if ([exportIdx, playIdx].some((i) => i === -1)) {
+            throw new Error("the player row is missing transport or Export");
           }
-          if (!(playIdx < exportIdx && exportIdx < lockIdx)) {
+          if (!(playIdx < exportIdx)) {
             throw new Error(
-              "Export must sit left of the + Lock button in the player row."
+              "Export must sit right of the transport group in the player row."
             );
+          }
+          if (/>\s*\+ Lock\s*</.test(src)) {
+            throw new Error("the + Lock button is back in the player row");
           }
           // "Live preview" moved inside the frame, below the upload button, and
           // the platform label is gone.
@@ -24953,31 +25064,34 @@ async function runDemoCtaChecks() {
             throw new Error("the player picked up a surface class");
           }
           
-          // The budget must EXCEED the real content, not equal it. At exactly
-          // 84px (caption 16 + two 12px gaps + export 44) the column landed on
-          // its own max-h, so rounding pushed it 1px over and a scrollbar
-          // appeared beside a video that fitted. 8px of slack is load-bearing.
+          // The empty column's chrome is slack and nothing else: with
+          // the caption row and the export bar both gone, the empty
+          // column is just the frame. It must stay above zero — the
+          // slack is what keeps sub-pixel rounding of the 9:16 ratio
+          // from standing the column a pixel past its view.
           const emptyChrome = Number(
             (/--demo-cta-chrome:\s*(\d+)px/.exec(css) || [])[1]
           );
-          // With the caption row and the export bar both gone, the empty column
-          // is just the frame — so this is slack and nothing else. It must stay
-          // above zero: at exactly 0 the column lands on its own max-h and a
-          // rounding pixel shows a scrollbar beside a video that fits.
           if (!Number.isFinite(emptyChrome) || emptyChrome < 8) {
             throw new Error(
               `the empty column's height budget is ${emptyChrome}px. It must keep ` +
-                "slack, or the column overflows its own max-h and shows a scrollbar."
+                "slack, or rounding stands the frame a pixel past its view."
             );
           }
-          // The loaded column is the player bar plus one gap plus that slack.
+          // The loaded budget must cover the player's real height.
+          // The first data-player="on" value is the below-xl measure
+          // (the transport row wraps there): the stack measures
+          // 448px — trim timeline 244 + scrubber 52 + wrapped
+          // transport 92 + the player's and column's gaps 60 — and
+          // the budget adds slack on top. The exact pair (472 below
+          // xl, 424 at xl) is pinned by the fit check below.
           const loadedChrome = Number(
             (/data-player="on"\]\s*\{[^}]*?--demo-cta-chrome:\s*(\d+)px/.exec(css) || [])[1]
           );
-          if (!Number.isFinite(loadedChrome) || loadedChrome < 132) {
+          if (!Number.isFinite(loadedChrome) || loadedChrome < 448) {
             throw new Error(
               `the loaded column's height budget is ${loadedChrome}px. It must cover ` +
-                "the player bar's ~104px, a gap, and the slack above."
+                "the player stack's real 448px below xl, plus slack."
             );
           }
           if (!/data-player=\{videoUrl && videoMeta \? "on" : "off"\}/.test(src)) {
@@ -24994,16 +25108,18 @@ async function runDemoCtaChecks() {
                 "box when empty or the frame resizes the first time someone locks."
             );
           }
-          // Frame floor: 176px wide is 313px tall at 9:16. The floor was
-          // 253px/450px until Nov 27 2026, when Kasra ordered the preview
-          // smaller so the loaded column fits without scrolling — at the
-          // old floor the floor itself forced the overflow. Below the
-          // new floor the column must still scroll rather than the frame
-          // shrinking further.
-          if (!/max\(176px/.test(css)) {
+          // Frame floor: 140px wide is 249px tall at 9:16. The floor
+          // was 176px/313px until Nov 28 2026 — at the old floor the
+          // floor itself forced the overflow, because 313px of frame
+          // plus the player's real height exceeded the column's cap
+          // on ordinary laptop viewports. Below the new floor the
+          // frame holds at 249px and the page scrolls to the stuck
+          // column; no inner bar exists to appear (the caps and the
+          // columns' own scroll were removed whole, Nov 28 2026).
+          if (!/max\(140px/.test(css)) {
             throw new Error(
-              "the preview frame has no ~313px floor (176px wide at 9:16). Below " +
-                "it the column must scroll rather than the frame shrinking further."
+              "the preview frame has no ~249px floor (140px wide at 9:16). Below " +
+                "it the frame must hold rather than shrinking further."
             );
           }
           // Stacked (below lg) the frame spends a 52vh budget with no headroom
@@ -25020,15 +25136,20 @@ async function runDemoCtaChecks() {
     }
   );
 
-  // The page scrolls end to end through every group, so each column caps
-  // below the header and scrolls inside its own slim bar when taller. The
-  // 15rem cap budgets the page chrome with room to spare: overestimating
-  // only scrolls a column sooner, while underestimating grows a page
-  // scrollbar beside a studio that fits. A viewport lock back on the page
-  // would trap founders inside fixed frames instead of scrolling through
-  // End Card, Story, Hook, Second clip and Base clip & look.
+  // The page scrolls end to end through every group, and no editor
+  // column scrolls inside itself (Kasra's order, Nov 28 2026). The
+  // columns used to cap below the header and scroll inside their
+  // own slim bars; the preview column's bar stood beside the
+  // player no matter how carefully its height was budgeted, so
+  // the caps and the inner scroll are gone whole. The settings
+  // column stands in the page's flow; the preview column is
+  // sticky, and its frame spends a height budget derived from
+  // the player's real height, so frame and player stand inside
+  // the stuck column's one view. A viewport lock back on the page
+  // would trap founders inside fixed frames instead of scrolling
+  // through End Card, Story, Hook, Second clip and Base clip & look.
   await check(
-    "the demo-cta page scrolls while both columns cap below the header",
+    "the demo-cta page scrolls end to end and no editor column scrolls inside itself (Nov 28 2026)",
     async () => {
       const editor = fs.readFileSync(
         path.join(SRC, "demoCta", "DemoCtaEditor.jsx"),
@@ -25049,26 +25170,37 @@ async function runDemoCtaChecks() {
           );
         }
       }
-      // Both columns share the one cap that already subtracts the page
-      // chrome, and each keeps its own slim scroll.
-      const columns = editor.match(/lg:max-h-\[calc\(100vh-15rem\)\]/g) || [];
-      if (columns.length !== 2) {
+      // No column cap and no inner scroll remain, in the JSX or
+      // the stylesheet: a capped, self-scrolling column is what
+      // put the bar beside the player.
+      if (/lg:max-h-\[calc\(100vh-15rem\)\]|lg:overflow-y-auto|lg:overscroll-contain/.test(editor)) {
         throw new Error(
-          `found ${columns.length} columns on the 100vh-15rem budget, expected exactly 2 ` +
-            "(settings panel and preview column). Without the shared cap a " +
-            "long panel pushes the page instead of scrolling itself."
+          "an editor column caps or scrolls inside itself again. Both columns " +
+            "stand in the page's flow now; the preview column is sticky instead."
         );
       }
-      if (/100vh-7rem|100vh-3rem|100vh-12rem/.test(editor)) {
+      if (editor.includes("demo-cta-panel-scroll") || /\.demo-cta-panel-scroll\s*\{/.test(css)) {
         throw new Error(
-          "a demo-cta column is back on an old viewport budget. Both columns " +
-            "must share the 15rem cap that budgets the page chrome."
+          "the columns' slim inner scrollbar is back. Neither column scrolls " +
+            "inside itself, so the bar has no seat."
         );
       }
-      if (!/\(100vh - 15rem - var\(--demo-cta-chrome\)\)/.test(css)) {
+      // The preview column keeps its sticky seat at the top of
+      // the view; the settings column carries no sticky or cap.
+      if (!/demo-cta-column min-w-0 space-y-3 px-2 lg:sticky lg:top-6/.test(editor)) {
         throw new Error(
-          "the preview frame is not spending the 15rem page-chrome budget. A " +
-            "frame taller than its capped column overflows it from the inside."
+          "the preview column lost its sticky seat. Without it the video " +
+            "scrolls away with the page while the settings are adjusted."
+        );
+      }
+      // The frame spends its height budget: the viewport minus
+      // the 8rem the stuck column shares its view with, minus
+      // the player's measured chrome.
+      if (!/\(100vh - 8rem - var\(--demo-cta-chrome\)\)/.test(css)) {
+        throw new Error(
+          "the preview frame is not spending its height budget. A frame " +
+            "taller than its budget pushes the player out of the stuck " +
+            "column's one view."
         );
       }
     }
@@ -25097,29 +25229,45 @@ async function runDemoCtaChecks() {
       if (!/\.demo-cta-frame\s*\{[^}]*aspect-ratio:\s*9\s*\/\s*16/.test(css)) {
         throw new Error("the preview frame lost its 9:16 aspect ratio");
       }
-      // The loaded budget must cover the player's real height — two
-      // trim tracks, the scrubber, the transport row, the
-      // locked-segments disclosure, and the gaps around them. The old
-      // 164px described a player that no longer exists and the column
-      // scrolled beside a video that should have fitted.
+      // The loaded budget must cover the player's real height, as
+      // re-measured for the Nov 28 2026 round: the trim timeline
+      // at 244px (two cards at 118px and their gap), the scrubber
+      // at 52px, the transport row at 44px on one line (92px
+      // wrapped below xl), the player's two 12px gaps and the
+      // column's three — 400px at xl, 448px below it, each with
+      // 24px of slack on top. The budget this replaces (484px)
+      // still carried the locked-segments disclosure the Lock
+      // removal took out and priced the trim timeline at its
+      // pre-restyle height, while the old floor plus the real
+      // stack overflowed the column's cap on ordinary laptops.
       const loadedChrome = Number(
         (/data-player="on"\]\s*\{[^}]*?--demo-cta-chrome:\s*(\d+)px/.exec(css) || [])[1]
       );
-      if (!Number.isFinite(loadedChrome) || loadedChrome < 460) {
+      if (!Number.isFinite(loadedChrome) || loadedChrome !== 472) {
         throw new Error(
-          `the loaded column's height budget is ${loadedChrome}px. It must cover ` +
-            "the trim timeline, scrubber, transport row and disclosure the player " +
-            "actually carries, or the column grows a scrollbar beside the preview."
+          `the loaded column's below-xl height budget is ${loadedChrome}px, expected 472 ` +
+            "(448px of measured player and gaps + 24px slack). A smaller budget " +
+            "pushes the player out of the stuck column's one view."
+        );
+      }
+      const xlChrome = Number(
+        (/@media \(min-width: 1280px\)\s*\{\s*\.demo-cta-column\[data-player="on"\]\s*\{[^}]*?--demo-cta-chrome:\s*(\d+)px/.exec(css) || [])[1]
+      );
+      if (!Number.isFinite(xlChrome) || xlChrome !== 424) {
+        throw new Error(
+          `the loaded column's xl height budget is ${xlChrome}px, expected 424 ` +
+            "(400px of measured player and gaps + 24px slack, the transport row " +
+            "on one line)."
         );
       }
       // No headroom factor shrinks the frame out of its own budget, and
-      // the floor is the new 176px: at 253px the floor itself forced
+      // the floor is the new 140px: at 176px the floor itself forced
       // the overflow the budget was meant to prevent.
       if (/\* 9 \/ 16 \* 0\.75/.test(css)) {
         throw new Error("the frame's 0.75 headroom factor is back, shrinking the preview out of its budget");
       }
-      if (!/max\(176px, calc\(\(100vh - 15rem - var\(--demo-cta-chrome\)\) \* 9 \/ 16\)\)/.test(css)) {
-        throw new Error("the frame is not spending its full height budget from the 176px floor");
+      if (!/max\(140px, calc\(\(100vh - 8rem - var\(--demo-cta-chrome\)\) \* 9 \/ 16\)\)/.test(css)) {
+        throw new Error("the frame is not spending its full height budget from the 140px floor");
       }
       // The trim tracks wear the tightened density — the same
       // `.inset-panel` face at a 12px/14px gutter — so two tracks fit
@@ -25132,8 +25280,10 @@ async function runDemoCtaChecks() {
       }
       // One shared inset for the whole column: the stack below the
       // preview starts on the same left edge as the frame's seat.
-      if (!/demo-cta-column demo-cta-panel-scroll min-w-0 space-y-3 px-2 /.test(src)) {
-        throw new Error("the preview column lost its shared 8px inset");
+      // (The panel-scroll class that stood in this string is gone
+      // with the columns' inner scroll, Nov 28 2026.)
+      if (!/demo-cta-column min-w-0 space-y-3 px-2 lg:sticky lg:top-6/.test(src)) {
+        throw new Error("the preview column lost its shared 8px inset or its sticky seat");
       }
       // The seek knob and the scrubber ticks are centred on their
       // percentage, so at 0%/100% half of each reaches 8px past the
@@ -25142,6 +25292,35 @@ async function runDemoCtaChecks() {
       // half at the column's edge.
       if (!/<div className="space-y-1 px-2" data-testid="demo-cta-scrubber">/.test(src)) {
         throw new Error("the scrubber strip lost the 8px inset that keeps its knob and ticks whole");
+      }
+    }
+  );
+
+  // Kasra's round-2 order (Nov 28 2026): the explanatory lines
+  // that stood around the video preview in the mockup he was
+  // shown — the tall-9:16 / scaled-to-fit / height-capped family
+  // — must not be in the app. They never were in the code (the
+  // mockup carried them, the editor did not), so this pins the
+  // absence rather than a removal: if one of those lines is ever
+  // written into the editor or its studio page, it fails here.
+  await check(
+    "no preview helper lines stand around the Demo + CTA preview (Nov 28 2026)",
+    async () => {
+      const editor = fs.readFileSync(
+        path.join(__dirname, "..", "src", "demoCta", "DemoCtaEditor.jsx"),
+        "utf8"
+      );
+      const studio = fs.readFileSync(
+        path.join(__dirname, "..", "src", "pages", "DemoCtaStudio.jsx"),
+        "utf8"
+      );
+      for (const phrase of ["scaled to fit", "does not grow", "height capped", "tall 9:16"]) {
+        if (editor.includes(phrase) || studio.includes(phrase)) {
+          throw new Error(
+            `a preview helper line is in the app: ${JSON.stringify(phrase)}. The mockup's ` +
+              "explanatory lines around the preview were never Kasra's app copy."
+          );
+        }
       }
     }
   );
@@ -25231,7 +25410,7 @@ async function runDemoCtaChecks() {
       // reference. Each disclosure component's own trigger must carry the
       // button role plus expanded state so assistive tech and automation
       // reach it. Scoped per component (not every <summary> in the file —
-      // the zoom-lock list has its own disclosure pattern), and pinned as
+      // other disclosures carry their own patterns), and pinned as
       // fragments: attribute order is free to move without changing behavior.
       // Space is deliberately NOT handled here: the playback shortcut owns
       // Space outside text entry, and the mutual-exclusion check below fails
@@ -25266,64 +25445,45 @@ async function runDemoCtaChecks() {
   );
 
   await check(
-    "the settings panel scrolls on a slim bar that never overlaps a card",
+    "no Demo + CTA column carries an inner scroll container (Nov 28 2026)",
     async (ctx) => {
+      // This check inverts the one that stood here: the settings
+      // panel and the preview column used to scroll inside their
+      // own slim bars, and the bar's skin was pinned in detail.
+      // Kasra's round-2 order removes the inner scroll whole —
+      // the preview column's bar stood beside the player no
+      // matter how its height was budgeted — so what is pinned
+      // now is the absence: no scroll container class on any
+      // column, no overflow utility on the preview column, and
+      // no slim-bar rules left in the stylesheet. The Export
+      // ready card that the old check worried about clipping
+      // stands in the page's flow now and the page scrolls to it.
       const DemoCtaEditor = load("demoCta/DemoCtaEditor.jsx").DemoCtaEditor;
       const css = fs.readFileSync(path.join(__dirname, "..", "src", "index.css"), "utf8");
       await withApi(
         { getGenerations: async () => ({ generations: [COMPLETED] }) },
         async () => {
           await mount(DemoCtaEditor, { generation: COMPLETED })(ctx);
-          const html = ctx.container.innerHTML;
           const panels = ctx.container.querySelectorAll(".demo-cta-panel-scroll");
-          if (panels.length < 2) {
+          if (panels.length !== 0) {
             throw new Error(
-              `only ${panels.length} scroll container(s) use the slim scrollbar. ` +
-                "Both the settings panel and the preview column need it: the " +
-                "global rules give them a 10px bar with arrow buttons."
+              `${panels.length} editor column(s) carry the inner scroll container again. ` +
+                "Neither column scrolls inside itself; the page scrolls and the " +
+                "preview column sticks."
             );
           }
-          // The preview column keeps `overflow-y-auto` for short viewports, but at a
-          // normal height it must not overflow — that is what put a scrollbar
-          // beside a frame that fitted. Height correctness is the CSS budget
-          // above; this guards that the container can still scroll when a short
-          // viewport or the Export-ready card demands it. Scoped to the column
-          // itself: the settings panel also scrolls, so a document-wide match
-          // would pass even with the preview column's overflow removed.
           const previewColumn = ctx.container.querySelector(".demo-cta-column");
           if (!previewColumn) {
             throw new Error("no preview column to check");
           }
-          if (!/lg:overflow-y-auto/.test(previewColumn.className)) {
+          if (/overflow-y-auto|max-h-\[/.test(previewColumn.className)) {
             throw new Error(
-              "the preview column cannot scroll. A short viewport or an " +
-                "Export-ready card below the button would be clipped."
+              "the preview column caps or scrolls again. Its frame is " +
+                "height-budgeted instead, so frame and player fit its one view."
             );
           }
-          if (!/demo-cta-panel-scroll\s*\{[^}]*scrollbar-width: thin[^}]*scrollbar-color: hsl\(228 12% 22%\) transparent/.test(css)) {
-            throw new Error("the Firefox scrollbar properties are missing (scrollbar-width/color)");
-          }
-          if (!/\.demo-cta-panel-scroll::\-webkit-scrollbar\s*\{\s*width: 6px/.test(css)) {
-            throw new Error("the webkit scrollbar is not 6px");
-          }
-          if (!/\.demo-cta-panel-scroll::\-webkit-scrollbar-thumb\s*\{[^}]*border-radius: 9999px/.test(css)) {
-            throw new Error("the scrollbar thumb is not rounded");
-          }
-          if (!/\.demo-cta-panel-scroll::\-webkit-scrollbar-thumb:hover/.test(css)) {
-            throw new Error("the scrollbar thumb does not brighten on hover");
-          }
-          // Chrome/Edge draw arrow buttons at the bar's ends; they have to go.
-          if (!/\.demo-cta-panel-scroll::\-webkit-scrollbar-button\s*\{[^}]*display: none/.test(css)) {
-            throw new Error(
-              "the scrollbar arrow buttons are not suppressed. Chrome and Edge " +
-                "draw them regardless of width."
-            );
-          }
-          if (!/lg:pr-2\.5/.test(ctx.container.innerHTML)) {
-            throw new Error(
-              "the settings panel has no right padding for the bar. A 6px scroll " +
-                "bar drawn over a card edge reads as a rendering bug."
-            );
+          if (/\.demo-cta-panel-scroll\s*\{/.test(css)) {
+            throw new Error("the slim inner-scrollbar rules are back in the stylesheet");
           }
         }
       );
@@ -25331,34 +25491,36 @@ async function runDemoCtaChecks() {
   );
 
   await check(
-    "short viewports scroll the column instead of shrinking the frame",
+    "short viewports hold the frame at its floor instead of shrinking it",
     async () => {
       // jsdom has no viewport to shrink, so this asserts the contract in the
-      // stylesheet: a ~313px frame floor and a static export below 700px tall.
-      // Without both, a short laptop window either crushes the video or pins
-      // the button over a column it no longer fits beside. The floor was
-      // 450px until Nov 27 2026, when Kasra ordered the preview smaller so
-      // the loaded column fits at working heights; the floor's job — scroll
-      // rather than crush — is unchanged.
+      // stylesheet: a ~249px frame floor and a static export. Without both,
+      // a short laptop window either crushes the video or pins the button
+      // over a column it no longer fits beside. The floor was 313px
+      // until Nov 28 2026, when the columns' inner scroll was removed
+      // whole: at 313px the floor itself overflowed the old cap on
+      // ordinary laptops, so the floor dropped to 249px and its job
+      // changed seat — below it the frame holds and the PAGE scrolls
+      // to the stuck column, because no column scroll remains.
       const css = fs.readFileSync(
         path.join(__dirname, "..", "src", "index.css"),
         "utf8"
       );
-      if (!/\.demo-cta-frame[\s\S]*?max\(176px/.test(css)) {
+      if (!/\.demo-cta-frame[\s\S]*?max\(140px/.test(css)) {
         throw new Error(
-          "the preview frame has no ~313px floor (176px wide at 9:16). Below it " +
-            "the column must scroll rather than the frame shrinking further."
+          "the preview frame has no ~249px floor (140px wide at 9:16). Below it " +
+            "the frame must hold rather than shrinking further."
         );
       }
-      if (!/max\(176px/.test(css)) {
+      if (!/max\(140px/.test(css)) {
         throw new Error(
-          "the preview frame has no ~313px floor (176px wide at 9:16). Below it " +
-            "the column must scroll rather than the frame shrinking further."
+          "the preview frame has no ~249px floor (140px wide at 9:16). Below it " +
+            "the frame must hold rather than shrinking further."
         );
       }
       // The short-viewport escape used to be a `position: static` override on a
       // sticky export bar. The button is in the player row now, so nothing pins
-      // and the column simply scrolls; that override must not come back.
+      // and the page simply scrolls; that override must not come back.
       if (/\.demo-cta-export\s*\{[^}]*position/.test(css)) {
         throw new Error(
           "the export button has positioning rules again. It lives in the player " +

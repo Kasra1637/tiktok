@@ -17,7 +17,6 @@ import {
   Image as ImageIcon,
   Images,
   Megaphone,
-  MonitorSmartphone,
   Move,
   MoveVertical,
   Palette,
@@ -64,7 +63,6 @@ import {
   DEFAULT_SCREEN,
   DEFAULTS,
   DEVICES,
-  deviceKindTag,
   ENVIRONMENTS,
   PRESETS,
   RANGES,
@@ -817,8 +815,6 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     setZoomKeyframes,
     zoomKeyframesRef,
     sortedKeyframes,
-    captureZoomKeyframe,
-    removeZoomKeyframe,
     clearZoomKeyframes,
   } = useZoomKeyframes();
 
@@ -1251,9 +1247,9 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   }, [appendMixedEntries]);
   // The "Export ready" card, so a finished export can put itself in front of
   // the founder. A ref rather than a scrollIntoView on mount because the card
-  // renders inside the PREVIEW column, which is its own scroll container at
-  // lg+ (lg:sticky lg:overflow-y-auto). Scrolling the window would move nothing
-  // there; scrollIntoView resolves whichever ancestor actually scrolls.
+  // renders inside the PREVIEW column, which sticks at lg+ while the page
+  // scrolls past it (Nov 28 2026: the column's own inner scroll is gone).
+  // scrollIntoView resolves whichever ancestor actually scrolls.
   const resultCardRef = useRef(null);
 
   // First-run help (ADR 0118): the tour may auto-open only while the editor
@@ -1596,7 +1592,10 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     const setters = {
       baseStart: setBaseStart, appendStart: setAppendStart, baseEnd: setBaseEnd, appendEnd: setAppendEnd, sourceReplaced: setSourceReplaced, openingProfileId: setOpeningProfileId,
       device: setDevice, bg: setBg, anim: setAnim, mockupStretchY: setMockupStretchY, videoFit: setVideoFit,
-      // ADR 0374: healed to Real Video at the loop below.
+      // ADR 0374: healed to Real Video at the loop below. The
+      // device frame heals the same way (Nov 28 2026): the frame
+      // selection is removed whole, so a stored pick heals to the
+      // default at the same loop.
       viewMode: setViewMode,
       envBg: setEnvBg, screenX: setScreenX, screenY: setScreenY, screenW: setScreenW, screenH: setScreenH,
       hookEnabled: setHookEnabled, hookText: setHookText, hookDuration: setHookDuration, hookOffsetX: setHookOffsetX, hookOffsetY: setHookOffsetY,
@@ -1622,7 +1621,13 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     // restore passes through (draft load, undo, redo), so the
     // value a snapshot carries no longer drives the base's
     // presentation. The ADR 0351 pattern, applied at the mouth.
-    Object.entries(setters).forEach(([key, setter]) => { if (key in edit) setter(key === "viewMode" ? "realistic" : edit[key]); });
+    // The device frame heals at the same mouth (Nov 28 2026,
+    // Kasra's order): no frame selection stands anywhere in the
+    // editor, so a draft saved while the picker existed restores
+    // on the default frame and the next save carries the healed
+    // value — preview and export resolve the default, never the
+    // stored pick.
+    Object.entries(setters).forEach(([key, setter]) => { if (key in edit) setter(key === "viewMode" ? "realistic" : key === "device" ? DEFAULTS.device : edit[key]); });
     const restoreMedia = (next, current, ref, setUrl, setMedia, setName, setMeta) => {
       if (next?.id === current?.id) return;
       if (ref.current) URL.revokeObjectURL(ref.current);
@@ -1973,33 +1978,13 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
 
   const isAppendTime = (time) => !!appendMeta && time >= baseDuration;
   const modeAt = (time) => (isAppendTime(time) ? appendMode : viewMode);
-  const handleCaptureZoomLock = () => {
-    if (!videoRef.current || !videoMeta || isExportingRef.current) return;
-    if (isAppendTime(currentTime) && appendMode === "realistic") return;
-    // Locks are keyed to the timeline, so a start point does not move a lock
-    // someone set on a frame that is still in the cut. The media element's own
-    // clock is the exact frame; the scrubber state trails it during playback.
-    const active = activeVideoRef.current || videoRef.current;
-    const inAppend = !!active && active === appendVideoRef.current;
-    const time = active
-      ? Math.max(0, active.currentTime - (inAppend ? appendStart : baseStart) + (inAppend ? baseDuration : 0))
-      : currentTime;
-    const snapshot = editingZoomRef.current ? liveZoomRef.current : zoomValuesAt(time);
-    captureZoomKeyframe(time, snapshot);
-    editingZoomRef.current = false;
-    dirtyRef.current = true;
-    kickPreviewRef.current?.();
-  };
-
-  const handleRemoveZoomKeyframe = (id) => {
-    editingZoomRef.current = false;
-    removeZoomKeyframe(id);
-  };
-
-  const handleClearZoomKeyframes = () => {
-    editingZoomRef.current = false;
-    clearZoomKeyframes();
-  };
+  // No lock controls stand in the editor anymore (Kasra's
+  // order, Nov 28 2026 — he never uses Lock): the capture,
+  // remove and clear handlers went with their buttons. The
+  // keyframe state itself stays — a draft saved while the
+  // controls existed still restores its locks, and preview and
+  // export resolve them exactly as before; the timeline strip
+  // in the scrubber is their only remaining readback.
 
   // Trimming pauses on the new first frame; Play reviews the kept run.
   const applyClipTrim = (clip, start, end) => {
@@ -2152,21 +2137,17 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
       )
     : { ok: true, issues: [], message: null };
 
-  // The settings panel is its own scroll container and the preview column is
-  // pinned beside it.
-  //
-  // This is the fix for the one that mattered: the preview card carried
-  // `position: sticky`, but it sits inside a column that also holds the player,
-  // the export bar and the export result — so its sticky travel was bounded by
-  // that column and the video scrolled away with the page. Sticky has to be on
-  // the COLUMN, and the settings column has to own the scrolling.
-  //
-  // The page scrolls end to end, so each column caps below the header and
-  // scrolls inside its own box when taller — the preview stays beside the
-  // panel no matter how long the panel gets. The 15rem cap budgets the page
-  // chrome above the grid (main padding, header, gaps, sticky offset) with
-  // room to spare: overestimating only scrolls a column sooner, while
-  // underestimating would grow a page scrollbar beside a studio that fits.
+  // Neither column scrolls inside itself (Kasra's order, Nov 28
+  // 2026): the settings panel stands in the page's own flow and the
+  // preview column is sticky beside it. Sticky has to be on the
+  // COLUMN — a sticky card inside a column that also holds the
+  // player and the export result has almost no travel, which is
+  // the bug this layout replaced. The columns used to cap below
+  // the header and scroll inside their own slim bars; the preview
+  // column's bar stood beside the player no matter how carefully
+  // its height was budgeted, so the caps and the inner scroll are
+  // gone whole. The frame's height budget (index.css) is what
+  // keeps the sticky column inside one view while it is stuck.
   const settingsRef = useRef(null);
   const appendNotReady = appendItems.length > 0 && !appendMeta;
   // Drag-and-drop import: files dragged from the desktop over the base
@@ -2225,12 +2206,13 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     </div>
     <div inert={!draftReady ? true : undefined} className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.3fr)] xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)]">
       <div className="relative min-w-0">
-        {/* Own scroll container, own slim scrollbar, and enough right padding that a
-            6px bar never sits over a card edge. */}
+        {/* Plain page flow — no inner scroll container (Nov 28 2026):
+            the groups scroll with the page like every other page's
+            content, and the sticky preview column stays in view. */}
         <div
           ref={settingsRef}
           inert={recording ? true : undefined}
-          className="demo-cta-panel-scroll space-y-3 lg:max-h-[calc(100vh-15rem)] lg:overflow-y-auto lg:overscroll-contain lg:pr-2.5"
+          className="space-y-3"
         >
         {/* The file input lives outside the collapsible section content on
             purpose. The preview frame's Upload button drives it by ref from
@@ -2366,8 +2348,10 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           {/* No frame selection and no style pick stand in this
               section (ADRs 0374-0375): the base always applies Real
               Video, and the frame the composition resolves through
-              is the shared device state — its default, a restored
-              draft's value, or the Second clip's own frame picker. */}
+              is the shared device state at its default — no frame
+              selection stands anywhere in the editor anymore
+              (Nov 28 2026), and a stored pick heals to the default
+              at restore. */}
           {videoUrl && (
             <label className="flex items-center gap-2 text-sm text-muted-foreground">
               <input type="checkbox" checked={baseMuted} data-testid="base-audio-mute"
@@ -2589,10 +2573,10 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                   Nov 28 2026): Style, Transition, and — for the floating
                   phone — Animation, side by side. The pickers, their
                   choices and the standing defaults are unchanged; only
-                  their seats moved into the row. The device frame and
-                  Background stay below with the floating block they
-                  belong to, and the environment pick stays with the
-                  hand and propped styles. */}
+                  their seats moved into the row. The Background stays
+                  below with the floating block it belongs to, and the
+                  environment pick stays with the hand and propped
+                  styles. */}
               <div className="flex flex-wrap gap-x-5 gap-y-3">
                 {appendItems.length > 0 && (
                   <div className="min-w-[10rem] flex-1">
@@ -2628,30 +2612,14 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           {appendMeta && (appendMode === "hand" || appendMode === "propped") && (
             <EnvGrid value={appendEnv} onChange={setAppendEnv} prefix="append-" />
           )}
+          {/* No device frame selection stands here anymore
+              (Kasra's order, Nov 28 2026): in this setup there is
+              no frame selection at all — the composition resolves
+              the shared device state at its default, and a stored
+              pick heals to it at restore. The Background pick that
+              shared this block stays. */}
           {appendMeta && appendMode === "floating" && (
-            <>
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <SubLabel icon={MonitorSmartphone}>Device frame</SubLabel>
-                  <span className="inline-flex items-center rounded-full border border-[color:var(--indigo-15)] bg-[color:var(--indigo-8)] px-2 py-0.5 text-xs font-semibold text-[color:var(--brand-indigo)]">
-                    {deviceKindTag(activeDevice)}
-                  </span>
-                </div>
-                <AppSelect
-                  value={device}
-                  onChange={(nextId) => { invalidateSequence(); setDevice(nextId); }}
-                  className={CONTROL_CLASS}
-                  wrapClassName="w-full"
-                  ariaLabel="Second clip device frame"
-                  testId="append-device-frame-select"
-                  options={DEVICES.map((d) => ({
-                    value: d.id,
-                    label: `${d.label} · ${deviceKindTag(d)}`,
-                  }))}
-                />
-              </div>
-              <BackgroundPicker value={appendBg} onChange={setAppendBg} prefix="append-" />
-            </>
+            <BackgroundPicker value={appendBg} onChange={setAppendBg} prefix="append-" />
           )}
           {appendItems.length > 0 && (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -3142,15 +3110,17 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           bounded by a column that also holds the player and the export bar has
           almost no travel, which is exactly the bug this replaces: the video
           scrolled off the top while the settings were still being adjusted.
-          The column caps at the viewport and scrolls internally when its
-          content (frame floor, player, export) exceeds it, so the frame never
-          has to shrink below ~400px tall to keep everything on screen. */}
+          The column never scrolls inside itself (Nov 28 2026): the frame's
+          height budget in index.css is derived from the player's real
+          height, so frame and player together stand inside the stuck
+          column's one view, and the page — never the column — is what
+          moves to reach them. */}
       {/* `demo-cta-column` carries the one width token the frame and the export
           button both resolve, so they cannot drift apart. `data-player` tells
           the stylesheet whether the player bar is in the column, because its
-          104px comes out of the frame's height budget when it is. */}
+          height comes out of the frame's budget when it is. */}
       <div
-        className="demo-cta-column demo-cta-panel-scroll min-w-0 space-y-3 px-2 lg:sticky lg:top-6 lg:max-h-[calc(100vh-15rem)] lg:overflow-y-auto lg:overscroll-contain"
+        className="demo-cta-column min-w-0 space-y-3 px-2 lg:sticky lg:top-6"
         data-player={videoUrl && videoMeta ? "on" : "off"}
       >
         {/* Text-placement warnings live here and only here: right above the
@@ -3408,19 +3378,21 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           <div className="space-y-3 overflow-x-clip" data-testid="demo-cta-player" inert={recording ? true : undefined}>
               {/* Order follows Kasra's approved editor mockup v3 (Nov 27
                   2026; build ordered Nov 28 2026): the transport row stands
-                  directly under the frame, the scrubber and the locked-
-                  segments disclosure ride in that same playback cluster,
-                  and the two trim cards close the player. The mute stays
-                  in the row — the mockup's row has no seat for it, but it
-                  is a working control and no function is dropped. */}
-                {/* Single control row: transport group on the left, Export +
-                    Lock + Clear buttons on the right. The time readout moved up here from below the
-                    scrubber so nothing reads twice. Gaps are gap-x-3/gap-y-3 —
-                    the header-action-row token — so the seven 44px targets stop
-                    reading as one dense block; the buttons keep their measured
-                    size. Wrap below xl so the row never overflows narrow
-                    columns; nowrap at xl where the 650px column is measured to
-                    hold it. */}
+                  directly under the frame, the scrubber rides in that same
+                  playback cluster, and the two trim cards close the player.
+                  The mute stays in the row — the mockup's row has no seat
+                  for it, but it is a working control and no function is
+                  dropped. The locked-segments disclosure that rode here
+                  is gone with the Lock controls (Nov 28 2026). */}
+                {/* Single control row: transport group on the left, the
+                    Export button on the right, on its own since the Lock
+                    controls were removed (Nov 28 2026). The time readout
+                    moved up here from below the scrubber so nothing reads
+                    twice. Gaps are gap-x-3/gap-y-3 — the header-action-row
+                    token — so the 44px targets stop reading as one dense
+                    block; the buttons keep their measured size. Wrap below
+                    xl so the row never overflows narrow columns; nowrap at
+                    xl where the 650px column is measured to hold it. */}
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-3 xl:flex-nowrap">
                   <div className="flex items-center gap-2" role="group" aria-label="Playback controls">
                     <TransportButton
@@ -3475,18 +3447,17 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                       {formatTime(duration)}
                     </span>
                   </div>
-                  {/* Button-only cluster on the right: Export, + Lock, Clear.
-                      No label or description — the timeline strip above and the
-                      locked-segments disclosure below already say what locks
-                      exist. w-full drops this cluster onto its own line below
-                      xl; xl:w-auto rejoins the single row where the 650px
-                      column holds it. */}
+                  {/* Export stands alone on the right (Nov 28 2026):
+                      the + Lock and Clear buttons that shared this
+                      cluster are removed whole — Kasra never uses
+                      Lock. w-full drops the cluster onto its own line
+                      below xl; xl:w-auto rejoins the single row where
+                      the 650px column holds it. */}
                   <div className="ml-auto flex min-w-0 flex-wrap w-full items-center justify-end gap-x-2 gap-y-2 xl:w-auto">
-                    {/* Export lives here, not in a bar of its own. The primary
-                        action beside the lock controls is where a decision gets
-                        made — a separate bottom bar meant the column spent 44px
-                        plus a gap on a button that could just as well sit in
-                        the row it belongs to. */}
+                    {/* Export lives here, not in a bar of its own — a
+                        separate bottom bar meant the column spent 44px
+                        plus a gap on a button that could just as well
+                        sit in the row it belongs to. */}
                     <Button
                       type="button"
                       variant="accent"
@@ -3505,14 +3476,6 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                         <><Smartphone className="h-3.5 w-3.5" /> Export</>
                       )}
                     </Button>
-                    <Button type="button" variant="secondary" size="sm" className="shrink-0" onClick={handleCaptureZoomLock} title={`Lock the current zoom at ${formatTime(currentTime)}`}>
-                      + Lock
-                    </Button>
-                    {zoomKeyframes.length > 0 && (
-                      <Button type="button" variant="secondary" size="sm" onClick={handleClearZoomKeyframes}>
-                        Clear
-                      </Button>
-                    )}
                   </div>
                 </div>
 
@@ -3538,11 +3501,15 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                   ))}
                 </div>
 
-                {/* Always rendered, even with no locks. The column spends a fixed
-                    104px on the player bar when it sizes the frame, so a strip
-                    that appeared and disappeared with the first keyframe would
-                    silently resize the video the moment someone locked a zoom.
-                    Empty, it is an 8px gap between two rules. */}
+                {/* Always rendered, even with no locks: the strip is
+                    part of the scrubber's measured height in the
+                    frame budget, so a strip that appeared with a
+                    restored draft's first lock would resize the
+                    video. Empty, it is an 8px gap between two rules.
+                    Since the Lock controls were removed (Nov 28
+                    2026) it is also the only readback a stored lock
+                    gets — a restored draft's zones stand here, and
+                    preview and export still resolve them. */}
                 <div
                   className="relative h-2 overflow-hidden rounded-full bg-secondary/60"
                   role="img"
@@ -3626,48 +3593,13 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                 </div>
               </div>
 
-                {/* Locked segments disclose below the scrubber so the player
-                    stays compact until someone actually locks zooms. */}
-                {sortedKeyframes.length > 0 && (
-                  <details className="group rounded-xl border border-[color:var(--hairline)] bg-secondary/40 px-3 py-1.5" data-testid="demo-cta-keyframes">
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm text-muted-foreground [&::-webkit-details-marker]:hidden">
-                      <span>{sortedKeyframes.length} locked {sortedKeyframes.length === 1 ? "segment" : "segments"}</span>
-                      <ChevronDown className="h-4 w-4 shrink-0 transition-transform duration-200 group-open:rotate-180" />
-                    </summary>
-                    <div className="space-y-2 pb-1 pt-2">
-                    {sortedKeyframes[0].time > 0.01 && (
-                      <div className="flex items-center gap-2 rounded-lg border border-[color:var(--hairline)] bg-secondary/40 px-3 py-2">
-                        <span className="font-mono text-xs text-muted-foreground">0:00.0 → {formatTime(sortedKeyframes[0].time)} • default framing</span>
-                      </div>
-                    )}
-                    {sortedKeyframes.map((kf, idx, sorted) => {
-                      const nextTime = sorted[idx + 1]?.time ?? duration;
-                      const isActive = currentTime >= kf.time && (sorted[idx + 1] ? currentTime < sorted[idx + 1].time : true);
-                      return (
-                        <div key={kf.id} className={`group flex items-center gap-2 rounded-lg border px-3 py-2 transition-all ${isActive ? "border-amber-400/30 bg-amber-500/[0.12]" : "border-amber-500/[0.08] bg-amber-500/[0.04]"}`}>
-                          <button
-                            type="button"
-                            onClick={() => handleSeek(kf.time)}
-                            className="focus-ring flex-1 rounded text-left font-mono text-xs tabular-nums text-muted-foreground transition hover:text-foreground"
-                            title="Jump to this keyframe"
-                          >
-                            {formatTime(kf.time)} → {formatTime(nextTime)} • {describeFraming(viewMode, kf)} · {kf.scale.toFixed(2)}x video
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveZoomKeyframe(kf.id)}
-                            className="focus-ring flex-shrink-0 rounded p-1.5 -m-1.5 text-muted-foreground opacity-0 transition hover:text-destructive-text group-hover:opacity-100 focus-visible:opacity-100"
-                            title="Remove this keyframe"
-                            aria-label="Remove this keyframe"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        </div>
-                      );
-                    })}
-                    </div>
-                  </details>
-                )}
+                {/* No locked-segments list stands here anymore
+                    (Nov 28 2026): the disclosure was the Lock
+                    controls' other half — its per-segment remove
+                    buttons were lock editing by another name. A
+                    restored draft's locks still resolve in preview
+                    and export, and the scrubber's strip above is
+                    their readback. */}
               <TrimTimeline disabled={recording} onTrim={applyClipTrim} clips={[
                 { id: "base", label: "Base clip", duration: videoMeta.d, start: baseStart, end: baseEnd, active: !isAppendTime(currentTime), playhead: baseStart + currentTime },
                 { id: "append", label: "Second clip", duration: appendMeta?.d, start: appendStart, end: appendEnd, active: isAppendTime(currentTime), playhead: appendStart + currentTime - baseDuration },

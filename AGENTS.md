@@ -610,6 +610,19 @@ One render path, single-pass video generation via OpenRouter.
   prompts are otherwise byte-for-byte what they were;
   the silent section is priced in the builders' fit
   floors, so the 4,090 fit guarantee stands.
+- Demo + CTA editor: no inner scroll, no Lock, no frame
+  selection (Nov 28 2026, Kasra's round-2 order): neither
+  editor column caps or scrolls inside itself — the page
+  scrolls, the settings column stands in its flow, the
+  preview column sticks, and the frame's height budget
+  is re-measured off the real player (472px below xl,
+  424px at xl; 140px floor). The Lock controls are gone
+  whole (+ Lock, Clear, the locked-segments
+  disclosure); stored zoom locks still resolve in
+  preview and export, read back on the scrubber strip
+  alone. The device frame selection is gone from the
+  second clip too; a stored frame pick heals to the
+  default at restore.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no

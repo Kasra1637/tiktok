@@ -725,60 +725,82 @@ body {
     padding-right: 12px;
 }
 
-/* Demo + CTA sticky-column geometry.
+/* Demo + CTA preview-column geometry.
  *
- * The page scrolls end to end, so each column caps below the header
- * (`lg:max-h-[calc(100vh-15rem)]` in JSX: main padding, header, grid gap,
- * sticky offset, with room to spare) and scrolls inside its own slim bar
- * when taller. The right column holds the frame, plus the player bar once
- * a clip is loaded. The frame gets everything left over.
+ * The page scrolls end to end and neither column scrolls inside
+ * itself (Kasra's order, Nov 28 2026). The columns used to cap
+ * below the header and scroll inside their own slim bars; the
+ * preview column's bar stood beside the player no matter how
+ * carefully its height was budgeted, so the caps and the inner
+ * scroll are gone whole. The settings column stands in the
+ * page's flow, the preview column is sticky beside it, and the
+ * frame's height budget is what keeps frame and player inside
+ * the stuck column's one view.
  *
- * `--demo-cta-frame-w` expresses that. The width is derived from the height
- * budget rather than a percentage of the column, so the 9:16 ratio is never
- * distorted and the frame never leaves dead space beside it. The column is a
- * fixed 740px at xl, so this width is normally bounded by height, not by the
- * track. The 15rem below budgets the same page chrome as the column caps
- * with room to spare, so the frame spends the column's real height.
+ * `--demo-cta-frame-w` expresses that budget. The width is
+ * derived from the height the column may spend rather than a
+ * percentage of the column, so the 9:16 ratio is never
+ * distorted and the frame never leaves dead space beside it.
+ * The height allowance is the viewport minus 8rem — the sticky
+ * offset and the page chrome the stuck column shares its view
+ * with, with room to spare — minus `--demo-cta-chrome`.
  *
- * `--demo-cta-chrome` is the height the frame does NOT get, and it must
- * budget the player's REAL height or the column scrolls beside a video
- * that should fit — the failure Kasra screenshotted on Nov 27 2026, when
- * the budget still described the 144px bar the player was before the trim
- * timeline joined it. The loaded budget is the tightened player end to
- * end: the trim timeline at ~240px (two trim cards at the `.trim-timeline`
- * density and their gap — the mockup v3 restyle of Nov 28 2026 removed
- * the ruler and folded each track's In/Out into one full-width row, so
- * the timeline stands shorter than the 275px it replaced), the scrubber
- * at 52px, the transport row at 44px, the locked-segments disclosure at
- * 34px standing closed, the player's own three 12px gaps, and the
- * column's three 12px gaps around the frame, history row and status
- * block. The total keeps its 484px: the ~42px the trimmer gave back
- * stands as slack, because below xl the transport row wraps and the
- * player genuinely grows — the budget errs toward a smaller frame,
- * never toward a scrollbar beside the preview. The bar's height is
- * deliberately constant — the zoom-keyframe strip keeps its 8px box
- * when empty — so locking a zoom cannot silently resize the video.
+ * `--demo-cta-chrome` is the height the frame does NOT get: the
+ * player's REAL height, measured off the components that carry
+ * it, plus the column's own gaps. The loaded player measures:
+ * the trim timeline at 244px (two trim cards at 118px apiece —
+ * the `.trim-timeline` gutter, a title row, the trim bar, and
+ * the In/Out row at the `.trim-range` touch height — and their
+ * 8px gap), the scrubber cluster at 52px (ticks, the lock
+ * strip, the seek slider), the transport row at 44px on one
+ * line, the player's two 12px gaps, and the column's three
+ * 12px gaps around the frame, history row and status block:
+ * 400px at xl. Below xl the transport row wraps and its button
+ * cluster takes a second line (44 + 12 + 36 = 92px), so the
+ * same stack measures 448px. The budget adds 24px of slack to
+ * each measure — 424px at xl, 472px below it — and errs toward
+ * a smaller frame, never toward overflow. The lock strip keeps
+ * its 8px box when empty, so a restored draft's first lock
+ * cannot resize the video.
  *
- * 176px wide is 313px tall at 9:16: the floor below which the column
- * scrolls instead of the frame shrinking further. Below lg the panel
- * stacks, so the frame spends a 52vh budget with no headroom factor —
- * stacked on a phone the frame IS the preview and a 45vh-with-headroom
- * box shrank it past usability. The player row wraps below xl because it
- * cannot fit beside a 9:16 frame on a phone.
- * Small windows scroll instead of shrinking the frame further. */
+ * What actually overflowed before this round: the old 484px
+ * budget was itemised against a stack that no longer matched
+ * it — it still carried the locked-segments disclosure (gone
+ * with the Lock controls this round) and priced the trim
+ * timeline at its pre-restyle height — while the 176px frame
+ * floor (313px tall) plus the player's real height exceeded
+ * the column's cap outright on ordinary laptop viewports, so
+ * the column scrolled beside the player it was meant to fit.
+ * The floor is 140px now (249px tall): on a viewport too short
+ * for even that, the floor holds the preview usable and the
+ * page scrolls to the stuck column — there is no inner bar
+ * left to appear.
+ *
+ * Below lg the panel stacks, so the frame spends a 52vh budget
+ * with no headroom factor — stacked on a phone the frame IS
+ * the preview and a 45vh-with-headroom box shrank it past
+ * usability. */
 .demo-cta-column {
-    /* 16px is slack, not content. Sub-pixel rounding of a 9:16 ratio, or a
-       one-pixel border, otherwise puts the column over its own max-h and a
-       scrollbar appears beside a video that fits. */
+    /* 16px is slack, not content: with no player in the column
+       the frame spends the whole allowance, and the slack keeps
+       sub-pixel rounding of the 9:16 ratio from standing the
+       column a pixel past its view. */
     --demo-cta-chrome: 16px;
     --demo-cta-frame-w: min(100%, calc(52vh * 9 / 16));
 }
 .demo-cta-column[data-player="on"] {
-    /* The itemised budget in the block comment above: ~240 trim
-       timeline + 52 scrubber + 44 transport + 34 locked-segments
-       disclosure + 36 player gaps + 36 column gaps + ~42 slack (the
-       wrapped transport row's headroom below xl). */
-    --demo-cta-chrome: 484px;
+    /* The itemised budget in the block comment above, at the
+       below-xl measure where the transport row wraps: 448px of
+       player and gaps + 24px slack. */
+    --demo-cta-chrome: 472px;
+}
+@media (min-width: 1280px) {
+    .demo-cta-column[data-player="on"] {
+        /* At xl the transport row stands on one line, so the
+           player's measure drops to 400px and the budget to
+           424px. */
+        --demo-cta-chrome: 424px;
+    }
 }
 .demo-cta-frame {
     width: var(--demo-cta-frame-w);
@@ -786,7 +808,7 @@ body {
 }
 @media (min-width: 1024px) {
     .demo-cta-column {
-        --demo-cta-frame-w: min(100%, max(176px, calc((100vh - 15rem - var(--demo-cta-chrome)) * 9 / 16)));
+        --demo-cta-frame-w: min(100%, max(140px, calc((100vh - 8rem - var(--demo-cta-chrome)) * 9 / 16)));
     }
     /* Width comes from the column height budget, so the 9:16 ratio is exact and
        the frame is centred by its own margin rather than by a grid track. */
@@ -796,42 +818,11 @@ body {
     }
 }
 
-/* Slim scrollbar for the settings panel.
- *
- * The global rules in this file give every scrollable a 10px bar, which is a
- * lot of chrome beside a card-dense column, and Chrome/Edge draw arrow buttons
- * at the ends that have no place in an app on a dark surface. 6px, transparent
- * track, a low-contrast thumb that brightens on hover, arrows suppressed, and a
- * few px of column padding so the bar never sits over a card edge.
- *
- * `scrollbar-width`/`scrollbar-color` are the Firefox path; the `::-webkit-*`
- * rules cover Chrome/Safari/Edge, which ignore the standard properties.
- * Firefox cannot draw arrow buttons on a thin bar, so nothing is lost there. */
-.demo-cta-panel-scroll {
-    scrollbar-width: thin;
-    scrollbar-color: hsl(228 12% 22%) transparent;
-}
-.demo-cta-panel-scroll::-webkit-scrollbar {
-    width: 6px;
-}
-.demo-cta-panel-scroll::-webkit-scrollbar-track {
-    background: transparent;
-}
-.demo-cta-panel-scroll::-webkit-scrollbar-thumb {
-    background-color: hsl(228 12% 24%);
-    border-radius: 9999px;
-}
-.demo-cta-panel-scroll::-webkit-scrollbar-thumb:hover {
-    background-color: hsl(228 12% 36%);
-}
-.demo-cta-panel-scroll::-webkit-scrollbar-corner {
-    background: transparent;
-}
-.demo-cta-panel-scroll::-webkit-scrollbar-button {
-    display: none;
-    width: 0;
-    height: 0;
-}
+/* The Demo + CTA columns' slim inner scrollbar is gone whole
+ * (Nov 28 2026): neither column scrolls inside itself anymore,
+ * so the `.demo-cta-panel-scroll` rules that skinned those bars
+ * have no seat left. The columns' geometry lives in the
+ * `.demo-cta-column` block above. */
 
 /* Interactive lift for cards. Transform + shadow only — never `all`. */
 .surface-interactive {
