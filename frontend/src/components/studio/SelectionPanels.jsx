@@ -1081,9 +1081,11 @@ export function PresenterPhotoControl({
   busy = false,
   collapsed = false,
   card = false,
+  flat = false,
   onEnsureProject,
   onProjectChanged,
   onRefreshProject,
+  onProjectAssetsChanged,
 }) {
   // ADR 0356 (HookSnap only): `collapsed` stands the panel at its
   // headline alone — the GroupLabel renders exactly as it does open
@@ -1101,6 +1103,12 @@ export function PresenterPhotoControl({
   // The unlock reveal (Kasra's order, Nov 28 2026) rides the same
   // hook SectionCard uses: an unlock grows this panel's body open
   // and the panel wears the glow for the moment.
+  // `flat` (Kasra's order, Nov 28 2026, both pages): this card
+  // is the section's only box — the library inside adds no card
+  // of its own and the photo stands as one row under a hairline.
+  // `onProjectAssetsChanged` carries the attach/detach answers
+  // (the project's resulting assets) to the page for adoption on
+  // the click, so the section shows each action's result at once.
   const { revealing, inFlow } = useUnlockReveal(collapsed);
   const body = (
     <>
@@ -1123,11 +1131,13 @@ export function PresenterPhotoControl({
         <>
           <AssetLibrary
             embedded
+            flat={flat}
             profileId={profileId}
             projectId={project.id}
             projectAssets={project.assets}
             onProjectChanged={onProjectChanged}
             onChanged={onRefreshProject}
+            onProjectAssetsChanged={onProjectAssetsChanged}
           />
         </>
       )}

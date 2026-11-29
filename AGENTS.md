@@ -515,6 +515,20 @@ One render path, single-pass video generation via OpenRouter.
   renders worked before. Same model, no switch (Kasra's
   standing rule); the silent pick's explicit false from
   the frontend is untouched.
+- Presenter photo actions land on the first click (Nov 28
+  2026, Kasra's live report): attach/detach answers carry
+  the project's resulting assets and the library hands
+  them to the page for adoption on the click
+  (`onProjectAssetsChanged`) — the Attached state no
+  longer waits on the follow-up project read, which pays
+  a model call on HookSnap and fails in silence. Delete
+  and archive await their list reload the same way.
+- Presenter photo stands flat (Nov 28 2026, Kasra's
+  order, approved from a mock): on HookSnap and Create
+  the section's own card is the only box — the upload
+  panel adds no card, the photo stands as one row under
+  a hairline (`flat` on PresenterPhotoControl). Fonts,
+  colors, wording and button faces unchanged.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no

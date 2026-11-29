@@ -2508,6 +2508,7 @@ export default function CreateVideo() {
                 project={project}
                 profileId={profileId}
                 busy={busy}
+                flat
                 onEnsureProject={ensureProject}
                 onProjectChanged={(fresh) => dispatchDraft({ type: "project-received", project: fresh || project })}
                 onRefreshProject={() => {
@@ -2515,6 +2516,7 @@ export default function CreateVideo() {
                   // Silent on failure: the pre-change project is still valid.
                   api.getStudioProject(project.id).then(receiveProject).catch(() => {});
                 }}
+                onProjectAssetsChanged={(assets) => dispatchDraft({ type: "project-received", project: { ...project, assets } })}
               />
             )}
           </div>

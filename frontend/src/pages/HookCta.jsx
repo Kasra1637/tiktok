@@ -1085,10 +1085,12 @@ export default function HookCta() {
               profileId={profileId}
               busy={false}
               card
+              flat
               collapsed={!presenterSectionOpen}
               onEnsureProject={async () => project}
               onProjectChanged={(updated) => dispatch({ type: "project-received", project: updated || project })}
               onRefreshProject={refreshProject}
+              onProjectAssetsChanged={(assets) => dispatch({ type: "project-received", project: { ...project, assets } })}
             />
           )}
 

@@ -2376,6 +2376,88 @@ async function main() {
     }
   });
 
+  await check("Create's presenter photo stands flat and its Remove shows on the first click", async (ctx) => {
+    // The scope extension (Kasra's order, Nov 28 2026 — "I need
+    // it to be also on create"): the presenter photo is ONE
+    // shared control, so the HookSnap round — the first-click
+    // button fix and the flat one-container redesign — lands
+    // here through the same component, with this page's own
+    // adoption wired the same way. The follow-up read fails
+    // from the first action on, as in the HookSnap pin: the
+    // section must still show each result on the first click,
+    // and inside the control's own panel no second card and no
+    // inset row may stand.
+    const faceAsset = {
+      id: "face-w1", kind: "character_reference", status: "active",
+      rights_confirmed: true, label: "Founder face", name: "face.png",
+      brand_profile_id: "b1", created_at: new Date().toISOString(), used_in: [],
+    };
+    const attachedRow = [{ asset_id: "face-w1", kind: "character_reference", label: "Founder face" }];
+    let attached = true;
+    let acted = false;
+    let detachCalls = 0;
+    global.__SMOKE_PARAMS = "?project=p1";
+    try {
+      await withApi(
+        {
+          getStudioProject: async () => {
+            if (acted) throw new Error("the follow-up read failed");
+            return { ...BASE_PROJECT, assets: attached ? attachedRow : [] };
+          },
+          updateStudioProject: async () => ({ ...BASE_PROJECT, assets: attached ? attachedRow : [] }),
+          createStudioProject: async () => ({ ...BASE_PROJECT, assets: attached ? attachedRow : [] }),
+          getAssets: async () => ({ assets: [faceAsset] }),
+          detachAsset: async () => {
+            detachCalls += 1;
+            acted = true;
+            attached = false;
+            return { assets: [] };
+          },
+          attachAsset: async () => {
+            acted = true;
+            attached = true;
+            return { assets: attachedRow };
+          },
+        },
+        async () => {
+          await mount(CreateVideo, {})(ctx);
+          await openTemplateStep(ctx);
+          await act(async () => {});
+          const section = ctx.container.querySelector('[data-testid="template-photo"]');
+          if (!section) throw new Error("the presenter photo section never rendered");
+          const uploadPanel = section.querySelector('[data-testid="asset-upload-panel"]');
+          if (!uploadPanel) throw new Error("the upload panel did not render inside Create's presenter section");
+          if (uploadPanel.classList.contains("surface") || uploadPanel.classList.contains("inset-panel")) {
+            throw new Error("the upload panel still wears a card of its own inside Create's presenter section");
+          }
+          if (section.querySelector(".inset-panel")) {
+            throw new Error("an inset panel still stands inside Create's presenter section");
+          }
+          const removeButton = [...section.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "Remove");
+          if (!removeButton) throw new Error("the attached photo's Remove button did not render on Create");
+          if (!section.textContent.includes("Attached")) {
+            throw new Error("the photo does not read as Attached on Create before the remove");
+          }
+          await clickEl(ctx, removeButton);
+          await act(async () => {});
+          if (detachCalls !== 1) throw new Error(`the detach did not reach the api exactly once on Create: ${detachCalls}`);
+          if (section.textContent.includes("Attached")) {
+            throw new Error("the photo still reads as Attached on Create after the first Remove click");
+          }
+          const useButton = [...section.querySelectorAll("button")].find((b) => (b.textContent || "").includes("Use this photo"));
+          if (!useButton) throw new Error("the removed photo does not offer Use this photo in place on Create");
+          await clickEl(ctx, useButton);
+          await act(async () => {});
+          if (!section.textContent.includes("Attached")) {
+            throw new Error("the photo does not read as Attached on Create after re-attaching in place");
+          }
+        }
+      );
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
   await check("The plan helper says what the Generate button does", async (ctx) => {
     // The line under "Generate your plan" used to name what lands in the
     // panel ("The free plan brings your hook, script, shots, and demo note
@@ -17262,6 +17344,144 @@ async function runHookCtaChecks() {
         }
         if (ctx.text().includes("Now using")) {
           throw new Error("attaching still announces a 'Now using' line (ADR 0263 removed it)");
+        }
+      }
+    );
+  });
+
+  await check("removing the presenter photo shows it removed on the first click, and re-attach works", async (ctx) => {
+    // Kasra's live report (Nov 28 2026): clicking Remove on the
+    // attached presenter photo changed nothing on screen — the
+    // photo stood as Attached through click after click, and the
+    // Attach action read the same stale way. Root cause, traced
+    // in the code: attach and detach answer with the project's
+    // resulting assets, and the library threw those answers
+    // away — the section's Attached state moved only when a
+    // separate follow-up read of the whole project landed, a
+    // read that on this page pays a model call for the craft
+    // report and whose failure the page swallows in silence.
+    // So a slow or failed read left the pre-click state standing
+    // forever, and every repeated click repeated the same cycle.
+    // The fix: the action's own answer is adopted on the click.
+    // This check models the live failure exactly — the follow-up
+    // read fails from the first action on — and the section must
+    // still show each result on the first click.
+    const faceAsset = {
+      id: "face-1", kind: "character_reference", status: "active",
+      rights_confirmed: true, label: "Founder face", name: "face.png",
+      brand_profile_id: "p1",
+    };
+    const attachedRow = [{ asset_id: "face-1", kind: "character_reference", label: "Founder face" }];
+    let attached = true;
+    let acted = false;
+    let detachCalls = 0;
+    await inHookCta(
+      ctx,
+      {
+        getStudioProject: async () => {
+          if (acted) throw new Error("the follow-up read failed");
+          return hookRow({
+            id: "hook-cta-1", hook_line: HOOK,
+            assets: attached ? attachedRow : [],
+          });
+        },
+        getAssets: async () => ({ assets: [faceAsset] }),
+        detachAsset: async () => {
+          detachCalls += 1;
+          acted = true;
+          attached = false;
+          return { assets: [] };
+        },
+        attachAsset: async () => {
+          acted = true;
+          attached = true;
+          return { assets: attachedRow };
+        },
+        getGenerations: async () => ({ generations: [] }),
+      },
+      "?project=hook-cta-1",
+      async () => {
+        const panel = ctx.container.querySelector('[data-testid="template-photo"]');
+        if (!panel) throw new Error("the presenter photo section did not render");
+        const removeButton = [...panel.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "Remove");
+        if (!removeButton) throw new Error("the attached photo's Remove button did not render");
+        if (!panel.textContent.includes("Attached")) {
+          throw new Error("the photo does not read as Attached before the remove");
+        }
+        await clickEl(ctx, removeButton);
+        await act(async () => {});
+        if (detachCalls !== 1) throw new Error(`the detach did not reach the api exactly once: ${detachCalls}`);
+        if (panel.textContent.includes("Attached")) {
+          throw new Error("the photo still reads as Attached after the first Remove click");
+        }
+        const useButton = [...panel.querySelectorAll("button")].find((b) => (b.textContent || "").includes("Use this photo"));
+        if (!useButton) throw new Error("the removed photo does not offer Use this photo in place");
+        await clickEl(ctx, useButton);
+        await act(async () => {});
+        if (!panel.textContent.includes("Attached")) {
+          throw new Error("the photo does not read as Attached after re-attaching in place");
+        }
+      }
+    );
+  });
+
+  await check("the presenter photo section stands flat — one container, the photo as one row", async (ctx) => {
+    // The approved redesign (Kasra's order, Nov 28 2026 — mock
+    // first, his words: "I love this. Let's do this instead."):
+    // the section used to nest three boxes deep — this card held
+    // the library's own SectionCard, which held the photo row as
+    // an inset panel. Now the section card is the only box: the
+    // upload controls stand directly in it in their standing
+    // order, and the attached photo is one clean row under a
+    // hairline. Fonts, colors, button faces and wording are
+    // untouched — only the nesting went.
+    const faceAsset = {
+      id: "face-1", kind: "character_reference", status: "active",
+      rights_confirmed: true, label: "Founder face", name: "face.png",
+      brand_profile_id: "p1",
+    };
+    const attachedRow = [{ asset_id: "face-1", kind: "character_reference", label: "Founder face" }];
+    await inHookCta(
+      ctx,
+      {
+        getStudioProject: async () => hookRow({
+          id: "hook-cta-1", hook_line: HOOK, assets: attachedRow,
+        }),
+        getAssets: async () => ({ assets: [faceAsset] }),
+        getGenerations: async () => ({ generations: [] }),
+      },
+      "?project=hook-cta-1",
+      async () => {
+        const panel = ctx.container.querySelector('[data-testid="template-photo"]');
+        if (!panel) throw new Error("the presenter photo section did not render");
+        if (!panel.className.includes("surface")) {
+          throw new Error("the presenter photo section lost its own card — the one container that stays");
+        }
+        const uploadPanel = panel.querySelector('[data-testid="asset-upload-panel"]');
+        if (!uploadPanel) throw new Error("the upload panel did not render inside the section");
+        if (uploadPanel.classList.contains("surface") || uploadPanel.classList.contains("inset-panel")) {
+          throw new Error("the upload panel still wears a card of its own inside the section card");
+        }
+        if (panel.querySelector(".inset-panel")) {
+          throw new Error("an inset panel still stands inside the presenter photo section");
+        }
+        // The standing order, in the one container: the section's
+        // line, the label field beside the upload button, the
+        // rights note, then the photo row under its hairline.
+        if (!panel.textContent.includes("Upload one clear photo of the person you want on camera.")) {
+          throw new Error("the section's line is missing from the section");
+        }
+        const labelField = uploadPanel.querySelector('input[placeholder*="Optional label"]');
+        if (!labelField) throw new Error("the optional label field did not render in the flat panel");
+        const uploadButton = [...uploadPanel.querySelectorAll("button")].find((b) => (b.textContent || "").includes("Upload a different photo"));
+        if (!uploadButton) throw new Error("the upload button did not render in the flat panel");
+        if (!uploadPanel.textContent.includes("Upload only an image you have the right to use.")) {
+          throw new Error("the rights note is missing from the flat panel");
+        }
+        const removeButton = [...uploadPanel.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "Remove");
+        if (!removeButton) throw new Error("the attached photo's row did not render in the flat panel");
+        if (!removeButton.closest(".border-t")) {
+          throw new Error("the photo row does not stand under its hairline divider");
         }
       }
     );

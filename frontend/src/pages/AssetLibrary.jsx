@@ -135,10 +135,16 @@ function AssetThumb({ asset, isVideo, isAudio, onRefresh }) {
  * detail. So when the file cannot be described, the attachment itself is still
  * reported — name, what it is used for, and the control that detaches it.
  */
-function AttachedReference({ attachment, onDetach, busy }) {
+function AttachedReference({ attachment, onDetach, busy, flat = false }) {
   const name = attachment.label || String(attachment.asset_id || "").slice(0, 8);
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[color:var(--indigo-35)] bg-[color:var(--indigo-6)] p-5">
+    <div
+      className={
+        flat
+          ? "flex flex-wrap items-center gap-3"
+          : "flex flex-wrap items-center gap-3 rounded-xl border border-[color:var(--indigo-35)] bg-[color:var(--indigo-6)] p-5"
+      }
+    >
       <span className="min-w-0 flex-1 truncate text-base font-semibold">{name}</span>
       <span className="shrink-0 text-sm text-muted-foreground">Used for the whole video</span>
       {onDetach && (
@@ -164,6 +170,7 @@ function AssetRow({
   onDetach,
   onRefresh,
   embedded = false,
+  flat = false,
   projectId,
   attached,
   attachDisabled,
@@ -193,7 +200,7 @@ function AssetRow({
   const slotHeldByAnother = attachDisabled && !busy && asset.kind === "character_reference";
   return (
     <div
-      className={`inset-panel space-y-2${highlight ? " ring-2 ring-[color:var(--brand-indigo)]/40" : ""}`}
+      className={`${flat ? "" : "inset-panel "}space-y-2${highlight ? " ring-2 ring-[color:var(--brand-indigo)]/40" : ""}`}
       data-new-upload={highlight ? "true" : undefined}
     >
       <div className="flex items-center gap-3">
@@ -469,6 +476,35 @@ function UsageHistory({ uses }) {
   );
 }
 
+/**
+ * The upload panel's shell. Standing, it is the library's own
+ * SectionCard. Flat (the presenter sections, Kasra's order,
+ * Nov 28 2026), the host section's card is the only box:
+ * the panel adds no card of its own, just the body's spacing
+ * rhythm, and the tour target testid stays on the wrapper so the
+ * section is found exactly where it always was.
+ */
+function UploadPanelShell({ flat, embedded, children }) {
+  if (flat) {
+    return (
+      <div className="space-y-5" data-testid="asset-upload-panel">
+        {children}
+      </div>
+    );
+  }
+  return (
+    <SectionCard
+      className={embedded ? undefined : "page-content-enter"}
+      title={embedded ? undefined : "Presenter photos"}
+      icon={UserRound}
+      description={embedded ? undefined : "Upload a clear, front-facing photo in good lighting. It becomes your video's presenter reference."}
+      data-testid="asset-upload-panel"
+    >
+      {children}
+    </SectionCard>
+  );
+}
+
 export default function AssetLibrary({
   profileId,
   projectId,
@@ -476,13 +512,32 @@ export default function AssetLibrary({
   onProjectChanged,
   onChanged,
   /**
+   * The attach/detach endpoints answer with the project's resulting
+   * assets, and that answer is handed here as it lands: the host
+   * adopts it into the project it holds, so the section shows the
+   * action's result on the first click (see handleAttach). Optional —
+   * a host that does not pass it keeps the follow-up read as its
+   * only path, exactly as before.
+   */
+  onProjectAssetsChanged,
+  /**
    * True when rendered inside the Create Video wizard, which already supplies
    * a step header ("Assets" + why assets matter) directly above. In that case
    * this component must not restate it: two headers saying the same thing is
    * the duplication you see stacked at the top of the step.
    */
   embedded = false,
+  /**
+   * The flat section (Kasra's order, Nov 28 2026): the host section's
+   * own card is the only box — the upload panel adds no card of its
+   * own and the photo stands as one clean row under a hairline,
+   * never as an inset panel inside a card inside the card. Both
+   * presenter sections pass it — HookSnap first, then Create at
+   * Kasra's extension of the order the same day.
+   */
+  flat = false,
 }) {
+  const flatSection = flat && embedded;
   // Usable as a route (/app-profiles/:profileId/assets), embedded in the
   // wizard, which already knows which profile it is working on, or opened from
   // the sidebar at plain /assets — where nothing supplied a profile at all and
@@ -713,9 +768,12 @@ export default function AssetLibrary({
       );
       if (embedded && projectId && created && created.kind === "character_reference" && !draftHasFace) {
         try {
-          await api.attachAsset(projectId, { asset_id: created.id });
+          const attachResult = await api.attachAsset(projectId, { asset_id: created.id });
           attachedNote = " It is attached to this draft.";
           onProjectChanged?.();
+          if (Array.isArray(attachResult?.assets)) {
+            onProjectAssetsChanged?.(attachResult.assets);
+          }
         } catch (attachErr) {
           // The upload itself succeeded, so this is additive: the photo is
           // in the library and can still be attached by hand.
@@ -748,19 +806,35 @@ export default function AssetLibrary({
   // the retired time-range controls; no caller set them and the server had
   // stopped reading them, so keeping the loop implied an attachment could carry
   // a trim or a mix that would be silently dropped.
+  // The action's own answer is the section's truth (Kasra's live
+  // report, Nov 28 2026): attach and detach respond with the
+  // project's resulting assets, and those answers used to be
+  // thrown away — the Attached state moved only when the host's
+  // separate follow-up read of the whole project landed. On
+  // HookSnap that read pays a model call for the craft report,
+  // and the page swallows its failure in silence, so a slow or
+  // failed read left the photo standing as Attached through
+  // click after click, and Attach read the same stale way. Now
+  // the answer is adopted on the click (onProjectAssetsChanged),
+  // after the standing no-argument signal and before the
+  // follow-up read, which stays as the backstop that reconciles
+  // the rest of the project.
   const handleAttach = async (asset) => {
     if (!projectId) return;
     setAttachBusyId(asset.id);
     setError(null);
     setNotice(null);
     try {
-      await api.attachAsset(projectId, { asset_id: asset.id });
+      const result = await api.attachAsset(projectId, { asset_id: asset.id });
       // No announcement (ADR 0263): the row's own Attached state is
       // the confirmation, and it is already on screen — the old
       // "Now using ... for this video." notice repeated it inside
       // the Presenter Photo card.
       await load();
       onProjectChanged?.();
+      if (Array.isArray(result?.assets)) {
+        onProjectAssetsChanged?.(result.assets);
+      }
       onChanged?.();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -775,10 +849,13 @@ export default function AssetLibrary({
     setError(null);
     setNotice(null);
     try {
-      await api.detachAsset(projectId, asset.id);
+      const result = await api.detachAsset(projectId, asset.id);
       setNotice(`Removed "${asset.label || asset.name || asset.kind}" from this video.`);
       await load();
       onProjectChanged?.();
+      if (Array.isArray(result?.assets)) {
+        onProjectAssetsChanged?.(result.assets);
+      }
       onChanged?.();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -809,7 +886,11 @@ export default function AssetLibrary({
     try {
       const result = await api.deleteAsset(asset.id);
       if (result?.note) setNotice(result.note);
-      load();
+      // Awaited, like the attach/detach reloads: the row's new
+      // state stands when the click settles, not whenever the
+      // list happens to land (Nov 28 2026 — the same first-click
+      // rule as the rest of this section's actions).
+      await load();
       onChanged?.();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -824,7 +905,7 @@ export default function AssetLibrary({
       await api.updateAsset(asset.id, {
         status: asset.status === "archived" ? "active" : "archived",
       });
-      load();
+      await load();
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -987,14 +1068,9 @@ export default function AssetLibrary({
 
       {/* One surface: the upload control and the photograph it produces sit
           together, so an upload no longer appears to "turn up" in a separate
-          component further down the step. */}
-      <SectionCard
-        className={embedded ? undefined : "page-content-enter"}
-        title={embedded ? undefined : "Presenter photos"}
-        icon={UserRound}
-        description={embedded ? undefined : "Upload a clear, front-facing photo in good lighting. It becomes your video's presenter reference."}
-        data-testid="asset-upload-panel"
-      >
+          component further down the step. Flat, that surface is the host
+          section's own card and nothing inside it boxes again. */}
+      <UploadPanelShell flat={flatSection} embedded={embedded}>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto]">
           <Input
             value={label}
@@ -1032,6 +1108,7 @@ export default function AssetLibrary({
               attachment={attachedReference}
               onDetach={handleDetach}
               busy={busy}
+              flat={flatSection}
             />
           </div>
         )}
@@ -1045,6 +1122,7 @@ export default function AssetLibrary({
               onDetach={handleDetach}
               onRefresh={load}
               embedded
+              flat={flatSection}
               projectId={projectId}
               attached
               attachDisabled={busy || characterSlotTaken}
@@ -1066,6 +1144,7 @@ export default function AssetLibrary({
                   onDetach={handleDetach}
                   onRefresh={load}
                   embedded
+                  flat={flatSection}
                   projectId={projectId}
                   attached={false}
                   attachDisabled={busy || characterSlotTaken}
@@ -1104,6 +1183,7 @@ export default function AssetLibrary({
                     onDetach={handleDetach}
                     onRefresh={load}
                     embedded
+                    flat={flatSection}
                     projectId={projectId}
                     attached={attachedIds.has(a.id)}
                     attachDisabled={busy || characterSlotTaken}
@@ -1118,7 +1198,7 @@ export default function AssetLibrary({
           </div>
         )}
 
-      </SectionCard>
+      </UploadPanelShell>
 
       {/* The count heads the list it counts, not the upload card. */}
       {!embedded && !loading && !error && (
