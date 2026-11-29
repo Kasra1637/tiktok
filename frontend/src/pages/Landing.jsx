@@ -446,21 +446,21 @@ export default function Landing() {
           </EyebrowPill>
 
           <h1
-            className="animate-fade-up font-display text-hero font-semibold leading-[1.05] tracking-tight sm:text-hero-wide"
+            className="animate-fade-up font-display text-hero font-semibold leading-[1.12] tracking-tight sm:text-hero-wide sm:leading-[1.05]"
             style={{ animationDelay: "60ms" }}
           >
             <span className="text-gradient-headline">Turn your app’s URL into a scroll-stopping video in minutes.</span>
           </h1>
 
           <p
-            className="animate-fade-up mx-auto mt-7 max-w-2xl text-base leading-relaxed text-muted-foreground"
+            className="animate-fade-up mx-auto mt-4 max-w-2xl text-base leading-relaxed text-muted-foreground sm:mt-7"
             style={{ animationDelay: "120ms" }}
           >
             No filming, no editing, no blank page—get tailored video, captions and hashtags automatically.
           </p>
 
           <div
-            className="animate-fade-up mt-10 flex flex-col items-center justify-center gap-3.5 sm:flex-row lg:justify-start"
+            className="animate-fade-up mt-6 flex flex-col items-center justify-center gap-3.5 sm:mt-10 sm:flex-row lg:justify-start"
             style={{ animationDelay: "180ms" }}
           >
 
@@ -485,14 +485,6 @@ export default function Landing() {
                 <Link to="/create"><Sparkles className="h-4 w-4" /> Create Video</Link>
               </Button>
             </AuthedOnly>
-            <Button
-              size="lg"
-              variant="secondary"
-              asChild
-              className="w-full px-8 sm:w-auto"
-            >
-              <a href="#how-it-works">See how it works</a>
-            </Button>
           </div>
 
           <UnauthedOnly>
@@ -505,16 +497,16 @@ export default function Landing() {
           </UnauthedOnly>
 
           <div
-            className="animate-fade-up mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-muted-foreground lg:justify-start"
+            className="animate-fade-up mt-6 flex flex-nowrap items-start justify-center gap-x-3 text-sm text-muted-foreground sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-2 lg:justify-start"
             style={{ animationDelay: "220ms" }}
           >
-            <span className="inline-flex items-center gap-1.5">
+            <span className="flex flex-1 flex-col items-center gap-1.5 text-center sm:flex-none sm:flex-row sm:text-left">
               <Check className="h-3.5 w-3.5 text-[color:var(--brand-indigo)]" /> Review before rendering
             </span>
-            <span className="inline-flex items-center gap-1.5">
+            <span className="flex flex-1 flex-col items-center gap-1.5 text-center sm:flex-none sm:flex-row sm:text-left">
               <Check className="h-3.5 w-3.5 text-[color:var(--brand-indigo)]" /> Keep your real demo
             </span>
-            <span className="inline-flex items-center gap-1.5">
+            <span className="flex flex-1 flex-col items-center gap-1.5 text-center sm:flex-none sm:flex-row sm:text-left">
               <Check className="h-3.5 w-3.5 text-[color:var(--brand-indigo)]" /> Publish on your terms
             </span>
           </div>

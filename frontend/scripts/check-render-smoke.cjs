@@ -13872,6 +13872,125 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     }
   });
 
+  // Hero round (Kasra's order, Nov 29 2026): "Create your first
+  // video" is the ONLY button in the hero, on every device — the
+  // "See how it works" secondary button is removed whole. The
+  // #how-it-works section further down the page is untouched and
+  // still stands; only the hero's jump button goes. The header's
+  // own "How it works" nav link is a different seat and stands.
+  await check("the hero holds one button and no See how it works, while the how-it-works section stands", async (ctx) => {
+    await mount(load("pages/Landing.jsx").default)(ctx);
+    const hero = ctx.container.querySelector('[data-testid="landing-hero"]');
+    if (!hero) throw new Error("no hero section rendered");
+    if (hero.textContent.includes("See how it works")) {
+      throw new Error("the removed See how it works button is back in the hero");
+    }
+    if (hero.querySelector('a[href="#how-it-works"]')) {
+      throw new Error("the hero still carries a #how-it-works jump link");
+    }
+    if (!hero.textContent.includes("Create your first video") && !hero.textContent.includes("Create Video")) {
+      throw new Error("the hero lost its one create button");
+    }
+    if (!ctx.container.querySelector('[data-testid="landing-how-it-works"]')) {
+      throw new Error("the how-it-works section is gone — only its hero button was ordered removed");
+    }
+    if (!ctx.container.querySelector('[id="how-it-works"]')) {
+      throw new Error("the how-it-works anchor target is gone");
+    }
+  });
+
+  // Hero round (Kasra's order, Nov 29 2026): on mobile the headline,
+  // the subtitle under it and the button sit close together — the
+  // subtitle's gap drops to mt-4 and the button row's to mt-6 below
+  // sm, restoring today's mt-7 / mt-10 from sm up. No other hero
+  // spacing moves.
+  await check("the hero subtitle and button row carry the tightened mobile gaps", async (ctx) => {
+    await mount(load("pages/Landing.jsx").default)(ctx);
+    const hero = ctx.container.querySelector('[data-testid="landing-hero"]');
+    if (!hero) throw new Error("no hero section rendered");
+    const subtitle = [...hero.querySelectorAll("p")].find((p) => p.textContent.includes("No filming, no editing, no blank page"));
+    if (!subtitle) throw new Error("the hero subtitle is missing");
+    const subClasses = subtitle.className.split(/\s+/);
+    for (const cls of ["mt-4", "sm:mt-7"]) {
+      if (!subClasses.includes(cls)) throw new Error(`the hero subtitle lost its gap class ${cls}`);
+    }
+    if (subClasses.includes("mt-7")) {
+      throw new Error("the hero subtitle still carries the untightened mt-7 at all widths");
+    }
+    // In the gate's no-auth mount the create CTA renders as its
+    // /create link (AuthedOnly stands, UnauthedOnly hides); in a
+    // signed-out mount it is the sign-up button. Either face is
+    // the hero's one button.
+    const cta = [...hero.querySelectorAll("button, a")].find((b) => b.textContent.includes("Create your first video") || b.textContent.includes("Create Video"));
+    if (!cta) throw new Error("the hero create button is missing");
+    const rows = [...hero.querySelectorAll("div")].filter((d) => d.contains(cta) && d.className.split(/\s+/).includes("flex-col"));
+    if (rows.length !== 1) throw new Error(`expected exactly one hero button row, found ${rows.length}`);
+    const rowClasses = rows[0].className.split(/\s+/);
+    for (const cls of ["mt-6", "sm:mt-10", "lg:justify-start"]) {
+      if (!rowClasses.includes(cls)) throw new Error(`the hero button row lost its class ${cls}`);
+    }
+    if (rowClasses.includes("mt-10")) {
+      throw new Error("the hero button row still carries the untightened mt-10 at all widths");
+    }
+  });
+
+  // Hero round (Kasra's order, Nov 29 2026): on mobile the three
+  // points under the button stand side by side in ONE row as three
+  // equal stacks — Check icon on top, words below, centered. From
+  // sm up today's face stands: inline check-beside-words with wrap.
+  await check("the hero points stand as one row of stacks on mobile and inline from sm", async (ctx) => {
+    await mount(load("pages/Landing.jsx").default)(ctx);
+    const hero = ctx.container.querySelector('[data-testid="landing-hero"]');
+    if (!hero) throw new Error("no hero section rendered");
+    const points = ["Review before rendering", "Keep your real demo", "Publish on your terms"].map((words) =>
+      [...hero.querySelectorAll("span")].find((s) => s.textContent.trim() === words)
+    );
+    if (points.some((s) => !s)) throw new Error("a hero point is missing");
+    const row = points[0].parentElement;
+    if (!points.every((s) => s.parentElement === row)) throw new Error("the hero points no longer share one row");
+    const rowClasses = row.className.split(/\s+/);
+    for (const cls of ["flex", "flex-nowrap", "sm:flex-wrap", "sm:gap-x-5", "sm:gap-y-2", "lg:justify-start"]) {
+      if (!rowClasses.includes(cls)) throw new Error(`the hero points row lost its class ${cls}`);
+    }
+    if (rowClasses.includes("flex-wrap")) {
+      throw new Error("the hero points row still wraps below sm — the three stacks must share one row");
+    }
+    for (const point of points) {
+      const classes = point.className.split(/\s+/);
+      for (const cls of ["flex-1", "flex-col", "items-center", "text-center", "sm:flex-none", "sm:flex-row"]) {
+        if (!classes.includes(cls)) throw new Error(`a hero point lost its stack class ${cls}`);
+      }
+      if (classes.includes("inline-flex")) {
+        throw new Error("a hero point still wears the all-widths inline face");
+      }
+      if (!point.querySelector("svg")) throw new Error("a hero point lost its Check icon");
+    }
+  });
+
+  // Hero round (Kasra's order, Nov 29 2026): Kasra's mobile
+  // screenshot showed the headline's second line with its top half
+  // cut. The cause stands in the hero's own classes: the gradient
+  // span paints with background-clip:text, which clips glyph paint
+  // to the line box, and leading-[1.05] at the 46px mobile size
+  // leaves no room above the cap height on wrapped lines. The fix
+  // is hero-only: the h1 breathes at leading-[1.12] below sm and
+  // keeps leading-[1.05] from sm up. The gradient, the shadow, the
+  // font and the words do not move.
+  await check("the hero headline breathes on mobile so wrapped lines are not clipped", async (ctx) => {
+    await mount(load("pages/Landing.jsx").default)(ctx);
+    const hero = ctx.container.querySelector('[data-testid="landing-hero"]');
+    if (!hero) throw new Error("no hero section rendered");
+    const h1 = hero.querySelector("h1");
+    if (!h1) throw new Error("the hero headline is missing");
+    const classes = h1.className.split(/\s+/);
+    for (const cls of ["leading-[1.12]", "sm:leading-[1.05]"]) {
+      if (!classes.includes(cls)) throw new Error(`the hero headline lost its line-height class ${cls}`);
+    }
+    if (classes.includes("leading-[1.05]")) {
+      throw new Error("the hero headline still carries the clipping leading-[1.05] at all widths");
+    }
+  });
+
   // Features page: six alternating rows, code-built mockups, nav both ways.
   // Copy reuses the landing descriptions, so the claim pins above apply to
   // Landing only — here the shape is pinned: one H1, five rows each with a

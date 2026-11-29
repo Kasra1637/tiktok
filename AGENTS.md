@@ -637,6 +637,18 @@ One render path, single-pass video generation via OpenRouter.
   delegations the dead stop carried (per-angle
   camera, silent-by-direction voice) are gone — only
   an explicit pick steers a render silent or fixed.
+- Landing hero round (Nov 29 2026, Kasra's order):
+  "Create your first video" is the hero's only button
+  (the "See how it works" hero button is removed; the
+  #how-it-works section stands). On mobile the
+  headline–subtitle–button gaps tighten (mt-4 / mt-6,
+  restoring mt-7 / mt-10 from sm), the three points
+  under the button stand as one row of equal stacks
+  (Check on top, words below, centered; inline face
+  from sm), and the headline breathes at
+  leading-[1.12] below sm so the gradient span's
+  background-clip:text no longer cuts wrapped lines
+  (sm:leading-[1.05] stands).
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no
