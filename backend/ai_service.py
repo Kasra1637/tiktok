@@ -3605,9 +3605,14 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     the same way. One finished sentence, held to two budgets: the
     frame's word budget (ai_spoken.short_hook_word_budget — 4s ≤ 9
     words, 5s ≤ 12, ADR 0238's numbers re-homed) and its character
-    budget (spoken_budget), the second being what keeps the render's
-    spoken-word partition from ever spilling the line into a script
-    this page does not have. The finished-sentence gate (ADR 0231)
+    budget — the spoken budget (spoken_budget) capped at 60
+    characters, Kasra's standing hook limit (the Craft rubric's
+    hook ceiling), enforced Nov 29 2026 after a 68-character line
+    passed the 5-second spoken budget (~75) untouched. The spoken
+    budget is what keeps the render's spoken-word partition from
+    ever spilling the line into a script this page does not have;
+    the cap binds at the one budget seat, so every check below
+    holds the same number. The finished-sentence gate (ADR 0231)
     judges the line whole, and a question-shaped line is also judged
     for a dangling question (ADR 0249): a bare tail that asks about
     nothing is charged by name in the same correction. A reply over a
@@ -3658,7 +3663,17 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     if seconds not in SHORT_HOOK_SECONDS:
         seconds = 5
     word_budget = short_hook_word_budget(seconds)
-    char_budget = spoken_budget(seconds)
+    # Kasra's standing hook cap binds here (Nov 29 2026, his order):
+    # a hook line never runs past 60 characters — the Craft rubric's
+    # hook ceiling (at most 60 characters and 12 words) — however far
+    # the frame's spoken budget runs (5 seconds holds ~75, so a
+    # 61–75 character line used to pass every gate below untouched).
+    # The cap binds at this one seat, so the prompt, _line_issues
+    # (and the gate budget it forwards), the bake-off and the craft
+    # correction all hold the same number; an over-cap line is
+    # rewritten inside the generation, never trimmed. The min keeps
+    # the spoken budget's own protection wherever it runs lower.
+    char_budget = min(spoken_budget(seconds), 60)
 
     def _list(name):
         val = profile.get(name)

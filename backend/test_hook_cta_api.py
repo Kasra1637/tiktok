@@ -527,6 +527,86 @@ class TestGenerateHookLine:
         assert out["hook_line"] == nine
 
 
+# Kasra's standing hook cap, enforced (Nov 29 2026, his order): a hook
+# line never runs past 60 characters — the Craft rubric's hook ceiling
+# (creative_quality pays its compression points at "at most 60
+# characters and 12 words"). The 5-second spoken budget alone runs to
+# ~75 characters, so a 61–75 character line used to pass this page's
+# gates untouched — Kasra rated a 68-character line and asked why it
+# did not follow the requirement. The generator's character budget is
+# now the spoken budget capped at 60, so the prompt, the hard gates,
+# the bake-off filter and the craft correction all hold the one
+# number, and an over-cap line is rewritten inside the generation,
+# never trimmed. The word budget already stands at the rubric's 12
+# (5s) and 9 (4s), so it does not move.
+OVERLONG_STATEMENT = "I'm chasing words for this heavy chest after lunch before they fade."
+assert len(OVERLONG_STATEMENT) == 68 and len(OVERLONG_STATEMENT.split()) == 12
+OVERLONG_CANDIDATE = "I'm trying to name why my chest tightens every single night again."
+assert len(OVERLONG_CANDIDATE) == 66 and len(OVERLONG_CANDIDATE.split()) == 12
+
+
+class TestGenerateHookLineCharCap:
+    def test_the_prompt_states_sixty_characters(self, monkeypatch):
+        import ai_service
+        calls = _stub_chat(monkeypatch, [_hook_reply()])
+        _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
+        prompt = calls[0]["prompt"]
+        assert "at most 12 words and at most 60 characters" in prompt
+        assert "at most 75 characters" not in prompt
+
+    def test_a_line_between_sixty_one_and_seventy_five_is_corrected(self, monkeypatch):
+        import ai_service
+        # The rated line's shape as a statement: 68 characters, 12
+        # words — inside the word budget and the old 75-character
+        # spoken budget, past only the 60 cap. Before the cap it was
+        # accepted untouched; now the loop charges it by name and
+        # the corrected reply is what ships.
+        calls = _stub_chat(monkeypatch, [
+            _hook_reply(hook_line=OVERLONG_STATEMENT), _hook_reply()])
+        out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
+        assert out["hook_line"] == HOOK
+        assert len(_draft_calls(calls)) == 2
+        assert "runs 68 characters" in str(calls[1])
+        assert "at most 60 characters" in str(calls[1])
+
+    def test_an_over_cap_candidate_never_wins_the_bake_off(self, monkeypatch):
+        import ai_service
+        # The candidate outscores the draft (57 against its measured
+        # 55 on the shipped scorer), so before the cap it shipped;
+        # past the cap it is a broken candidate — the bake-off's one
+        # bounded correction is spent on it, unscripted here it
+        # returns nothing usable, and the within-limit draft stands.
+        calls = _stub_chat_by_context(monkeypatch, {
+            "Hook line": _hook_reply(),
+            "Creative plan hook candidates": {"hooks": [OVERLONG_CANDIDATE]},
+        })
+        out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
+        assert out["hook_line"] == HOOK
+        assert len(out["hook_line"]) <= 60
+        corrections = [c for c in calls if c.get("context") == "Creative plan hook correction"]
+        assert len(corrections) == 1
+
+    def test_a_line_at_exactly_sixty_passes_untouched(self, monkeypatch):
+        import ai_service
+        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=STRONG_HOOK)])
+        out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
+        assert out["hook_line"] == STRONG_HOOK
+        assert len(STRONG_HOOK) == 60
+        assert len(_draft_calls(calls)) == 1
+
+    def test_a_persistently_over_cap_reply_is_refused(self, monkeypatch):
+        import ai_service
+        # The loop's standing fallback is a loud refusal, never a
+        # surfaced over-cap line: three over-cap replies exhaust the
+        # attempts and the generation raises.
+        _stub_chat(monkeypatch, [
+            _hook_reply(hook_line=OVERLONG_STATEMENT),
+            _hook_reply(hook_line=OVERLONG_STATEMENT),
+            _hook_reply(hook_line=OVERLONG_STATEMENT)])
+        with pytest.raises(RuntimeError):
+            _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
+
+
 # ------------------------------------------- ADR 0323: the plan's machinery
 
 # Craft totals against an empty script (the demo is not spoken words),

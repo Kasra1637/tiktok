@@ -733,6 +733,18 @@ One render path, single-pass video generation via OpenRouter.
   FinalCta panel's rounded-3xl (24px) now stands at
   rounded-2xl like every other section. Shape only;
   the smoke suite pins the family.
+- Hook line 60 cap enforced on HookSnap (Nov 29 2026,
+  Kasra's order): generate_hook_line's character budget
+  is the spoken budget capped at 60 — Kasra's standing
+  hook limit, the Craft rubric's hook ceiling — so a
+  61–75 character line the 5-second spoken budget
+  (~75) used to pass is charged by the hard gates and
+  rewritten inside the generation, never trimmed; the
+  prompt, the bake-off and the craft correction hold
+  the same number. The word budget already stands at
+  the rubric's 12 (5s) / 9 (4s) and does not move.
+  Create's plan and every other surface keep their
+  budgets.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no
