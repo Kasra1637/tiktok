@@ -328,10 +328,10 @@ STUDIO_EDITABLE_FIELDS = STUDIO_TEXT_FIELDS + (
     # studio text fields, like voice_mode beside them: the picks
     # steer the next hook the founder generates — and its clearer-
     # hook rewrite — and never move the words already written. The
-    # tone pick rides the existing `tone` column instead of a third
-    # column: on the hook_cta surface that column is a closed pick
-    # (catchy, warm or bold), validated in the update path; on wizard
-    # rows it stays the plan's free-text tone.
+    # tone pick rode the existing `tone` column until Nov 30 2026,
+    # when Kasra removed Tone entirely: the column stays (wizard
+    # rows keep their free-text plan tone; on hook_cta rows a tone
+    # write is accepted and stored, and nothing reads it).
     "hook_focus",
     "hook_shape",
     # The Opening pick (Nov 27 2026) rides the same way as the shape

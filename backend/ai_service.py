@@ -3456,8 +3456,8 @@ FOCUS_LINE_LIMIT = 6
 
 
 # The Hook + CTA hook picks (ADR 0247): the closed sets the founder
-# steers the hook with. The tone pick rides the project's tone
-# column, the shape pick its own. Until Nov 28 2026 each set also
+# steers the hook with. The shape pick rides its own column, the
+# opening pick likewise. Until Nov 28 2026 each set also
 # carried the app's choice ("auto", and an empty tone) — the
 # behavior the hook had before the picks existed. Kasra ordered
 # the App's choice stop removed from every toggle that day, so
@@ -3465,7 +3465,12 @@ FOCUS_LINE_LIMIT = 6
 # them — a row still stored with the removed stop included —
 # heals to the first standing pick in the normalizers below, the
 # voiceover heal's pattern.
-HOOK_TONE_PICKS = ("catchy", "warm", "bold")
+# The tone pick (catchy / warm / bold, riding the project's tone
+# column) is NOT here any more: Kasra ordered Tone removed
+# entirely on Nov 30 2026 — the app's voice for generation comes
+# from the profile's recorded voice (the coverage round), and the
+# tone column on a hook row is inert: stored if a client sends
+# it, read by nothing.
 HOOK_SHAPE_PICKS = ("question", "statement", "command")
 HOOK_OPENING_PICKS = ("action", "feeling", "reaction")
 
@@ -3522,32 +3527,6 @@ def _hook_steering_block(project: dict, profile: dict) -> str:
             "outcome, in the viewer's own words — what she is trying "
             "to reach in this moment. Lead with it; do not swap in a "
             "different outcome from the facts above."
-        )
-    tone = str(project.get("tone") or "").strip().lower()
-    if tone == "warm":
-        lines.append(
-            "- TONE: warm — gentle and kind in its word choice, like "
-            "a friend who gets it; warmth in the words, never hype."
-        )
-    elif tone == "bold":
-        lines.append(
-            "- TONE: bold — direct and punchy, said with confidence; "
-            "short, hard words and no hedging."
-        )
-    else:
-        # Catchy — the standing first pick (Kasra's Nov 29 2026
-        # order replaced Plain with it), and the heal for a value
-        # outside the set: an unpicked tone, or a stored "plain"
-        # from before the swap, stands on Catchy, the pick the
-        # page shows. The snap lives in the wording's shape, and
-        # every standing rule still binds — a catchy line that
-        # comes out flat is a miss like any other.
-        lines.append(
-            "- TONE: catchy — give the wording a small flip or "
-            "balance that makes the line stick after one hearing: "
-            "the words do something while she does something. The "
-            "plainest everyday words, no slang, no ad voice, no "
-            "warmth added, no hype added."
         )
     shape = _hook_shape_pick(project)
     if shape == "question":
@@ -3915,7 +3894,7 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     The founder's steering picks ride the project (ADR 0247): a
     focus — one of the profile's own outcome lines, resolved against
     the profile as it stands now, so a line it no longer carries
-    steers nothing — a tone, and a shape. Picked, they enter the
+    steers nothing — and a shape. Picked, they enter the
     prompt as one steering block (`_hook_steering_block`) and the
     shape is enforced beside the budgets in the loop below: a
     question pick opens the gate's question charge and requires the
@@ -5294,7 +5273,7 @@ def _spoken_line_rules_block() -> str:
         "word, or the feeling ('before heaviness slips' fails: "
         "heaviness cannot slip). Every verb fits its object the way "
         "it works in real life: breath catches, a chest tightens, "
-        "words slip, a name fades. The founder's Tone, Focus, Shape "
+        "words slip, a name fades. The founder's Focus, Shape "
         "and Opening picks modulate this structure — its flavour, "
         "its subject, its sentence form, its first beat — they "
         "never break it: a pick that would pull the line into "
@@ -5702,7 +5681,7 @@ HOOK_REWRITE_JSON_SCHEMA = _strict_object({"hook_line": {"type": "string"}})
 REWRITE_MAX_TOKENS = 6000
 
 
-async def rewrite_hook_line(profile: dict, angle: Optional[dict], hook_line: str, objective: str = "", *, max_chars: int = 0, hook_focus: str = "", hook_tone: str = "", hook_shape: str = "") -> str:
+async def rewrite_hook_line(profile: dict, angle: Optional[dict], hook_line: str, objective: str = "", *, max_chars: int = 0, hook_focus: str = "", hook_shape: str = "") -> str:
     """A clearer version of the founder's hook that names the real action (ADR 0084).
 
     A suggestion only: nothing is saved here. A reply that fails a
@@ -5716,11 +5695,14 @@ async def rewrite_hook_line(profile: dict, angle: Optional[dict], hook_line: str
     The Hook + CTA steering picks (ADR 0247) arrive as the hook_*
     kwargs when the caller is that page's clearer-hook surface: the
     rewrite keeps the line's meaning, and the picks say which outcome
-    it keeps leading with, in what tone, and in what shape — a shape
+    it keeps leading with, and in what shape — a shape
     pick governs the question rule below, outranking the
     preserve-the-founder's-form default, because on that page the
     pick IS the founder's standing request. Unset (every other
-    caller), the rewrite behaves exactly as it always has.
+    caller), the rewrite behaves exactly as it always has. (The
+    tone pick rode here too until Nov 30 2026, when Kasra removed
+    Tone entirely; the profile's recorded voice in the facts is
+    the rewrite's register now.)
 
     `max_chars`, when given, is the hook's set length — the aim its
     seconds hold, the number Review prints ("aiming for about 60" on a
@@ -5765,17 +5747,6 @@ async def rewrite_hook_line(profile: dict, angle: Optional[dict], hook_line: str
             f"\"{focus}\" — so the clearer line keeps leading with "
             "that outcome."
         )
-    tone = str(hook_tone or "").strip().lower()
-    if tone == "catchy":
-        steering += (
-            " Keep the words catchy — a small flip or balance in the "
-            "wording that makes the line stick after one hearing; "
-            "plain everyday words, no slang, no ad voice."
-        )
-    elif tone == "warm":
-        steering += " Make the words warm — gentle and kind, like a friend who gets it."
-    elif tone == "bold":
-        steering += " Make the words bold — direct and punchy, with no hedging."
     shape = str(hook_shape or "").strip().lower()
     if shape not in HOOK_SHAPE_PICKS:
         shape = ""
@@ -5917,7 +5888,6 @@ async def rewrite_spoken_line(
     max_chars: int = 0,
     min_chars: int = 0,
     hook_focus: str = "",
-    hook_tone: str = "",
     hook_shape: str = "",
 ) -> str:
     """A clearer version of any one spoken line — the per-line rewrite assist.
@@ -5949,7 +5919,7 @@ async def rewrite_spoken_line(
     if role == "hook":
         return await rewrite_hook_line(
             profile, angle, line, objective, max_chars=max_chars,
-            hook_focus=hook_focus, hook_tone=hook_tone, hook_shape=hook_shape)
+            hook_focus=hook_focus, hook_shape=hook_shape)
     if role == "script":
         return await rewrite_whole_script(
             profile, angle, line,

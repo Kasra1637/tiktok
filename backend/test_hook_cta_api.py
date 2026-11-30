@@ -1118,7 +1118,9 @@ class TestHookSteeringPicks:
         project, _profile = self._draft(api, "Picks Fresh")
         assert project["hook_shape"] == "question"
         assert project["hook_focus"] == ""
-        assert project["tone"] == "catchy"
+        # The Tone removal (Nov 30 2026): no tone pick stands on
+        # a fresh project — the column is NULL and reads as stored.
+        assert project["tone"] is None
 
     def test_the_picks_save_and_read_back(self, api):
         from models import UpdateStudioProjectRequest
@@ -1217,14 +1219,19 @@ class TestHookSteeringPicks:
         assert exc.value.status_code == 400
         assert "Opening" in exc.value.detail
 
-    def test_an_unknown_tone_is_refused_on_this_surface(self, api):
+    def test_an_unknown_tone_is_accepted_and_stored_on_this_surface(self, api):
+        # The Tone removal (Nov 30 2026, Kasra's order) supersedes
+        # the closed-set refusal this test used to pin: the pick
+        # is gone, so a tone write on this surface is accepted and
+        # stored like any text — an old client still sending one
+        # must not start failing — and the value steers nothing.
         from models import UpdateStudioProjectRequest
-        project, _profile = self._draft(api, "Picks Tone Refused")
-        with pytest.raises(HTTPException) as exc:
-            _run(api.update_studio_project(
-                project["id"], UpdateStudioProjectRequest(tone="loud"), ANON))
-        assert exc.value.status_code == 400
-        assert "Tone" in exc.value.detail
+        project, _profile = self._draft(api, "Picks Tone Inert")
+        out = _run(api.update_studio_project(
+            project["id"], UpdateStudioProjectRequest(tone="loud"), ANON))
+        assert out["tone"] == "loud"
+        fresh = _run(api.get_studio_project(project["id"], ANON))
+        assert fresh["tone"] == "loud"
 
     def test_a_wizard_project_keeps_its_free_text_tone(self, api):
         from models import CreateStudioProjectRequest, UpdateStudioProjectRequest
@@ -1351,7 +1358,7 @@ class TestGenerateHookLineSteering:
         # the prompt byte-for-byte the historical one. That state
         # no longer exists: an unpicked project stands on the first
         # picks, so the block joins carrying the profile's first
-        # focus line, a catchy tone, a question shape and an action
+        # focus line, a question shape and an action
         # opening — and the question-shaped reply passes the gate
         # the standing shape now sets, in one draft.
         calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
@@ -1361,7 +1368,8 @@ class TestGenerateHookLineSteering:
         prompt = calls[0]["prompt"]
         assert "FOUNDER'S STEERING" in prompt
         assert STATEMENT_OUTCOME in prompt
-        assert "TONE: catchy" in prompt
+        # The Tone removal (Nov 30 2026): no TONE line joins.
+        assert "TONE:" not in prompt
         assert "SHAPE: a question" in prompt
         assert "OPENING: action" in prompt
         assert "HOOK RULES (this hook, on top of the craft above):" in prompt
@@ -1385,7 +1393,7 @@ class TestGenerateHookLineSteering:
         _run(ai_service.generate_hook_line(_hook_project(), STEERING_PROFILE))
         picked = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
         _run(ai_service.generate_hook_line(
-            _hook_project(hook_focus=STATEMENT_OUTCOME, tone="bold",
+            _hook_project(hook_focus=FLAT_OUTCOME,
                           hook_shape="question"),
             STEERING_PROFILE))
         default_prompt = plain[0]["prompt"]
@@ -1399,13 +1407,29 @@ class TestGenerateHookLineSteering:
         default_rest, default_block = without_block(default_prompt)
         picked_rest, picked_block = without_block(picked_prompt)
         assert picked_rest == default_rest
-        assert STATEMENT_OUTCOME in picked_block
-        assert "TONE: bold" in picked_block
+        assert FLAT_OUTCOME in picked_block
         assert "SHAPE: a question" in picked_block
-        # The standing block: the first focus line, catchy, action.
+        # The standing block: the first focus line, action — and
+        # no TONE line on either side (the Tone removal, Nov 30
+        # 2026: the pick no longer exists to steer).
         assert STATEMENT_OUTCOME in default_block
-        assert "TONE: catchy" in default_block
+        assert "TONE:" not in default_block
+        assert "TONE:" not in picked_block
         assert "OPENING: action" in default_block
+
+    def test_a_stored_tone_changes_nothing_in_the_prompt(self, monkeypatch):
+        import ai_service
+        # The Tone removal (Nov 30 2026, Kasra's order): two
+        # projects that differ only in the tone a row still
+        # carries generate with the identical prompt — the pick
+        # steers nothing, and no TONE line joins the block.
+        plain = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
+        _run(ai_service.generate_hook_line(_hook_project(), STEERING_PROFILE))
+        bold = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
+        _run(ai_service.generate_hook_line(
+            _hook_project(tone="bold"), STEERING_PROFILE))
+        assert bold[0]["prompt"] == plain[0]["prompt"]
+        assert "TONE:" not in bold[0]["prompt"]
 
     def test_an_action_opening_steers_the_prompt(self, monkeypatch):
         import ai_service
@@ -1550,7 +1574,9 @@ class TestHookRewriteSteering:
         assert captured["role"] == "hook"
         assert captured["hook_focus"] == STATEMENT_OUTCOME
         assert captured["hook_shape"] == "question"
-        assert captured["hook_tone"] == "warm"
+        # The Tone removal (Nov 30 2026): the row's saved tone is
+        # no longer handed over — the pick steers nothing.
+        assert "hook_tone" not in captured
 
     def test_a_wizard_project_hands_no_steering(self, api, monkeypatch):
         from models import CreateStudioProjectRequest, RewriteLineRequest
@@ -1583,18 +1609,23 @@ class TestHookRewriteSteering:
             hook_shape="question"))
         assert out == "Why can't I clear my head before bed?"
 
-    def test_the_rewrite_prompt_carries_the_focus_and_tone(self, monkeypatch):
+    def test_the_rewrite_prompt_carries_the_focus_only(self, monkeypatch):
         import ai_service
+        # The Tone removal (Nov 30 2026, Kasra's order): the
+        # rewrite honors the focus pick; no tone steering joins
+        # it any more — the profile's recorded voice (in the
+        # facts above) is the rewrite's register.
         calls = _stub_chat(monkeypatch, [
-            {"hook_line": "I'm trying to clear my head before bed, warmly and simply."}])
+            {"hook_line": "I'm trying to clear my head before bed, simply and plainly."}])
         _run(ai_service.rewrite_hook_line(
             {"brand_name": "Vocolens", "app_category": "Wellness",
              "brand_description": "Speak your journal entry instead of writing it."},
             None, "I cannot clear my head before bed.", "",
-            hook_focus=STATEMENT_OUTCOME, hook_tone="warm"))
+            hook_focus=STATEMENT_OUTCOME))
         prompt = str(calls[0]["prompt"])
         assert STATEMENT_OUTCOME in prompt
-        assert "warm" in prompt
+        assert "Make the words warm" not in prompt
+        assert "Keep the words catchy" not in prompt
 
 
 # ------------------------------------------- complete in meaning (0249)

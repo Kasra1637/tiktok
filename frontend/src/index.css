@@ -2672,12 +2672,11 @@ h1,
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 0;
     }
-    /* The quad (Nov 27 2026): The Hook's pick row carries four
-       groups — Focus, Tone, Shape, Opening — on the same trio
-       mechanism, four equal columns with the same dividers. */
-    .section-trio.section-quad {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
+    /* The quad (Nov 27 2026) stood here until Nov 30 2026: The
+       Hook's pick row carried four groups on a four-column
+       variant of this mechanism. Kasra's Tone removal took the
+       row back to three groups, so the plain trio above carries
+       it and the variant is gone. */
     .section-trio > :first-child {
         padding-right: 2rem;
     }

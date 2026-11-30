@@ -28,7 +28,7 @@ pattern", from his line "Tight throat after dinner, I'm racing for
 my words before they vanish."): every hook opens on a concrete
 body signal grounded in time, a verb already in motion carries the
 effort, one clear object is held the whole way, and the end stays
-a live race on that same object. The Tone, Focus, Shape and
+a live race on that same object. The Focus, Shape and
 Opening picks modulate that structure — flavour, subject,
 sentence form, first beat — and never break it; a pick that would
 pull the line off the structure loses to it, inside the same

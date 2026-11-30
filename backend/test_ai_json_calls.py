@@ -3035,7 +3035,7 @@ class TestStrategyBudget:
         # read is rewritten inside the same generation — and the
         # bullet carries his universal structure with it (the 8.5
         # pattern: a grounded body signal, a verb in motion, one
-        # object, a live-race end), which the Tone, Focus, Shape
+        # object, a live-race end), which the Focus, Shape
         # and Opening picks modulate and never break. The fully
         # populated prompt now measures 52,139, so the ceiling
         # moves by a measured 2,550 to 52,750, keeping ~610 of

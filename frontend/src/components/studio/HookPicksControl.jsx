@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AudioWaveform, Check, Eye, Focus, Maximize2, RefreshCw, Shapes, Sparkles, X } from "lucide-react";
+import { Check, Eye, Focus, Maximize2, RefreshCw, Shapes, Sparkles, X } from "lucide-react";
 import { Button } from "../ui/button";
 import { CONTROL_CLASS } from "../formControls";
 import { GroupLabel } from "../SectionCard";
@@ -48,7 +48,6 @@ export function PickInfoHint({ label, text, testId }) {
 // a tooltip.
 const PICK_INFO = {
   focus: "What the hook aims at — the outcome it works toward.",
-  tone: "How the hook sounds — catchy, warm or bold.",
   shape: "The hook's form — a question, a statement or a command.",
   opening: "How the hook starts — mid-action, on a feeling or on a reaction.",
 };
@@ -56,15 +55,18 @@ const PICK_INFO = {
 /**
  * The founder's steering picks for the Hook + CTA hook (ADR 0247),
  * standing in the Hook card above the generate action: a focus, a
- * tone, and a shape. Until Nov 28 2026 each set also carried the
+ * shape, and an opening. Until Nov 28 2026 each set also carried the
  * app's own choice as a stop; Kasra ordered the App's choice stop
  * removed from every toggle that day, so every pick here stands
  * on a real choice and an untouched set of picks stands on the
- * first picks — the first focus line, Catchy, Question, Action —
- * and generation steers with those. A fourth pick,
- * the opening, joined them on Nov 27 2026 (Kasra's order), and on
- * the HookSnap surface the tone, shape and opening render as drag
+ * first picks — the first focus line, Question, Action —
+ * and generation steers with those. The opening pick joined them
+ * on Nov 27 2026 (Kasra's order), and on
+ * the HookSnap surface the shape and opening render as drag
  * sliders (the picksAsSliders prop) instead of pill rows.
+ * A fourth pick, the tone, stood here until Nov 30 2026, when
+ * Kasra removed Tone entirely: the app's voice for generation
+ * comes from the profile now, and no tone face renders anywhere.
  *
  * FOCUS is one of the app profile's own outcome lines — the list
  * below is the whole vocabulary, built from the profile the same
@@ -79,10 +81,7 @@ const PICK_INFO = {
  * line the profile no longer carries reads here as the first
  * standing line, and generation heals it the same way.
  *
- * TONE is a closed set of three — catchy, warm, bold (Kasra's
- * Nov 29 2026 order replaced plain with catchy as the first
- * stop) — riding the
- * project's tone column; SHAPE is a question, a statement, or a
+ * SHAPE is a question, a statement, or a
  * command: Kasra's framing of a good hook — it names a feeling
  * or a pain point fast, as a quick question or a bold statement,
  * and holds the answer back for the demo.
@@ -169,17 +168,11 @@ export function profileOutcomeMenuStale(profile) {
 }
 
 // The standing picks (Nov 28 2026): each set's first entry used
-// to be the app's choice — an empty tone, an "auto" shape and
+// to be the app's choice — an "auto" shape and
 // opening — until Kasra ordered that stop removed from every
 // toggle. The sets below are the real picks alone, and a stored
 // value outside a set reads as its first pick (the heal in the
 // component below, matching the backend's read heal).
-const TONE_OPTIONS = [
-  { value: "catchy", label: "Catchy" },
-  { value: "warm", label: "Warm" },
-  { value: "bold", label: "Bold" },
-];
-
 const SHAPE_OPTIONS = [
   { value: "question", label: "Question" },
   { value: "statement", label: "Statement" },
@@ -376,8 +369,6 @@ export default function HookPicksControl({
   focusRefreshAsLink = false,
   hasHook = false,
   focusStale = false,
-  tone = "catchy",
-  onToneChange,
   shape = "question",
   onShapeChange,
   opening = "action",
@@ -388,10 +379,9 @@ export default function HookPicksControl({
   testId = "hook-picks",
 }) {
   // The heal (Nov 28 2026, the voiceover heal's pattern): a value
-  // outside a set — an unpicked tone, a stored "auto" shape or
+  // outside a set — a stored "auto" shape or
   // opening from before the App's choice removal — reads as the
   // set's first pick, the stop the control stands on.
-  const toneValue = TONE_OPTIONS.some((option) => option.value === tone) ? tone : "catchy";
   const shapeValue = SHAPE_OPTIONS.some((option) => option.value === shape) ? shape : "question";
   const openingValue = OPENING_OPTIONS.some((option) => option.value === opening) ? opening : "action";
   // A saved focus the profile no longer carries reads as the
@@ -572,26 +562,27 @@ export default function HookPicksControl({
       </div>
       )}
 
-      {/* ADR 0366: Tone and Shape are the card's two comparable
-          pick-groups, so they stand side by side in the shared
-          .section-pair under the full-width Focus — the same
-          spread Create's direction section wears. Focus itself is
-          a single wide control and never splits. The descriptive
-          lines under Focus and Shape are removed with this round;
-          the stale notes below are state and stay.
+      {/* ADR 0366: the comparable pick-groups stand side by side
+          in the shared .section-pair under the full-width Focus —
+          the same spread Create's direction section wears. Focus
+          itself is a single wide control and never splits. (Tone
+          stood beside Shape in the pair until Nov 30 2026, when
+          Kasra removed Tone entirely; Shape stands alone now.)
+          The descriptive lines under Focus and Shape are removed
+          with this round; the stale notes below are state and stay.
           The slider form (Kasra's order, Nov 27 2026) supersedes
           the pair on the HookSnap surface only: a host passing
           picksAsSliders gets the picks as drag sliders in the
           section trio, one line with dividers between, exactly
           the spread the page's direction card wears. Later the
           same night Kasra moved Focus onto that same row as its
-          first group — four groups on one line (Focus, Tone,
-          Shape, Opening), the trio extended to a quad — and the
+          first group — the groups on one line (Focus, Shape,
+          Opening since Tone's removal) — and the
           full-width Focus block above stands only in the pop-up
-          form. Without the prop this block renders the pair of
-          pill rows above, unchanged. */}
+          form. Without the prop this block renders the pill row
+          above, unchanged. */}
       {picksAsSliders ? (
-        <div className="section-trio section-quad">
+        <div className="section-trio">
           <div className="space-y-2">
             {focusHeader}
             {focusRows.length > 0 && (
@@ -606,21 +597,6 @@ export default function HookPicksControl({
               />
             </div>
             )}
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-center gap-1.5">
-              <GroupLabel icon={AudioWaveform}>Tone</GroupLabel>
-              <PickInfoHint label="Tone" text={PICK_INFO.tone} testId={`${testId}-tone-info`} />
-            </div>
-            <PickSlider
-              options={TONE_OPTIONS}
-              current={toneValue}
-              onChange={onToneChange}
-              disabled={disabled}
-              testId={`${testId}-tone`}
-              ariaLabel="Hook tone"
-            />
           </div>
 
           <div className="space-y-2">
@@ -655,21 +631,6 @@ export default function HookPicksControl({
         </div>
       ) : (
         <div className="section-pair">
-          <div className="space-y-2">
-            <div className="flex items-center gap-1.5">
-              <GroupLabel icon={AudioWaveform}>Tone</GroupLabel>
-              <PickInfoHint label="Tone" text={PICK_INFO.tone} testId={`${testId}-tone-info`} />
-            </div>
-            <PickPills
-              options={TONE_OPTIONS}
-              current={toneValue}
-              onChange={onToneChange}
-              disabled={disabled}
-              testId={`${testId}-tone`}
-              ariaLabel="Hook tone"
-            />
-          </div>
-
           <div className="space-y-2">
             <div className="flex items-center gap-1.5">
               <GroupLabel icon={Shapes}>Shape</GroupLabel>

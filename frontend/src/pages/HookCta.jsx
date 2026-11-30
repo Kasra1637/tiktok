@@ -170,8 +170,8 @@ function isHookCtaProject(project) {
 // (ADR 0262): no hook and no script, no strategy, no photo attached,
 // and every pick the page offers still at its create-time value —
 // the voice on talking (Kasra's order, Nov 27 2026: the left stop
-// is the default; ADR 0248's silent start superseded), the tone on
-// catchy, the shape a question and the opening an action (the first
+// is the default; ADR 0248's silent start superseded), the shape a
+// question and the opening an action (the first
 // stops since the App's choice removal, Nov 28 2026 — a draft that
 // stands on them, whether it was created onto them or picked back
 // to them, is untouched in every way this page can tell), the
@@ -196,7 +196,6 @@ function isUntouchedHookCtaDraft(project) {
     !(project.assets || []).length &&
     !String(project.location || "").trim() &&
     !String(project.visual_direction || "").trim() &&
-    (project.tone || "catchy") === "catchy" &&
     !String(project.hook_focus || "").trim() &&
     (project.hook_shape || "question") === "question" &&
     (project.hook_opening || "action") === "action" &&
@@ -453,8 +452,8 @@ export default function HookCta() {
   // profiles list is a trimmed picker projection without them, so
   // the focus pick's options (ADR 0247) come from this detail read.
   // A failed read leaves the focus without options — the control
-  // then renders no Focus slider at all, and the tone and shape
-  // picks do not depend on it — rather than failing the page over
+  // then renders no Focus slider at all, and the shape and
+  // opening picks do not depend on it — rather than failing the page over
   // one control's options (the drafts read's rule).
   const [profileDetail, setProfileDetail] = useState(null);
   useEffect(() => {
@@ -898,11 +897,11 @@ export default function HookCta() {
                     and no 4/5 buttons to show. The server pins the
                     length the same way. */}
                 {/* The steering picks (ADR 0247) stand above the
-                    generate action they steer: the focus, tone,
+                    generate action they steer: the focus,
                     shape and opening the hook is written with, each
                     standing on its first pick (the App's choice
                     stop was removed Nov 28 2026). On this page
-                    the tone, shape and opening stand as drag
+                    the shape and opening stand as drag
                     sliders (Kasra's order, Nov 27 2026). */}
                 <HookPicksControl
                   focusOptions={focusOptions}
@@ -912,8 +911,6 @@ export default function HookCta() {
                   focusRefreshAsLink
                   focusRefreshing={focusRefreshing}
                   focusRefreshError={focusRefreshError}
-                  tone={editValue("tone", "catchy")}
-                  onToneChange={(value) => changePick("tone", value, { omitDefault: true, fallback: "catchy" })}
                   shape={editValue("hook_shape", "question")}
                   onShapeChange={(value) => changePick("hook_shape", value, { omitDefault: true, fallback: "question" })}
                   opening={editValue("hook_opening", "action")}

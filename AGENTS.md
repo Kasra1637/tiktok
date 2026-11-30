@@ -875,6 +875,19 @@ One render path, single-pass video generation via OpenRouter.
   redundant phrases in the sibling statements and their
   condensed forms gave way so the hook's fixed passages
   stand whole together under the 4,090 ceiling.
+- Tone pick removed entirely (Nov 30 2026, Kasra's order):
+  the Tone slider, its label and its eye hint leave The Hook's
+  pick row — Focus, Shape and Opening stand as they were, on
+  the plain trio (the quad variant is gone from index.css) —
+  and the backend stops steering by tone: no TONE line in
+  `_hook_steering_block`, no tone handed to the clearer-hook
+  rewrite. The profile's recorded voice is generation's voice
+  now (the coverage round). No schema change and no file
+  deletions: the tone column stays — on hook rows a write is
+  accepted and stored (an old client must not start failing),
+  reads back as stored with no heal, and stays out of the
+  content keys so it can never bump a version; wizard rows
+  keep their free-text plan tone untouched.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no

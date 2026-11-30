@@ -2364,8 +2364,8 @@ async function main() {
         const HookPicksControl = load("components/studio/HookPicksControl.jsx").default;
         const picksProps = {
           focusOptions: ["Clearing the day's thoughts out loud", "Fall asleep without replaying the day"],
-          focus: "", tone: "catchy", shape: "statement", opening: "action",
-          onFocusChange: () => {}, onToneChange: () => {}, onShapeChange: () => {}, onOpeningChange: () => {},
+          focus: "", shape: "statement", opening: "action",
+          onFocusChange: () => {}, onShapeChange: () => {}, onOpeningChange: () => {},
           onRefreshFocus: () => {}, hasHook: true,
         };
         await mount(HookPicksControl, { ...picksProps, focusRefreshing: true })(ctx);
@@ -16273,11 +16273,13 @@ async function runHookCtaChecks() {
   // script, no strategy, no photo, and every pick the page offers at
   // its create-time value — the voice on talking (Kasra's order,
   // Nov 27 2026: toggles rest on the left by default; ADR 0248's
-  // silent start superseded), the tone on catchy, the shape a
+  // silent start superseded), the shape a
   // question and the opening an action (the first stops since the
   // App's choice removal, Nov 28 2026 — the serialized read heals
   // a fresh row's stored values to exactly these), the length at
   // the create's 5 seconds, no place, wardrobe or focus chosen.
+  // (The tone column reads null: the Tone pick was removed Nov 30
+  // 2026, and a fresh row's stored tone is NULL, read as stored.)
   // The fresh-start checks below are written against this shape
   // because it is the shape the page treats as a blank canvas.
   const blankRow = (overrides = {}) => hookRow({
@@ -16287,7 +16289,7 @@ async function runHookCtaChecks() {
     script_version: 0,
     location: "",
     visual_direction: "",
-    tone: "catchy",
+    tone: null,
     voice_mode: "talking",
     hook_focus: "",
     hook_shape: "question",
@@ -17008,9 +17010,10 @@ async function runHookCtaChecks() {
           }
         }
         // Focus stands INSIDE the pick row now, its first group —
-        // Kasra's order, later Nov 27 2026: the row carries four
-        // groups on one line (Focus, Tone, Shape, Opening), the
-        // trio mechanism extended to a quad. (ADR 0366 stood Tone
+        // Kasra's order, later Nov 27 2026: the row carries three
+        // groups on one line (Focus, Shape, Opening) since the
+        // Tone removal (Nov 30 2026) took the fourth group out.
+        // (ADR 0366 stood Tone
         // and Shape in a pair with Focus full-width above them; the
         // slider round and then this order supersede that on this
         // page, and the slider check below pins their form.)
@@ -17020,18 +17023,18 @@ async function runHookCtaChecks() {
           throw new Error("the Focus pick does not stand inside the pick row — Kasra moved it onto the row");
         }
         const cells = [...trio.children];
-        if (cells.length !== 4) throw new Error("the picks row does not hold four areas");
+        if (cells.length !== 3) throw new Error("the picks row does not hold three areas");
         if (!cells[0].querySelector('[data-testid^="hook-picks-focus"]')) {
           throw new Error("the row's first area is not Focus");
         }
-        if (!cells[1].querySelector('[data-testid^="hook-picks-tone"]')) {
-          throw new Error("the row's second area is not Tone");
+        if (cells[1].querySelector('[data-testid^="hook-picks-tone"]')) {
+          throw new Error("the row still carries a Tone area — the pick was removed (Nov 30 2026)");
         }
-        if (!cells[2].querySelector('[data-testid^="hook-picks-shape"]')) {
-          throw new Error("the row's third area is not Shape");
+        if (!cells[1].querySelector('[data-testid^="hook-picks-shape"]')) {
+          throw new Error("the row's second area is not Shape");
         }
-        if (!cells[3].querySelector('[data-testid^="hook-picks-opening"]')) {
-          throw new Error("the row's fourth area is not Opening");
+        if (!cells[2].querySelector('[data-testid^="hook-picks-opening"]')) {
+          throw new Error("the row's third area is not Opening");
         }
         // The Focus group's header wears the one face, and its
         // pick is the unified slider (Nov 27 2026) — no pop-up
@@ -17096,10 +17099,10 @@ async function runHookCtaChecks() {
     }
   });
 
-  await check("HookSnap's hook picks are drag sliders — Focus, Tone, Shape and Opening on one line (Nov 27 2026)", async (ctx) => {
+  await check("HookSnap's hook picks are drag sliders — Focus, Shape and Opening on one line (Nov 27 2026)", async (ctx) => {
     // Kasra's order (Nov 27 2026, from his approved mockups): on
-    // HookSnap the Tone and Shape pill rows become drag sliders and
-    // a third pick, Opening, joins them — three sliders on one line
+    // HookSnap the Shape pill row becomes a drag slider and
+    // a third pick, Opening, joins it — sliders on one line
     // in the trio, dividers between, each with its stops as dots on
     // a track, a branded knob on the current stop, and only the
     // pick's name under the track. Every stop is tappable too.
@@ -17107,8 +17110,9 @@ async function runHookCtaChecks() {
     // no row naming every stop and no smaller line repeating the
     // pick — one bigger-font name only, on a track that carries
     // the one fixed width. Later the same night Kasra moved Focus
-    // onto this same row as its first group — four groups on one
-    // line — pinned by the last assertion below.
+    // onto this same row as its first group — and the Tone
+    // removal (Nov 30 2026) took the row from four groups to
+    // three — pinned by the last assertion below.
     const row = hookRow({ id: "hook-cta-1", hook_line: HOOK });
     const patches = [];
     await inHookCta(
@@ -17143,7 +17147,6 @@ async function runHookCtaChecks() {
         // so the sliders carry the real picks alone and every
         // knob stands on the first of them, naming it.
         const groups = [
-          { key: "tone", stops: ["catchy", "warm", "bold"], names: ["Catchy", "Warm", "Bold"] },
           { key: "shape", stops: ["question", "statement", "command"], names: ["Question", "Statement", "Command"] },
           { key: "opening", stops: ["action", "feeling", "reaction"], names: ["Action", "Feeling", "Reaction"] },
         ];
@@ -17190,8 +17193,8 @@ async function runHookCtaChecks() {
           }
         }
         // Focus stands in the row as its FIRST group (Kasra's
-        // order, later Nov 27 2026) — the unified slider inside the
-        // trio, before Tone.
+        // order, later Nov 27 2026) — the unified slider inside
+        // the trio, before Shape.
         const focusSlider = card.querySelector('[data-testid="hook-picks-focus-slider"]');
         if (!focusSlider) throw new Error("the Focus slider did not render");
         if (!trio.contains(focusSlider)) throw new Error("the Focus slider stands outside the pick row");
@@ -17220,11 +17223,6 @@ async function runHookCtaChecks() {
         }
         if (!ctx.container.querySelector('[data-testid="hook-picks-stale-note"]')) {
           throw new Error("changing the opening over a written hook raised no stale note");
-        }
-        await clickEl(ctx, card.querySelector('[data-testid="hook-picks-tone-warm"]'));
-        await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
-        if (!patches.some((p) => p.tone === "warm")) {
-          throw new Error(`the tone pick never saved from its slider: ${JSON.stringify(patches)}`);
         }
         // The last stops save through the same PATCH: Command
         // rides as hook_shape, Reaction as hook_opening, and each
@@ -17297,10 +17295,11 @@ async function runHookCtaChecks() {
 
   await check("the hook picks wear their new icons and an eye each (Nov 28 2026)", async (ctx) => {
     // Kasra's orders (Nov 28 2026, live call): the hook picks'
-    // icons speak plainer — Tone a sound wave, Shape an outline
+    // icons speak plainer — Shape an outline
     // shapes glyph, Opening a spark (he rejected an open-door
     // glyph himself: it reads as opening the video, not the
-    // hook's first beat). The words stay exactly as they are.
+    // hook's first beat). (Tone's sound wave left with the pick
+    // itself on Nov 30 2026.) The words stay exactly as they are.
     // Beside each pick's title stands a small round hint button.
     // It first wore the lucide Info glyph; later the same day
     // (text chat) Kasra switched it to the EYE — his direct
@@ -17312,7 +17311,6 @@ async function runHookCtaChecks() {
     // removed stay removed — the overview lives only in the tip.
     const PICKS = [
       { key: "focus", name: "Focus", icon: "lucide-focus", line: "What the hook aims at — the outcome it works toward." },
-      { key: "tone", name: "Tone", icon: "lucide-audio-waveform", line: "How the hook sounds — catchy, warm or bold." },
       { key: "shape", name: "Shape", icon: "lucide-shapes", line: "The hook's form — a question, a statement or a command." },
       { key: "opening", name: "Opening", icon: "lucide-sparkles", line: "How the hook starts — mid-action, on a feeling or on a reaction." },
     ];
@@ -17349,17 +17347,25 @@ async function runHookCtaChecks() {
             throw new Error(`the ${pick.name} hint still wears the Info glyph Kasra replaced`);
           }
         }
+        // No Tone group stands (Nov 30 2026): neither its label
+        // nor any of its elements renders anywhere in the card.
+        if (labels.some((el) => el.textContent.trim() === "Tone")) {
+          throw new Error("the Tone group label still stands — the pick was removed (Nov 30 2026)");
+        }
+        if (card.querySelector('[data-testid^="hook-picks-tone"]')) {
+          throw new Error("a Tone pick element still stands — the pick was removed (Nov 30 2026)");
+        }
         // The overview is reachable, not just labelled: focus
-        // the Tone eye (the keyboard path — a tap focuses the
+        // the Shape eye (the keyboard path — a tap focuses the
         // button the same way) and read the shared tooltip where
         // Radix portals it.
-        const toneHint = card.querySelector('[data-testid="hook-picks-tone-info"]');
-        await act(async () => { toneHint.focus(); });
+        const shapeHint = card.querySelector('[data-testid="hook-picks-shape-info"]');
+        await act(async () => { shapeHint.focus(); });
         await act(async () => { await new Promise((r) => setTimeout(r, 900)); });
         const tips = [...ctx.container.ownerDocument.querySelectorAll('[role="tooltip"]')]
           .map((n) => n.textContent).join(" ");
-        if (!tips.includes("How the hook sounds — catchy, warm or bold.")) {
-          throw new Error(`the Tone overview never showed in a tooltip: ${JSON.stringify(tips)}`);
+        if (!tips.includes("The hook's form — a question, a statement or a command.")) {
+          throw new Error(`the Shape overview never showed in a tooltip: ${JSON.stringify(tips)}`);
         }
       }
     );
@@ -18980,7 +18986,7 @@ async function runHookCtaChecks() {
       async () => {
         const card = ctx.container.querySelector('[data-testid="hook-cta-hook-card"]');
         if (!card) throw new Error("the Hook card did not render");
-        for (const testid of ["hook-picks-focus", "hook-picks-tone-warm", "hook-picks-shape-question"]) {
+        for (const testid of ["hook-picks-focus", "hook-picks-opening-action", "hook-picks-shape-question"]) {
           if (!card.querySelector(`[data-testid="${testid}"]`)) {
             throw new Error(`the ${testid} pick did not render in the Hook card`);
           }
@@ -18998,22 +19004,18 @@ async function runHookCtaChecks() {
           throw new Error(`the Focus refresh reads "${refreshEarly.textContent}", expected the New options link (ADR 0325)`);
         }
         // The taps move each pick OFF its standing first stop
-        // (Nov 28 2026): the draft stands on the first focus line,
-        // Plain and Question already, so tapping those would
+        // (Nov 28 2026): the draft stands on the first focus line
+        // and Question already, so tapping those would
         // restate the standing pick and save nothing — the beats
-        // pick the second focus line, Warm and Statement instead,
+        // pick the second focus line and Statement instead,
         // which is what a founder's first real tap does.
         const SECOND_LINE = "Fall asleep without replaying the day";
         await pickPairButton(ctx, "hook-picks-focus", SECOND_LINE);
-        await clickEl(ctx, card.querySelector('[data-testid="hook-picks-tone-warm"]'));
         await clickEl(ctx, card.querySelector('[data-testid="hook-picks-shape-statement"]'));
         await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
         const patches = events.filter((e) => e.patch).map((e) => e.patch);
         if (!patches.some((p) => p.hook_focus === SECOND_LINE)) {
           throw new Error(`the focus pick never saved: ${JSON.stringify(patches)}`);
-        }
-        if (!patches.some((p) => p.tone === "warm")) {
-          throw new Error(`the tone pick never saved: ${JSON.stringify(patches)}`);
         }
         if (!patches.some((p) => p.hook_shape === "statement")) {
           throw new Error(`the shape pick never saved: ${JSON.stringify(patches)}`);
@@ -19371,7 +19373,7 @@ async function runHookCtaChecks() {
         if (ctx.container.querySelector('[data-testid="hook-picks-stale-note"]')) {
           throw new Error("the stale note shows before any pick changed");
         }
-        await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-picks-tone-bold"]'));
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-picks-shape-command"]'));
         await act(async () => {});
         const note = ctx.container.querySelector('[data-testid="hook-picks-stale-note"]');
         if (!note) throw new Error("the stale note did not show after the pick changed");

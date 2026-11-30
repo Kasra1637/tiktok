@@ -12,20 +12,18 @@ async function mount(props = {}) {
   const root = createRoot(container);
   const handlers = {
     onFocusChange: jest.fn(),
-    onToneChange: jest.fn(),
     onShapeChange: jest.fn(),
   };
   await act(async () => {
     root.render(
       <HookPicksControl
         // The legacy stored values on purpose: an unpicked focus
-        // and tone and a shape stored "auto" — the state a project
+        // and a shape stored "auto" — the state a project
         // from before the App's choice removal (Nov 28 2026)
         // arrives in. The control heals each to its first standing
         // pick, which is what the pick tests below assert.
         focusOptions={OUTCOMES}
         focus=""
-        tone=""
         shape="auto"
         {...handlers}
         {...props}
@@ -161,22 +159,21 @@ describe("HookPicksControl", () => {
     await view.unmount();
   });
 
-  test("renders the three picks, each standing on its first pick", async () => {
+  test("renders the picks, each standing on its first pick", async () => {
     // The App's choice removal (Nov 28 2026, Kasra's order): no
     // toggle offers the removed stop — the mount's legacy values
-    // (unpicked tone, "auto" shape, unpicked focus) heal to the
+    // ("auto" shape, unpicked focus) heal to the
     // first standing picks, and the removed stops' testids do
-    // not exist.
+    // not exist. The Tone removal (Nov 30 2026) adds: no tone
+    // face stands at all — no group, no slider, no info hint.
     const view = await mount();
     const focus = view.q("hook-picks-focus");
     expect(focus).not.toBeNull();
     expect(focus.textContent).toContain(OUTCOMES[0]);
     expect(focus.textContent).not.toContain("Let the app choose");
-    expect(view.q("hook-picks-tone-auto")).toBeNull();
-    expect(view.q("hook-picks-tone-plain")).toBeNull();
-    expect(view.q("hook-picks-tone-catchy").getAttribute("aria-pressed")).toBe("true");
-    expect(view.q("hook-picks-tone-warm").getAttribute("aria-pressed")).toBe("false");
-    expect(view.q("hook-picks-tone-bold").getAttribute("aria-pressed")).toBe("false");
+    expect(view.q("hook-picks-tone")).toBeNull();
+    expect(view.q("hook-picks-tone-info")).toBeNull();
+    expect(view.q("hook-picks-tone-catchy")).toBeNull();
     expect(view.q("hook-picks-shape-auto")).toBeNull();
     expect(view.q("hook-picks-shape-question").getAttribute("aria-pressed")).toBe("true");
     expect(view.q("hook-picks-shape-statement").getAttribute("aria-pressed")).toBe("false");
@@ -208,10 +205,8 @@ describe("HookPicksControl", () => {
     await view.unmount();
   });
 
-  test("picking a tone and a shape reports each pick", async () => {
+  test("picking a shape reports the pick", async () => {
     const view = await mount();
-    await act(async () => { view.q("hook-picks-tone-warm").click(); });
-    expect(view.onToneChange).toHaveBeenCalledWith("warm");
     await act(async () => { view.q("hook-picks-shape-question").click(); });
     expect(view.onShapeChange).toHaveBeenCalledWith("question");
     await view.unmount();
@@ -219,24 +214,25 @@ describe("HookPicksControl", () => {
 
   test("the default rendering carries no sliders and no opening pick", async () => {
     const view = await mount();
-    expect(view.q("hook-picks-tone-slider")).toBeNull();
+    expect(view.q("hook-picks-shape-slider")).toBeNull();
     expect(view.q("hook-picks-opening-slider")).toBeNull();
     await view.unmount();
   });
 
-  test("the slider form renders four sliders, Focus first among them", async () => {
+  test("the slider form renders three sliders, Focus first among them", async () => {
     // Focus stands in the pick row as its first group (Kasra's
-    // order, Nov 27 2026) — four sliders on one line. Every knob
+    // order, Nov 27 2026) — three sliders on one line since the
+    // Tone removal (Nov 30 2026). Every knob
     // rests on its first stop (Nov 28 2026): the mount's legacy
-    // values heal — focus to the first line, tone to Plain,
+    // values heal — focus to the first line,
     // shape to Question, opening to Action — and each slider's
     // one name line names that first pick.
     const onOpeningChange = jest.fn();
     const view = await mount({ picksAsSliders: true, opening: "auto", onOpeningChange });
     const firstNames = {
-      focus: OUTCOMES[0], tone: "Plain", shape: "Question", opening: "Action",
+      focus: OUTCOMES[0], shape: "Question", opening: "Action",
     };
-    for (const key of ["focus", "tone", "shape", "opening"]) {
+    for (const key of ["focus", "shape", "opening"]) {
       expect(view.q(`hook-picks-${key}-slider`)).not.toBeNull();
       const knob = view.q(`hook-picks-${key}-knob`);
       expect(knob).not.toBeNull();
@@ -244,16 +240,17 @@ describe("HookPicksControl", () => {
       expect(knob.getAttribute("aria-valuenow")).toBe("0");
       expect(view.q(`hook-picks-${key}-value`).textContent).toBe(firstNames[key]);
     }
+    // No tone slider stands in the row (Nov 30 2026).
+    expect(view.q("hook-picks-tone-slider")).toBeNull();
+    expect(view.q("hook-picks-tone")).toBeNull();
     // The unified face (Nov 27 2026): no stop-names row stands
     // under any slider — only the one pick-name line, asserted
-    // above for each of the four.
+    // above for each of the three.
     expect(view.q("hook-picks-opening-names")).toBeNull();
     expect(view.container.querySelector(".pick-slider-name")).toBeNull();
     // Tapping a stop reports the pick, like the pills do.
     await act(async () => { view.q("hook-picks-opening-action").click(); });
     expect(onOpeningChange).toHaveBeenCalledWith("action");
-    await act(async () => { view.q("hook-picks-tone-warm").click(); });
-    expect(view.onToneChange).toHaveBeenCalledWith("warm");
     await view.unmount();
   });
 
