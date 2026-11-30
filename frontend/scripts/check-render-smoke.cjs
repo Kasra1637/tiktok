@@ -2492,6 +2492,16 @@ async function main() {
           if (!section.textContent.includes("Attached")) {
             throw new Error("the photo does not read as Attached on Create before the remove");
           }
+          // No Archive stands in the presenter photo section
+          // (Kasra's order, Nov 29 2026): the row is Attached /
+          // Remove / Delete here; shelving lives on the Assets
+          // page, whose own archive pin stands further down.
+          if (section.querySelector('[aria-label="Archive asset"], [aria-label="Restore asset"]')) {
+            throw new Error("an Archive button still stands in Create's presenter photo section");
+          }
+          if ([...section.querySelectorAll("button")].some((b) => (b.textContent || "").trim() === "Archive")) {
+            throw new Error("an Archive button still stands in Create's presenter photo section");
+          }
           await clickEl(ctx, removeButton);
           await act(async () => {});
           if (detachCalls !== 1) throw new Error(`the detach did not reach the api exactly once on Create: ${detachCalls}`);
@@ -13132,6 +13142,69 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     }
   });
 
+  await check("the primary buttons wear the secondary pill's shape (Nov 29 2026)", async () => {
+    // Kasra's order: every primary (bluish filled) button takes the
+    // secondary buttons' full-round pill shape — "including generate
+    // hook and everything", across all pages and containers. The
+    // resolution is asserted the way the Button itself resolves it:
+    // buttonVariants through cn (tailwind-merge), where the last
+    // radius in the cva order — base, variant, size, compound —
+    // is the one that stands.
+    const { buttonVariants } = load("components/ui/button.jsx");
+    const { cn } = load("lib/utils.js");
+    const radiiOf = (variant, size) =>
+      cn(buttonVariants({ variant, size }))
+        .split(/\s+/)
+        .filter((c) => /^rounded(-|$)/.test(c));
+    for (const variant of ["default", "accent"]) {
+      for (const size of [undefined, "sm", "lg", "icon"]) {
+        const radii = radiiOf(variant, size);
+        if (radii.length !== 1 || radii[0] !== "rounded-full") {
+          throw new Error(`the ${variant} button at size ${size || "default"} does not resolve to the pill: ${radii.join(" ") || "(no radius)"}`);
+        }
+      }
+    }
+    // Brand (a dark selected surface) and destructive are not
+    // primaries: they keep the family's rounded-xl.
+    for (const variant of ["brand", "destructive"]) {
+      const radii = radiiOf(variant, undefined);
+      if (!radii.includes("rounded-xl") || radii.includes("rounded-full")) {
+        throw new Error(`the ${variant} button left the rounded-xl family: ${radii.join(" ")}`);
+      }
+    }
+    // Secondary was already the pill and stays it — its radius
+    // rides .btn-secondary-pill in index.css.
+    const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
+    if (!/\.btn-secondary-pill \{[^}]*border-radius: 9999px;/.test(css)) {
+      throw new Error("the secondary pill lost its full-round radius in index.css");
+    }
+    // The landing hero mockup's two drawn buttons wear the pill too.
+    const landing = fs.readFileSync(path.join(SRC, "pages/Landing.jsx"), "utf8");
+    if (!landing.includes('className="hero-story-research rounded-full"') || !landing.includes('className="hero-story-generate rounded-full"')) {
+      throw new Error("the landing mockup's drawn buttons do not carry rounded-full");
+    }
+    for (const rule of [".hero-story-research {", ".hero-story-generate {"]) {
+      const start = css.indexOf(rule);
+      const block = css.slice(start, css.indexOf("}", start));
+      if (!block.includes("border-radius: 9999px")) {
+        throw new Error(`${rule} does not stand on the pill radius in index.css`);
+      }
+    }
+    // The Clerk sign-in/up primary and the Demo + CTA editor's
+    // filled transport button are raw filled primaries off the
+    // shared Button: the pill reaches them too.
+    for (const page of ["pages/SignIn.jsx", "pages/SignUp.jsx"]) {
+      const src = fs.readFileSync(path.join(SRC, page), "utf8");
+      if (!src.includes('formButtonPrimary: "rounded-full bg-[color:var(--brand-indigo)]')) {
+        throw new Error(`${page}'s Clerk primary button is not on the pill`);
+      }
+    }
+    const editor = fs.readFileSync(path.join(SRC, "demoCta/DemoCtaEditor.jsx"), "utf8");
+    if (!editor.includes('"rounded-full border-transparent bg-[color:var(--brand-indigo)]')) {
+      throw new Error("the editor's filled transport button is not on the pill");
+    }
+  });
+
   for (const authState of ["signed-out", "signed-in", "no-auth"]) {
     await check(`Landing actions work in ${authState} mode`, async (ctx) => {
       // Marketing.jsx is cleared too: it re-exports the header/CTA that read
@@ -13629,15 +13702,20 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     if (!generateRule.includes("linear-gradient(180deg, var(--brand-indigo) 0%, var(--brand-indigo-dark) 100%)")) {
       throw new Error("the mockup's generate control does not wear the bevel-accent vertical gradient");
     }
-    if (!generateRule.includes("border-radius: 12px") || generateRule.includes("999px") || generateRule.includes("90deg")) {
-      throw new Error("the mockup's generate control is not the real button's rounded-xl shape");
+    // The real accent button's shape is the pill since Kasra's
+    // Nov 29 2026 primary-buttons order, and the mockup follows
+    // the real treatment (ADR 0173's rule): full-round, not the
+    // rounded-xl it wore before.
+    if (!generateRule.includes("border-radius: 9999px") || generateRule.includes("border-radius: 12px") || generateRule.includes("90deg")) {
+      throw new Error("the mockup's generate control is not the real button's pill shape");
     }
     if (!generateRule.includes("inset 0 1px 0 rgba(255, 255, 255, 0.26)")) {
       throw new Error("the mockup's generate control lacks the bevel's top rim");
     }
     // Research wears Generate's accent treatment (ADR 0178): the
     // same bevel-accent vertical gradient, white/15 border, top
-    // rim over the indigo glow, rounded-xl and white text — the
+    // rim over the indigo glow, the pill shape (Nov 29 2026) and
+    // white text — the
     // two animation buttons unified. The secondary surface it
     // mirrored under ADR 0173 is retired for this one control.
     const researchRule = rule(".hero-story-research");
@@ -13650,8 +13728,8 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     if (!researchRule.includes("inset 0 1px 0 rgba(255, 255, 255, 0.26)")) {
       throw new Error("the mockup's research control lacks the bevel's top rim over the indigo glow");
     }
-    if (!researchRule.includes("border-radius: 12px") || researchRule.includes("999px") || researchRule.includes("90deg")) {
-      throw new Error("the mockup's research control is not the accent button's rounded-xl shape");
+    if (!researchRule.includes("border-radius: 9999px") || researchRule.includes("border-radius: 12px") || researchRule.includes("90deg")) {
+      throw new Error("the mockup's research control is not the accent button's pill shape");
     }
     if (researchRule.includes("hsl(var(--secondary)")) {
       throw new Error("the mockup's research control still wears the secondary surface ADR 0178 retired");
@@ -16018,7 +16096,7 @@ async function runHookCtaChecks() {
   // script, no strategy, no photo, and every pick the page offers at
   // its create-time value — the voice on talking (Kasra's order,
   // Nov 27 2026: toggles rest on the left by default; ADR 0248's
-  // silent start superseded), the tone on plain, the shape a
+  // silent start superseded), the tone on catchy, the shape a
   // question and the opening an action (the first stops since the
   // App's choice removal, Nov 28 2026 — the serialized read heals
   // a fresh row's stored values to exactly these), the length at
@@ -16032,7 +16110,7 @@ async function runHookCtaChecks() {
     script_version: 0,
     location: "",
     visual_direction: "",
-    tone: "plain",
+    tone: "catchy",
     voice_mode: "talking",
     hook_focus: "",
     hook_shape: "question",
@@ -16830,7 +16908,7 @@ async function runHookCtaChecks() {
         // so the sliders carry the real picks alone and every
         // knob stands on the first of them, naming it.
         const groups = [
-          { key: "tone", stops: ["plain", "warm", "bold"], names: ["Plain", "Warm", "Bold"] },
+          { key: "tone", stops: ["catchy", "warm", "bold"], names: ["Catchy", "Warm", "Bold"] },
           { key: "shape", stops: ["question", "statement", "command"], names: ["Question", "Statement", "Command"] },
           { key: "opening", stops: ["action", "feeling", "reaction"], names: ["Action", "Feeling", "Reaction"] },
         ];
@@ -16999,7 +17077,7 @@ async function runHookCtaChecks() {
     // removed stay removed — the overview lives only in the tip.
     const PICKS = [
       { key: "focus", name: "Focus", icon: "lucide-focus", line: "What the hook aims at — the outcome it works toward." },
-      { key: "tone", name: "Tone", icon: "lucide-audio-waveform", line: "How the hook sounds — plain, warm or bold." },
+      { key: "tone", name: "Tone", icon: "lucide-audio-waveform", line: "How the hook sounds — catchy, warm or bold." },
       { key: "shape", name: "Shape", icon: "lucide-shapes", line: "The hook's form — a question, a statement or a command." },
       { key: "opening", name: "Opening", icon: "lucide-sparkles", line: "How the hook starts — mid-action, on a feeling or on a reaction." },
     ];
@@ -17045,7 +17123,7 @@ async function runHookCtaChecks() {
         await act(async () => { await new Promise((r) => setTimeout(r, 900)); });
         const tips = [...ctx.container.ownerDocument.querySelectorAll('[role="tooltip"]')]
           .map((n) => n.textContent).join(" ");
-        if (!tips.includes("How the hook sounds — plain, warm or bold.")) {
+        if (!tips.includes("How the hook sounds — catchy, warm or bold.")) {
           throw new Error(`the Tone overview never showed in a tooltip: ${JSON.stringify(tips)}`);
         }
       }
@@ -17788,6 +17866,13 @@ async function runHookCtaChecks() {
         if (!panel.textContent.includes("Attached")) {
           throw new Error("the photo does not read as Attached before the remove");
         }
+        // No Archive stands in this section (Kasra's order,
+        // Nov 29 2026): the presenter row is Attached / Remove /
+        // Delete — shelving the face belongs to the Assets page,
+        // whose own archive pin stands on its clip rows.
+        if (panel.querySelector('[aria-label="Archive asset"], [aria-label="Restore asset"]')) {
+          throw new Error("an Archive button still stands in HookSnap's presenter photo section");
+        }
         await clickEl(ctx, removeButton);
         await act(async () => {});
         if (detachCalls !== 1) throw new Error(`the detach did not reach the api exactly once: ${detachCalls}`);
@@ -17800,6 +17885,85 @@ async function runHookCtaChecks() {
         await act(async () => {});
         if (!panel.textContent.includes("Attached")) {
           throw new Error("the photo does not read as Attached after re-attaching in place");
+        }
+      }
+    );
+  });
+
+  await check("the generation's runner-up hooks stand under the hook line and swap on tap (Nov 29 2026)", async (ctx) => {
+    // Kasra's order: HookSnap's generation writes several lines
+    // and the bake-off picks one; the top two runner-ups now show
+    // under the hook line in a quiet group, and tapping one makes
+    // it the hook through the same autosave edit as typing — the
+    // stubbed PATCH answers with the exchanged pair, the way the
+    // server exchanges them. A row with no runner-ups stands no
+    // group at all.
+    const ALT_ONE = "I'm trying to say it out loud before the moment races off.";
+    const ALT_TWO = "I'm trying to name this tight feeling before it slips away.";
+    let row = hookRow({
+      id: "hook-cta-1", hook_line: HOOK,
+      hook_alternates: [ALT_ONE, ALT_TWO],
+    });
+    const patches = [];
+    await inHookCta(
+      ctx,
+      {
+        getStudioProject: async () => row,
+        updateStudioProject: async (id, payload) => {
+          patches.push(payload);
+          if (payload && payload.hook_line) {
+            const old = row.hook_line;
+            const next = [...(row.hook_alternates || [])];
+            const idx = next.indexOf(payload.hook_line);
+            if (idx >= 0) next[idx] = old;
+            row = { ...row, hook_line: payload.hook_line, hook_alternates: next };
+          }
+          return row;
+        },
+        getGenerations: async () => ({ generations: [] }),
+      },
+      "?project=hook-cta-1",
+      async () => {
+        const group = ctx.container.querySelector('[data-testid="hook-alternates"]');
+        if (!group) throw new Error("the runner-up group did not render under the hook line");
+        if (!group.textContent.includes("More from this generation")) {
+          throw new Error("the runner-up group lost its label");
+        }
+        const rows = [...group.querySelectorAll('[data-testid="hook-alternate"]')];
+        if (rows.length !== 2) throw new Error(`the group shows ${rows.length} runner-ups, not two`);
+        if (rows[0].textContent !== ALT_ONE || rows[1].textContent !== ALT_TWO) {
+          throw new Error("the runner-up rows do not carry the stored lines in order");
+        }
+        await clickEl(ctx, rows[0]);
+        // The swap rides the page's ~1s debounced autosave, the
+        // same wait the pick checks stand.
+        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+        if (!patches.some((p) => p && p.hook_line === ALT_ONE)) {
+          throw new Error("tapping a runner-up did not save it as the hook line");
+        }
+        const field = ctx.container.querySelector('[data-testid="hook-editors"] #review-hook_line');
+        if (!field || field.value !== ALT_ONE) {
+          throw new Error("the tapped runner-up did not become the hook line");
+        }
+        const regrouped = ctx.container.querySelector('[data-testid="hook-alternates"]');
+        if (!regrouped || !regrouped.textContent.includes(HOOK)) {
+          throw new Error("the replaced hook did not take the runner-up's seat after the swap");
+        }
+      }
+    );
+  });
+
+  await check("no runner-up group stands when the generation left none (Nov 29 2026)", async (ctx) => {
+    await inHookCta(
+      ctx,
+      {
+        getStudioProject: async () => hookRow({ id: "hook-cta-1", hook_line: HOOK, hook_alternates: [] }),
+        getGenerations: async () => ({ generations: [] }),
+      },
+      "?project=hook-cta-1",
+      async () => {
+        if (ctx.container.querySelector('[data-testid="hook-alternates"]')) {
+          throw new Error("the runner-up group rendered for a generation that left none");
         }
       }
     );
@@ -23446,40 +23610,38 @@ async function runDemoCtaChecks() {
     }
   });
 
-  await check("Base clip & look stands bare while Second clip keeps its card, and the base row hugs its clip (Nov 28 2026)", async (ctx) => {
-    // Kasra's order (Nov 28 2026): Base clip & look loses its
-    // container — there is only ever one base clip, and the box
-    // displayed a blank empty space to the right of it; with no
-    // box there is no empty width to notice, the bare-section
-    // doctrine HookSnap's bare sections already follow. ONLY
-    // this section: Second clip and every other editor section
-    // keep their card faces, and the section's toggle mechanics
-    // and testid stand unchanged — only the card face goes.
-    // Inside it, the uploaded clip's row hugs its content: the
-    // clip's name stood on a flex-1 span, which stretched a
-    // blank area across the row to the Remove button at the far
-    // edge; the name now stands at its natural width with its
-    // Remove beside it and no filler element in the row.
+  await check("Base clip & look wears the same container as Second clip, and the base row hugs its clip (Nov 29 2026)", async (ctx) => {
+    // Kasra's order (Nov 29 2026, reversing his Nov 28 2026 bare
+    // ruling for this one section): Base clip & look carries the
+    // same rounded container as Second clip and every other
+    // editor section, so all five section headers match. The
+    // section's toggle mechanics and testid stand unchanged —
+    // only the card face returns. Inside it, the uploaded clip's
+    // row still hugs its content (the Nov 28 2026 half of that
+    // round stands): the clip's name stands at its natural width
+    // with its Remove beside it and no filler element in the row.
     const clip = installLoadedClipStubs({ width: 1080, height: 1920 });
     try {
       await clip.loadClip(ctx);
       const source = ctx.container.querySelector('[data-testid="demo-cta-source"]');
       if (!source) throw new Error("Base clip & look did not render");
-      if (source.classList.contains("surface") || source.classList.contains("surface-flush")) {
-        throw new Error("Base clip & look still wears its container face");
-      }
       const second = ctx.container.querySelector('[data-testid="demo-cta-second"]');
       if (!second) throw new Error("Second clip did not render");
-      if (!second.classList.contains("surface")) {
-        throw new Error("Second clip lost its container — only Base clip & look stands bare");
+      for (const cls of ["surface", "surface-flush", "rounded-2xl"]) {
+        if (!source.classList.contains(cls)) {
+          throw new Error(`Base clip & look does not carry the ${cls} container class Second clip wears`);
+        }
+        if (!second.classList.contains(cls)) {
+          throw new Error(`Second clip lost its ${cls} container class`);
+        }
       }
       const toggle = ctx.container.querySelector('[data-testid="demo-cta-source"] > button');
-      if (!toggle) throw new Error("the bare section lost its toggle");
+      if (!toggle) throw new Error("the section lost its toggle");
       if (toggle.getAttribute("aria-expanded") !== "true") {
         await clickEl(ctx, toggle, "open Base clip & look");
       }
       if (toggle.getAttribute("aria-expanded") !== "true") {
-        throw new Error("the bare section's toggle no longer opens it");
+        throw new Error("the section's toggle no longer opens it");
       }
       const remove = ctx.container.querySelector('[data-testid="demo-cta-remove-source"]');
       if (!remove) throw new Error("the loaded base clip shows no Remove control");
@@ -30017,6 +30179,54 @@ await check(
         }
         if (!context.textContent.includes("Night scrollers")) {
           throw new Error("plan context facts are not on screen from the first render");
+        }
+      });
+    } finally {
+      global.__SMOKE_PARAMS = previousParams;
+    }
+  });
+
+  // Nov 29 2026 (Kasra's live bug): Plan context gains a Wardrobe
+  // row of its own — the generation row now carries the wardrobe
+  // beside the location, so the outfit stands as the outfit and
+  // never again as the card's LOCATION. A row rendered before the
+  // wardrobe was stored carries none and shows no Wardrobe line.
+  await check("plan context shows a Wardrobe row only when the render carries one", async (ctx) => {
+    const GenerationHistory = load("pages/GenerationHistory.jsx").default;
+    const previousParams = global.__SMOKE_PARAMS;
+    const dressed = {
+      ...COMPLETED, id: "wd-1", studio_project_id: "wd-proj-1",
+      audience: "Night scrollers", location: "Garden bench",
+      wardrobe: "Navy joggers and tee",
+    };
+    const bare = {
+      ...COMPLETED, id: "wd-2", studio_project_id: "wd-proj-2",
+      audience: "Night scrollers", location: "Garden bench",
+    };
+    try {
+      await withApi({
+        getGenerationHistory: async () => ({ generations: [dressed, bare] }),
+        getAppProfiles: async () => ({ profiles: [PROFILE] }),
+        getStudioProjects: async () => ({ projects: [{ id: "wd-proj-1" }, { id: "wd-proj-2" }] }),
+      }, async () => {
+        global.__SMOKE_PARAMS = "";
+        await mount(GenerationHistory)(ctx);
+        await act(async () => {});
+        const dressedRow = ctx.container.querySelector('[data-testid="history-wardrobe-wd-1"]');
+        if (!dressedRow) throw new Error("a render carrying a wardrobe shows no Wardrobe row");
+        if (!dressedRow.textContent.includes("Wardrobe")) throw new Error("the wardrobe row lost its label");
+        if (!dressedRow.textContent.includes("Navy joggers and tee")) throw new Error("the wardrobe row does not show the outfit");
+        const dressedCard = dressedRow.closest('[data-testid="history-card"]');
+        if (!dressedCard?.querySelector('[data-testid="history-location-wd-1"]')?.textContent.includes("Garden bench")) {
+          throw new Error("the dressed card's Location row does not show the place");
+        }
+        const bareCard = ctx.container.querySelector('[data-testid="history-location-wd-2"]')?.closest('[data-testid="history-card"]');
+        if (!bareCard) throw new Error("the bare render has no card");
+        if (bareCard.querySelector('[data-testid^="history-wardrobe-"]')) {
+          throw new Error("a render with no stored wardrobe grew a Wardrobe row");
+        }
+        if (bareCard.querySelector('[data-testid="history-context"]')?.textContent.includes("Wardrobe")) {
+          throw new Error("a render with no stored wardrobe names Wardrobe in its Plan context");
         }
       });
     } finally {

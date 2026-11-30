@@ -321,7 +321,7 @@ class TestMigrationConvergence:
         async def main():
             import schema
 
-            assert schema.MIGRATION_STEPS[-1][0] == 13
+            assert 13 in [step[0] for step in schema.MIGRATION_STEPS]
 
             db_path = tmp_path / "stored-craft-report.db"
             await _apply(api, db_path)
@@ -345,6 +345,71 @@ class TestMigrationConvergence:
                     # unstamped and is judged once on its next open.
                     assert notnull == 0
                     assert dflt is None
+            finally:
+                await conn.close()
+
+        asyncio.run(main())
+
+    def test_generation_wardrobe_step_is_recorded(self, api, tmp_path):
+        async def main():
+            import schema
+
+            assert schema.MIGRATION_STEPS[-1][0] == 15
+
+            db_path = tmp_path / "generation-wardrobe.db"
+            await _apply(api, db_path)
+            conn = await aiosqlite.connect(str(db_path))
+            try:
+                cur = await conn.execute(
+                    "SELECT name FROM schema_migrations WHERE version = 14"
+                )
+                row = await cur.fetchone()
+                assert row is not None and "wardrobe" in row[0]
+
+                cur = await conn.execute("PRAGMA table_info(generations)")
+                cols = {r[1]: r for r in await cur.fetchall()}
+                assert "wardrobe" in cols
+                _cid, _name, col_type, notnull, dflt, _pk = cols["wardrobe"]
+                assert col_type == "TEXT"
+                # Nullable with no default: a row carries a wardrobe
+                # only once a render has frozen its scene's outfit
+                # onto it; rows rendered before the step carry none,
+                # and History shows no Wardrobe line for them.
+                assert notnull == 0
+                assert dflt is None
+            finally:
+                await conn.close()
+
+        asyncio.run(main())
+
+    def test_project_hook_alternates_step_is_recorded(self, api, tmp_path):
+        async def main():
+            import schema
+
+            assert schema.MIGRATION_STEPS[-1][0] == 15
+            assert schema.MIGRATION_STEPS[-1][1] == "project hook alternates"
+
+            db_path = tmp_path / "project-hook-alternates.db"
+            await _apply(api, db_path)
+            conn = await aiosqlite.connect(str(db_path))
+            try:
+                cur = await conn.execute(
+                    "SELECT name FROM schema_migrations WHERE version = 15"
+                )
+                row = await cur.fetchone()
+                assert row is not None and "alternates" in row[0]
+
+                cur = await conn.execute("PRAGMA table_info(studio_projects)")
+                cols = {r[1]: r for r in await cur.fetchall()}
+                assert "hook_alternates" in cols
+                _cid, _name, col_type, notnull, dflt, _pk = cols["hook_alternates"]
+                assert col_type == "TEXT"
+                # Nullable with no default: a row carries runner-up
+                # hooks only once a HookSnap generation has written
+                # them; rows from before the step carry none, and
+                # the page shows no alternates for them.
+                assert notnull == 0
+                assert dflt is None
             finally:
                 await conn.close()
 

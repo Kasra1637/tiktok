@@ -316,23 +316,30 @@ function AssetRow({
               bins — Kasra's screenshot of the Hook + CTA page showed
               exactly that — while the actions are distinct (archive
               shelves the asset and can be undone; delete is final), so
-              each reads as its own labeled action. */}
+              each reads as its own labeled action.
+              In the presenter photo section (the embedded usage, on
+              HookSnap and Create alike) Archive does not stand at all
+              (Kasra's order, Nov 29 2026): the row there is Attached /
+              Remove / Delete, and shelving the face belongs to the
+              Assets page, which keeps its Archive untouched. */}
           <span className="ml-auto flex items-center gap-1 pl-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={busy}
-              busy={busy}
-              onClick={() => onArchive(asset)}
-              aria-label={asset.status === "archived" ? "Restore asset" : "Archive asset"}
-            >
-              {asset.status === "archived" ? (
-                <ArchiveRestore className="h-3.5 w-3.5" />
-              ) : (
-                <Archive className="h-3.5 w-3.5" />
-              )}
-              {asset.status === "archived" ? "Restore" : "Archive"}
-            </Button>
+            {!embedded && (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={busy}
+                busy={busy}
+                onClick={() => onArchive(asset)}
+                aria-label={asset.status === "archived" ? "Restore asset" : "Archive asset"}
+              >
+                {asset.status === "archived" ? (
+                  <ArchiveRestore className="h-3.5 w-3.5" />
+                ) : (
+                  <Archive className="h-3.5 w-3.5" />
+                )}
+                {asset.status === "archived" ? "Restore" : "Archive"}
+              </Button>
+            )}
             <Button
               variant="secondary"
               size="sm"

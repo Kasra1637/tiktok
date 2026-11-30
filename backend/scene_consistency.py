@@ -23,6 +23,7 @@ import re
 
 import angle_scene
 import final_beat
+import template_library
 
 # The same per-field cap ai_service._normalize_strategy_section applies. A
 # patch that would need more room than this is reported, not silently cut.
@@ -539,6 +540,77 @@ def repair_location_fragment(text, anchor_text) -> str:
     if not tail:
         return anchor
     return f"{anchor}, {tail}"
+
+
+def names_place(text) -> bool:
+    """True when a direction text names a place.
+
+    The vocabulary is the codebase's own, not a new classifier:
+    this module's scenery heads (the set place_anchor_from_text
+    grows phrases from) and template_library's indoor/outdoor
+    signal words — the signals only for a bare place name of
+    three words or fewer, because a longer text that merely
+    mentions a signal word ("Simple white gym shirt") is not a
+    place. A text with no signal either way names no place here:
+    unknown is never permission, the rule location_setting's
+    own callers already follow.
+    """
+    raw = " ".join(str(text or "").split()).strip(" ,.;")
+    if not raw:
+        return False
+    tokens = {t.casefold().strip(" .,;:'\u2019")
+              for t in re.findall(r"[A-Za-z][A-Za-z'\-]*", raw)}
+    if tokens & (_FIXED_SCENERY_WORDS | _SIGNAGE_WORDS):
+        return True
+    if place_anchor_from_text(raw):
+        return True
+    if len(raw.split()) <= 3 and template_library.location_setting(raw) is not None:
+        return True
+    return False
+
+
+def uncross_direction_pair(location, wardrobe):
+    """(location, wardrobe, changed): the pair with each seat holding
+    its own kind of text.
+
+    Location names the place and Wardrobe names the outfit — the
+    direction fields' own wording (ai_service's field guides). The
+    two seats share one save path on the project row (a wardrobe
+    pick rides visual_direction, which the studio save's Location
+    mirror treats as a place edit), so a pair can arrive crossed:
+    the outfit in both seats, the place in both seats, or the two
+    swapped whole. A crossed pair is set right by moving whole
+    fields — never by trimming words:
+
+    - A place in the location seat stands. The same place repeated
+      in the wardrobe seat is the mirror's copy, not an outfit:
+      the wardrobe seat empties.
+    - No place in the location seat, a place in the wardrobe seat:
+      plainly crossed — the two swap back whole.
+    - No place in the location seat, and its every content word
+      already stands in the wardrobe seat: the outfit restated in
+      both seats (the mirror) — the location seat empties and
+      names no place, so the caller falls back to its own place.
+    - No place in the location seat and no wardrobe at all: the
+      outfit sits alone in the wrong seat and moves to its own,
+      so it is never silently dropped.
+    - Anything else is unprovable and stands untouched.
+    """
+    loc = " ".join(str(location or "").split()).strip()
+    wd = " ".join(str(wardrobe or "").split()).strip()
+    if not loc:
+        return loc, wd, False
+    if names_place(loc):
+        if wd and wd == loc:
+            return loc, "", True
+        return loc, wd, False
+    if wd and names_place(wd):
+        return wd, loc, True
+    if wd and _outfit_tokens(loc) and _outfit_tokens(loc) <= _outfit_tokens(wd):
+        return "", wd, True
+    if not wd:
+        return "", loc, True
+    return loc, wd, False
 
 
 def _match_case(original: str, replacement: str) -> str:

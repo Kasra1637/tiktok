@@ -745,6 +745,49 @@ One render path, single-pass video generation via OpenRouter.
   the rubric's 12 (5s) / 9 (4s) and does not move.
   Create's plan and every other surface keep their
   budgets.
+- Crossed direction pair uncrossed + generation wardrobe
+  (Nov 29 2026, Kasra's live bug): a wardrobe pick autosaves
+  as visual_direction alone, and the studio save's Location
+  mirror treats that as a place edit — the outfit landed in
+  the location column, the scene was built crossed (location
+  = outfit, wardrobe = the same outfit), the render filmed a
+  blank wall in a tight crop, and History showed the outfit
+  as LOCATION with no wardrobe anywhere. HookSnap's scene is
+  now built and rebound from the uncrossed pair
+  (`scene_consistency.uncross_direction_pair`: location holds
+  a place, wardrobe an outfit; a plain cross swaps whole, a
+  mirrored outfit empties the location seat for the hook
+  call's own place, a mirrored place empties the wardrobe
+  seat), the submit's plan copy is uncrossed before the
+  render guard reads it, and the generations row stores the
+  wardrobe beside the location (migration step 14) so
+  History's Plan context shows a Wardrobe row whenever the
+  render carries one; older rows carry none and show none.
+- Primary buttons pill, Archive off the presenter photo, Catchy
+  tone, HookSnap runner-ups, Base clip container (Nov 29 2026,
+  Kasra's orders): the shared Button's two bluish filled variants
+  (default, accent) are full-round at every size — the pill is
+  restated in compoundVariants so it stands over the sm/lg size
+  radii — and the raw filled primaries match (Clerk's
+  formButtonPrimary, the editor's filled transport button, the
+  landing mockup's two drawn buttons); brand and destructive
+  keep rounded-xl, secondary was already the pill. The presenter
+  photo row (the library's embedded usage, HookSnap and Create)
+  renders no Archive — Delete stays, and the Assets page keeps
+  its Archive untouched. Tone's first stop is Catchy, replacing
+  Plain: stops catchy/warm/bold, a stored "plain" heals to
+  catchy on read and no longer saves, and generation steers
+  catchy by name (a small flip or balance in the wording; no
+  tone scorer exists — tone is prompt steering only). HookSnap
+  stores the bake-off's top two gate-passing runner-ups on the
+  project row (migration step 15, `hook_alternates`) and shows
+  them under the hook as "More from this generation": a tap
+  swaps through the studio PATCH, which exchanges the lines
+  server-side; a hand edit clears them; a swap leaves the
+  stored craft report to the read's stamp re-judge, like a
+  hand edit. Demo + CTA's Base clip & look wears the same
+  `.surface` container as the other four editor sections,
+  superseding the Nov 28 2026 bare entry above.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no

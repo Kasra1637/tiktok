@@ -978,7 +978,7 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                     </section>
                   )}
 
-                  {(row.audience || row.demo_brief || row.location) && (
+                  {(row.audience || row.demo_brief || row.location || row.wardrobe) && (
                     <section
                       className="rounded-xl border border-[color:var(--hairline)] bg-secondary/20 px-3 py-1.5"
                       data-testid="history-context"
@@ -1008,6 +1008,12 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                       <div className="post-kit-row post-kit-row-stacked" data-testid={`history-location-${row.id}`}>
                         <dt className="eyebrow">Location</dt>
                         <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">{row.location}</dd>
+                      </div>
+                    )}
+                    {row.wardrobe && (
+                      <div className="post-kit-row post-kit-row-stacked" data-testid={`history-wardrobe-${row.id}`}>
+                        <dt className="eyebrow">Wardrobe</dt>
+                        <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">{row.wardrobe}</dd>
                       </div>
                     )}
                     {row.demo_brief && (

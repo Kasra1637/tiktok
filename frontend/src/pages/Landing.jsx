@@ -224,7 +224,7 @@ function HeroStory() {
                 <span className="hero-story-caret" />
               </span>
             </div>
-            <div className="hero-story-research">
+            <div className="hero-story-research rounded-full">
               <Sparkles className="h-4 w-4" />
               <span>Research my app</span>
               <span className="hero-story-research-ripple" />
@@ -313,7 +313,7 @@ function HeroStory() {
                 <Play className="h-[18px] w-[18px]" fill="currentColor" />
               </div>
             </div>
-            <div className="hero-story-generate">
+            <div className="hero-story-generate rounded-full">
               <Play className="h-4 w-4" />
               <span>Generate the video</span>
               <span className="hero-story-ripple" />

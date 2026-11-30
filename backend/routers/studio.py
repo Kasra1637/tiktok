@@ -307,15 +307,31 @@ def _public_project(row: dict, brand_name: str = "") -> dict:
     )
     # The hook tone pick, on the Hook + CTA surface only: an
     # unpicked tone (NULL, the way this surface's create writes
-    # it) reads as Plain, the first standing pick, since the empty
-    # App's choice stop was removed (Nov 28 2026). Wizard rows keep
-    # their free-text tone untouched.
+    # it) reads as Catchy, the first standing pick — the empty
+    # App's choice stop was removed Nov 28 2026, and Plain itself
+    # was replaced by Catchy on Nov 29 2026, so a stored "plain"
+    # heals to catchy here too. Wizard rows keep their free-text
+    # tone untouched.
     if (out.get("surface") or "") == "hook_cta":
         _tone = str(out.get("tone") or "").strip().lower()
         out["tone"] = (
             _tone if _tone in ai_service.HOOK_TONE_PICKS
             else ai_service.HOOK_TONE_PICKS[0]
         )
+    # The HookSnap bake-off's runner-up hooks (migration step 15):
+    # the stored JSON list reads back as a clean list of lines —
+    # at most two, none blank, none equal to the hook they lost
+    # to. Anything else stored there reads as no alternates.
+    _alternates = out.get("hook_alternates")
+    if not isinstance(_alternates, list):
+        _alternates = []
+    _hook_line = str(out.get("hook_line") or "").strip()
+    out["hook_alternates"] = [
+        line for line in (
+            str(item or "").strip() for item in _alternates
+        )
+        if line and line != _hook_line
+    ][:2]
     out["hook_focus"] = out.get("hook_focus") or ""
     out["hook_seconds"] = int(out.get("hook_seconds") or 0)
     out["strategy_version"] = int(out.get("strategy_version") or 0)
@@ -1329,6 +1345,42 @@ async def update_studio_project(
                 focus = ""
         updates["hook_focus"] = focus or None
 
+    if "hook_line" in updates:
+        # The HookSnap runner-ups ride the hook line's own save
+        # (Kasra's Nov 29 2026 order): hook_alternates is not a
+        # client-writable field — the server rewrites it here, off
+        # the stored row. Tapping an alternate sends that line as
+        # the new hook_line, and the swap EXCHANGES: the line it
+        # replaces takes the alternate's seat, so the founder can
+        # tap back. Any other hook_line write — a hand edit — clears
+        # the alternates whole: they were alternates to the
+        # generated line, not to words the founder typed. Either
+        # way the stored model quality report is left standing
+        # exactly as a hand edit leaves it: its stamp no longer
+        # matches the words, so the next single-project read
+        # re-judges the new line once and stores that — no model
+        # call is added to this save.
+        stored_alternates = row.get("hook_alternates")
+        if not isinstance(stored_alternates, list):
+            stored_alternates = []
+        stored_alternates = [
+            str(item or "").strip() for item in stored_alternates
+        ]
+        stored_alternates = [line for line in stored_alternates if line]
+        new_line = str(updates["hook_line"] or "").strip()
+        old_line = str(row.get("hook_line") or "").strip()
+        if stored_alternates and new_line != old_line:
+            if new_line in stored_alternates:
+                exchanged = [
+                    old_line if line == new_line else line
+                    for line in stored_alternates
+                ]
+                updates["hook_alternates"] = json.dumps(
+                    [line for line in exchanged if line]
+                )
+            else:
+                updates["hook_alternates"] = None
+
     set_clauses, values = [], []
     strategy_edited = False
     # Whether a content field's WRITTEN value actually changed. The background
@@ -1469,17 +1521,20 @@ async def update_studio_project(
         elif key == "tone" and (row.get("surface") or "") == "hook_cta":
             # On the Hook + CTA surface the tone column carries the
             # hook's tone pick (ADR 0247), not the wizard's free-text
-            # plan tone: a closed set — plain, warm or bold. The
+            # plan tone: a closed set — catchy, warm or bold (Kasra's
+            # Nov 29 2026 order replaced plain with catchy). The
             # empty value that stood for the app's own choice until
-            # Nov 28 2026 is refused now like any other non-pick; an
-            # unpicked row keeps its NULL and reads as plain.
+            # Nov 28 2026, and "plain" itself, are refused now like
+            # any other non-pick; an unpicked row keeps its NULL and
+            # reads as catchy, and a stored "plain" heals to catchy
+            # on read.
             # Wizard rows fall through to the generic text write
             # below and keep their free text.
             value = (value or "").strip().lower()
-            if value not in ("plain", "warm", "bold"):
+            if value not in ("catchy", "warm", "bold"):
                 raise HTTPException(
                     status_code=400,
-                    detail="Tone is plain, warm or bold.",
+                    detail="Tone is catchy, warm or bold.",
                 )
         elif key == "camera_setup":
             # The camera pick is a closed set like the voice pick

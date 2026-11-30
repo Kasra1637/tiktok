@@ -27,6 +27,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 import ai_service
+import scene_consistency
 import video_providers
 from ai_service import TEXT_MODEL
 from ai_spoken import SHORT_HOOK_SECONDS
@@ -258,7 +259,23 @@ async def generate_hook_cta_hook(
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Hook failed: {str(e)[:800]}")
 
-    location = (row.get("location") or "").strip() or hook.get("location") or ""
+    # The direction pair is uncrossed before the scene is built
+    # (Kasra's live bug, Nov 29 2026): a wardrobe pick autosaves as
+    # visual_direction alone, and the studio save's Location mirror
+    # treats that as a place edit and writes the outfit into the
+    # location column too — the row can arrive with the outfit in
+    # both seats and no place anywhere, and the render then showed
+    # the outfit as its LOCATION and filmed against a blank wall.
+    # The location seat must hold a place: a crossed pair is set
+    # right whole (scene_consistency.uncross_direction_pair), and
+    # where no place survives in the pair the hook call's own
+    # location — written in this same generation — is the place,
+    # exactly the fallback an untouched draft has always taken.
+    # The crossed value is never what gets stored below.
+    location, wardrobe, _pair_crossed = scene_consistency.uncross_direction_pair(
+        row.get("location"), row.get("visual_direction"))
+    if not location:
+        location = (hook.get("location") or "").strip()
     strategy = {
         "hook_concept": hook.get("hook_line") or "",
         "hook_promise": "",
@@ -289,7 +306,7 @@ async def generate_hook_cta_hook(
                 "Waist-up, hands and body in frame; "
                 "the opening is the physical action, never face-only."
             ),
-            "wardrobe": (row.get("visual_direction") or "").strip(),
+            "wardrobe": wardrobe,
             "props": "", "color_palette": "",
         },
         # The surface's only camera (ADR 0252), stated outright
@@ -300,12 +317,20 @@ async def generate_hook_cta_hook(
     await _execute(
         "UPDATE studio_projects SET hook_line = ?, "
         "duration_seconds = ?, location = ?, strategy = ?, "
+        "hook_alternates = ?, "
         "script_version = script_version + 1, updated_at = ? "
         "WHERE id = ? AND user_id = ?",
         (
             hook.get("hook_line") or "",
             seconds, location or None,
-            json.dumps(strategy), now_iso(), project_id, user_id,
+            json.dumps(strategy),
+            # A fresh generation replaces the runner-ups wholesale
+            # (Kasra's Nov 29 2026 order): the bake-off's top two
+            # gate-passing lines behind this hook, or none when
+            # fewer survived — never carried over from the last
+            # generation.
+            json.dumps(hook.get("hook_alternates") or []),
+            now_iso(), project_id, user_id,
         ),
     )
     payload = _public_project(
@@ -416,8 +441,16 @@ async def generate_hook_cta(
                 segment["script"] = row.get("script") or ""
         strategy = {**strategy, "segments": segments}
         scene = dict(strategy.get("scene") or {})
-        if (row.get("location") or "").strip():
-            scene["location"] = (row.get("location") or "").strip()
+        # The rebind takes the row's CURRENT place, never a crossed
+        # one: a wardrobe re-pick since the hook was written
+        # re-crosses the row's location column (the save mirror), and
+        # that outfit must not override the scene's stored place. An
+        # uncrossed place from the row still wins, as it always has.
+        row_location, _row_wardrobe, _pair_crossed = (
+            scene_consistency.uncross_direction_pair(
+                row.get("location"), row.get("visual_direction")))
+        if row_location:
+            scene["location"] = row_location
         strategy = {**strategy, "scene": scene}
 
     project = dict(row)

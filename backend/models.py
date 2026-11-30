@@ -26,6 +26,10 @@ def row_to_dict(row, columns: list) -> dict:
         "claims_to_respect", "evidence", "trend_evidence",
         # Studio projects (structured plan fields)
         "beat_timeline", "overlays", "assets",
+        # The HookSnap bake-off's runner-up hooks (migration step 15):
+        # a JSON list of at most two lines on the project row, parsed
+        # wherever the row is read like the plan fields above.
+        "hook_alternates",
         # Story projects (ADR 0228): the sticker plan is a JSON list on
         # the project row, parsed wherever the row is read.
         "sticker_plan",
@@ -326,7 +330,7 @@ STUDIO_EDITABLE_FIELDS = STUDIO_TEXT_FIELDS + (
     # hook rewrite — and never move the words already written. The
     # tone pick rides the existing `tone` column instead of a third
     # column: on the hook_cta surface that column is a closed pick
-    # (plain, warm or bold), validated in the update path; on wizard
+    # (catchy, warm or bold), validated in the update path; on wizard
     # rows it stays the plan's free-text tone.
     "hook_focus",
     "hook_shape",

@@ -644,7 +644,7 @@ class TestAppsChoiceRemoval:
         assert read["voice_mode"] == "talking"
         assert read["hook_shape"] == "question"
         assert read["hook_opening"] == "action"
-        assert read["tone"] == "plain"
+        assert read["tone"] == "catchy"
         # The heal is a read, not a rewrite: the row still
         # carries the dead values until a real pick saves.
         row = _run(api._fetch_one(
@@ -673,7 +673,7 @@ class TestAppsChoiceRemoval:
         assert project["voice_mode"] == "talking"
         assert project["hook_shape"] == "question"
         assert project["hook_opening"] == "action"
-        assert project["tone"] == "plain"
+        assert project["tone"] == "catchy"
         # Focus has no API-level heal: its cleared state stays a
         # readable "" — the first-line heal lives in the control
         # and the steering block (pinned below), because clearing
@@ -685,6 +685,29 @@ class TestAppsChoiceRemoval:
         assert wizard["camera_setup"] == "handheld"
         assert wizard["voice_mode"] == "talking"
 
+    def test_a_stored_plain_tone_reads_back_as_catchy(self, api):
+        # Kasra's Nov 29 2026 order replaced Plain with Catchy as
+        # the Tone slider's first stop: a row still stored "plain"
+        # heals to catchy on read — the heal pattern above — and
+        # the stored row itself is not rewritten.
+        project, _ = _hook_cta(api, "Catchy Heal Hook")
+        _run(api._execute(
+            "UPDATE studio_projects SET tone = 'plain' WHERE id = ?",
+            (project["id"],)))
+        read = _run(api.get_studio_project(project["id"], ANON))
+        assert read["tone"] == "catchy"
+        row = _run(api._fetch_one(
+            "SELECT tone FROM studio_projects WHERE id = ?",
+            (project["id"],)))
+        assert row["tone"] == "plain"
+
+    def test_catchy_saves_as_a_tone_pick(self, api):
+        from models import UpdateStudioProjectRequest
+        project, _ = _hook_cta(api, "Catchy Saves")
+        updated = _run(api.update_studio_project(
+            project["id"], UpdateStudioProjectRequest(tone="catchy"), ANON))
+        assert updated["tone"] == "catchy"
+
     def test_the_removed_shape_opening_and_tone_values_no_longer_save(self, api):
         from models import UpdateStudioProjectRequest
         project, _ = _hook_cta(api, "Removal Refusals")
@@ -692,6 +715,9 @@ class TestAppsChoiceRemoval:
             ("hook_shape", "auto"),
             ("hook_opening", "auto"),
             ("tone", ""),
+            # Plain left the Tone stops on Nov 29 2026 (Catchy
+            # replaced it): it refuses like the other removed values.
+            ("tone", "plain"),
         ):
             with pytest.raises(HTTPException) as exc:
                 _run(api.update_studio_project(
@@ -703,7 +729,7 @@ class TestAppsChoiceRemoval:
     def test_the_steering_block_heals_unpicked_picks_to_the_first_stops(self):
         # Generation reads the same standing picks the page
         # shows: an unpicked hook_cta project steers with the
-        # profile's first complete outcome line, a plain tone, a
+        # profile's first complete outcome line, a catchy tone, a
         # question shape and an action opening — where the
         # removed stops steered nothing at all. That is the
         # named difference of this round: there is no unsteered
@@ -712,7 +738,7 @@ class TestAppsChoiceRemoval:
         block = ai_service._hook_steering_block(_hook_project(), PROFILE_FACTS)
         assert "FOCUS:" in block
         assert "Clearing the day's thoughts out loud" in block
-        assert "TONE: plain" in block
+        assert "TONE: catchy" in block
         assert "SHAPE: a question" in block
         assert "OPENING: action" in block
 
@@ -737,4 +763,4 @@ class TestAppsChoiceRemoval:
                    "outcome_statements": []}
         block = ai_service._hook_steering_block(_hook_project(), profile)
         assert "FOCUS:" not in block
-        assert "TONE: plain" in block
+        assert "TONE: catchy" in block

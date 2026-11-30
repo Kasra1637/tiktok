@@ -204,6 +204,37 @@ class TestStoredReportOnRead:
         _run(api.get_studio_project(project["id"], ANON))
         assert len(calls_b) == 1
 
+    def test_a_hook_swap_rejudges_once_and_never_serves_the_stale_report(
+        self, api, monkeypatch
+    ):
+        # The HookSnap runner-up swap (Kasra's Nov 29 2026 order)
+        # rides the ordinary hook_line PATCH: it makes no model
+        # call of its own and leaves the stored report standing,
+        # exactly as a hand edit does — so the next read's stamp
+        # mismatch re-judges the swapped line once and stores that.
+        from models import UpdateStudioProjectRequest
+        project = _project(api)
+        alternate = "I'm trying to stop replaying today before it steals tonight too."
+        _run(api._execute(
+            "UPDATE studio_projects SET hook_alternates = ? WHERE id = ?",
+            (json.dumps([alternate]), project["id"])))
+        _install_chat(monkeypatch, api, scores=SCORES_A)
+        _run(api.get_studio_project(project["id"], ANON))
+
+        calls_swap = _install_chat(monkeypatch, api, scores=SCORES_B)
+        swapped = _run(api.update_studio_project(
+            project["id"], UpdateStudioProjectRequest(hook_line=alternate), ANON))
+        assert calls_swap == []
+        # The swap exchanged: the old hook takes the alternate's seat.
+        assert swapped["hook_line"] == alternate
+        assert swapped["hook_alternates"] == [HOOK]
+
+        reopened = _run(api.get_studio_project(project["id"], ANON))
+        assert len(calls_swap) == 1
+        assert reopened["quality_report"]["total"] == TOTAL_B
+        _run(api.get_studio_project(project["id"], ANON))
+        assert len(calls_swap) == 1
+
     def test_a_failed_evaluation_serves_the_mirror_and_stores_nothing(
         self, api, monkeypatch
     ):

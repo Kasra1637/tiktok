@@ -48,7 +48,7 @@ export function PickInfoHint({ label, text, testId }) {
 // a tooltip.
 const PICK_INFO = {
   focus: "What the hook aims at — the outcome it works toward.",
-  tone: "How the hook sounds — plain, warm or bold.",
+  tone: "How the hook sounds — catchy, warm or bold.",
   shape: "The hook's form — a question, a statement or a command.",
   opening: "How the hook starts — mid-action, on a feeling or on a reaction.",
 };
@@ -60,7 +60,7 @@ const PICK_INFO = {
  * app's own choice as a stop; Kasra ordered the App's choice stop
  * removed from every toggle that day, so every pick here stands
  * on a real choice and an untouched set of picks stands on the
- * first picks — the first focus line, Plain, Question, Action —
+ * first picks — the first focus line, Catchy, Question, Action —
  * and generation steers with those. A fourth pick,
  * the opening, joined them on Nov 27 2026 (Kasra's order), and on
  * the HookSnap surface the tone, shape and opening render as drag
@@ -79,7 +79,9 @@ const PICK_INFO = {
  * line the profile no longer carries reads here as the first
  * standing line, and generation heals it the same way.
  *
- * TONE is a closed set of three — plain, warm, bold — riding the
+ * TONE is a closed set of three — catchy, warm, bold (Kasra's
+ * Nov 29 2026 order replaced plain with catchy as the first
+ * stop) — riding the
  * project's tone column; SHAPE is a question, a statement, or a
  * command: Kasra's framing of a good hook — it names a feeling
  * or a pain point fast, as a quick question or a bold statement,
@@ -173,7 +175,7 @@ export function profileOutcomeMenuStale(profile) {
 // value outside a set reads as its first pick (the heal in the
 // component below, matching the backend's read heal).
 const TONE_OPTIONS = [
-  { value: "plain", label: "Plain" },
+  { value: "catchy", label: "Catchy" },
   { value: "warm", label: "Warm" },
   { value: "bold", label: "Bold" },
 ];
@@ -374,7 +376,7 @@ export default function HookPicksControl({
   focusRefreshAsLink = false,
   hasHook = false,
   focusStale = false,
-  tone = "plain",
+  tone = "catchy",
   onToneChange,
   shape = "question",
   onShapeChange,
@@ -389,7 +391,7 @@ export default function HookPicksControl({
   // outside a set — an unpicked tone, a stored "auto" shape or
   // opening from before the App's choice removal — reads as the
   // set's first pick, the stop the control stands on.
-  const toneValue = TONE_OPTIONS.some((option) => option.value === tone) ? tone : "plain";
+  const toneValue = TONE_OPTIONS.some((option) => option.value === tone) ? tone : "catchy";
   const shapeValue = SHAPE_OPTIONS.some((option) => option.value === shape) ? shape : "question";
   const openingValue = OPENING_OPTIONS.some((option) => option.value === opening) ? opening : "action";
   // A saved focus the profile no longer carries reads as the

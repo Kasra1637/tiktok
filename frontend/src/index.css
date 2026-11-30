@@ -1875,7 +1875,7 @@ h1,
     gap: 8px;
     padding: 10px 14px;
     border: 1px solid rgba(255, 255, 255, 0.15);
-    border-radius: 12px;
+    border-radius: 9999px;
     background: linear-gradient(180deg, var(--brand-indigo) 0%, var(--brand-indigo-dark) 100%);
     color: #fff;
     font-size: 13px;
@@ -1959,7 +1959,7 @@ h1,
     gap: 8px;
     padding: 10px 14px;
     border: 1px solid rgba(255, 255, 255, 0.15);
-    border-radius: 12px;
+    border-radius: 9999px;
     background: linear-gradient(180deg, var(--brand-indigo) 0%, var(--brand-indigo-dark) 100%);
     color: #fff;
     font-size: 13px;

@@ -1272,6 +1272,50 @@ async def _migration_0013_project_quality_report(conn):
     await conn.commit()
 
 
+async def _migration_0014_generation_wardrobe(conn):
+    """The generation row's own wardrobe (Nov 29 2026): a render has
+    always frozen its scene's location onto the row, but the wardrobe
+    the scene locked lived only inside the project's strategy — so
+    History's Plan context could show the place and had nowhere to
+    show the outfit, and when a crossed direction pair put the
+    outfit in the location seat (Kasra's live bug) the card showed
+    the outfit AS the location with no wardrobe line at all. The
+    row now carries the wardrobe beside the location, written at
+    the same seat. Nullable with no default: rows rendered before
+    this step carry no wardrobe, and History shows no Wardrobe
+    line for them rather than inventing one. Added only when
+    missing, so a database that already has it passes through
+    untouched."""
+    cursor = await conn.execute("PRAGMA table_info(generations)")
+    cols = {row[1] for row in await cursor.fetchall()}
+    if "wardrobe" not in cols:
+        await conn.execute(
+            "ALTER TABLE generations ADD COLUMN wardrobe TEXT"
+        )
+    await conn.commit()
+
+
+async def _migration_0015_project_hook_alternates(conn):
+    """The HookSnap generation's runner-up hooks (Nov 29 2026):
+    the hook bake-off writes several gate-passing lines and ships
+    one; the two runners-up were thrown away, so a founder who
+    liked a near-miss had to regenerate everything. The row now
+    carries them (hook_alternates, a JSON list of at most two
+    lines) beside the hook they lost to, so the page can offer
+    them as one-tap swaps. Nullable with no default: rows from
+    before this step, and every wizard row, carry none, and the
+    page shows no alternates for them rather than inventing any.
+    Added only when missing, so a database that already has it
+    passes through untouched."""
+    cursor = await conn.execute("PRAGMA table_info(studio_projects)")
+    cols = {row[1] for row in await cursor.fetchall()}
+    if "hook_alternates" not in cols:
+        await conn.execute(
+            "ALTER TABLE studio_projects ADD COLUMN hook_alternates TEXT"
+        )
+    await conn.commit()
+
+
 MIGRATION_STEPS = (
     (2, "jobs queue for post-render persistence", _migration_0002_jobs),
     (3, "whole-video verdicts with frozen bundles", _migration_0003_video_verdicts),
@@ -1285,6 +1329,8 @@ MIGRATION_STEPS = (
     (11, "project hook picks", _migration_0011_project_hook_picks),
     (12, "project hook opening", _migration_0012_project_hook_opening),
     (13, "project stored craft report", _migration_0013_project_quality_report),
+    (14, "generation wardrobe", _migration_0014_generation_wardrobe),
+    (15, "project hook alternates", _migration_0015_project_hook_alternates),
 )
 
 

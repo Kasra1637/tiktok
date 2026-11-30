@@ -673,7 +673,9 @@ class TestGenerateHookLineBakeOff:
             "Creative plan hook candidates": RuntimeError("provider down"),
         })
         out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
-        assert out == _hook_reply()
+        # Byte-for-byte the draft, plus the runner-up field the
+        # Nov 29 2026 order added — empty when the bake-off never ran.
+        assert out == {**_hook_reply(), "hook_alternates": []}
 
     def test_the_candidates_prompt_carries_the_demo_as_the_story(self, monkeypatch):
         import ai_service
@@ -691,6 +693,116 @@ class TestGenerateHookLineBakeOff:
         # promised outcome.
         assert "THE DEMO THAT FOLLOWS" in prompt
         assert "Clearing the day's thoughts out loud" in prompt
+
+
+class TestGenerateHookLineAlternates:
+    """Kasra's Nov 29 2026 order: the bake-off's top two runner-up
+    lines ride the generation result — HookSnap shows them under
+    the hook so the founder can swap one in instead of
+    regenerating. Only gate-passing lines enter the pool, ranked
+    by the same craft score, the winner excluded; fewer than two
+    survive → fewer ride, never padded with a failing or duplicate
+    line. Scores against an empty script, measured on the shipped
+    scorer: the draft 55, the strong line 60, the mid line 51,
+    the low line 48 — all inside the 60-character cap, so the
+    gate passes them and the score alone ranks them."""
+
+    MID_HOOK = "I'm trying to say it out loud before the moment races off."
+    LOW_HOOK_60 = "I'm trying to name this tight feeling before it slips away."
+
+    def test_two_runner_ups_ride_when_the_bake_off_yields_them(self, monkeypatch):
+        import ai_service
+        _stub_chat_by_context(monkeypatch, {
+            "Hook line": _hook_reply(),
+            "Creative plan hook candidates": {
+                "hooks": [self.LOW_HOOK_60, self.MID_HOOK, STRONG_HOOK]},
+        })
+        out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
+        assert out["hook_line"] == STRONG_HOOK
+        # Behind the winner (60): the draft (55) and the mid line
+        # (51) take the two seats, in score order; the low line
+        # (48) stands third and does not ride.
+        assert out["hook_alternates"] == [HOOK, self.MID_HOOK]
+
+    def test_the_runner_up_follows_a_winning_draft(self, monkeypatch):
+        import ai_service
+        _stub_chat_by_context(monkeypatch, {
+            "Hook line": _hook_reply(),
+            "Creative plan hook candidates": {"hooks": [self.LOW_HOOK_60]},
+        })
+        out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
+        assert out["hook_line"] == HOOK
+        assert out["hook_alternates"] == [self.LOW_HOOK_60]
+
+    def test_no_runner_ups_when_nothing_else_survives(self, monkeypatch):
+        import ai_service
+        _stub_chat_by_context(monkeypatch, {
+            "Hook line": _hook_reply(),
+            "Creative plan hook candidates": {"hooks": [GATED_QUESTION_HOOK]},
+        })
+        out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
+        assert out["hook_line"] == HOOK
+        assert out["hook_alternates"] == []
+
+    def test_a_failed_candidates_call_yields_no_runner_ups(self, monkeypatch):
+        import ai_service
+        _stub_chat_by_context(monkeypatch, {
+            "Hook line": _hook_reply(),
+            "Creative plan hook candidates": RuntimeError("provider down"),
+        })
+        out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
+        assert out["hook_line"] == HOOK
+        assert out["hook_alternates"] == []
+
+
+class TestHookAlternatesOnTheProject:
+    """The runner-ups persist on the project row and swap through
+    the studio PATCH (Kasra's Nov 29 2026 order): generation
+    stores them, tapping one exchanges it with the hook line,
+    and a hand edit clears them whole."""
+
+    ALT_ONE = STRONG_HOOK
+    ALT_TWO = "I'm trying to say it out loud before the moment races off."
+
+    def _generated(self, api, monkeypatch, name):
+        project, _ = _hook_cta(api, name)
+        payload = _write_hook(api, project["id"], monkeypatch, reply={
+            "hook_alternates": [self.ALT_ONE, self.ALT_TWO]})
+        return project, payload
+
+    def test_generation_stores_the_runner_ups(self, api, monkeypatch):
+        project, payload = self._generated(api, monkeypatch, "Alternates Stored")
+        assert payload["hook_alternates"] == [self.ALT_ONE, self.ALT_TWO]
+        read = _run(api.get_studio_project(project["id"], ANON))
+        assert read["hook_alternates"] == [self.ALT_ONE, self.ALT_TWO]
+
+    def test_a_swap_exchanges_the_lines(self, api, monkeypatch):
+        from models import UpdateStudioProjectRequest
+        project, _ = self._generated(api, monkeypatch, "Alternates Swap")
+        swapped = _run(api.update_studio_project(
+            project["id"],
+            UpdateStudioProjectRequest(hook_line=self.ALT_ONE), ANON))
+        assert swapped["hook_line"] == self.ALT_ONE
+        # The line it replaced takes the alternate's seat, so the
+        # founder can tap back.
+        assert swapped["hook_alternates"] == [HOOK, self.ALT_TWO]
+        back = _run(api.update_studio_project(
+            project["id"],
+            UpdateStudioProjectRequest(hook_line=HOOK), ANON))
+        assert back["hook_line"] == HOOK
+        assert back["hook_alternates"] == [self.ALT_ONE, self.ALT_TWO]
+
+    def test_a_hand_edit_clears_the_runner_ups(self, api, monkeypatch):
+        from models import UpdateStudioProjectRequest
+        project, _ = self._generated(api, monkeypatch, "Alternates Hand Edit")
+        edited = _run(api.update_studio_project(
+            project["id"],
+            UpdateStudioProjectRequest(hook_line="My own words for this hook."), ANON))
+        assert edited["hook_alternates"] == []
+        row = _run(api._fetch_one(
+            "SELECT hook_alternates FROM studio_projects WHERE id = ?",
+            (project["id"],)))
+        assert row["hook_alternates"] is None
 
 
 class TestGenerateHookLineCraftPass:
@@ -734,19 +846,19 @@ class TestGenerateHookLineCraftPass:
         self._script(monkeypatch, _hook_reply(
             hook_line=LOW_HOOK, hook_action=self.CORRECTED_ACTION))
         out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
-        assert out == _hook_reply()
+        assert out == {**_hook_reply(), "hook_alternates": []}
 
     def test_a_correction_that_breaks_a_gate_keeps_the_draft(self, monkeypatch):
         import ai_service
         self._script(monkeypatch, _hook_reply(hook_line=GATED_QUESTION_HOOK))
         out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
-        assert out == _hook_reply()
+        assert out == {**_hook_reply(), "hook_alternates": []}
 
     def test_a_failed_craft_call_keeps_the_draft(self, monkeypatch):
         import ai_service
         self._script(monkeypatch, RuntimeError("provider down"))
         out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
-        assert out == _hook_reply()
+        assert out == {**_hook_reply(), "hook_alternates": []}
 
     def test_a_strong_hook_gets_no_craft_call(self, monkeypatch):
         import ai_service
@@ -1006,7 +1118,7 @@ class TestHookSteeringPicks:
         project, _profile = self._draft(api, "Picks Fresh")
         assert project["hook_shape"] == "question"
         assert project["hook_focus"] == ""
-        assert project["tone"] == "plain"
+        assert project["tone"] == "catchy"
 
     def test_the_picks_save_and_read_back(self, api):
         from models import UpdateStudioProjectRequest
@@ -1239,7 +1351,7 @@ class TestGenerateHookLineSteering:
         # the prompt byte-for-byte the historical one. That state
         # no longer exists: an unpicked project stands on the first
         # picks, so the block joins carrying the profile's first
-        # focus line, a plain tone, a question shape and an action
+        # focus line, a catchy tone, a question shape and an action
         # opening — and the question-shaped reply passes the gate
         # the standing shape now sets, in one draft.
         calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
@@ -1249,7 +1361,7 @@ class TestGenerateHookLineSteering:
         prompt = calls[0]["prompt"]
         assert "FOUNDER'S STEERING" in prompt
         assert STATEMENT_OUTCOME in prompt
-        assert "TONE: plain" in prompt
+        assert "TONE: catchy" in prompt
         assert "SHAPE: a question" in prompt
         assert "OPENING: action" in prompt
         assert "HOOK RULES (this hook, on top of the craft above):" in prompt
@@ -1290,9 +1402,9 @@ class TestGenerateHookLineSteering:
         assert STATEMENT_OUTCOME in picked_block
         assert "TONE: bold" in picked_block
         assert "SHAPE: a question" in picked_block
-        # The standing block: the first focus line, plain, action.
+        # The standing block: the first focus line, catchy, action.
         assert STATEMENT_OUTCOME in default_block
-        assert "TONE: plain" in default_block
+        assert "TONE: catchy" in default_block
         assert "OPENING: action" in default_block
 
     def test_an_action_opening_steers_the_prompt(self, monkeypatch):
@@ -1723,3 +1835,186 @@ class TestCaptionPreviewEndpoint:
         with pytest.raises(HTTPException) as exc:
             _run(api.preview_hook_cta_caption(project["id"], ANON))
         assert exc.value.status_code == 502
+
+
+# ------------------------------------------------- crossed direction pair
+
+class TestCrossedDirectionPair:
+    """Kasra's live bug (Nov 29 2026): the newest HookSnap render's Plan
+    context showed LOCATION "Navy joggers and tee" — the wardrobe pick
+    sitting in the location field, no wardrobe anywhere, and the clip
+    itself a tight close-up against a blank wall.
+
+    The chain, traced: a wardrobe pick autosaves as visual_direction
+    alone, and the studio PATCH's Location mirror (ADR 0090) treats an
+    incoming visual_direction as a Location edit — split_location keeps
+    the outfit whole (it carries no light/time words) and the mirror
+    writes it into the location column too. Hook generation then built
+    the scene from the crossed row (location = outfit, wardrobe = the
+    same outfit), the submit rebound scene.location from the row, the
+    render guard reconciled the strategy TO the outfit as the plan's
+    Location, and the generation row stored it — while no wardrobe
+    column existed anywhere for the outfit to stand in as clothing.
+
+    The pair is uncrossed where HookSnap builds and submits its scene
+    (scene_consistency.uncross_direction_pair): the location seat must
+    hold a place and the wardrobe seat an outfit, a plainly crossed
+    pair is swapped back whole, an outfit restated in both seats (the
+    mirror) leaves the location seat empty for the hook call's own
+    place, and the generation row now stores the wardrobe beside the
+    location so History can show each in its own row.
+    """
+
+    OUTFIT = "Navy joggers and tee"
+    PLACE = "Garden bench"
+    CLEAN_OUTFIT = "Plain charcoal t-shirt"
+
+    # -- the pure pair guard -------------------------------------------
+
+    def test_names_place_reads_the_codebase_vocabulary(self):
+        import scene_consistency
+        assert scene_consistency.names_place("Garden bench")
+        assert scene_consistency.names_place("Home gym")
+        assert scene_consistency.names_place("A quiet bedroom in the evening")
+        assert not scene_consistency.names_place("Navy joggers and tee")
+        assert not scene_consistency.names_place("Simple white gym shirt")
+        assert not scene_consistency.names_place("")
+
+    def test_a_mirrored_outfit_leaves_the_location_seat_empty(self):
+        import scene_consistency
+        # The PATCH mirror's signature: both seats hold the outfit.
+        location, wardrobe, changed = scene_consistency.uncross_direction_pair(
+            self.OUTFIT, self.OUTFIT)
+        assert changed
+        assert location == ""
+        assert wardrobe == self.OUTFIT
+
+    def test_a_plainly_crossed_pair_swaps_back_whole(self):
+        import scene_consistency
+        location, wardrobe, changed = scene_consistency.uncross_direction_pair(
+            self.OUTFIT, self.PLACE)
+        assert changed
+        assert location == self.PLACE
+        assert wardrobe == self.OUTFIT
+
+    def test_an_outfit_alone_in_the_location_seat_moves_to_its_own(self):
+        import scene_consistency
+        location, wardrobe, changed = scene_consistency.uncross_direction_pair(
+            self.OUTFIT, "")
+        assert changed
+        assert location == ""
+        assert wardrobe == self.OUTFIT
+
+    def test_a_mirrored_place_empties_the_wardrobe_seat(self):
+        import scene_consistency
+        # A location-only save mirrors the place into visual_direction:
+        # the wardrobe seat then holds the place, not an outfit.
+        location, wardrobe, changed = scene_consistency.uncross_direction_pair(
+            self.PLACE, self.PLACE)
+        assert changed
+        assert location == self.PLACE
+        assert wardrobe == ""
+
+    def test_an_uncrossed_pair_is_untouched(self):
+        import scene_consistency
+        assert scene_consistency.uncross_direction_pair(
+            self.PLACE, self.CLEAN_OUTFIT) == (self.PLACE, self.CLEAN_OUTFIT, False)
+        assert scene_consistency.uncross_direction_pair(
+            "", self.CLEAN_OUTFIT) == ("", self.CLEAN_OUTFIT, False)
+        assert scene_consistency.uncross_direction_pair(
+            self.PLACE, "") == (self.PLACE, "", False)
+
+    # -- the seat itself, driven through the real PATCH -----------------
+
+    def _cross_the_row(self, api, project):
+        """Save the wardrobe pick the way the page autosaves it — and
+        pin the crossing it causes on the project row, as evidence of
+        the seat the generation guard now has to undo."""
+        from models import UpdateStudioProjectRequest
+        _run(api.update_studio_project(
+            project["id"],
+            UpdateStudioProjectRequest(visual_direction=self.OUTFIT), ANON))
+        row = _run(api._fetch_one(
+            "SELECT location, visual_direction FROM studio_projects WHERE id = ?",
+            (project["id"],)))
+        assert row["location"] == self.OUTFIT
+        assert row["visual_direction"] == self.OUTFIT
+        return row
+
+    # -- hook generation -------------------------------------------------
+
+    def _stored_scene(self, api, project_id):
+        row = _run(api._fetch_one(
+            "SELECT location, strategy FROM studio_projects WHERE id = ?",
+            (project_id,)))
+        strategy = row["strategy"]
+        if isinstance(strategy, str):
+            strategy = json.loads(strategy)
+        return row, strategy["scene"]
+
+    def test_hook_generation_uncrosses_a_crossed_row(self, api, monkeypatch):
+        project, _ = _hook_cta(api, "Crossed Hook")
+        self._cross_the_row(api, project)
+        _write_hook(api, project["id"], monkeypatch,
+                    reply={"location": self.PLACE})
+        row, scene = self._stored_scene(api, project["id"])
+        assert scene["location"] == self.PLACE
+        assert scene["wardrobe"] == self.OUTFIT
+        # The crossed value is never stored back: the row's location
+        # heals to the place the hook call itself named.
+        assert row["location"] == self.PLACE
+
+    def test_hook_generation_keeps_an_uncrossed_pair_as_before(self, api, monkeypatch):
+        project, _ = _hook_cta(api, "Uncrossed Hook")
+        _run(api._execute(
+            "UPDATE studio_projects SET location = ?, visual_direction = ? WHERE id = ?",
+            (self.PLACE, self.CLEAN_OUTFIT, project["id"])))
+        _write_hook(api, project["id"], monkeypatch,
+                    reply={"location": "A quiet bedroom in the evening"})
+        row, scene = self._stored_scene(api, project["id"])
+        # The founder's saved place wins over the hook call's own, as
+        # it always has; the wardrobe seat keeps the outfit.
+        assert scene["location"] == self.PLACE
+        assert scene["wardrobe"] == self.CLEAN_OUTFIT
+        assert row["location"] == self.PLACE
+
+    # -- the render: storage, prompt, History ----------------------------
+
+    def test_the_render_stores_prompts_and_shows_the_uncrossed_pair(self, api, monkeypatch):
+        from models import GenerateHookRequest
+        project, _ = _hook_cta(api, "Crossed Render")
+        self._cross_the_row(api, project)
+        # The hook line names no place of its own: the fixture's
+        # default line reads as set indoors, and the render guard
+        # would rightly refuse it against an outdoor bench.
+        _write_hook(api, project["id"], monkeypatch,
+                    reply={"location": self.PLACE,
+                           "hook_line": "I'm trying to name this tight "
+                                        "feeling before it slips away."})
+        _attach_face(api, project)
+        calls = _mock_submit(api, monkeypatch)
+        _silence_poster(api, monkeypatch)
+        generation = _run(api.generate_hook_cta(
+            project["id"], GenerateHookRequest(), ANON))
+        row = _run(api._fetch_one(
+            "SELECT location, wardrobe FROM generations WHERE id = ?",
+            (generation["id"],)))
+        # The stored place may carry the strategy normalization's
+        # sentence period; the contract is the place itself.
+        assert row["location"].rstrip(".") == self.PLACE
+        assert row["wardrobe"] == self.OUTFIT
+        prompt = calls[0]["prompt"]
+        assert len(prompt) <= 4090
+        where_lines = [line for line in prompt.splitlines() if "WHERE" in line]
+        assert where_lines and any(self.PLACE in line for line in where_lines)
+        assert not any(self.OUTFIT in line for line in where_lines)
+        # The outfit stands once, as the clothing the scene locks.
+        assert f"wardrobe: {self.OUTFIT}" in prompt
+        # The framing shows the outfit: the hook's start-wide waist-up
+        # ask, with the place visible around her.
+        assert "waist up" in prompt
+        assert "place visible around her" in prompt
+        history = _run(api.generation_history(user_id=ANON))
+        mine = [g for g in history["generations"] if g["id"] == generation["id"]]
+        assert mine and mine[0]["location"].rstrip(".") == self.PLACE
+        assert mine[0]["wardrobe"] == self.OUTFIT

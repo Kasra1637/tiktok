@@ -1002,7 +1002,7 @@ async def generation_history(
                    g.status, g.segment_role, g.attempt, g.video_url,
                    g.r2_url, g.error, g.retryable, g.created_at, g.completed_at,
                    g.post_kit, g.story_kit, g.tiktok_url, g.tiktok_views, g.tiktok_views_at, g.location,
-                   g.quality_report,
+                   g.wardrobe, g.quality_report,
                    b.brand_name, p.objective, p.hook_line, p.demo_brief, p.audience,
                    p.strategy_version, p.kind AS project_kind,
                    p.surface AS project_surface, ca.kind AS angle_kind

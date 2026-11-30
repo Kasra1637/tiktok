@@ -173,7 +173,8 @@ describe("HookPicksControl", () => {
     expect(focus.textContent).toContain(OUTCOMES[0]);
     expect(focus.textContent).not.toContain("Let the app choose");
     expect(view.q("hook-picks-tone-auto")).toBeNull();
-    expect(view.q("hook-picks-tone-plain").getAttribute("aria-pressed")).toBe("true");
+    expect(view.q("hook-picks-tone-plain")).toBeNull();
+    expect(view.q("hook-picks-tone-catchy").getAttribute("aria-pressed")).toBe("true");
     expect(view.q("hook-picks-tone-warm").getAttribute("aria-pressed")).toBe("false");
     expect(view.q("hook-picks-tone-bold").getAttribute("aria-pressed")).toBe("false");
     expect(view.q("hook-picks-shape-auto")).toBeNull();

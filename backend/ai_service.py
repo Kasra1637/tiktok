@@ -3436,7 +3436,7 @@ FOCUS_LINE_LIMIT = 6
 # them — a row still stored with the removed stop included —
 # heals to the first standing pick in the normalizers below, the
 # voiceover heal's pattern.
-HOOK_TONE_PICKS = ("plain", "warm", "bold")
+HOOK_TONE_PICKS = ("catchy", "warm", "bold")
 HOOK_SHAPE_PICKS = ("question", "statement", "command")
 HOOK_OPENING_PICKS = ("action", "feeling", "reaction")
 
@@ -3506,13 +3506,19 @@ def _hook_steering_block(project: dict, profile: dict) -> str:
             "short, hard words and no hedging."
         )
     else:
-        # Plain — the standing first pick, and the heal for the
-        # removed empty stop (Nov 28 2026): an unpicked tone, or a
-        # value outside the set, stands on Plain, the pick the
-        # page shows.
+        # Catchy — the standing first pick (Kasra's Nov 29 2026
+        # order replaced Plain with it), and the heal for a value
+        # outside the set: an unpicked tone, or a stored "plain"
+        # from before the swap, stands on Catchy, the pick the
+        # page shows. The snap lives in the wording's shape, and
+        # every standing rule still binds — a catchy line that
+        # comes out flat is a miss like any other.
         lines.append(
-            "- TONE: plain — the plainest everyday words, said flat "
-            "and true; no warmth added, no punch added."
+            "- TONE: catchy — give the wording a small flip or "
+            "balance that makes the line stick after one hearing: "
+            "the words do something while she does something. The "
+            "plainest everyday words, no slang, no ad voice, no "
+            "warmth added, no hype added."
         )
     shape = _hook_shape_pick(project)
     if shape == "question":
@@ -3940,7 +3946,7 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
         f"{': ' + '; '.join(outcomes) if outcomes else ''}. The hook "
         "ends on the open ache and the demo lands as its answer."
     )
-    hook, craft = await _hook_bake_off(
+    hook, craft, bakeoff_alternates = await _hook_bake_off(
         system_message=system_message,
         draft_hook=draft["hook_line"],
         script=demo_story,
@@ -3962,6 +3968,7 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     result = dict(draft)
     if hook != draft["hook_line"]:
         result["hook_line"] = hook
+    winning_hook = result["hook_line"]
 
     # The craft score is the next bar, but it is advisory (ADR
     # 0115's pattern, adapted in ADR 0323): one targeted retry, then
@@ -4023,6 +4030,22 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
             # away a hook that already passed every hard check.
             logger.warning(
                 "Hook craft correction failed (%s); keeping the winning hook.", exc)
+    # The runner-ups the page offers as swaps (Kasra's Nov 29 2026
+    # order): the bake-off's top two gate-passing lines behind the
+    # winner. When the craft correction displaced the bake-off
+    # winner, the displaced winner heads the list — it passed every
+    # gate and outscored the rest — and the final winner is never
+    # its own alternate.
+    final_hook = result["hook_line"]
+    if final_hook != winning_hook:
+        alternates = [winning_hook] + [
+            line for line in bakeoff_alternates
+            if line.lower() != winning_hook.lower()
+            and line.lower() != final_hook.lower()
+        ]
+        result["hook_alternates"] = alternates[:2]
+    else:
+        result["hook_alternates"] = list(bakeoff_alternates)
     return result
 
 
@@ -5325,8 +5348,12 @@ async def rewrite_hook_line(profile: dict, angle: Optional[dict], hook_line: str
             "that outcome."
         )
     tone = str(hook_tone or "").strip().lower()
-    if tone == "plain":
-        steering += " Keep the words plain — flat and true, no warmth or punch added."
+    if tone == "catchy":
+        steering += (
+            " Keep the words catchy — a small flip or balance in the "
+            "wording that makes the line stick after one hearing; "
+            "plain everyday words, no slang, no ad voice."
+        )
     elif tone == "warm":
         steering += " Make the words warm — gentle and kind, like a friend who gets it."
     elif tone == "bold":
@@ -6053,8 +6080,15 @@ async def _hook_bake_off(
 ) -> tuple:
     """Three alternative hooks for an accepted story; the strongest ships.
 
-    Returns (hook, craft_report): the draft hook and its report unless a
-    candidate beats it. The order of operations is ADR 0130's, and the
+    Returns (hook, craft_report, alternates): the draft hook and its
+    report unless a candidate beats it, plus the top two runner-up
+    lines — the gate-passing candidates ranked by the same craft
+    score, the winner excluded (Kasra's Nov 29 2026 order: HookSnap
+    shows the two runners-up under the hook so the founder can swap
+    one in instead of regenerating; the plan caller ignores them).
+    Only lines that passed the same gates enter the pool, and the
+    list is shorter than two whenever fewer survive — never padded.
+    The order of operations is ADR 0130's, and the
     order is the design. The deterministic gates are HARD: each
     candidate is measured with the accepted script by the same
     `_generated_spoken_issues` the editorial loop enforces, so a
@@ -6108,6 +6142,14 @@ async def _hook_bake_off(
             cover_text=cover_text,
         )
 
+    def _alternates(winner: str, pool: list) -> list:
+        ranked = sorted(
+            (entry for entry in pool
+             if entry[0].lower() != winner.lower()),
+            key=lambda entry: -entry[1],
+        )
+        return [line for line, _total in ranked[:2]]
+
     incumbent = _score(draft_hook)
     prompt = (
         f"{story_context}\n"
@@ -6149,7 +6191,7 @@ async def _hook_bake_off(
         logger.warning(
             "Hook bake-off candidates call failed (%s); keeping the draft hook.", exc
         )
-        return draft_hook, incumbent
+        return draft_hook, incumbent, []
     seen = {character_policy.neutralize(draft_hook).lower()}
     candidates = []
     for item in (raw or {}).get("hooks") or []:
@@ -6159,8 +6201,12 @@ async def _hook_bake_off(
             seen.add(line.lower())
             candidates.append(line)
     if not candidates:
-        return draft_hook, incumbent
+        return draft_hook, incumbent, []
     best_hook, best_craft = draft_hook, incumbent
+    # The runner-up pool: every gate-passing line with its craft
+    # total, the draft included — the alternates are read off it
+    # once the winner is known, the winner excluded.
+    pool = [(draft_hook, incumbent["total"])]
     broken = []
     survivors = 0
     for candidate in candidates:
@@ -6170,6 +6216,7 @@ async def _hook_bake_off(
             continue
         survivors += 1
         craft = _score(candidate)
+        pool.append((candidate, craft["total"]))
         if craft["total"] > best_craft["total"]:
             best_hook, best_craft = candidate, craft
     if best_hook != draft_hook:
@@ -6177,9 +6224,9 @@ async def _hook_bake_off(
             "Hook bake-off: candidate %r beat the draft hook (%s -> %s/100).",
             best_hook, incumbent["total"], best_craft["total"],
         )
-        return best_hook, best_craft
+        return best_hook, best_craft, _alternates(best_hook, pool)
     if survivors or not broken:
-        return draft_hook, incumbent
+        return draft_hook, incumbent, _alternates(draft_hook, pool)
     # Every candidate broke a gate: the best of them gets one bounded
     # correction, the editorial loop's own pattern at line size.
     broken.sort(key=lambda item: (len(item[0]), -_score(item[1])["total"]))
@@ -6213,20 +6260,22 @@ async def _hook_bake_off(
         logger.warning(
             "Hook bake-off correction failed (%s); keeping the draft hook.", exc
         )
-        return draft_hook, incumbent
+        return draft_hook, incumbent, []
     fixed = re.sub(
         r"\s+", " ", str((fixed_raw or {}).get("hook_line") or "")
     ).strip().strip('"“”')
     fixed = character_policy.neutralize(fixed)
     if fixed and fixed.lower() != draft_hook.lower() and not _issues(fixed):
         craft = _score(fixed)
+        if all(fixed.lower() != line.lower() for line, _total in pool):
+            pool.append((fixed, craft["total"]))
         if craft["total"] > best_craft["total"]:
             logger.info(
                 "Hook bake-off: corrected candidate %r beat the draft hook (%s -> %s/100).",
                 fixed, incumbent["total"], craft["total"],
             )
-            return fixed, craft
-    return draft_hook, incumbent
+            return fixed, craft, _alternates(fixed, pool)
+    return draft_hook, incumbent, _alternates(draft_hook, pool)
 
 
 async def generate_creative_plan(
@@ -6820,7 +6869,9 @@ async def generate_creative_plan(
         f"{' — ' + _bakeoff_goal_job if _bakeoff_goal_job else ''}\n"
     )
     draft_hook = hook
-    hook, craft = await _hook_bake_off(
+    # The plan keeps its winner only — the runner-ups are HookSnap's
+    # (Kasra's Nov 29 2026 order); the plan's behavior is unchanged.
+    hook, craft, _plan_alternates = await _hook_bake_off(
         system_message=system_message,
         draft_hook=draft_hook,
         script=script,

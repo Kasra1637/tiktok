@@ -11,7 +11,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "btn-bevel-accent bg-primary text-primary-foreground",
+          "btn-bevel-accent rounded-full bg-primary text-primary-foreground",
         /* Destructive: a dark button that says what it does.
          *
          * The fill was `--destructive` (a solid red), which made the one
@@ -43,7 +43,7 @@ const buttonVariants = cva(
         brand:
           "btn-bevel-brand border border-[color:var(--indigo-35)] bg-secondary font-semibold text-foreground hover:border-[color:var(--indigo-45)] hover:bg-secondary",
         accent:
-          "btn-bevel-accent border border-white/15 bg-[color:var(--brand-indigo)] font-semibold text-white hover:border-white/25",
+          "btn-bevel-accent rounded-full border border-white/15 bg-[color:var(--brand-indigo)] font-semibold text-white hover:border-white/25",
       },
       size: {
         default: "h-11 px-5 py-2.5",
@@ -52,6 +52,21 @@ const buttonVariants = cva(
         icon: "h-11 w-11",
       },
     },
+    /* The primary buttons wear the secondary pill's shape (Kasra's
+       order, Nov 29 2026): the two bluish filled variants — default
+       and accent — are full-round at EVERY size. The size classes
+       carry their own radius (sm rounded-lg, lg rounded-xl), which
+       tailwind-merge would let stand over the variant's, so the
+       pill is restated here where cva emits it after the size. The
+       other variants keep the base family: destructive and brand
+       stand on rounded-xl, link is a text face, and secondary is
+       already the pill (.btn-secondary-pill). */
+    compoundVariants: [
+      { variant: "default", size: "sm", class: "rounded-full" },
+      { variant: "default", size: "lg", class: "rounded-full" },
+      { variant: "accent", size: "sm", class: "rounded-full" },
+      { variant: "accent", size: "lg", class: "rounded-full" },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",

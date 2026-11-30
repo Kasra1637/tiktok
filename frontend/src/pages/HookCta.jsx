@@ -171,7 +171,7 @@ function isHookCtaProject(project) {
 // and every pick the page offers still at its create-time value —
 // the voice on talking (Kasra's order, Nov 27 2026: the left stop
 // is the default; ADR 0248's silent start superseded), the tone on
-// plain, the shape a question and the opening an action (the first
+// catchy, the shape a question and the opening an action (the first
 // stops since the App's choice removal, Nov 28 2026 — a draft that
 // stands on them, whether it was created onto them or picked back
 // to them, is untouched in every way this page can tell), the
@@ -196,7 +196,7 @@ function isUntouchedHookCtaDraft(project) {
     !(project.assets || []).length &&
     !String(project.location || "").trim() &&
     !String(project.visual_direction || "").trim() &&
-    (project.tone || "plain") === "plain" &&
+    (project.tone || "catchy") === "catchy" &&
     !String(project.hook_focus || "").trim() &&
     (project.hook_shape || "question") === "question" &&
     (project.hook_opening || "action") === "action" &&
@@ -912,8 +912,8 @@ export default function HookCta() {
                   focusRefreshAsLink
                   focusRefreshing={focusRefreshing}
                   focusRefreshError={focusRefreshError}
-                  tone={editValue("tone", "plain")}
-                  onToneChange={(value) => changePick("tone", value, { omitDefault: true, fallback: "plain" })}
+                  tone={editValue("tone", "catchy")}
+                  onToneChange={(value) => changePick("tone", value, { omitDefault: true, fallback: "catchy" })}
                   shape={editValue("hook_shape", "question")}
                   onShapeChange={(value) => changePick("hook_shape", value, { omitDefault: true, fallback: "question" })}
                   opening={editValue("hook_opening", "action")}
@@ -979,6 +979,36 @@ export default function HookCta() {
                     clipLabel="short hook clip"
                     suggestClearerHook={false}
                   />
+                )}
+
+                {/* The generation's runner-up hooks (Kasra's order,
+                    Nov 29 2026): the bake-off wrote more lines than
+                    the one that shipped, and its top two gate-passing
+                    runners-up stand here as plain tappable rows — a
+                    tap swaps the line in through the same autosave
+                    edit as typing it, and the server exchanges the
+                    two lines, so the replaced hook takes the seat
+                    and can be tapped back. No group stands when the
+                    generation left no runner-ups, and none stands
+                    while the founder's own edit of the line is
+                    unsaved. The generated highlight stays on the
+                    main hook line alone; these stand as plain text. */}
+                {lineRevealed && edits.hook_line === undefined
+                  && (project?.hook_alternates || []).length > 0 && (
+                  <div className="space-y-2" data-testid="hook-alternates">
+                    <p className="text-sm font-semibold">More from this generation</p>
+                    {(project.hook_alternates || []).map((alternate) => (
+                      <button
+                        key={alternate}
+                        type="button"
+                        className="block w-full text-left text-sm text-muted-foreground underline-offset-4 hover:underline"
+                        onClick={() => editField("hook_line", alternate)}
+                        data-testid="hook-alternate"
+                      >
+                        {alternate}
+                      </button>
+                    ))}
+                  </div>
                 )}
 
                 {/* No Craft check UI stands on this page (Kasra's

@@ -1656,6 +1656,29 @@ async def _submit_generation(
     # Movement from the actions and the timeline (ADR 0092), so the prompt's
     # WHERE line and the strategy lock cannot disagree.
     if strategy:
+        # A Hook + CTA row can arrive crossed (the direction pair —
+        # see hook_cta's hook generation): the guard below reconciles
+        # the strategy TO the plan's Location, so a garment text must
+        # never reach it wearing that name. Uncross the working
+        # copy's pair first: the recovered place — the pair's own,
+        # else the strategy's stored scene place — stands in both
+        # direction fields the guard reads, and no place anywhere
+        # leaves them empty rather than dressed as one.
+        if (project.get("surface") or "") == "hook_cta":
+            _place, _outfit, _crossed = scene_consistency.uncross_direction_pair(
+                render_plan.get("location"), project.get("visual_direction"))
+            if _crossed:
+                if not _place:
+                    _scene_place = str(
+                        ((strategy.get("scene") or {}).get("location") or "")
+                    ).strip().rstrip(".")
+                    if scene_consistency.names_place(_scene_place):
+                        _place = _scene_place
+                render_plan = {
+                    **render_plan,
+                    "location": _place,
+                    "visual_direction": _place,
+                }
         # The selfie ending rotates with the number of renders this project
         # already has, so consecutive renders do not repeat the same beat
         # (ADR 0093).
@@ -1876,8 +1899,8 @@ async def _submit_generation(
             script_version, model, model_id, requested_duration, duration, status,
             segment_role, segment_index, strategy_version, continuity, trim_to_seconds,
             attempt, prompt_used, adjustments, retryable, approved,
-            requested_at, created_at, updated_at, user_id, idempotency_key, camera_setup, location, final_beat, quality_report, voice_mode)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            requested_at, created_at, updated_at, user_id, idempotency_key, camera_setup, location, wardrobe, final_beat, quality_report, voice_mode)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (generation_id, project["id"], project.get("brand_profile_id"),
          project.get("template_id"), project.get("template_version"),
          project.get("script_version"), model_key, cap["id"],
@@ -1886,6 +1909,7 @@ async def _submit_generation(
          attempt, prompt, json.dumps([]), now, now, now, user_id,
          claim_key or None, camera_setup,
          ((strategy or {}).get("scene") or {}).get("location") or "",
+         ((strategy or {}).get("scene") or {}).get("wardrobe") or "",
          ((strategy or {}).get("final_beat") or "") or None,
          json.dumps(frozen_quality_report) if frozen_quality_report else None,
          resolved_voice_mode),
@@ -2175,9 +2199,9 @@ async def _store_demo_cta_result(
             script_version, model, model_id, requested_duration, duration, status,
             segment_role, segment_index, strategy_version, attempt,
             prompt_used, retryable, approved, post_kit, quality_report,
-            requested_at, completed_at, created_at, updated_at, user_id, video_url, r2_url, location)
+            requested_at, completed_at, created_at, updated_at, user_id, video_url, r2_url, location, wardrobe)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed',
-                   ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             result_id,
             parent.get("studio_project_id") if parent else None,
@@ -2215,6 +2239,7 @@ async def _store_demo_cta_result(
             stored_path,
             r2_url,
             parent.get("location") if parent else None,
+            parent.get("wardrobe") if parent else None,
         ),
     )
 
