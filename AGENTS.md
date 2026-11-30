@@ -924,6 +924,20 @@ One render path, single-pass video generation via OpenRouter.
   verified end to end: the GET first offer now pairs wardrobe
   against the final offered locations (after the angle fit and
   fixed-camera filter), as the refresh already did.
+- First post-kit caption held to the regenerate's bar (Nov 30
+  2026, Kasra's order): the frozen kit written at completion
+  and a Regenerate are the same call — one materials loader,
+  one generator — so the first attempt's weakness was the
+  shared caption instruction, not missing context. The caption
+  spec now lives in one builder (`_caption_spec`) interpolated
+  by both the kit and the HookSnap caption preview, and it
+  carries Kasra's two rules beside the sell-the-watch
+  doctrine: the caption is built from THIS clip's own moment
+  and chase — the same effort and the same object the hook
+  names — and it names the felt moment in words a stranger
+  recognizes from their own life, so a cold reader sees why
+  the closing question is being asked. The 50–80 band, the
+  closing question and the hashtag field stand as before.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no

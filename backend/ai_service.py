@@ -4899,6 +4899,42 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     return result
 
 
+# The one caption instruction, shared by every caption path (Kasra's
+# first-attempt order, Nov 30 2026). The frozen kit written at render
+# completion and a Regenerate are the same call — one materials
+# loader, one generator — so the first attempt already had every fact
+# Regenerate has; what it lacked was an instruction that demands the
+# landing a good Regenerate reaches by chance. The spec therefore
+# carries, beside the standing sell-the-watch doctrine (ADR 0234),
+# Kasra's two rules: the caption is built from THIS clip's own moment
+# and chase — the same effort and the same object the hook names —
+# and it names the felt moment in words a stranger recognizes from
+# their own life, so a cold reader sees why the closing question is
+# being asked. The HookSnap caption preview (ADR 0353) interpolates
+# this same spec: one builder, so the paths cannot drift apart again.
+def _caption_spec() -> str:
+    return (
+        "one TikTok caption, 50 to 80 characters total including "
+        "the final \u2018?\u2019: the caption SELLS THE WATCH, not the app — "
+        "lead with what the viewer gets from watching, the clip\u2019s moment "
+        "and its tension with the payoff withheld, so the caption itself is "
+        "a reason to watch. Build the caption from THIS clip\u2019s own moment "
+        "and chase — the same effort and the same object the hook names — "
+        "never a generic caption that could sit under any clip. Name the "
+        "felt moment in words a stranger recognizes from their own life: "
+        "a stranger who knows neither the app nor the person in the clip, "
+        "reading the caption cold, must see why the closing question is "
+        "being asked. Write AS an everyday user in the clip\u2019s "
+        "situation (first person or plain observation, never promotional, "
+        "never founder or marketer voice). "
+        "Never narrate the recording, the place, or using the app, and "
+        "never make the app the caption\u2019s subject. End with a short "
+        "question about the viewer\u2019s own experience, one anyone would "
+        "care to answer, never about the app — the caption\u2019s final "
+        "character must be \u2018?\u2019"
+    )
+
+
 async def generate_post_kit(project: dict, profile: dict) -> dict:
     """
     Post kit for one render: 1 caption, exactly 5 hashtags, cover text.
@@ -4985,18 +5021,7 @@ async def generate_post_kit(project: dict, profile: dict) -> dict:
         f"RENDER MATERIAL:\n{json.dumps(context, indent=2)}\n\n"
         "Write the post kit for THIS clip only. Return ONLY a JSON object:\n"
         "{\n"
-        '  "caption": ["one TikTok caption, 50 to 80 characters total including "\n'
-        '    the final \u2018?\u2019: the caption SELLS THE WATCH, not the app — "\n'
-        '    lead with what the viewer gets from watching, the clip\u2019s moment "\n'
-        '    and its tension with the payoff withheld, so the caption itself is "\n'
-        '    a reason to watch. Write AS an everyday user in the clip\u2019s "\n'
-        '    situation (first person or plain observation, never promotional, "\n'
-        '    never founder or marketer voice). "\n'
-        '    Never narrate the recording, the place, or using the app, and "\n'
-        '    never make the app the caption\u2019s subject. End with a short "\n'
-        '    question about the viewer\u2019s own experience, one anyone would "\n'
-        '    care to answer, never about the app — the caption\u2019s final "\n'
-        '    character must be \u2018?\u2019"],\n'
+        f'  "caption": ["{_caption_spec()}"],\n'
         '  "hashtags": ["12 to 15 candidate tags for THIS clip, ordered most "\n'
         '    "relevant first and written the way its audience writes them: "\n'
         '    "one or two naming the exact problem or behaviour the clip is "\n'
@@ -5096,7 +5121,9 @@ async def generate_caption_preview(project: dict, profile: dict) -> dict:
     own (ADR 0100 as amended): it sells the watch, it is written as
     an everyday user, it ends in its question, it runs 50 to 80
     characters including that '?', and no content word appears
-    twice (ADR 0346). A reply outside the rules raises — the
+    twice (ADR 0346). The caption's instruction text is the kit's
+    own, interpolated from the one shared spec (`_caption_spec`),
+    so the preview and the kit cannot drift apart. A reply outside the rules raises — the
     preview never repairs a bad caption into a plausible one.
     Nothing is persisted here or by its caller: the frozen kit
     still replaces this preview when the render completes.
@@ -5146,18 +5173,7 @@ async def generate_caption_preview(project: dict, profile: dict) -> dict:
         "whole spoken piece — ground the caption in it and the profile facts, "
         "nothing else. Return ONLY a JSON object:\n"
         "{\n"
-        '  "caption": "one TikTok caption, 50 to 80 characters total including '
-        'the final \u2018?\u2019: the caption SELLS THE WATCH, not the app — '
-        'lead with what the viewer gets from watching, the clip\u2019s moment '
-        'and its tension with the payoff withheld, so the caption itself is '
-        'a reason to watch. Write AS an everyday user in the clip\u2019s '
-        'situation (first person or plain observation, never promotional, '
-        'never founder or marketer voice). '
-        'Never narrate the recording, the place, or using the app, and '
-        'never make the app the caption\u2019s subject. End with a short '
-        'question about the viewer\u2019s own experience, one anyone would '
-        'care to answer, never about the app — the caption\u2019s final '
-        'character must be \u2018?\u2019"\n'
+        f'  "caption": "{_caption_spec()}"\n'
         "}\n"
         "Rules: use ONLY the hook, CTA, plan, and profile facts above. "
         "No content word appears twice in the caption — "

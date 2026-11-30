@@ -1,0 +1,236 @@
+"""The first post-kit caption must land at regenerate quality (Kasra's
+order, Nov 30 2026).
+
+The trace these pins stand on: the frozen kit written at render
+completion and the kit written by Regenerate are the SAME call — one
+materials loader (`routers.post_kit._load_post_kit_materials`), one
+generator (`ai_service.generate_post_kit`) — so the first attempt
+already receives everything Regenerate has. The weakness was never
+missing context; it was the shared caption instruction, which let a
+vague, generic caption pass every gate. And the HookSnap caption
+preview carried a hand-copied second version of that instruction —
+the drift hazard. The claims under test:
+
+  * Completion and Regenerate hand the generator identical materials
+    (the render's hook, script, CTA and plan fields, the full profile).
+  * Every caption path — the kit and the preview — draws its caption
+    instruction from ONE shared spec (`ai_service._caption_spec`).
+  * The shared spec carries the standing sell-the-watch doctrine plus
+    Kasra's two additions: the stranger rule (name the felt moment in
+    words a stranger recognizes from their own life, so a cold reader
+    sees why the closing question is asked) and the match-this-hook
+    rule (the caption is built from THIS hook's own moment and chase —
+    the same effort and the same object the hook names).
+  * The deterministic gates stand exactly as before: the 50–80 band
+    including the final '?', the closing question, and the five
+    hashtags selected in their own field, outside the caption.
+"""
+import asyncio
+import sys
+from pathlib import Path
+from unittest.mock import AsyncMock
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ai_service
+import hashtag_volume
+from routers import post_kit as post_kit_router
+
+HOOK = "Tight throat after dinner, I'm racing for my words before they vanish."
+SCRIPT = "I say the feeling out loud once, before the moment moves on."
+# Kasra's approved-quality example: the caption a Regenerate produced
+# that the first attempt must now reach on its own.
+EXAMPLE_CAPTION = "That unnamed feeling fading fast, do you chase it too?"
+assert 50 <= len(EXAMPLE_CAPTION) <= 80 and EXAMPLE_CAPTION.endswith("?")
+
+PROJECT = {
+    "hook_line": HOOK,
+    "script": SCRIPT,
+    "cta": "Speak one entry tonight.",
+    "objective": "address_user_problem",
+    "audience": "people who lose the word for what they feel",
+    "demo_brief": "Show the entry being spoken, then named.",
+    "kind": "hook_cta",
+}
+PROFILE = {
+    "id": "app-1",
+    "brand_name": "Vocolens",
+    "status": "approved",
+    "brand_description": "Speak your journal entry instead of writing it.",
+    "app_category": "Wellness",
+    "target_audience": ["people who lose the word for what they feel"],
+    "ideal_customer_profile": "Someone who feels plenty and names little.",
+    "tone_voice": "Plain, warm, first person.",
+    "differentiation": "Names the feeling from your own voice.",
+    "core_features": ["Voice entries", "Emotion naming"],
+    "primary_use_cases": ["Naming a feeling before it fades"],
+    "usage_moments": ["After dinner, when the day lands"],
+}
+
+STRANGER_PHRASES = (
+    "words a stranger recognizes from their own life",
+    "reading the caption cold, must see why the closing question "
+    "is being asked",
+)
+MATCH_PHRASES = (
+    "the same effort and the same object the hook names",
+    "never a generic caption that could sit under any clip",
+)
+DOCTRINE_PHRASES = (
+    "SELLS THE WATCH",
+    "what the viewer gets from watching",
+    "payoff withheld",
+    "Never narrate the recording, the place, or using the app",
+    "never make the app the caption\u2019s subject",
+    "question about the viewer\u2019s own experience",
+    "50 to 80 characters",
+)
+
+
+def _patch_kit_chat(monkeypatch, reply):
+    chat = AsyncMock(return_value=reply)
+    monkeypatch.setattr(ai_service, "_chat_json", chat)
+    monkeypatch.setattr(
+        hashtag_volume, "lookup_hashtag_counts", AsyncMock(return_value={})
+    )
+    return chat
+
+
+def _kit_reply(caption=EXAMPLE_CAPTION):
+    return {
+        "caption": caption,
+        "hashtags": [
+            "#alexithymia", "#emotions", "#journaling",
+            "#mentalhealth", "#selfawareness", "#voicenotes",
+        ],
+        "cover_text": "Racing to name it",
+    }
+
+
+# -- the shared spec ---------------------------------------------------
+
+
+def test_the_shared_spec_carries_the_doctrine_and_kasras_two_rules():
+    spec = ai_service._caption_spec()
+    for phrase in DOCTRINE_PHRASES + STRANGER_PHRASES + MATCH_PHRASES:
+        assert phrase in spec, phrase
+
+
+def test_kit_and_preview_prompts_carry_the_identical_spec(monkeypatch):
+    kit_chat = _patch_kit_chat(monkeypatch, _kit_reply())
+    asyncio.run(ai_service.generate_post_kit(PROJECT, PROFILE))
+    kit_prompt = kit_chat.call_args.kwargs["prompt"]
+    preview_chat = AsyncMock(return_value={"caption": EXAMPLE_CAPTION})
+    monkeypatch.setattr(ai_service, "_chat_json", preview_chat)
+    asyncio.run(ai_service.generate_caption_preview(PROJECT, PROFILE))
+    preview_prompt = preview_chat.call_args.kwargs["prompt"]
+    # One builder, interpolated whole into both prompts: the two
+    # caption paths cannot drift apart again.
+    assert ai_service._caption_spec() in kit_prompt
+    assert ai_service._caption_spec() in preview_prompt
+
+
+# -- the first attempt's material --------------------------------------
+
+
+def test_first_attempt_prompt_carries_the_full_render_material(monkeypatch):
+    chat = _patch_kit_chat(monkeypatch, _kit_reply())
+    asyncio.run(ai_service.generate_post_kit(PROJECT, PROFILE))
+    prompt = chat.call_args.kwargs["prompt"]
+    # The hook's own words and the script reach the model verbatim —
+    # the material the caption must match.
+    assert HOOK in prompt
+    assert SCRIPT in prompt
+    # Every context field the loader and generator carry, named.
+    for field in (
+        "app_name", "description", "app_category", "audience", "voice",
+        "differentiators", "features", "use_moments", "hook_line",
+        "script", "call_to_action", "plan_objective", "plan_audience",
+        "demo_brief",
+    ):
+        assert f'"{field}"' in prompt, field
+
+
+def test_completion_and_regenerate_hand_the_generator_identical_materials(
+    monkeypatch,
+):
+    project_row = dict(PROJECT)
+    profile_row = dict(PROFILE)
+    generation_row = {
+        "post_kit": None,
+        "studio_project_id": "project-1",
+        "brand_profile_id": "profile-1",
+        "status": "completed",
+    }
+
+    async def fake_fetch_one(sql, params=()):
+        if "FROM studio_projects" in sql:
+            return project_row
+        if "FROM brand_profiles" in sql:
+            return profile_row
+        if "FROM generations" in sql:
+            return generation_row
+        raise AssertionError(f"unexpected query: {sql}")
+
+    async def fake_execute(sql, params=()):
+        return None
+
+    async def fake_log(kind, _type, _model, fn, user_id, **kwargs):
+        return await fn()
+
+    monkeypatch.setattr(post_kit_router, "_fetch_one", fake_fetch_one)
+    monkeypatch.setattr(post_kit_router, "_execute", fake_execute)
+    monkeypatch.setattr(post_kit_router, "_log_model_call", fake_log)
+
+    handed = []
+
+    async def fake_generate_post_kit(project, profile):
+        handed.append((project, profile))
+        return {"caption": EXAMPLE_CAPTION, "hashtags": [], "cover_text": "x"}
+
+    monkeypatch.setattr(
+        ai_service, "generate_post_kit", fake_generate_post_kit)
+
+    # The first attempt: the frozen write at render completion.
+    asyncio.run(post_kit_router._maybe_write_post_kit("gen-1", "user-1"))
+    # Regenerate: the same generation, the founder's later click.
+    generation_row["post_kit"] = '{"caption": "an earlier kit"}'
+    asyncio.run(post_kit_router.regenerate_post_kit("gen-1", "user-1"))
+
+    assert len(handed) == 2
+    first_project, first_profile = handed[0]
+    second_project, second_profile = handed[1]
+    assert first_project == second_project
+    assert first_profile == second_profile
+    # The shared materials, named: the render's own words and plan,
+    # and the full profile row.
+    for field in (
+        "hook_line", "script", "cta", "objective", "audience", "demo_brief",
+    ):
+        assert first_project[field] == PROJECT[field], field
+    assert first_profile == PROFILE
+
+
+# -- the gates stand ----------------------------------------------------
+
+
+def test_kasras_example_caption_ships_verbatim_with_tags_outside_it(
+    monkeypatch,
+):
+    _patch_kit_chat(monkeypatch, _kit_reply())
+    out = asyncio.run(ai_service.generate_post_kit(PROJECT, PROFILE))
+    assert out["caption"] == EXAMPLE_CAPTION
+    assert "#" not in out["caption"]
+    # The research is silent here, so the pool's first five ship in
+    # their own field — the caption's 50–80 count never includes them.
+    assert out["hashtags"] == [
+        "#alexithymia", "#emotions", "#journaling",
+        "#mentalhealth", "#selfawareness",
+    ]
+
+
+def test_the_band_still_refuses_a_caption_outside_it(monkeypatch):
+    _patch_kit_chat(monkeypatch, _kit_reply(caption="Too short — you?"))
+    with pytest.raises(RuntimeError):
+        asyncio.run(ai_service.generate_post_kit(PROJECT, PROFILE))
