@@ -354,7 +354,7 @@ class TestMigrationConvergence:
         async def main():
             import schema
 
-            assert schema.MIGRATION_STEPS[-1][0] == 15
+            assert schema.MIGRATION_STEPS[-1][0] == 16
 
             db_path = tmp_path / "generation-wardrobe.db"
             await _apply(api, db_path)
@@ -386,8 +386,8 @@ class TestMigrationConvergence:
         async def main():
             import schema
 
-            assert schema.MIGRATION_STEPS[-1][0] == 15
-            assert schema.MIGRATION_STEPS[-1][1] == "project hook alternates"
+            assert schema.MIGRATION_STEPS[-1][0] == 16
+            assert schema.MIGRATION_STEPS[-1][1] == "project hook moment"
 
             db_path = tmp_path / "project-hook-alternates.db"
             await _apply(api, db_path)

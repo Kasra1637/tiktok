@@ -2672,11 +2672,18 @@ h1,
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 0;
     }
-    /* The quad (Nov 27 2026) stood here until Nov 30 2026: The
-       Hook's pick row carried four groups on a four-column
-       variant of this mechanism. Kasra's Tone removal took the
-       row back to three groups, so the plain trio above carries
-       it and the variant is gone. */
+    /* The quad (Nov 27 2026) stood here for The Hook's pick row
+       until Nov 30 2026, when Kasra's Tone removal took that row
+       back to three groups. It stands again the same day for
+       HookSnap's direction row (Kasra's own idea): the Moment
+       pick joins Voice, Location and Wardrobe beside Location,
+       so that row carries four groups on the same mechanism —
+       four equal columns, the dividers and the symmetric padding
+       below unchanged, so each divider still stands exactly
+       between its two neighbouring groups. */
+    .section-trio.section-quad {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
     .section-trio > :first-child {
         padding-right: 2rem;
     }

@@ -392,11 +392,15 @@ class TestHookPromptDirection:
         variables get anything, so the hook surface's own fixed
         passages — the physical opening, the real scene, the scene
         motion, the moving element and the exact-wardrobe statement,
-        in the form the budget
-        selects — are counted in the floor a hook render is scaled
-        against. Uncounted, the correction loop would divide by
-        room the fixed text already spent and the 4,090 fit
-        guarantee (ADR 0327) would rest on the retry loop alone."""
+        in the form the budget selects — are counted in the floor a
+        hook render is scaled against. Uncounted, the correction
+        loop would divide by room the fixed text already spent and
+        the 4,090 fit guarantee (ADR 0327) would rest on the retry
+        loop alone. The exact-moment statement (Nov 30 2026) joins
+        the count only when the scene carries a moment: a build
+        with no moment spends nothing on it, and counting it anyway
+        measurably clipped the hook's physical score at standing
+        budgets (the silent render's pinned 6,800)."""
         import generation_planning as gp
         strategy = {"camera_setup": "handheld"}
         full_extra = (
@@ -420,6 +424,22 @@ class TestHookPromptDirection:
             + len(gp._CONDENSED_HOOK_SCENE_MOTION)
             + len(gp._CONDENSED_HOOK_MOVING_ELEMENT)
             + len(gp._CONDENSED_HOOK_WARDROBE)
+        )
+        moment_strategy = {
+            "camera_setup": "handheld",
+            "scene": {"moment": "Trying to fall asleep while thoughts race"},
+        }
+        moment_full_extra = (
+            gp._prompt_floors(moment_strategy, False, hook_surface=True)
+            - gp._prompt_floors(moment_strategy, False)
+        )
+        assert moment_full_extra == full_extra + len(gp._HOOK_MOMENT)
+        moment_condensed_extra = (
+            gp._prompt_floors(moment_strategy, True, hook_surface=True)
+            - gp._prompt_floors(moment_strategy, True)
+        )
+        assert moment_condensed_extra == (
+            condensed_extra + len(gp._CONDENSED_HOOK_MOMENT)
         )
 
 

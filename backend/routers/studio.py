@@ -326,6 +326,11 @@ def _public_project(row: dict, brand_name: str = "") -> dict:
         if line and line != _hook_line
     ][:2]
     out["hook_focus"] = out.get("hook_focus") or ""
+    # The Moment pick (Nov 30 2026) reads back exactly as stored,
+    # like the focus beside it: no heal on read — the resolution
+    # to the first standing moment lives at generation, where the
+    # profile is in hand.
+    out["hook_moment"] = out.get("hook_moment") or ""
     out["hook_seconds"] = int(out.get("hook_seconds") or 0)
     out["strategy_version"] = int(out.get("strategy_version") or 0)
     # Which script the strategy was built from, and whether the script has moved
@@ -1337,6 +1342,27 @@ async def update_studio_project(
             if focus not in ai_service.profile_focus_lines(profile or {}):
                 focus = ""
         updates["hook_focus"] = focus or None
+
+    if "hook_moment" in updates:
+        # The Moment pick (Kasra's own idea, Nov 30 2026) is one of
+        # the app profile's own recorded usage moments, never an
+        # invented one — the hook_focus rule beside it, word for
+        # word: membership is proven against the profile as it
+        # stands, an empty value clears, and an unresolvable line
+        # stores as cleared rather than refusing (the Nov 28 2026
+        # autosave ruling), so a moment refresh on the profile can
+        # never fail every later save. Generation resolves the
+        # pick against the profile again, so a stored line the
+        # profile has since dropped steers nothing.
+        moment = " ".join(str(updates["hook_moment"] or "").split()).strip()
+        if moment:
+            profile = await _fetch_one(
+                "SELECT * FROM brand_profiles WHERE id = ? AND user_id = ?",
+                (row.get("brand_profile_id"), user_id),
+            )
+            if moment not in ai_service.profile_moment_options(profile or {}):
+                moment = ""
+        updates["hook_moment"] = moment or None
 
     if "hook_line" in updates:
         # The HookSnap runner-ups ride the hook line's own save

@@ -217,6 +217,110 @@ export function DirectionSelect({
 }
 
 /**
+ * The Moment pick's options, from the profile detail read (Kasra's
+ * own idea, Nov 30 2026): the app's own recorded usage moments
+ * ("When the app is reached for"), in the profile's order — the
+ * mirror of `profile_moment_options` in ai_service.py. A moment
+ * is a complete situation by construction, so no completeness
+ * filter applies (the Focus lines' bar is for outcome lines):
+ * the derivation only normalizes spacing, drops blanks and exact
+ * repeats, and caps the standing set at four (Kasra's 3–4 range
+ * rule) — the rest wait for the refresh, like the other picks'.
+ */
+export function profileMomentOptions(profile) {
+  const raw = profile?.usage_moments;
+  const entries = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  const options = [];
+  const seen = new Set();
+  for (const entry of entries) {
+    const line = String(entry || "").split(/\s+/).join(" ").trim();
+    if (line && !seen.has(line)) {
+      seen.add(line);
+      options.push(line);
+    }
+  }
+  return options.slice(0, 4);
+}
+
+/**
+ * The Moment pick (Kasra's own idea, Nov 30 2026): HookSnap's own
+ * pick beside Location — the exact situation a potential user is
+ * in when they reach for the app, one of the profile's recorded
+ * usage moments. It stands in the direction section's pattern —
+ * the GroupLabel heading with its icon, the "New options" link
+ * beside it, the unified PickSlider under it — with ONE
+ * deliberate difference from DirectionSelect above: a moment is
+ * a complete situation line, so its stops carry the FULL line
+ * (the Focus pick's pattern for line-length picks), never the
+ * 25-character direction-label trim — a shortened situation is a
+ * different situation. The standing stops cap at four, and a
+ * saved pick outside the four takes the fourth seat beside the
+ * first three, exactly as the direction sliders rule. The pick
+ * is slider-only: it exists on HookSnap alone, where every pick
+ * wears the slider.
+ */
+export function MomentSelect({
+  id,
+  testId,
+  label,
+  labelIcon = null,
+  value,
+  onPick,
+  options,
+  disabled,
+  // Fresh-list generation for this pick alone, the direction
+  // picks' shape: { onRefresh, refreshing, refreshTestId }. The
+  // press spends one text model call for four new moments
+  // grounded in the profile; the fresh set becomes the slider's
+  // stops and the face never changes.
+  refresh = null,
+}) {
+  const all = options || [];
+  let shown = all.slice(0, 4);
+  if (value && all.includes(value) && !shown.includes(value)) {
+    shown = [...all.slice(0, 3), value];
+  }
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        {labelIcon ? (
+          <GroupLabel icon={labelIcon} id={`${id}-label`}>{label}</GroupLabel>
+        ) : (
+          <span id={`${id}-label`} className="text-sm font-semibold">{label}</span>
+        )}
+        {refresh && (
+          <button
+            type="button"
+            onClick={() => refresh.onRefresh()}
+            disabled={disabled || refresh.refreshing}
+            data-testid={refresh.refreshTestId}
+            className={`shrink-0 text-sm text-muted-foreground underline disabled:opacity-50${refresh.refreshing ? " text-link-busy" : ""}`}
+          >
+            {refresh.refreshing ? "Finding new options…" : "New options"}
+          </button>
+        )}
+      </div>
+      <div data-testid={testId} data-value={value || ""}>
+        {!options ? (
+          <span className="text-sm text-muted-foreground">Loading options…</span>
+        ) : shown.length > 0 ? (
+          <PickSlider
+            options={shown.map((option) => ({ value: option, label: option }))}
+            current={value || ""}
+            restValue={shown[0]}
+            restLabel={value || undefined}
+            onChange={onPick}
+            disabled={disabled}
+            testId={`${testId}-slider`}
+            ariaLabel={label}
+          />
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/**
  * The plan writes in one call with no observable intermediate stages, and
  * the Review step now carries the wait on the progress button itself
  * ("Generating your plan" with a looping sweep) instead of a phase line

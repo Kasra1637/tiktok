@@ -2286,7 +2286,10 @@ async def refresh_profile_direction_options(
     list (ADRs 0219/0220). A wardrobe refresh reads the founder's
     current location pick: the prompt holds every outfit to that
     place, and home-only clothing is filtered out of the reply when
-    the pick is an outdoor place.
+    the pick is an outdoor place. The "moment" field is the
+    HookSnap Moment pick's refresh (Nov 30 2026): four fresh usage
+    moments for the profile — complete situation lines, not place
+    labels — so no place filter applies to its replies.
 
     The filters can empty a whole reply — every option indoors against
     an outdoor opening, or every option at a clashing time — and an
@@ -2306,7 +2309,7 @@ async def refresh_profile_direction_options(
     if not profile:
         raise HTTPException(status_code=404, detail="App Profile not found")
     field = (payload.field or "").strip().lower()
-    if field not in ("location", "lighting", "wardrobe", "voice", "tone"):
+    if field not in ("location", "lighting", "wardrobe", "voice", "tone", "moment"):
         raise HTTPException(status_code=400, detail=f"Unknown direction field: {payload.field!r}.")
     angle = None
     if (payload.angle_id or "").strip():
@@ -2328,6 +2331,15 @@ async def refresh_profile_direction_options(
     )
 
     def _usable(raw_options):
+        if field == "moment":
+            # The Moment pick's refresh (Nov 30 2026): a moment is
+            # a situation, not a place — the angle-conflict filter
+            # below judges place and time words against the angle's
+            # scene, and a situation that names when it happens
+            # ("at midnight", "on the train home") is the pick
+            # working, not a conflict. No place filter applies;
+            # the reply stands as the service cleaned it.
+            return list(raw_options)
         kept = [o for o in raw_options if not angle_scene.conflict_reason(o, filter_scene)]
         if camera_fixed:
             kept = [

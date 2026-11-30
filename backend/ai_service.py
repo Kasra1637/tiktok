@@ -2286,7 +2286,7 @@ def _normalize_outcome_statements(result: dict) -> None:
 # angle, avoiding the options already shown. Pre-vetted by instruction like
 # the static lists: plain language, no face or body descriptions, no claims —
 # the dropdown is a UX constraint, not a trust boundary.
-DIRECTION_REFRESH_FIELDS = ("location", "lighting", "wardrobe", "voice", "tone")
+DIRECTION_REFRESH_FIELDS = ("location", "lighting", "wardrobe", "voice", "tone", "moment")
 
 _DIRECTION_FIELD_BRIEFS = {
     "location": "one concrete description of the physical place and its visible surroundings ONLY — never lighting words, never a time of day, never a bedroom or car interior by default",
@@ -2294,6 +2294,12 @@ _DIRECTION_FIELD_BRIEFS = {
     "wardrobe": "one concrete outfit suited to the place — garments only, never the body wearing them",
     "voice": "delivery direction for the on-camera talk — pace, volume, energy",
     "tone": "the video's overall tone in two or three plain words",
+    # The Moment pick's field (Kasra's own idea, Nov 30 2026): not
+    # a direction for the camera — the situation the pick names,
+    # refreshed through this same endpoint because it is the same
+    # shape of ask (four fresh options for one pick, grounded in
+    # the profile, avoiding the ones already shown).
+    "moment": "the exact situation the app's user is in when they reach for it — when the app is reached for, in the user's own plain words",
 }
 
 
@@ -2325,6 +2331,12 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
     along (`location`): the prompt names the place and holds every
     outfit to it — wardrobe reads the location (Nov 29 2026, Kasra's
     order). No other field reads it.
+
+    The "moment" field (Kasra's own idea, Nov 30 2026) is the
+    HookSnap Moment pick's refresh: four fresh usage moments for
+    the profile, written as complete situation lines under their
+    own rule in the prompt below — the direction fields' 25-
+    character label rule does not apply to a situation.
     """
     field = (field or "").strip().lower()
     if field not in DIRECTION_REFRESH_FIELDS:
@@ -2391,11 +2403,28 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
         "no extra wording ('Garden bench', 'In the car'; never 'Calm living room with a plant'). "
         if field == "location" else ""
     )
+    if field == "moment":
+        # A moment is a complete situation line, not a direction
+        # label (Kasra's order, Nov 30 2026): it follows the Focus
+        # lines' pattern, not the 25-character rule the direction
+        # fields carry — a situation cannot be said in 25
+        # characters, and a chopped one would steer the hook with
+        # a fragment. The direction fields' prompt below is
+        # byte-for-byte what it was.
+        option_shape = (
+            "Each option is one complete situation in a single line — the exact moment "
+            "someone reaches for this app, in their own plain words, as long as the "
+            "situation needs and never a fragment, a bare activity label or a place. "
+        )
+    else:
+        option_shape = (
+            "Each option is one short concrete phrase a founder can picture instantly. "
+            "Each option is at most 25 characters and stands complete on its own — never ending in a, an, the, with, or a describing word still waiting for what it describes. "
+        )
     prompt = (
         f"APP PROFILE:\n{json.dumps(context, indent=2)}{angle_block}{location_block}{avoid_block}\n\n"
         f"Propose exactly 4 DISTINCT options for the video's {field}: {_DIRECTION_FIELD_BRIEFS[field]}. "
-        "Each option is one short concrete phrase a founder can picture instantly. "
-        "Each option is at most 25 characters and stands complete on its own — never ending in a, an, the, with, or a describing word still waiting for what it describes. "
+        f"{option_shape}"
         f"{place_rule}"
         "Suit them to this app's category, usage moments and outcomes — a meditation app earns quiet outdoor places, not gym floors. "
         "Never describe the presenter's face, body, age, skin, hair or build. "
@@ -3908,6 +3937,62 @@ def profile_focus_lines(profile: dict) -> list:
 FOCUS_LINE_LIMIT = 6
 
 
+# The Moment pick shows four moments at a time (Kasra's 3–4 range
+# rule): the first four recorded moments, in the profile's own
+# order — the rest wait for the moment refresh to bring a fresh
+# set forward.
+MOMENT_OPTION_LIMIT = 4
+
+
+def profile_moment_options(profile: dict) -> list:
+    """The usage moments the Moment pick may offer (Kasra's own
+    idea, Nov 30 2026).
+
+    The moments already live on the profile as `usage_moments`
+    ("When the app is reached for") and ride into generation as
+    ambient facts; the pick's vocabulary is those same recorded
+    lines, in the profile's own order and its own words — never
+    hardcoded, so any founder's app offers its own moments. A
+    moment is a complete situation by construction (the field's
+    own form, written whole by the research), so unlike the Focus
+    lines no stands-alone filter applies: the derivation only
+    normalizes spacing, drops blanks and exact repeats, and caps
+    the standing set at four. A profile recording no moments
+    offers no pick.
+    """
+    profile = profile or {}
+    raw = profile.get("usage_moments")
+    if isinstance(raw, list):
+        entries = raw
+    elif raw:
+        entries = [raw]
+    else:
+        entries = []
+    options = []
+    seen = set()
+    for entry in entries:
+        line = " ".join(str(entry or "").split()).strip()
+        if line and line not in seen:
+            seen.add(line)
+            options.append(line)
+    return options[:MOMENT_OPTION_LIMIT]
+
+
+def hook_moment_pick(project: dict, profile: dict) -> str:
+    """The project's Moment pick, resolved (the Focus heal's
+    shape): a stored line the profile still carries wins; an
+    unstored pick — or a stored line the profile no longer
+    carries — reads as the first standing moment, the pick the
+    page shows in its place, so generation steers with the moment
+    the founder sees standing. A profile with no moments resolves
+    to no pick, and the moment steers nothing."""
+    options = profile_moment_options(profile)
+    if not options:
+        return ""
+    stored = " ".join(str((project or {}).get("hook_moment") or "").split()).strip()
+    return stored if stored in options else options[0]
+
+
 # The Hook + CTA hook picks (ADR 0247): the closed sets the founder
 # steers the hook with. The shape pick rides its own column, the
 # opening pick likewise. Until Nov 28 2026 each set also
@@ -3980,6 +4065,24 @@ def _hook_steering_block(project: dict, profile: dict) -> str:
             "outcome, in the viewer's own words — what she is trying "
             "to reach in this moment. Lead with it; do not swap in a "
             "different outcome from the facts above."
+        )
+    # The Moment pick (Kasra's own idea, Nov 30 2026): the exact
+    # situation this hook is built on — one of the profile's own
+    # recorded usage moments, resolved the Focus heal's way. The
+    # usage moments already ride the facts as ambient data; the
+    # PICKED one is named here as an instruction, the way the
+    # focus grounds the line's pain: this generation's situation
+    # is this moment, not whichever moment the writer prefers.
+    moment = hook_moment_pick(project, profile)
+    if moment:
+        lines.append(
+            f"- MOMENT: the founder picked the situation this hook "
+            f"is built on: \"{moment}\". The line happens inside "
+            "that exact moment — she is in it as she speaks: its "
+            "felt pressure is the line's situation, and the effort "
+            "and the object belong to it, in the app's own words "
+            "above. Build the line on this moment; do not swap in "
+            "a different situation."
         )
     shape = _hook_shape_pick(project)
     if shape == "question":
@@ -4120,7 +4223,7 @@ def _hook_coverage_summary(facts: dict) -> str:
     return " | ".join(parts)
 
 
-def _hook_coverage_block(facts: dict) -> str:
+def _hook_coverage_block(facts: dict, picked_moment: str = "") -> str:
     """The coverage rule for one hook line, stated from the profile
     in hand (Kasra's order, Nov 29 2026): the line's pain, moment and
     object belong to THIS app's coverage, and its words are the app's
@@ -4131,6 +4234,11 @@ def _hook_coverage_block(facts: dict) -> str:
     signal by itself never does — the line as a whole must be
     traceable to the coverage, in the app's own words. Empty when
     the profile records no coverage to hold a line to.
+
+    `picked_moment` is the founder's Moment pick for this
+    generation (Nov 30 2026): one of the profile's own recorded
+    moments, named at the end of the block as coverage by
+    definition, so the writer builds on it freely.
     """
     summary = _hook_coverage_summary(facts)
     if not summary:
@@ -4165,6 +4273,19 @@ def _hook_coverage_block(facts: dict) -> str:
             "not show — " + "; ".join(exclusions) + " — is "
             "off-coverage by definition."
         )
+    if picked_moment:
+        # The picked moment is coverage by definition (Kasra's
+        # order, Nov 30 2026): it is one of the app's own recorded
+        # moments, so a line built on it is inside the coverage —
+        # stated here so the writer holds it, and in the judgment
+        # below so the judge cannot charge a line for living in
+        # the very situation the founder picked.
+        block += (
+            " The founder picked one of these recorded moments "
+            f"as this hook's situation — \"{picked_moment}\" — "
+            "and a line built on it is inside this coverage by "
+            "definition."
+        )
     return block
 
 
@@ -4176,7 +4297,7 @@ def _hook_coverage_block(facts: dict) -> str:
 HOOK_COVERAGE_MAX_TOKENS = 2500
 
 
-async def _judge_hook_coverage(lines, facts: dict):
+async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = ""):
     """Judge hook lines against the app's coverage (Kasra's order,
     Nov 29 2026): does each line's pain, moment and object belong to
     what the app covers, in the app's own words for them?
@@ -4220,6 +4341,20 @@ async def _judge_hook_coverage(lines, facts: dict):
             + "\n".join(f"- {item}" for item in exclusions)
             + "\n"
         )
+    moment_block = ""
+    if picked_moment:
+        # The picked moment (Kasra's order, Nov 30 2026): the
+        # founder picked one of the recorded moments above as this
+        # generation's situation, so a line built on it is inside
+        # the coverage by definition — the judge is told outright,
+        # so the pick can never be charged as a drift.
+        moment_block = (
+            "\nTHE PICKED MOMENT — the founder picked one of the "
+            "app's recorded moments above as this generation's "
+            f"situation: \"{picked_moment}\". A line built on that "
+            "moment is inside the coverage by definition — never "
+            "judge a line off-coverage for living in it.\n"
+        )
     prompt = (
         "THE APP'S COVERAGE — everything the app covers, in its own "
         "words (verified profile facts):\n"
@@ -4227,6 +4362,7 @@ async def _judge_hook_coverage(lines, facts: dict):
         f"{facts.get('category') or ''}\n"
         f"- {summary}\n"
         f"{exclusion_block}"
+        f"{moment_block}"
         "\nJudge each hook line below against that coverage, and "
         "nothing else:\n"
         "- A line is ON coverage when its pain, its moment and the "
@@ -4459,7 +4595,14 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
         if existing_line else ""
     )
 
-    coverage_block = _hook_coverage_block(facts)
+    # The Moment pick, resolved once for the whole generation
+    # (Nov 30 2026): the steering block resolves it again for its
+    # own line, and the coverage seats below take it from here —
+    # the block states it to the writer as coverage by definition,
+    # and the judgment is told the same, so a line built on the
+    # picked moment is never charged for living in it.
+    picked_moment = hook_moment_pick(project, profile)
+    coverage_block = _hook_coverage_block(facts, picked_moment)
     coverage_bullet = f"- {coverage_block}\n" if coverage_block else ""
     prompt = (
         f"VERIFIED APP FACTS:\n{json.dumps(facts, indent=2)}\n\n"
@@ -4814,7 +4957,8 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     # _judge_hook_coverage — the advisory stages' standing contract.
     if coverage_block:
         verdicts = await _judge_hook_coverage(
-            [result["hook_line"], *result["hook_alternates"]], facts)
+            [result["hook_line"], *result["hook_alternates"]], facts,
+            picked_moment)
         if verdicts is not None:
             result["hook_alternates"] = [
                 line for line, (on_coverage, _reason) in zip(
@@ -4866,7 +5010,7 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                         )
                         continue
                     recheck = await _judge_hook_coverage(
-                        [reply["hook_line"]], facts)
+                        [reply["hook_line"]], facts, picked_moment)
                     if recheck is None or recheck[0][0]:
                         corrected = reply
                         break

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   Briefcase,
+  Clock,
   Compass,
   Film,
   MapPin,
@@ -17,7 +18,7 @@ import EmptyState from "../components/EmptyState";
 import { AppPicker } from "../components/AppPicker";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
-import { DirectionSelect } from "../components/studio/ReviewPanels";
+import { DirectionSelect, MomentSelect, profileMomentOptions } from "../components/studio/ReviewPanels";
 import { PresenterPhotoControl } from "../components/studio/SelectionPanels";
 import HookLineEditor from "../components/studio/HookLineEditor";
 import HookRenderPanel from "../components/studio/HookRenderPanel";
@@ -197,6 +198,7 @@ function isUntouchedHookCtaDraft(project) {
     !String(project.location || "").trim() &&
     !String(project.visual_direction || "").trim() &&
     !String(project.hook_focus || "").trim() &&
+    !String(project.hook_moment || "").trim() &&
     (project.hook_shape || "question") === "question" &&
     (project.hook_opening || "action") === "action" &&
     (project.voice_mode || "") === "talking" &&
@@ -495,6 +497,58 @@ export default function HookCta() {
       setFocusRefreshError(getErrorMessage(err));
     } finally {
       setFocusRefreshing(false);
+    }
+  };
+
+  // The Moment pick (Kasra's own idea, Nov 30 2026): the exact
+  // situation the hook is built on, picked from the same detail
+  // read's recorded usage moments. The display value heals like
+  // the Focus pick's: a stored line the profile no longer carries
+  // — or none stored yet — reads as the first standing moment,
+  // which is also the moment generation resolves to, so the page
+  // and the prompt always name the same situation. The pick is
+  // its own: it combines freely with any location, wardrobe and
+  // hook, and Create does not carry it.
+  const profileMoments = profileMomentOptions(profileDetail);
+  const [momentOptionsOverride, setMomentOptionsOverride] = useState(null);
+  useEffect(() => {
+    setMomentOptionsOverride(null);
+  }, [profileId]);
+  const momentOptions = momentOptionsOverride ?? profileMoments;
+  const storedMoment = editValue("hook_moment", "");
+  const momentValue = momentOptions.includes(storedMoment)
+    ? storedMoment
+    : (momentOptions[0] || "");
+  // The Moment refresh rides the direction picks' own endpoint
+  // with field "moment": four fresh situation lines for the
+  // profile. Unlike the Focus refresh it writes nothing onto the
+  // profile — the fresh set lives here, merged with the standing
+  // pick the way the direction refresh merges (the pick keeps
+  // its seat at the front), and picking one saves it like any
+  // pick. The failure is the refresh's own line, under the card.
+  const [momentRefreshing, setMomentRefreshing] = useState(false);
+  const [momentRefreshError, setMomentRefreshError] = useState("");
+  const refreshMomentOptions = async () => {
+    if (!profileId || momentRefreshing) return;
+    setMomentRefreshing(true);
+    setMomentRefreshError("");
+    try {
+      const data = await api.refreshDirectionOptions(profileId, {
+        field: "moment",
+        avoid: momentOptions,
+      });
+      const fresh = Array.isArray(data?.options) ? data.options : [];
+      if (fresh.length) {
+        setMomentOptionsOverride(
+          momentValue && !fresh.includes(momentValue)
+            ? [momentValue, ...fresh]
+            : [...fresh]
+        );
+      }
+    } catch (err) {
+      setMomentRefreshError(getErrorMessage(err));
+    } finally {
+      setMomentRefreshing(false);
     }
   };
 
@@ -809,7 +863,13 @@ export default function HookCta() {
                 {/* Nov 27 2026 (Kasra's order, from his mockup):
                     Voice, Location and Wardrobe stand on ONE line
                     in .section-trio — the pair mechanism carried to
-                    three areas, dividers between them. Voice stood
+                    three areas, dividers between them. Nov 30 2026
+                    (Kasra's own idea): the Moment pick joins the
+                    row beside Location, as its OWN pick — the row
+                    stands on the trio's four-column variant
+                    (.section-quad), the same divider mechanism at
+                    four areas, and the Location/Wardrobe pair's
+                    centered-divider rule is untouched. Voice stood
                     full-width above the Location/Wardrobe pair
                     until now. The voice pick itself is unchanged
                     (ADR 0246): the character talks, or stays silent
@@ -830,7 +890,7 @@ export default function HookCta() {
                     plan-default line stands under the row. Below
                     1024px the trio stacks and the stylesheet's
                     rhythm puts a hairline between each two groups. */}
-                <div className="section-trio">
+                <div className="section-trio section-quad">
                   <div className="space-y-2">
                     <VoiceModeControl
                       value={editValue("voice_mode", "talking")}
@@ -851,6 +911,30 @@ export default function HookCta() {
                       placeholder="Choose a Location…"
                       refresh={directionRefreshProps("location", "hook-cta-location-refresh")}
                       asSlider
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    {/* The Moment pick (Kasra's own idea, Nov 30
+                        2026): the profile's own usage moments as
+                        full situation lines on the same slider —
+                        no explainer under it, like every pick.
+                        It rides the draft as hook_moment through
+                        the same changePick autosave as the hook
+                        picks, so a change over a written hook
+                        marks the line stale the same way. */}
+                    <MomentSelect
+                      id="hook-cta-moment"
+                      testId="hook-cta-moment"
+                      label="Moment"
+                      labelIcon={Clock}
+                      value={momentValue}
+                      onPick={(value) => changePick("hook_moment", value, { omitDefault: true, fallback: "" })}
+                      options={profileDetail ? momentOptions : undefined}
+                      refresh={{
+                        onRefresh: refreshMomentOptions,
+                        refreshing: momentRefreshing,
+                        refreshTestId: "hook-cta-moment-refresh",
+                      }}
                     />
                   </div>
                   <div className="space-y-2">
@@ -876,6 +960,11 @@ export default function HookCta() {
                 {directionRefreshError && (
                   <p role="alert" data-testid="hook-cta-direction-refresh-error" className="text-sm text-destructive-text">
                     {directionRefreshError}
+                  </p>
+                )}
+                {momentRefreshError && (
+                  <p role="alert" data-testid="hook-cta-moment-refresh-error" className="text-sm text-destructive-text">
+                    {momentRefreshError}
                   </p>
                 )}
               </div>

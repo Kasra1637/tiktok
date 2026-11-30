@@ -276,6 +276,14 @@ async def generate_hook_cta_hook(
         row.get("location"), row.get("visual_direction"))
     if not location:
         location = (hook.get("location") or "").strip()
+    # The Moment pick rides the scene beside the place and the
+    # wardrobe (Kasra's own idea, Nov 30 2026): the resolved pick —
+    # the stored line, or the profile's first standing moment when
+    # nothing is stored — is frozen here so the render states the
+    # situation the hook was written on. The same resolver steered
+    # the hook line itself inside generate_hook_line, so the scene
+    # and the line can never name different moments.
+    moment = ai_service.hook_moment_pick(row, profile)
     strategy = {
         "hook_concept": hook.get("hook_line") or "",
         "hook_promise": "",
@@ -308,6 +316,7 @@ async def generate_hook_cta_hook(
             ),
             "wardrobe": wardrobe,
             "props": "", "color_palette": "",
+            "moment": moment,
         },
         # The surface's only camera (ADR 0252), stated outright
         # rather than read from the row: a stored "fixed" must not
@@ -462,6 +471,16 @@ async def generate_hook_cta(
             scene["location"] = row_location
         if row_wardrobe:
             scene["wardrobe"] = row_wardrobe
+        # The moment rebinds on the same discipline (Nov 30 2026):
+        # the row's CURRENT pick, resolved against the profile as
+        # it stands, wins over the moment frozen into the strategy
+        # at hook generation — a re-pick after the hook was written
+        # is the moment that renders. Nothing resolving (a profile
+        # that records no moments) leaves the scene's moment as it
+        # stands, the wardrobe rule's shape.
+        row_moment = ai_service.hook_moment_pick(row, profile)
+        if row_moment:
+            scene["moment"] = row_moment
         strategy = {**strategy, "scene": scene}
 
     project = dict(row)

@@ -17400,7 +17400,7 @@ async function runHookCtaChecks() {
     }
   });
 
-  await check("HookSnap's direction groups are sliders too — Voice, Location and Wardrobe (Nov 27 2026)", async (ctx) => {
+  await check("HookSnap's direction groups are sliders too — Voice, Location, Moment and Wardrobe (Nov 27 2026; Moment Nov 30 2026)", async (ctx) => {
     // Kasra's order (Nov 27 2026): the direction trio wears the
     // same slider form as The hook's picks — Voice a slider
     // (two stops since the App's choice removal, Nov 28 2026 —
@@ -17416,8 +17416,15 @@ async function runHookCtaChecks() {
     // becomes its stops, asserted at this check's end beside
     // Create's wearing of the same sliders (the unified spread,
     // later Nov 27 2026).
+    // Nov 30 2026 (Kasra's own idea): the Moment pick joins the
+    // row beside Location as its OWN slider — the profile's
+    // recorded usage moments as full situation lines for stops,
+    // its New options link beside its label — so the row carries
+    // four sliders on the quad. Its pick behaviour (resting,
+    // saving, refreshing) is pinned by the Moment check below.
     const LOCATIONS = ["Location one", "Location two", "Location three", "Location four"];
     const WARDROBES = ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"];
+    const MOMENTS = ["Trying to sleep while thoughts race", "On the train home after a long shift", "At the desk, overwhelmed by the inbox", "Waking up with a tight chest"];
     const FRESH_LOCATIONS = ["Fresh place one", "Fresh place two", "Fresh place three", "Fresh place four"];
     const patches = [];
     let row = blankRow({ id: "hook-cta-1", visual_direction: "A calm studio setup" });
@@ -17425,6 +17432,7 @@ async function runHookCtaChecks() {
       ctx,
       {
         createHookCtaProject: async () => row,
+        getAppProfile: async () => ({ ...PROFILE, usage_moments: MOMENTS }),
         updateStudioProject: async (_id, patch) => {
           patches.push(patch);
           row = { ...row, ...patch };
@@ -17445,8 +17453,8 @@ async function runHookCtaChecks() {
         const card = ctx.container.querySelector('[data-testid="hook-cta-direction-card"]');
         if (!card) throw new Error("the direction card did not render");
         const sliders = card.querySelectorAll(".pick-slider");
-        if (sliders.length !== 3) {
-          throw new Error(`the direction trio carries ${sliders.length} sliders, not three`);
+        if (sliders.length !== 4) {
+          throw new Error(`the direction row carries ${sliders.length} sliders, not four (Voice, Location, Moment, Wardrobe)`);
         }
         // Voice: two stops (Nov 28 2026, the App's choice
         // removal), no pick lit on a fresh draft (ADR 0361), the
@@ -17489,10 +17497,13 @@ async function runHookCtaChecks() {
         if (card.querySelector('[data-testid="voice-mode-explain"]')) {
           throw new Error("an explainer line stands under Voice — Kasra ordered every toggle's explainer removed whole (Nov 27 2026)");
         }
-        // Location and Wardrobe: the four standing picks are the
-        // stops, and New options stands beside the label.
+        // Location, Moment and Wardrobe: the four standing picks
+        // are the stops, and New options stands beside the label.
+        // The Moment stops are the profile's own usage moments,
+        // whole situation lines — never shortened labels.
         for (const [testId, names] of [
           ["hook-cta-location-direction", ["Location one", "Location two", "Location three", "Location four"]],
+          ["hook-cta-moment", MOMENTS],
           ["hook-cta-wardrobe", ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"]],
         ]) {
           const group = card.querySelector(`[data-testid="${testId}"]`);
@@ -17506,6 +17517,9 @@ async function runHookCtaChecks() {
         }
         if (!card.querySelector('[data-testid="hook-cta-location-refresh"]')) {
           throw new Error("the Location New options link is gone from beside its label");
+        }
+        if (!card.querySelector('[data-testid="hook-cta-moment-refresh"]')) {
+          throw new Error("the Moment New options link is gone from beside its label");
         }
         if (!card.querySelector('[data-testid="hook-cta-wardrobe-refresh"]')) {
           throw new Error("the Wardrobe New options link is gone from beside its label");
@@ -17612,6 +17626,123 @@ async function runHookCtaChecks() {
       });
     } finally {
       global.__SMOKE_PARAMS = "";
+    }
+  });
+
+  await check("the Moment pick stands beside Location, rests on the first moment, saves and refreshes (Nov 30 2026)", async (ctx) => {
+    // Kasra's own idea (Nov 30 2026): HookSnap gains a Moment
+    // pick — the exact situation a user is in when they reach
+    // for the app, from the profile's own recorded usage
+    // moments. It is its OWN pick beside Location in the
+    // direction row (the row stands on the quad), never merged
+    // into Focus or any other toggle, and Create does not carry
+    // it. The pick rests on its first option (the left-default
+    // rule): a fresh draft names the profile's first moment
+    // under the track with its stop lit, before anything is
+    // stored — generation resolves the unset state the same way
+    // on the backend. Picking another stop autosaves
+    // hook_moment through the same debounced PATCH as every
+    // pick on the page and survives the settling; New options
+    // spends the direction refresh with field "moment", the
+    // fresh set becomes the stops with the standing pick kept
+    // at the front, and the face stays the slider throughout.
+    const MOMENTS = ["Trying to sleep while thoughts race", "On the train home after a long shift", "At the desk, overwhelmed by the inbox", "Waking up with a tight chest"];
+    const FRESH_MOMENTS = ["Lying awake replaying one hard conversation", "On the bus, dreading the day ahead", "In the shower, mind already racing", "At midnight, scrolling instead of sleeping"];
+    const patches = [];
+    const refreshCalls = [];
+    let row = blankRow({ id: "hook-cta-1" });
+    await inHookCta(
+      ctx,
+      {
+        createHookCtaProject: async () => row,
+        getAppProfile: async () => ({ ...PROFILE, usage_moments: MOMENTS }),
+        updateStudioProject: async (_id, patch) => {
+          patches.push(patch);
+          row = { ...row, ...patch };
+          return row;
+        },
+        getDirectionOptions: async () => ({
+          group: "default",
+          location: ["Location one", "Location two", "Location three", "Location four"],
+          wardrobe: ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"],
+          setting: [], lighting: [], voice: [], tone: [],
+        }),
+        refreshDirectionOptions: async (_id, payload) => {
+          refreshCalls.push(payload);
+          return { options: FRESH_MOMENTS };
+        },
+        getGenerations: async () => ({ generations: [] }),
+      },
+      "",
+      async () => {
+        const card = ctx.container.querySelector('[data-testid="hook-cta-direction-card"]');
+        if (!card) throw new Error("the direction card did not render");
+        const group = card.querySelector('[data-testid="hook-cta-moment"]');
+        if (!group || !group.querySelector(".pick-slider")) {
+          throw new Error("the Moment group carries no slider");
+        }
+        // Beside Location: in the row's order the Moment group
+        // stands after Location and before Wardrobe.
+        const locationGroup = card.querySelector('[data-testid="hook-cta-location-direction"]');
+        const wardrobeGroup = card.querySelector('[data-testid="hook-cta-wardrobe"]');
+        if (!(locationGroup.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+          throw new Error("the Moment group does not stand after Location in the direction row");
+        }
+        if (!(group.compareDocumentPosition(wardrobeGroup) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+          throw new Error("the Moment group does not stand before Wardrobe in the direction row");
+        }
+        // Resting on the first moment: its full line names the
+        // pick under the track, the knob rests on stop zero and
+        // the first stop stands lit — before any pick is stored.
+        const value = group.querySelector('[data-testid="hook-cta-moment-slider-value"]');
+        if (!value || value.textContent.trim() !== MOMENTS[0]) {
+          throw new Error(`the Moment slider names "${value?.textContent.trim()}" at rest, not the profile's first moment`);
+        }
+        const knob = group.querySelector('[data-testid="hook-cta-moment-slider-knob"]');
+        if (!knob || knob.getAttribute("aria-valuenow") !== "0") {
+          throw new Error("the Moment knob does not rest on the first stop");
+        }
+        const firstStop = group.querySelector(`[data-value="${MOMENTS[0]}"]`);
+        if (!firstStop || firstStop.getAttribute("aria-pressed") !== "true") {
+          throw new Error("the first moment does not stand picked at rest (the left-default rule)");
+        }
+        if (group.querySelector(".pick-slider-explain")) {
+          throw new Error("an explainer line stands under the Moment pick — every toggle's explainer is removed whole");
+        }
+        // Picking the second moment autosaves it as hook_moment
+        // and the pick survives the autosave settling.
+        await pickPairButton(ctx, "hook-cta-moment", MOMENTS[1]);
+        await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
+        if (!patches.some((patch) => patch.hook_moment === MOMENTS[1])) {
+          throw new Error(`picking the second moment saved ${JSON.stringify(patches)}, never hook_moment`);
+        }
+        const settledValue = group.querySelector('[data-testid="hook-cta-moment-slider-value"]');
+        if (!settledValue || settledValue.textContent.trim() !== MOMENTS[1]) {
+          throw new Error("the picked moment did not survive the autosave settling");
+        }
+        // New options: the refresh runs with field "moment",
+        // the fresh set becomes the stops with the standing
+        // pick kept at the front, and the face stays the slider.
+        await clickEl(ctx, card.querySelector('[data-testid="hook-cta-moment-refresh"]'));
+        await act(async () => {});
+        if (!refreshCalls.some((call) => call.field === "moment")) {
+          throw new Error(`the Moment refresh ran with ${JSON.stringify(refreshCalls)}, never field "moment"`);
+        }
+        if (!group.querySelector(".pick-slider")) {
+          throw new Error("after New options the Moment control is no longer the slider");
+        }
+        const stopsAfter = [...group.querySelectorAll("button[data-value]")].map((b) => b.dataset.value);
+        const expectedStops = [MOMENTS[1], FRESH_MOMENTS[0], FRESH_MOMENTS[1], FRESH_MOMENTS[2]];
+        if (JSON.stringify(stopsAfter) !== JSON.stringify(expectedStops)) {
+          throw new Error(`after New options the Moment stops are ${JSON.stringify(stopsAfter)}, not the fresh set behind the standing pick`);
+        }
+      }
+    );
+    // Create does not carry the pick: no Moment control and no
+    // hook_moment anywhere in the wizard page's source.
+    const createSource = fs.readFileSync(path.join(SRC, "pages", "CreateVideo.jsx"), "utf8");
+    if (createSource.includes("MomentSelect") || createSource.includes("hook_moment")) {
+      throw new Error("Create carries the Moment pick — it is HookSnap's alone");
     }
   });
 
@@ -20081,7 +20212,7 @@ async function runHookCtaChecks() {
     );
   });
 
-  await check("HookSnap's voice, place and wardrobe stand on one line, four stops until New options (ADR 0364, trio)", async (ctx) => {
+  await check("HookSnap's voice, place, moment and wardrobe stand on one line, four stops until New options (ADR 0364, trio; Moment Nov 30 2026)", async (ctx) => {
     // ADR 0364: the card takes Create's second pair — Location and
     // Wardrobe side by side, each heading wearing the GroupLabel
     // eyebrow with its own icon; the card subtitle and the
@@ -20104,6 +20235,16 @@ async function runHookCtaChecks() {
     // dividers between them; Voice is the first area, Location
     // the second, Wardrobe the third, and the plan-default line
     // stands under the row. Create's pairs are untouched.
+    // Nov 30 2026 (Kasra's own idea): the Moment pick joins the
+    // line beside Location as its own fourth area — the row
+    // stands on the trio's quad variant, the same divider
+    // mechanism at four areas; Voice is the first area, Location
+    // the second, Moment the third, Wardrobe the fourth. This
+    // check's mock carries no profile detail read, so the Moment
+    // group stands at its heading here; its slider, stops and
+    // saves are pinned by the Moment check and the direction
+    // sliders check. The ADR 0357 gate below still reads place
+    // and wardrobe alone — the Moment pick never gates the hook.
     const LOCATIONS = ["Location one", "Location two", "Location three", "Location four"];
     const WARDROBES = ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"];
     const FRESH_LOCATIONS = ["Fresh place one", "Fresh place two", "Fresh place three", "Fresh place four"];
@@ -20140,17 +20281,20 @@ async function runHookCtaChecks() {
         const trios = card.querySelectorAll(".section-trio");
         if (trios.length !== 1) throw new Error(`the direction card stands ${trios.length} section trios, not one (trio, Nov 27 2026)`);
         const cells = [...trios[0].children];
-        if (cells.length !== 3) throw new Error("the direction trio does not hold three areas");
+        if (cells.length !== 4) throw new Error("the direction row does not hold four areas (Nov 30 2026)");
         if (!cells[0].querySelector('[data-testid="voice-mode-talking"]')) {
-          throw new Error("the trio's first area is not Voice");
+          throw new Error("the row's first area is not Voice");
         }
         if (!cells[1].querySelector('[data-testid="hook-cta-location-direction"]')) {
-          throw new Error("the trio's second area is not Location");
+          throw new Error("the row's second area is not Location");
         }
-        if (!cells[2].querySelector('[data-testid="hook-cta-wardrobe"]')) {
-          throw new Error("the trio's third area is not Wardrobe");
+        if (!cells[2].querySelector('[data-testid="hook-cta-moment"]')) {
+          throw new Error("the row's third area is not Moment (Nov 30 2026)");
         }
-        for (const [cell, name] of [[cells[0], "Voice"], [cells[1], "Location"], [cells[2], "Wardrobe"]]) {
+        if (!cells[3].querySelector('[data-testid="hook-cta-wardrobe"]')) {
+          throw new Error("the row's fourth area is not Wardrobe");
+        }
+        for (const [cell, name] of [[cells[0], "Voice"], [cells[1], "Location"], [cells[2], "Moment"], [cells[3], "Wardrobe"]]) {
           const heading = [...cell.querySelectorAll(".eyebrow")].find((el) => el.textContent.trim() === name);
           if (!heading) throw new Error(`the ${name} heading does not wear the shared eyebrow face (ADR 0364)`);
           if (!heading.querySelector("svg")) throw new Error(`the ${name} heading carries no icon (ADR 0364)`);

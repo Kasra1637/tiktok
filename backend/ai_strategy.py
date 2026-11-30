@@ -108,6 +108,13 @@ STRATEGY_SCENE_FIELDS = (
     "camera_angle", "framing", "lighting", "location",
     "visual_style", "character_positioning", "wardrobe", "props",
     "color_palette",
+    # The HookSnap Moment pick (Kasra's own idea, Nov 30 2026): the
+    # picked situation rides the scene beside the place and the
+    # wardrobe, frozen at hook generation and rebound at submit —
+    # a field the schema drops would never reach the render
+    # prompt (the wardrobe precedent). Create strategies never set
+    # it; it normalizes to empty there and no Create seat reads it.
+    "moment",
 )
 STRATEGY_PERFORMANCE_FIELDS = ("movement", "voice_delivery")
 _STRATEGY_TEXT_LIMITS = {

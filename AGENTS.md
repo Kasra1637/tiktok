@@ -938,6 +938,36 @@ One render path, single-pass video generation via OpenRouter.
   recognizes from their own life, so a cold reader sees why
   the closing question is being asked. The 50–80 band, the
   closing question and the hashtag field stand as before.
+- Moment pick on HookSnap (Nov 30 2026, Kasra's own idea):
+  HookSnap gains a Moment pick — its own pick beside Location
+  in the direction row (the row stands on the quad variant
+  again), never merged into Focus or any toggle, and Create
+  does not carry it. Its options are the selected app's own
+  recorded usage moments (`profile_moment_options`: the
+  profile's order, blanks and repeats dropped, four standing),
+  shown as complete situation lines on the unified slider —
+  the Focus lines' pattern, never the direction labels'
+  25-character trim. It rides the project as `hook_moment`
+  (migration step 16), saved and cleared under the hook_focus
+  rule (an unresolvable line stores as cleared, never a 400),
+  and rests on the first standing moment: an unstored or
+  stale pick resolves to it at generation
+  (`hook_moment_pick`), the Focus heal's shape. New options
+  rides the direction refresh with field "moment" — its own
+  complete-situation prompt rule, no place filter on the
+  reply — and lives in page state merged with the standing
+  pick, like the direction refreshes. Steering runs at both
+  ends: the steering block names the picked moment as the
+  generation's situation, the coverage block and its judgment
+  state it as coverage by definition, the hook strategy's
+  scene freezes it beside the place and the wardrobe (a
+  STRATEGY_SCENE_FIELDS field, so it survives normalization),
+  the submit rebinds it from the row's current pick, and the
+  render prompt states it as an exact requirement at every
+  tier, counted in the fit floor with its length in
+  hook_extra. A pick test proves moment A and moment B each
+  change the draft prompt and the render prompt
+  (backend/test_hook_moment_pick.py).
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no

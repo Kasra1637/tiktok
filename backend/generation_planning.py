@@ -399,12 +399,13 @@ APP_NAME_PROMPT_CHARS = 60
 NATURAL_VARIABLE_SPACE = 2790
 
 
-def _hook_floor_extra(condensed: bool) -> int:
+def _hook_floor_extra(condensed: bool, with_moment: bool = False) -> int:
     """The hook surface's own fixed passages, in the form the budget
     selects: the physical opening (ADR 0250), the real scene (ADR
     0250), the scene motion (ADR 0352), the moving element
-    (Kasra's order, Nov 29 2026) and the exact-wardrobe statement
-    (Kasra's bug report, Nov 30 2026).
+    (Kasra's order, Nov 29 2026), the exact-wardrobe statement
+    (Kasra's bug report, Nov 30 2026) and — when the scene carries
+    one — the exact-moment statement (Kasra's own idea, Nov 30 2026).
 
     The measured floor constants are taken on an assembly with no
     surface marker, so none of these is inside them — yet on a
@@ -414,7 +415,17 @@ def _hook_floor_extra(condensed: bool) -> int:
     would divide by room this text already spent, and the 4,090 fit
     guarantee (ADR 0327) would rest on the retry loop alone. The
     passages resolve here, at call time, because they are defined
-    below this function in the module."""
+    below this function in the module.
+
+    The moment statement is counted only when it will render: a
+    scene with no moment spends nothing on it, and counting it
+    anyway measurably squeezed no-moment prompts at standing
+    budgets — at the silent render's pinned 6,800 the hook's
+    physical score clipped away. The wardrobe statement keeps its
+    unconditional count: a hook scene carries a wardrobe by
+    construction, frozen at generation."""
+    moment_full = len(_HOOK_MOMENT) if with_moment else 0
+    moment_condensed = len(_CONDENSED_HOOK_MOMENT) if with_moment else 0
     if condensed:
         return (
             len(_CONDENSED_HOOK_PHYSICAL_OPENING)
@@ -422,6 +433,7 @@ def _hook_floor_extra(condensed: bool) -> int:
             + len(_CONDENSED_HOOK_SCENE_MOTION)
             + len(_CONDENSED_HOOK_MOVING_ELEMENT)
             + len(_CONDENSED_HOOK_WARDROBE)
+            + moment_condensed
         )
     return (
         len(_HOOK_PHYSICAL_OPENING)
@@ -429,6 +441,7 @@ def _hook_floor_extra(condensed: bool) -> int:
         + len(_HOOK_SCENE_MOTION)
         + len(_HOOK_MOVING_ELEMENT)
         + len(_HOOK_WARDROBE)
+        + moment_full
     )
 
 
@@ -469,7 +482,9 @@ def _prompt_floors(strategy, condensed: bool, hook_surface: bool = False,
     else:
         floor = CONDENSED_PROMPT_FLOOR if condensed else FULL_PROMPT_FLOOR
     if hook_surface:
-        floor += _hook_floor_extra(condensed) + hook_extra
+        scene = (strategy or {}).get("scene") or {}
+        with_moment = bool(str(scene.get("moment") or "").strip())
+        floor += _hook_floor_extra(condensed, with_moment) + hook_extra
     if silent:
         floor += _silent_floor_extra(condensed)
     return floor
@@ -1467,6 +1482,42 @@ _CONDENSED_HOOK_WARDROBE = (
 _TIGHTEST_HOOK_WARDROBE = (
     "Wardrobe, exact: she wears {wardrobe} verbatim — colour "
     "words literal. This outfit only."
+)
+
+# The picked moment, stated as a hard requirement (Kasra's own
+# idea, Nov 30 2026): the Moment pick names the exact situation
+# the hook was written on — one of the app profile's recorded
+# usage moments — and the scene carries it beside the place and
+# the wardrobe, but a situation named in a scene the model weighs
+# can still drift into a generic one. This statement is the
+# requirement form of the same pick, standing on the hook surface
+# beside the exact-wardrobe statement: this one situation, lived
+# now, in the place and outfit already stated — her expression,
+# posture and hands belong to it. The assembler formats the
+# strategy scene's moment — the founder's current pick, rebound
+# at submit — into the {moment} slot; the fit floor counts the
+# template and the builder adds the line's own length on top,
+# exactly like the wardrobe name's slot.
+_HOOK_MOMENT = (
+    "THE MOMENT IS EXACT: this take happens inside one situation — "
+    "{moment}. She is living that moment as she speaks, in the "
+    "place above and the outfit above: her expression, her posture "
+    "and what her hands and body do all belong to it, and the "
+    "viewer recognizes the situation in the first second. Never a "
+    "different moment, never a generic one."
+)
+
+_CONDENSED_HOOK_MOMENT = (
+    "The moment is exact: she is living {moment} — that one "
+    "situation, in the place and outfit above; her expression, "
+    "posture and hands belong to it. Never a different moment."
+)
+
+# The tightest tier's form: the same requirement at its shortest —
+# the situation verbatim, this moment only.
+_TIGHTEST_HOOK_MOMENT = (
+    "The moment is exact: she is living {moment}. "
+    "Never a different moment."
 )
 
 # The App Profile's must_not_show list, turned into a prompt section.
@@ -2624,6 +2675,14 @@ def build_segment_prompt(
             ((strategy or {}).get("scene") or {}).get("wardrobe") or ""
         ).split()).strip()
         hook_extra += max(0, min(len(hook_wardrobe), 100) - len("{wardrobe}"))
+        # The exact-moment statement formats the scene's moment
+        # into its own slot the same way (Nov 30 2026): the picked
+        # situation's length beyond the template's slot is this
+        # build's fixed text, measured like the wardrobe name's.
+        hook_moment = " ".join(str(
+            ((strategy or {}).get("scene") or {}).get("moment") or ""
+        ).split()).strip()
+        hook_extra += max(0, min(len(hook_moment), 200) - len("{moment}"))
     scale = _budget_scale(budget, condensed, _prompt_floors(strategy, condensed, hook_surface, silent, hook_extra))
 
     # Protected values hold their full budget, so the scale is no longer a
@@ -3049,6 +3108,30 @@ def _assemble_prompt(
                 wardrobe_form = _HOOK_WARDROBE
             sections.append(
                 wardrobe_form.format(wardrobe=scene_wardrobe)
+            )
+
+    # The picked moment as a hard requirement, on the hook surface
+    # only (Kasra's own idea, Nov 30 2026): the situation the hook
+    # was written on, stated beside the exact place and the exact
+    # wardrobe it must agree with — this one moment, lived now,
+    # never a different or generic situation. The value is the
+    # strategy scene's moment, which the submit rebind keeps equal
+    # to the founder's current pick; it is clipped absolute, like
+    # the wardrobe, because a squeezed stub of a situation is a
+    # different situation.
+    if hook_surface:
+        scene_moment = _clip(
+            (strategy.get("scene") or {}).get("moment"), 200,
+            absolute=True)
+        if scene_moment:
+            if condensed and _PROMPT_TIGHTEST.get():
+                moment_form = _TIGHTEST_HOOK_MOMENT
+            elif condensed:
+                moment_form = _CONDENSED_HOOK_MOMENT
+            else:
+                moment_form = _HOOK_MOMENT
+            sections.append(
+                moment_form.format(moment=scene_moment)
             )
 
     brief = strategy_brief(strategy)

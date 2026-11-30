@@ -1316,6 +1316,29 @@ async def _migration_0015_project_hook_alternates(conn):
     await conn.commit()
 
 
+async def _migration_0016_project_hook_moment(conn):
+    """The HookSnap Moment pick (Kasra's own idea, Nov 30 2026):
+    the exact situation a potential user is in when they reach for
+    the app — one of the profile's own recorded usage_moments,
+    picked on HookSnap beside Location so the moment is guaranteed
+    to steer the hook and show in the render, instead of riding
+    the profile as ambient facts alone. The pick rides its own
+    column (hook_moment) beside hook_focus (step 11), stored
+    verbatim. Nullable with no default: rows from before this
+    step, and every wizard row, carry no pick, and generation
+    resolves the unset state to the profile's first standing
+    moment rather than inventing a stored value. Added only when
+    missing, so a database that already has it passes through
+    untouched."""
+    cursor = await conn.execute("PRAGMA table_info(studio_projects)")
+    cols = {row[1] for row in await cursor.fetchall()}
+    if "hook_moment" not in cols:
+        await conn.execute(
+            "ALTER TABLE studio_projects ADD COLUMN hook_moment TEXT"
+        )
+    await conn.commit()
+
+
 MIGRATION_STEPS = (
     (2, "jobs queue for post-render persistence", _migration_0002_jobs),
     (3, "whole-video verdicts with frozen bundles", _migration_0003_video_verdicts),
@@ -1331,6 +1354,7 @@ MIGRATION_STEPS = (
     (13, "project stored craft report", _migration_0013_project_quality_report),
     (14, "generation wardrobe", _migration_0014_generation_wardrobe),
     (15, "project hook alternates", _migration_0015_project_hook_alternates),
+    (16, "project hook moment", _migration_0016_project_hook_moment),
 )
 
 

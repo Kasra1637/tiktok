@@ -338,6 +338,13 @@ STUDIO_EDITABLE_FIELDS = STUDIO_TEXT_FIELDS + (
     # beside it: a closed pick ("action", "feeling" or "reaction"),
     # validated in the update path, steering the next hook only.
     "hook_opening",
+    # The Moment pick (Kasra's own idea, Nov 30 2026): one of the
+    # app profile's own recorded usage_moments, stored verbatim
+    # like hook_focus beside it (migration step 16). Deliberately
+    # NOT a studio text field: the pick steers the next hook and
+    # its render's scene, and never moves the words already
+    # written.
+    "hook_moment",
     # `cover_text` is editable but deliberately NOT a studio text field:
     # it is post copy drafted with the plan (ADR 0145), not plan content,
     # so editing it writes the column without marking the plan changed
@@ -419,6 +426,10 @@ class UpdateStudioProjectRequest(BaseModel):
     # The Opening pick (Nov 27 2026): the app's choice, an action, or
     # a feeling — validated in the update path like the shape above.
     hook_opening: Optional[str] = None
+    # The Moment pick (Nov 30 2026): one of the app profile's own
+    # usage_moments — membership-validated in the update path like
+    # the focus above; empty clears the pick.
+    hook_moment: Optional[str] = None
     # The cover text (ADR 0145): post copy drafted with the plan. It is
     # editable like the plan's words, but it is not plan content — the
     # update path writes it without a version bump or a stale strategy.
