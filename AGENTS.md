@@ -968,6 +968,20 @@ One render path, single-pass video generation via OpenRouter.
   hook_extra. A pick test proves moment A and moment B each
   change the draft prompt and the render prompt
   (backend/test_hook_moment_pick.py).
+- Assets bulk delete (Nov 30 2026, Kasra's order): the
+  standalone Assets page gains select mode — a Select button
+  turns on a checkbox on every tile (photos and videos alike),
+  a tile click ticks it, and one Delete selected removes the
+  ticked items after one confirm that names the count and
+  states it cannot be undone. The embedded presenter sections
+  and the library picker carry no select mode. Backend:
+  POST /assets/bulk-delete loops single delete's own helper
+  (`_delete_one_asset`, factored out of the DELETE endpoint
+  unchanged), so ownership, the in-use rule (use never blocks;
+  the per-item answer carries the usage count) and file
+  cleanup (row, local file, R2 object) match item for item;
+  one bad id fails that item alone with single delete's
+  reason, and an empty selection is refused whole.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no

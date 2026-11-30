@@ -29270,6 +29270,145 @@ async function runDemoCtaChecks() {
     );
   });
 
+  await check("Assets select mode bulk deletes the ticked items after one confirm", async (ctx) => {
+    // Kasra's order (Nov 30 2026): the grid stays clean until Select is
+    // tapped; select mode turns on a checkbox on every tile, photos and
+    // videos alike; one Delete selected removes the ticked items after
+    // ONE confirm that names the count; Cancel leaves everything alone.
+    const AssetLibrary = load("pages/AssetLibrary.jsx").default;
+    const stamp = new Date().toISOString();
+    let bulkCalls = [];
+    await withApi(
+      {
+        getAppProfiles: async () => ({ profiles: [PROFILE] }),
+        getAssets: async () => ({
+          assets: [
+            { id: "a1", kind: "character_reference", status: "active", rights_confirmed: true, label: "Founder photo", created_at: stamp, used_in: [] },
+            { id: "a2", kind: "character_reference", status: "active", rights_confirmed: true, label: "Group shot", created_at: stamp, used_in: [] },
+            { id: "a3", kind: "screen_recording", status: "active", rights_confirmed: true, name: "demo-clip.mp4", duration_seconds: 12, created_at: stamp, used_in: [] },
+          ],
+        }),
+        bulkDeleteAssets: async (ids) => {
+          bulkCalls.push(ids);
+          return {
+            deleted: ids,
+            failed: [],
+            results: ids.map((id) => ({ id, deleted: true, usage_count: 0, note: null })),
+          };
+        },
+      },
+      async () => {
+        await mount(AssetLibrary, { profileId: "p1" })(ctx);
+        const doc = ctx.container.ownerDocument;
+        doc.querySelectorAll('[data-testid="bulk-delete-dialog"]').forEach((n) => n.remove());
+        const boxes = () => ctx.container.querySelectorAll('[data-testid="asset-select-checkbox"]');
+        if (boxes().length !== 0) throw new Error("checkboxes stand on the grid before Select is tapped");
+        const selectButton = ctx.container.querySelector('[data-testid="asset-select-toggle"]');
+        if (!selectButton) throw new Error("the Assets page has no Select button");
+        await clickEl(ctx, selectButton, "the Select button does nothing");
+        if (boxes().length !== 3) throw new Error(`select mode shows ${boxes().length} checkboxes, not one per tile`);
+        const deleteSelected = () => ctx.container.querySelector('[data-testid="asset-bulk-delete"]');
+        if (!deleteSelected()) throw new Error("select mode has no Delete selected action");
+        if (!deleteSelected().disabled) throw new Error("Delete selected stands enabled with nothing ticked");
+        // Cancel exits with nothing deleted and the grid back to clean.
+        const firstBox = ctx.container.querySelector('[data-testid="asset-select-checkbox"][data-asset-id="a1"]');
+        if (!firstBox) throw new Error("the photo tile carries no checkbox in select mode");
+        await clickEl(ctx, firstBox, "the photo checkbox does not tick");
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="asset-select-cancel"]'), "select mode has no Cancel");
+        if (boxes().length !== 0) throw new Error("Cancel did not leave select mode");
+        if (bulkCalls.length !== 0) throw new Error("Cancel still deleted");
+        // Back in: tick one tile by its checkbox, one by clicking the tile.
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="asset-select-toggle"]'), "Select does not re-enter select mode");
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="asset-select-checkbox"][data-asset-id="a1"]'), "the photo checkbox does not tick");
+        const clipRow = [...ctx.container.querySelectorAll("div")].find(
+          (d) => d.className.includes("inset-panel") && (d.textContent || "").includes("demo-clip.mp4")
+        );
+        if (!clipRow) throw new Error("the clip tile is missing in select mode");
+        await clickEl(ctx, clipRow, "clicking the clip tile does not tick it");
+        const count = ctx.container.querySelector('[data-testid="asset-select-count"]');
+        if (!count || !count.textContent.includes("2 of 3 selected")) {
+          throw new Error(`the selected count reads ${count ? JSON.stringify(count.textContent) : "nothing"}, not 2 of 3 selected`);
+        }
+        if (deleteSelected().disabled) throw new Error("Delete selected stays disabled with two ticked");
+        // The one confirm names the count and the consequence, and
+        // opening it deletes nothing.
+        await clickEl(ctx, deleteSelected(), "Delete selected does nothing");
+        await new Promise((r) => setTimeout(r, 150));
+        const dialog = doc.querySelector('[data-testid="bulk-delete-dialog"]');
+        if (!dialog) throw new Error("the bulk delete confirm did not open");
+        if (!dialog.textContent.includes("Delete 2 items?")) {
+          throw new Error(`the confirm does not name the count: ${dialog.textContent}`);
+        }
+        if (!dialog.textContent.includes("cannot be undone")) {
+          throw new Error("the confirm does not say the delete cannot be undone");
+        }
+        if (bulkCalls.length !== 0) throw new Error("opening the confirm still deleted");
+        const confirm = dialog.querySelector('[data-testid="bulk-delete-confirm"]');
+        if (!confirm) throw new Error("the bulk confirm carries no confirm button");
+        await clickEl(ctx, confirm, "the bulk confirm button does nothing");
+        await new Promise((r) => setTimeout(r, 150));
+        if (bulkCalls.length !== 1) throw new Error(`confirming made ${bulkCalls.length} bulk calls, not one`);
+        if ([...bulkCalls[0]].sort().join(",") !== "a1,a3") {
+          throw new Error(`the bulk call carried ${JSON.stringify(bulkCalls[0])}, not the two ticked ids`);
+        }
+        const text = ctx.container.textContent || "";
+        if (text.includes("Founder photo") || text.includes("demo-clip.mp4")) {
+          throw new Error("the deleted tiles still stand in the grid");
+        }
+        if (!text.includes("Group shot")) throw new Error("the unticked tile left the grid");
+        if (boxes().length !== 0) throw new Error("select mode stands after a finished bulk delete");
+      }
+    );
+  });
+
+  await check("Assets bulk delete keeps the items that fail and names why", async (ctx) => {
+    const AssetLibrary = load("pages/AssetLibrary.jsx").default;
+    const stamp = new Date().toISOString();
+    await withApi(
+      {
+        getAppProfiles: async () => ({ profiles: [PROFILE] }),
+        getAssets: async () => ({
+          assets: [
+            { id: "a1", kind: "character_reference", status: "active", rights_confirmed: true, label: "Founder photo", created_at: stamp, used_in: [] },
+            { id: "a2", kind: "character_reference", status: "active", rights_confirmed: true, label: "Group shot", created_at: stamp, used_in: [] },
+          ],
+        }),
+        bulkDeleteAssets: async () => ({
+          deleted: ["a1"],
+          failed: [{ id: "a2", reason: "Asset not found" }],
+          results: [
+            { id: "a1", deleted: true, usage_count: 0, note: null },
+            { id: "a2", deleted: false, reason: "Asset not found" },
+          ],
+        }),
+      },
+      async () => {
+        await mount(AssetLibrary, { profileId: "p1" })(ctx);
+        const doc = ctx.container.ownerDocument;
+        doc.querySelectorAll('[data-testid="bulk-delete-dialog"]').forEach((n) => n.remove());
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="asset-select-toggle"]'), "no Select button");
+        for (const id of ["a1", "a2"]) {
+          await clickEl(ctx, ctx.container.querySelector(`[data-testid="asset-select-checkbox"][data-asset-id="${id}"]`), `no checkbox for ${id}`);
+        }
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="asset-bulk-delete"]'), "no Delete selected action");
+        await new Promise((r) => setTimeout(r, 150));
+        const dialog = doc.querySelector('[data-testid="bulk-delete-dialog"]');
+        if (!dialog) throw new Error("the bulk delete confirm did not open");
+        await clickEl(ctx, dialog.querySelector('[data-testid="bulk-delete-confirm"]'), "the bulk confirm button does nothing");
+        await new Promise((r) => setTimeout(r, 150));
+        const text = ctx.container.textContent || "";
+        if (text.includes("Founder photo")) throw new Error("the deleted tile still stands after a partial failure");
+        if (!text.includes("Group shot")) throw new Error("the failed tile left the grid");
+        if (!text.includes("1 item could not be deleted")) {
+          throw new Error("a partial failure names no count of what could not be deleted");
+        }
+        if (!text.includes("Asset not found")) {
+          throw new Error("a partial failure does not say why in plain terms");
+        }
+      }
+    );
+  });
+
   await check("Asset Library names a failed assets fetch and retries it", async (ctx) => {
     const AssetLibrary = load("pages/AssetLibrary.jsx").default;
     let fail = true;

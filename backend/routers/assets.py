@@ -33,7 +33,7 @@ import pipeline
 import storage_service
 import template_library
 from auth import get_current_user_id
-from models import AttachAssetRequest, UpdateAssetRequest, now_iso
+from models import AttachAssetRequest, BulkDeleteAssetsRequest, UpdateAssetRequest, now_iso
 
 logger = logging.getLogger(__name__)
 
@@ -463,8 +463,13 @@ async def update_asset(
     return _public_asset(await _cfg("_fetch_one")("SELECT * FROM assets WHERE id = ?", (asset_id,)))
 
 
-@router.delete("/assets/{asset_id}")
-async def delete_asset(asset_id: str, user_id: str = Depends(get_current_user_id)):
+async def _delete_one_asset(asset_id: str, user_id: str) -> dict:
+    """Single delete's whole behaviour, shared by the bulk endpoint:
+    the row goes, the local file goes when it sits inside the assets
+    dir, the R2 object goes with it, and a project that referenced the
+    asset is neither rewritten nor a blocker — the answer reports how
+    many projects still reference it. A missing asset, or one owned by
+    someone else, is the same 404 single delete raises."""
     row = await _cfg("_fetch_one")(
         "SELECT * FROM assets WHERE id = ? AND user_id = ?", (asset_id, user_id)
     )
@@ -496,6 +501,51 @@ async def delete_asset(asset_id: str, user_id: str = Depends(get_current_user_id
             if still_used else None
         ),
     }
+
+
+@router.delete("/assets/{asset_id}")
+async def delete_asset(asset_id: str, user_id: str = Depends(get_current_user_id)):
+    return await _delete_one_asset(asset_id, user_id)
+
+
+@router.post("/assets/bulk-delete")
+async def bulk_delete_assets(
+    payload: BulkDeleteAssetsRequest, user_id: str = Depends(get_current_user_id)
+):
+    """
+    Delete several of the caller's own assets in one call — the Assets
+    page's select mode. Every id runs through single delete's helper,
+    so ownership, the in-use rule and file cleanup are identical item
+    for item; one bad id fails that item alone, with single delete's
+    own reason, and never blocks the rest. An empty selection is
+    refused whole, before anything is touched.
+    """
+    ids = list(dict.fromkeys(
+        str(raw).strip() for raw in payload.asset_ids if str(raw or "").strip()
+    ))
+    if not ids:
+        raise HTTPException(
+            status_code=400, detail="Select at least one asset to delete."
+        )
+    deleted: list = []
+    failed: list = []
+    results: list = []
+    for asset_id in ids:
+        try:
+            outcome = await _delete_one_asset(asset_id, user_id)
+        except HTTPException as exc:
+            reason = str(exc.detail)
+            failed.append({"id": asset_id, "reason": reason})
+            results.append({"id": asset_id, "deleted": False, "reason": reason})
+        else:
+            deleted.append(asset_id)
+            results.append({
+                "id": asset_id,
+                "deleted": True,
+                "usage_count": outcome["usage_count"],
+                "note": outcome["note"],
+            })
+    return {"deleted": deleted, "failed": failed, "results": results}
 
 
 @router.post("/studio/projects/{project_id}/assets", status_code=201)

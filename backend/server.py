@@ -172,6 +172,7 @@ from routers.assets import (
     _asset_dir, _ensure_asset_file,
     ASSET_MAX_BYTES, ASSET_MEDIA_TYPES, ASSET_ALLOWED_EXT, ASSET_AUDIO_ROLES,
     list_assets, get_asset_usage, upload_asset, update_asset, delete_asset,
+    bulk_delete_assets,
     attach_asset_to_project, detach_asset_from_project,
 )
 api_router.include_router(assets_router)

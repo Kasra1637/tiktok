@@ -594,6 +594,14 @@ class UpdateAssetRequest(BaseModel):
     status: Optional[str] = None
 
 
+class BulkDeleteAssetsRequest(BaseModel):
+    """Delete several library assets in one call (the Assets page's
+    select mode). Each id is deleted by single delete's own helper, so
+    ownership, in-use reporting and file cleanup match it item for item;
+    the answer reports per item rather than failing the batch."""
+    asset_ids: List[str] = []
+
+
 class AttachAssetRequest(BaseModel):
     """Attach an existing library asset to a studio project, with timing."""
     asset_id: str

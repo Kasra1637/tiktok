@@ -16,6 +16,8 @@ import { resolveActiveProfileId, profileLabel, partitionProfiles } from "../lib/
 import { readCurrentAppId, rememberCurrentAppId } from "../lib/currentApp";
 import { useTourEligibility } from "../components/onboarding/OnboardingProvider";
 import { DeleteAssetConfirmDialog } from "../components/studio/DeleteAssetConfirmDialog";
+import { BulkDeleteConfirmDialog } from "../components/studio/BulkDeleteConfirmDialog";
+import { Checkbox } from "../components/ui/checkbox";
 import {
   Images, AlertTriangle, Upload, Trash2, Archive, ArchiveRestore,
   ShieldCheck, Paperclip, UserRound, Music, Link2, Check, ImageOff, X, Info,
@@ -178,6 +180,13 @@ function AssetRow({
   busy,
   highlight = false,
   uploadWarning = "",
+  // Select mode (the standalone page only): the row carries a checkbox
+  // and a click anywhere on the tile ticks it. The row's own controls
+  // keep their jobs — the click handler below ignores any click that
+  // lands on a control, so Delete, Archive and the rest never tick.
+  selectable = false,
+  selected = false,
+  onToggleSelect,
 }) {
   const isVideo = isVideoAsset(asset);
   const isAudio = asset.kind === "audio";
@@ -200,10 +209,29 @@ function AssetRow({
   const slotHeldByAnother = attachDisabled && !busy && asset.kind === "character_reference";
   return (
     <div
-      className={`${flat ? "" : "inset-panel "}space-y-2${highlight ? " ring-2 ring-[color:var(--brand-indigo)]/40" : ""}`}
+      className={`${flat ? "" : "inset-panel "}space-y-2${highlight || selected ? " ring-2 ring-[color:var(--brand-indigo)]/40" : ""}`}
       data-new-upload={highlight ? "true" : undefined}
+      data-selected={selected ? "true" : undefined}
+      onClick={
+        selectable
+          ? (e) => {
+              if (e.target.closest("button, a, input, audio, video, [role='checkbox']")) return;
+              onToggleSelect?.(asset);
+            }
+          : undefined
+      }
     >
       <div className="flex items-center gap-3">
+        {selectable && (
+          <Checkbox
+            checked={selected}
+            onCheckedChange={() => onToggleSelect?.(asset)}
+            aria-label={`Select ${asset.label || asset.name || "asset"}`}
+            data-testid="asset-select-checkbox"
+            data-asset-id={asset.id}
+            className="h-5 w-5"
+          />
+        )}
         <AssetThumb asset={asset} isVideo={isVideo} isAudio={isAudio} onRefresh={onRefresh} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -599,6 +627,48 @@ export default function AssetLibrary({
     deleteConfirmResolveRef.current?.(false);
     deleteConfirmResolveRef.current = null;
   }, []);
+  // Bulk delete (Kasra's order, Nov 30 2026): select mode exists only
+  // on the standalone page. The grid stays clean until Select is
+  // tapped; in the mode every tile carries a checkbox, and one Delete
+  // selected removes the ticked items after one confirm that names
+  // the count — the same promise-and-dialog pattern as single delete
+  // above. Selection is page-local state: leaving the page drops it.
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [bulkConfirm, setBulkConfirm] = useState(null);
+  const bulkConfirmResolveRef = useRef(null);
+  const settleBulkConfirm = (answer) => {
+    const resolve = bulkConfirmResolveRef.current;
+    bulkConfirmResolveRef.current = null;
+    setBulkConfirm(null);
+    resolve?.(answer);
+  };
+  useEffect(() => () => {
+    bulkConfirmResolveRef.current?.(false);
+    bulkConfirmResolveRef.current = null;
+  }, []);
+  // A reload can retire rows (an archive toggle, a profile switch), so
+  // the selection keeps only ids the current list still holds.
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (!prev.size) return prev;
+      const alive = new Set(assets.map((a) => a.id));
+      const next = new Set([...prev].filter((id) => alive.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [assets]);
+  const exitSelectMode = useCallback(() => {
+    setSelectMode(false);
+    setSelectedIds(new Set());
+  }, []);
+  const toggleSelected = useCallback((asset) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(asset.id)) next.delete(asset.id);
+      else next.add(asset.id);
+      return next;
+    });
+  }, []);
   const [label, setLabel] = useState("");
   const [includeArchived, setIncludeArchived] = useState(false);
   // Standalone only: the library reads like History, so it searches like it.
@@ -744,6 +814,7 @@ export default function AssetLibrary({
     setAssets([]);
     setError(null);
     setNotice(null);
+    exitSelectMode();
     rememberCurrentAppId(nextId);
     setRememberedId(nextId);
     setSearchParams(nextId ? { profile: nextId } : {}, { replace: true });
@@ -898,6 +969,53 @@ export default function AssetLibrary({
       // list happens to land (Nov 28 2026 — the same first-click
       // rule as the rest of this section's actions).
       await load();
+      onChanged?.();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    const picked = assets.filter((a) => selectedIds.has(a.id));
+    if (!picked.length) return;
+    // The one confirm names the count, like the order settled: how
+    // many items, that it cannot be undone, and — when some picked
+    // items are in use — the consequence single delete's dialog
+    // states for one. Cancelling deletes nothing.
+    const usedCount = picked.filter((a) => (a.used_in || []).length > 0).length;
+    const confirmed = await new Promise((resolve) => {
+      bulkConfirmResolveRef.current = resolve;
+      setBulkConfirm({ count: picked.length, usedCount });
+    });
+    if (!confirmed) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await api.bulkDeleteAssets(picked.map((a) => a.id));
+      const deletedIds = new Set(result?.deleted || []);
+      const failed = result?.failed || [];
+      // The answer is the truth, applied directly: deleted tiles
+      // leave, failed ones stay, exactly as the endpoint reports.
+      if (deletedIds.size) {
+        setAssets((current) => current.filter((a) => !deletedIds.has(a.id)));
+      }
+      const referenced = (result?.results || [])
+        .filter((r) => r.deleted && r.usage_count)
+        .reduce((sum, r) => sum + r.usage_count, 0);
+      if (referenced) {
+        setNotice(`${referenced} project(s) still reference the deleted items.`);
+      }
+      if (failed.length) {
+        const reasons = [...new Set(failed.map((f) => f.reason).filter(Boolean))];
+        setError(
+          `${failed.length} item${failed.length === 1 ? "" : "s"} could not be deleted` +
+            (reasons.length ? `: ${reasons.join("; ")}` : ".")
+        );
+      }
+      exitSelectMode();
       onChanged?.();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -1210,9 +1328,49 @@ export default function AssetLibrary({
       {/* The count heads the list it counts, not the upload card. */}
       {!embedded && !loading && !error && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm text-muted-foreground" role="status">
-            {assets.length} asset{assets.length === 1 ? "" : "s"}
-          </span>
+          {selectMode ? (
+            <span className="text-sm text-muted-foreground" role="status" data-testid="asset-select-count">
+              {selectedIds.size} of {assets.length} selected
+            </span>
+          ) : (
+            <span className="text-sm text-muted-foreground" role="status">
+              {assets.length} asset{assets.length === 1 ? "" : "s"}
+            </span>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {selectMode ? (
+              <>
+                <Button
+                  variant="accent"
+                  size="sm"
+                  disabled={busy || selectedIds.size === 0}
+                  busy={busy}
+                  onClick={handleBulkDelete}
+                  data-testid="asset-bulk-delete"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Delete selected
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={exitSelectMode}
+                  data-testid="asset-select-cancel"
+                >
+                  Cancel
+                </Button>
+              </>
+            ) : (
+              assets.length > 0 && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setSelectMode(true)}
+                  data-testid="asset-select-toggle"
+                >
+                  Select
+                </Button>
+              )
+            )}
           <Button
             variant="secondary"
             size="sm"
@@ -1222,6 +1380,7 @@ export default function AssetLibrary({
             <Paperclip className="h-3.5 w-3.5" />
             {includeArchived ? "Hide archived" : "Show archived"}
           </Button>
+          </div>
         </div>
       )}
 
@@ -1268,6 +1427,9 @@ export default function AssetLibrary({
               busy={busy}
               highlight={a.id === lastUploadedId}
               uploadWarning={uploadWarnings[a.id] || ""}
+              selectable={selectMode}
+              selected={selectedIds.has(a.id)}
+              onToggleSelect={toggleSelected}
             />
           )}
         />
@@ -1277,6 +1439,11 @@ export default function AssetLibrary({
         confirm={deleteConfirm}
         onCancel={() => settleDeleteConfirm(false)}
         onConfirm={() => settleDeleteConfirm(true)}
+      />
+      <BulkDeleteConfirmDialog
+        confirm={bulkConfirm}
+        onCancel={() => settleBulkConfirm(false)}
+        onConfirm={() => settleBulkConfirm(true)}
       />
     </PageFrame>
   );
