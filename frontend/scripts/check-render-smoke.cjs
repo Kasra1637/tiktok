@@ -13081,6 +13081,57 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     }
   });
 
+  // Kasra's order (Nov 29 2026): no mix of square and rounded — every
+  // button carries the same rounded shape, and sections share it.
+  // The family (design_guidelines.md, Radii): buttons on rounded-xl
+  // (12px — the shared Button's base; its sm size wears rounded-lg,
+  // which tailwind.config maps to the same --radius), sections and
+  // cards on rounded-2xl (16px, owned by `.surface` in index.css),
+  // asides and rows on rounded-xl, pills on rounded-full. The audit
+  // behind this round walked every raw <button>, the shared Button,
+  // the surface system and every bordered box in src: the app
+  // already stands on that family everywhere but one seat — the
+  // marketing FinalCta panel stood at rounded-3xl (24px), a radius
+  // no guideline names. Pinned so the family holds: the Button's
+  // radii, the .surface radius, SectionCard's radius, the FinalCta
+  // panel on rounded-2xl, and no rounded-3xl standing anywhere.
+  await check("buttons and sections share one rounded family (Nov 29 2026)", async () => {
+    const read = (p) => fs.readFileSync(path.join(SRC, p), "utf8");
+    const buttonSrc = read("components/ui/button.jsx");
+    if (!/btn-studio[^"]*rounded-xl/.test(buttonSrc)) {
+      throw new Error("the shared Button's base lost its rounded-xl button radius");
+    }
+    if (/rounded-(none|sm|md|3xl)/.test(buttonSrc)) {
+      throw new Error("the shared Button carries an off-family radius");
+    }
+    const css = read("index.css");
+    if (!/\.surface,\s*\.surface-solid \{[^}]*border-radius: 1rem;/.test(css)) {
+      throw new Error(".surface lost its 16px section radius in index.css");
+    }
+    if (!/\.inset-panel \{[^}]*border-radius: 0\.75rem;/.test(css)) {
+      throw new Error(".inset-panel lost its 12px aside radius in index.css");
+    }
+    const sectionCardSrc = read("components/SectionCard.jsx");
+    if (!sectionCardSrc.includes('"rounded-2xl"')) {
+      throw new Error("SectionCard no longer stands on the rounded-2xl section radius");
+    }
+    const marketing = read("components/Marketing.jsx");
+    if (!/border-gradient relative rounded-2xl/.test(marketing) || !/surface-glass relative overflow-hidden rounded-2xl/.test(marketing)) {
+      throw new Error("the FinalCta panel is not on the 16px section radius (rounded-2xl)");
+    }
+    const walk = (dir) =>
+      fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const full = path.join(dir, entry.name);
+        return entry.isDirectory() ? walk(full) : [full];
+      });
+    for (const file of walk(SRC)) {
+      if (!/\.(jsx|js)$/.test(file)) continue;
+      if (fs.readFileSync(file, "utf8").includes("rounded-3xl")) {
+        throw new Error(`${path.relative(SRC, file)} carries rounded-3xl — off the rounded family`);
+      }
+    }
+  });
+
   for (const authState of ["signed-out", "signed-in", "no-auth"]) {
     await check(`Landing actions work in ${authState} mode`, async (ctx) => {
       // Marketing.jsx is cleared too: it re-exports the header/CTA that read

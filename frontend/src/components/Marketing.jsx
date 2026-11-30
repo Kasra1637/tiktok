@@ -107,8 +107,8 @@ export function MarketingHeader({ navLabel, links }) {
 export function FinalCta({ testId, secondary = false }) {
   return (
     <section className="relative z-10 mx-auto max-w-4xl px-5 pb-24" data-testid={testId}>
-      <div className="border-gradient relative rounded-3xl p-[1px]">
-        <div className="surface-glass relative overflow-hidden rounded-3xl px-6 py-12 text-center sm:px-12 sm:py-16">
+      <div className="border-gradient relative rounded-2xl p-[1px]">
+        <div className="surface-glass relative overflow-hidden rounded-2xl px-6 py-12 text-center sm:px-12 sm:py-16">
           <div className="spotlight-indigo absolute inset-0" aria-hidden="true" />
           <div className="relative">
             <EyebrowPill strong>

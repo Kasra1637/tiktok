@@ -722,6 +722,17 @@ One render path, single-pass video generation via OpenRouter.
   behave the same on hover. The scratch side's flat
   rest face and the HookForge side's gradient
   hairline wrapper stand — hover behavior only.
+- One rounded family (Nov 29 2026, Kasra's order):
+  buttons and sections share one rounded-corner
+  system — buttons on the shared Button's rounded-xl
+  (12px; the sm size's rounded-lg is the same
+  --radius), sections on the `.surface` 16px
+  (rounded-2xl), asides on 12px, pills full-round.
+  The audit found the app already standing on that
+  family everywhere but one seat: the marketing
+  FinalCta panel's rounded-3xl (24px) now stands at
+  rounded-2xl like every other section. Shape only;
+  the smoke suite pins the family.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no
