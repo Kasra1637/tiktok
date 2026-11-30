@@ -47,7 +47,7 @@ export default function LineRewriteAction({
         // stands as an icon + text link, not a pill. The suggestion's
         // own Accept/Dismiss actions below keep their buttons.
         <button type="button"
-          className="inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50"
+          className={`inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50${busy ? " text-link-busy" : ""}`}
           onClick={suggest}
           disabled={busy || disabled || !projectId || !String(line || "").trim()}
           aria-busy={busy || undefined}

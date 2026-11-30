@@ -1715,6 +1715,32 @@ async def _submit_generation(
                                  for k in ("hook_promise", "hook_concept")),
             )
             render_plan["location"] = place_only
+        if (project.get("surface") or "") == "hook_cta" and not str(
+            render_plan.get("location") or ""
+        ).strip():
+            # A hook render must state its place (Kasra's order,
+            # Nov 29 2026): the plan copy can reach this seat with
+            # no place at all — the row's pair emptied under the
+            # save mirror and the uncross above found none — while
+            # the guarded strategy's scene still carries the place
+            # the hook generation built it from. That place is the
+            # render's last carrier: the prompt's WHERE line and
+            # its scenery statement take it from there rather than
+            # assembling a hook with no place named. Hook surface
+            # only; a Create plan's Location already governs its
+            # prompt, and an empty one is its own standing state.
+            _scene = (
+                strategy.get("scene")
+                if isinstance(strategy.get("scene"), dict) else {}
+            )
+            _scene_place, _scene_moved = scene_consistency.split_location(
+                str(_scene.get("location") or "")
+            )
+            _scene_place, _scene_objects = (
+                scene_consistency.strip_location_objects(_scene_place)
+            )
+            if _scene_place and scene_consistency.names_place(_scene_place):
+                render_plan["location"] = _scene_place
     # The one model has one prompt ceiling: HeyGen Video's 4,090 (ADR 0327).
     # The builder scales every field budget to fit it rather than cutting
     # the finished tail, and its tightest tier trims the direction's own

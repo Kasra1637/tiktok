@@ -19,6 +19,7 @@ app (prices, ratings, interface text) must come from verified facts or
 stay out of frame.
 """
 from contextvars import ContextVar
+import random
 import re
 from typing import Optional
 
@@ -180,6 +181,14 @@ _PROMPT_TIGHTEST: ContextVar = ContextVar("hookforge_prompt_tightest", default=F
 # was hanging on the speech and improvised. Default False, so every
 # caller that passes no mode builds the talking prompt it always built.
 _PROMPT_SILENT: ContextVar = ContextVar("hookforge_prompt_silent", default=False)
+
+# The HookSnap starting shot for THIS generation (Kasra's order, Nov 29
+# 2026). build_segment_prompt rolls the generation's opening angle once
+# and sets the framed shot here, so every fit attempt assembles the
+# same opening — one generation, one angle — while the next generation
+# rolls its own. Empty off the hook surface and on a fixed hook
+# strategy, where the assembler falls back to starting_shot as before.
+_PROMPT_HOOK_FRAMING: ContextVar = ContextVar("hookforge_prompt_hook_framing", default="")
 
 # Any ceiling under this renders with the condensed instructions.
 #
@@ -431,14 +440,22 @@ def _silent_floor_extra(condensed: bool) -> int:
 
 
 def _prompt_floors(strategy, condensed: bool, hook_surface: bool = False,
-                   silent: bool = False) -> int:
-    """The measured fixed-text floor for this render's camera (ADR 0255)."""
+                   silent: bool = False, hook_extra: int = 0) -> int:
+    """The measured fixed-text floor for this render's camera (ADR 0255).
+
+    `hook_extra` is the hook build's own variable-length fixed text,
+    measured by build_segment_prompt for this generation: the rolled
+    starting shot's length beyond the shared selfie framing the
+    measured constants already carry, plus the selected place's name
+    beyond the scenery template's slot. It defaults to zero, so a
+    caller that builds no hook framing measures exactly as before.
+    """
     if str((strategy or {}).get("camera_setup") or "handheld") == "fixed":
         floor = FIXED_CONDENSED_PROMPT_FLOOR if condensed else FIXED_FULL_PROMPT_FLOOR
     else:
         floor = CONDENSED_PROMPT_FLOOR if condensed else FULL_PROMPT_FLOOR
     if hook_surface:
-        floor += _hook_floor_extra(condensed)
+        floor += _hook_floor_extra(condensed) + hook_extra
     if silent:
         floor += _silent_floor_extra(condensed)
     return floor
@@ -649,7 +666,8 @@ _CONDENSED_SILENT_PERFORMANCE = (
 
 _TIGHTEST_SILENT_PERFORMANCE = (
     "SILENT PERFORMANCE: no voice, no lip movement — the presenter "
-    "does not speak or mouth the words, mouth closed and still. The "
+    "does not speak or mouth the words; the mouth stays closed and "
+    "still. The "
     "words are the moment lived, acted via gesture, posture and "
     "expression; every beat happens in silence. Never picks up, "
     "holds, raises or films with a phone, whole clip: already a "
@@ -735,6 +753,99 @@ HANDHELD_SELFIE_FRAMING = (
 )
 
 SELFIE_STARTING_SHOT = HANDHELD_SELFIE_FRAMING
+
+# HookSnap's opening angles (Kasra's order, Nov 29 2026): the shared
+# framing above locks every selfie render straight-on, and his live
+# hooks all opened on the same locked first frame. On the hook
+# surface alone the lock is reversed for the OPENING beat: each
+# generation rolls one of these five natural selfie starts — the
+# ways a real person actually begins a selfie video — and opens on
+# it. Straight-on stands as one option of five, never the default.
+# The angle governs the opening beat only; she turns in and delivers
+# the line to camera, landing close as the hook's own camera move
+# already rules. Create keeps the shared framing verbatim.
+HOOK_OPENING_ANGLES = (
+    "three-quarter left",
+    "three-quarter right",
+    "chin turned, eyes back",
+    "just looked up",
+    "straight-on",
+)
+
+_HOOK_OPENING_ANGLE_PHRASES = {
+    "three-quarter left": (
+        "she opens turned three-quarter to her left, face angled "
+        "partly away from the lens, then turns to face the camera"
+    ),
+    "three-quarter right": (
+        "she opens turned three-quarter to her right, face angled "
+        "partly away from the lens, then turns to face the camera"
+    ),
+    "chin turned, eyes back": (
+        "she opens with her chin turned to one side, eyes looking "
+        "back into the lens, then turns to face the camera"
+    ),
+    "just looked up": (
+        "she opens with her head tilted down, eyes just lifting "
+        "into the lens, as if she has only just looked up at the "
+        "camera"
+    ),
+    "straight-on": "she opens facing the lens straight-on",
+}
+
+
+def pick_hook_opening_angle() -> str:
+    """One generation's opening angle, rolled fresh at build time.
+
+    A true random choice per generation — never derived from the
+    project, the row, or anything stable — so consecutive renders
+    of one project open differently, the way consecutive takes do.
+    """
+    return random.choice(HOOK_OPENING_ANGLES)
+
+
+def hook_starting_shot(angle: str, condensed: bool = False) -> str:
+    """The HookSnap starting shot: the rolled opening angle, held a
+    bit further back (Kasra's orders, Nov 29 2026).
+
+    The distance moves on this surface only: the delivered hooks
+    kept landing as tight head-and-shoulders close-ups — bare
+    shoulders, face filling the frame, no place visible — which
+    defeated both the angle and the background. So the shot states
+    the further-back distance plainly (about a metre and a half)
+    and names the tight close-up as what to avoid, while every
+    standing constraint of the shared framing stands: waist up,
+    full head and all hair with headroom, room at the sides, no
+    crop, no distortion, subtle sway. And it carries
+    no straight-on lock and no no-3/4 ban: a prompt that opens
+    three-quarter is told one framing, not two.
+
+    The condensed form drops the frame sentence's gesture-room and
+    crop clauses only: at that tier the hook's own camera move and
+    final beat already carry the crop rule ("Never crop the head
+    or hair" stands in both), and the physical opening carries
+    the hands-in-frame gesture rule — the same redundancy rule
+    every condensed twin in this file follows.
+    """
+    phrase = _HOOK_OPENING_ANGLE_PHRASES.get(angle) or (
+        _HOOK_OPENING_ANGLE_PHRASES["straight-on"])
+    frame = (
+        "Frame waist up, full head and all her hair in frame with "
+        "clear headroom above the hair. "
+        if condensed else
+        "Frame waist up, full head and all her hair in frame with "
+        "clear headroom above the hair, room at the sides for hand "
+        "gestures; never crop the hair, forehead or chin. "
+    )
+    return (
+        "HANDHELD SELFIE: held at arm's length, a little further "
+        "out — about a metre and a half away, eye-level. "
+        f"The opening: {phrase}. "
+        + frame +
+        "Her face must not fill the frame — no tight head-and-"
+        "shoulders close-up. Natural facial proportions, no "
+        "wide-angle distortion. Very subtle handheld sway."
+    )
 
 # The fixed shot as it stood before the set-down (ADR 0216, reversed by
 # ADR 0219): the phone rests on a shelf or tripod and the presenter is
@@ -1182,20 +1293,33 @@ _HOOK_PHYSICAL_OPENING = (
 
 _CONDENSED_HOOK_PHYSICAL_OPENING = (
     "This hook opens on its physical gesture: hands and body perform the "
-    "story's central action, waist-up, already mid-gesture in frame one. "
+    "story's central action, waist-up, mid-gesture in frame one. "
     "A face-only change does not open this hook."
 )
 
+# The scenery statement names the place itself (Kasra's order, Nov 29
+# 2026, strengthening ADR 0250): not "the location above" but the exact
+# place the founder selected, rendered as its own real setting — its
+# real features and furnishings — always shown. A generic backdrop, a
+# blank wall, or a different place are each named as failures beside
+# the no-background one. The assembler formats the selected location
+# into the {location} slot; the fit floor counts the template and the
+# builder adds the name's own length on top (see build_segment_prompt).
 _HOOK_REAL_SCENE = (
-    "THE PLACE MUST BE IN FRAME: the location above renders as a real scene "
-    "behind the presenter — its surfaces, objects and light present and "
-    "readable for the whole take, the presenter inside the place, not pasted "
-    "in front of nothing. A plain, empty or white background is a failed render."
+    "THE PLACE MUST BE IN FRAME: {location} — that exact place, "
+    "rendered as its own real setting around and behind the "
+    "presenter, with its real features and furnishings readable "
+    "for the whole take; the presenter inside the place, not "
+    "pasted in front of nothing. Never a generic backdrop, "
+    "never a blank or empty wall, never a different place. A "
+    "plain, empty or white background is a failed render."
 )
 
 _CONDENSED_HOOK_REAL_SCENE = (
-    "The location renders as a real scene behind the presenter for the whole "
-    "take; a plain or white backdrop is a failed render."
+    "{location} — that exact place — is its own real setting "
+    "behind the presenter, its real features and furnishings in "
+    "frame; never a different place. A plain or white backdrop "
+    "is a failed render."
 )
 
 # ADR 0352: a present scene can still be a frozen one. The real-scene
@@ -1215,7 +1339,7 @@ _HOOK_SCENE_MOTION = (
 
 _CONDENSED_HOOK_SCENE_MOTION = (
     "The scene stays alive behind the presenter — light shifting, a curtain "
-    "stirring — subtle and secondary; a frozen room is a failed render."
+    "stirring — subtle, secondary; a frozen room is a failed render."
 )
 
 # The App Profile's must_not_show list, turned into a prompt section.
@@ -2341,7 +2465,29 @@ def build_segment_prompt(
     # A hook-surface render carries its own fixed passages (ADRs
     # 0250/0352); its floor counts them (see _hook_floor_extra).
     hook_surface = str((plan or {}).get("surface") or "") == "hook_cta"
-    scale = _budget_scale(budget, condensed, _prompt_floors(strategy, condensed, hook_surface, silent))
+    # This generation's opening angle, rolled ONCE here (Kasra's
+    # order, Nov 29 2026): every fit attempt below assembles the
+    # same framed shot from the contextvar, so one generation opens
+    # on one angle and the next generation rolls its own. A fixed
+    # hook strategy — production hooks are handheld by rule, but
+    # the builder honours the strategy it is handed — keeps the
+    # fixed shot and rolls nothing. The shot's length beyond the
+    # shared framing, and the selected place's name beyond the
+    # scenery template's slot, are this build's own fixed text:
+    # both are measured into the floor so the fit arithmetic prices
+    # them like the passages in _hook_floor_extra.
+    hook_framing = ""
+    hook_extra = 0
+    if hook_surface and str((strategy or {}).get("camera_setup") or "handheld") != "fixed":
+        hook_framing = hook_starting_shot(
+            pick_hook_opening_angle(), condensed)
+        hook_extra += len(hook_framing) - len(SELFIE_STARTING_SHOT)
+        hook_place = " ".join(str(
+            (plan or {}).get("location")
+            or (plan or {}).get("visual_direction") or ""
+        ).split()).strip()
+        hook_extra += max(0, min(len(hook_place), 160) - len("{location}"))
+    scale = _budget_scale(budget, condensed, _prompt_floors(strategy, condensed, hook_surface, silent, hook_extra))
 
     # Protected values hold their full budget, so the scale is no longer a
     # reliable predictor of the assembled length and can undershoot on a very
@@ -2356,9 +2502,11 @@ def build_segment_prompt(
         token3 = _PROMPT_PROTECT.set(attempt == 0)
         token4 = _PROMPT_SCRIPT_SACRED.set(bool(script_sacred))
         token5 = _PROMPT_SILENT.set(bool(silent))
+        token_hf = _PROMPT_HOOK_FRAMING.set(hook_framing)
         try:
             prompt = _assemble_prompt(strategy, profile, template, duration, assets, plan)
         finally:
+            _PROMPT_HOOK_FRAMING.reset(token_hf)
             _PROMPT_SILENT.reset(token5)
             _PROMPT_SCRIPT_SACRED.reset(token4)
             _PROMPT_PROTECT.reset(token3)
@@ -2380,7 +2528,7 @@ def build_segment_prompt(
         # pass inside.
         if scale <= MIN_SCALE:
             break
-        fixed = _prompt_floors(strategy, condensed, hook_surface, silent)
+        fixed = _prompt_floors(strategy, condensed, hook_surface, silent, hook_extra)
         variable = max(1, len(prompt) - fixed)
         room = budget - fixed
         if room <= 0:
@@ -2404,7 +2552,7 @@ def build_segment_prompt(
     # ceiling becomes a guarantee rather than a hope that every value reaching
     # the prompt happens to be clipped.
     if budget and len(prompt) > budget:
-        fixed = _prompt_floors(strategy, condensed, hook_surface, silent)
+        fixed = _prompt_floors(strategy, condensed, hook_surface, silent, hook_extra)
         variable = max(1, len(prompt) - fixed)
         room = budget - fixed
         # Walk the scale down and MEASURE, rather than predicting one value and
@@ -2452,10 +2600,12 @@ def build_segment_prompt(
             token3 = _PROMPT_PROTECT.set(False)
             token4 = _PROMPT_SCRIPT_SACRED.set(bool(script_sacred))
             token5 = _PROMPT_SILENT.set(bool(silent))
+            token_hf = _PROMPT_HOOK_FRAMING.set(hook_framing)
             try:
                 prompt = _assemble_prompt(
                     strategy, profile, template, duration, assets, plan)
             finally:
+                _PROMPT_HOOK_FRAMING.reset(token_hf)
                 _PROMPT_SILENT.reset(token5)
                 _PROMPT_SCRIPT_SACRED.reset(token4)
                 _PROMPT_PROTECT.reset(token3)
@@ -2485,10 +2635,12 @@ def build_segment_prompt(
             token4 = _PROMPT_SCRIPT_SACRED.set(bool(script_sacred))
             token5 = _PROMPT_TIGHTEST.set(True)
             token6 = _PROMPT_SILENT.set(bool(silent))
+            token_hf = _PROMPT_HOOK_FRAMING.set(hook_framing)
             try:
                 prompt = _assemble_prompt(
                     strategy, profile, template, duration, assets, plan)
             finally:
+                _PROMPT_HOOK_FRAMING.reset(token_hf)
                 _PROMPT_SILENT.reset(token6)
                 _PROMPT_TIGHTEST.reset(token5)
                 _PROMPT_SCRIPT_SACRED.reset(token4)
@@ -2585,11 +2737,23 @@ def _assemble_prompt(
     # The requirement the beats below have to satisfy. Placed ahead of them, so
     # the model reads it as the standard for what follows rather than as another
     # fact about the video.
+    # A condensed hook build carries the tightest opening text: the
+    # two clauses it drops ("follow the score"; the closing question)
+    # are the ones the hook's own sections and heading already carry,
+    # as the tightest tier's own note records — and the room is what
+    # lets the hook's framing and scenery statements stand whole at
+    # this ceiling (Kasra's orders, Nov 29 2026). Create's condensed
+    # opening is unchanged.
+    hook_surface = str(plan.get("surface") or "") == "hook_cta"
     sections.append(
         _TIGHTEST_OPENING_SILENT
         if silent and _PROMPT_TIGHTEST.get() and condensed else
         _TIGHTEST_OPENING
         if _PROMPT_TIGHTEST.get() and condensed else
+        _TIGHTEST_OPENING_SILENT
+        if silent and condensed and hook_surface else
+        _TIGHTEST_OPENING
+        if condensed and hook_surface else
         _CONDENSED_OPENING_SILENT
         if silent and condensed else
         _CONDENSED_OPENING if condensed else
@@ -2672,8 +2836,15 @@ def _assemble_prompt(
     # older strategy's room text can no longer compete with it.
     # `visual_direction` is the legacy mirror for rows written before the
     # rename, so it is read as a fallback.
+    #
+    # The clip is absolute, like the lock's own location field: the place
+    # is founder-picked and short, and a squeezed stub ("A", "Garden") is
+    # a different place — the scenery statement below formats this same
+    # value, so the name the WHERE line states is the name that renders
+    # (Kasra's order, Nov 29 2026: the exact selected place, always).
     location = _clip(
-        plan.get("location") or plan.get("visual_direction"), 160, protect=True
+        plan.get("location") or plan.get("visual_direction"), 160,
+        absolute=True
     )
     if location:
         # The tightest tier shortens the label (ADR 0327): the scene lock
@@ -2688,10 +2859,15 @@ def _assemble_prompt(
         # A hook render must actually show its place (ADR 0250):
         # Kasra's live hook rendered on a plain white backdrop
         # despite a chosen location, so the requirement is stated
-        # as a defect to avoid, beside the place it governs.
+        # as a defect to avoid, beside the place it governs. The
+        # statement names the place itself (Kasra's order, Nov 29
+        # 2026): the exact selected location, rendered as its own
+        # real setting — never a generic backdrop, a blank wall,
+        # or a different place.
         if str(plan.get("surface") or "") == "hook_cta":
             sections.append(
-                _CONDENSED_HOOK_REAL_SCENE if condensed else _HOOK_REAL_SCENE
+                (_CONDENSED_HOOK_REAL_SCENE if condensed else _HOOK_REAL_SCENE)
+                .format(location=location)
             )
             # And the scene must move, not merely be present (ADR
             # 0352): subtle, secondary motion behind the presenter
@@ -2812,7 +2988,21 @@ def _assemble_prompt(
     # After the sections it governs and before the general look, which is where
     # the opening-interrupt directive sits for the same reason: the model reads a
     # standard immediately before the material it is a standard for.
-    sections.append(starting_shot(strategy.get("camera_setup"), silent=silent))
+    # The starting shot. A hook render carries its own (Kasra's
+    # order, Nov 29 2026): the generation's rolled opening angle at
+    # the further-back distance, framed by build_segment_prompt and
+    # read from the contextvar — or rolled here when an assembly
+    # runs outside that wrapper. A fixed hook strategy keeps the
+    # fixed shot, exactly as its camera move below does. Every
+    # other surface takes the shared starting shot, verbatim.
+    if str(plan.get("surface") or "") == "hook_cta" and not fixed:
+        sections.append(
+            _PROMPT_HOOK_FRAMING.get()
+            or hook_starting_shot(
+                pick_hook_opening_angle(), _PROMPT_CONDENSED.get())
+        )
+    else:
+        sections.append(starting_shot(strategy.get("camera_setup"), silent=silent))
     sections.append(camera_move_section(
         strategy, hook_seconds, condensed,
         hook_surface=str(plan.get("surface") or "") == "hook_cta",

@@ -803,6 +803,45 @@ One render path, single-pass video generation via OpenRouter.
   `direction_options_for_profile`): home-only wardrobe drops
   only when every offered location classifies outdoor, and
   never if dropping would empty the list.
+- Text links pulse while their process runs (Nov 29 2026,
+  Kasra's order, the first mockup version after he reversed
+  a slower/softer variant): every text-based button that
+  runs a process wears the one shared `.text-link-busy`
+  pulse (index.css: `text-link-pulse`, 1.6s ease-in-out,
+  dipping to opacity 0.35, no-preference gate) while its
+  own busy state stands, and stands still the moment the
+  output lands. Wired at the shared seats: the ADR 0382
+  regenerate links (angles, Shuffle, templates, plan),
+  the post kit's Regenerate, HookSnap's Generate a new
+  hook, the Focus refresh's two faces (New options and
+  Buffet) in HookPicksControl, the DirectionSelect refresh
+  (Location and Wardrobe, both pages), the rewrite
+  triggers (Suggest a clearer hook, Remake the script)
+  and the shared Button's link face on its busy prop.
+  Filled buttons keep their sweep; navigation-only links
+  get nothing; the seats are disabled while they run, so
+  reduced motion leaves a steady disabled opacity.
+- HookSnap opening angle, accurate background, further-back
+  framing (Nov 29 2026, Kasra's orders): every HookSnap
+  generation rolls one of five natural selfie opening angles
+  at random (three-quarter left/right, chin turned with eyes
+  back, just looked up, straight-on as one of five) in
+  `generation_planning.pick_hook_opening_angle`, rolled once
+  per build and carried to the starting-shot seat; the shared
+  selfie framing — and every Create prompt — is unchanged.
+  The hook framing holds the camera a little further out
+  (about a metre and a half) and names the tight
+  head-and-shoulders close-up as what to avoid; its condensed
+  form drops the gesture-room/crop clauses the camera move
+  and final beat already carry. The scenery statement names
+  the exact selected place as its own real setting, and the
+  assembler's Location clip is absolute so the place stands
+  whole at every tier; a render whose plan copy lost its
+  place takes the guarded strategy scene's place at submit.
+  A condensed hook build carries the tightest opening text
+  (its two dropped clauses are the ones the hook's sections
+  and heading already carry), which is the room that lets
+  the new statements stand whole under the 4,090 ceiling.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no

@@ -2415,7 +2415,7 @@ export default function CreateVideo() {
                   {profileId && objective && (
                     <button
                       type="button"
-                      className="inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50"
+                      className={`inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50${tailoring ? " text-link-busy" : ""}`}
                       onClick={() => runTailoring(true)}
                       disabled={tailoring}
                       aria-busy={tailoring || undefined}
@@ -2737,7 +2737,7 @@ export default function CreateVideo() {
                     runs. */}
                 <button
                   type="button"
-                  className={`inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50${planEmpty && !busy ? " generate-invite" : ""}`}
+                  className={`inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50${planEmpty && !busy ? " generate-invite" : ""}${busy ? " text-link-busy" : ""}`}
                   disabled={busy}
                   aria-busy={busy || undefined}
                   onClick={confirmRegeneratePlan}

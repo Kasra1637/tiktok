@@ -458,7 +458,7 @@ export default function HookPicksControl({
               onClick={onRefreshFocus}
               disabled={disabled || focusRefreshing}
               data-testid={`${testId}-focus-refresh`}
-              className="shrink-0 text-sm text-muted-foreground underline disabled:opacity-50"
+              className={`shrink-0 text-sm text-muted-foreground underline disabled:opacity-50${focusRefreshing ? " text-link-busy" : ""}`}
             >
               {focusRefreshing ? "Finding new options…" : "New options"}
             </button>
@@ -470,7 +470,7 @@ export default function HookPicksControl({
             // spot beside the Focus label, same staging.
             <button
               type="button"
-              className="inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50"
+              className={`inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50${focusRefreshing ? " text-link-busy" : ""}`}
               onClick={onRefreshFocus}
               disabled={disabled || focusRefreshing}
               aria-busy={focusRefreshing || undefined}

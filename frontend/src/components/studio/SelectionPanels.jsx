@@ -683,7 +683,7 @@ export function AngleSelector({
         {angles.length > 0 && !(landingGate && !showAngles) && (
           <button
             type="button"
-            className="inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50"
+            className={`inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50${generating ? " text-link-busy" : ""}`}
             onClick={onRegenerate}
             disabled={generating}
             aria-busy={generating || undefined}
@@ -1032,7 +1032,7 @@ export function AngleGoalPicker({
               {onRegenerate && revealed && featured.length > 0 && (
                 <button
                   type="button"
-                  className="inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50"
+                  className={`inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50${regenerating ? " text-link-busy" : ""}`}
                   onClick={onRegenerate}
                   disabled={regenerating}
                   aria-busy={regenerating || undefined}

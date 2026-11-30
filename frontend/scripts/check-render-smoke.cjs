@@ -2288,6 +2288,183 @@ async function main() {
         }
       });
 
+      await check("text links pulse softly while their own process runs (Kasra's order, Nov 29 2026)", async (ctx) => {
+        // Kasra's order (Nov 29 2026, approved from a mockup — he
+        // asked for a slower/softer variant, approved it, then
+        // reversed: "Make the first version"): every text-based
+        // button that runs a process wears ONE shared soft flash
+        // while its own process is in flight — a gentle opacity
+        // pulse on a 1.6s cycle dipping to ~0.35 — and stands
+        // still the moment the output lands. Navigation-only
+        // links start no process and get nothing; filled buttons
+        // keep their own busy faces. Reduced motion stills the
+        // pulse (the app's pattern: the animation stands only
+        // under no-preference, and the seats' disabled face holds
+        // a steady reduced opacity instead).
+        const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
+        const kfAt = css.indexOf("@keyframes text-link-pulse");
+        if (kfAt < 0) throw new Error("index.css carries no text-link-pulse keyframes");
+        if (!css.slice(kfAt, kfAt + 400).includes("opacity: 0.35")) {
+          throw new Error("the text link pulse does not dip to 0.35 opacity");
+        }
+        const clsAt = css.indexOf(".text-link-busy");
+        if (clsAt < 0) throw new Error("index.css carries no .text-link-busy class");
+        if (!css.slice(Math.max(0, clsAt - 200), clsAt).includes("prefers-reduced-motion: no-preference")) {
+          throw new Error("the text link pulse is not stilled under reduced motion");
+        }
+        if (!css.slice(clsAt, clsAt + 200).includes("animation: text-link-pulse 1.6s ease-in-out infinite")) {
+          throw new Error("the text link pulse does not run the shared 1.6s cycle");
+        }
+        // Source leg: every seat of the family keys the shared
+        // class on its own busy state — the ADR 0382 text links,
+        // the direction refresh (one shared component serves
+        // Location and Wardrobe on both pages), the rewrite
+        // assists' shared trigger, the picks control's two
+        // refresh faces, and the shared Button's link face.
+        const seats = [
+          ["components/studio/SelectionPanels.jsx", 2],
+          ["components/PostKitSection.jsx", 1],
+          ["pages/CreateVideo.jsx", 2],
+          ["pages/HookCta.jsx", 1],
+          ["components/studio/HookPicksControl.jsx", 2],
+          ["components/studio/ReviewPanels.jsx", 1],
+          ["components/studio/LineRewriteAction.jsx", 1],
+          ["components/ui/button.jsx", 1],
+        ];
+        for (const [rel, min] of seats) {
+          const source = fs.readFileSync(path.join(SRC, rel), "utf8");
+          const count = source.split("text-link-busy").length - 1;
+          if (count < min) {
+            throw new Error(`${rel} wires the busy pulse at ${count} seat(s), expected at least ${min}`);
+          }
+        }
+        // The shared Button's link face pulses on its busy prop;
+        // its filled faces never take the class — their busy
+        // sweep is theirs alone.
+        const { Button } = load("components/ui/button.jsx");
+        await mount(Button, { busy: true, variant: "link", children: "Regenerate" })(ctx);
+        const busyLink = ctx.container.querySelector("button");
+        if (!busyLink || !busyLink.classList.contains("text-link-busy")) {
+          throw new Error("a busy link-variant Button wears no pulse");
+        }
+        await mount(Button, { variant: "link", children: "Regenerate" })(ctx);
+        const idleLink = ctx.container.querySelector("button");
+        if (!idleLink || idleLink.classList.contains("text-link-busy")) {
+          throw new Error("an idle link-variant Button wears the pulse at rest");
+        }
+        await mount(Button, { busy: true, variant: "accent", children: "Generate" })(ctx);
+        const busyFilled = ctx.container.querySelector("button");
+        if (!busyFilled || busyFilled.classList.contains("text-link-busy")) {
+          throw new Error("a busy filled Button took the text link pulse");
+        }
+        // The Buffet face of the shared picks control (its
+        // HookSnap twin wears the New options link face, pinned
+        // on the page in the Hook + CTA checks): busy carries
+        // the class, rest does not.
+        const HookPicksControl = load("components/studio/HookPicksControl.jsx").default;
+        const picksProps = {
+          focusOptions: ["Clearing the day's thoughts out loud", "Fall asleep without replaying the day"],
+          focus: "", tone: "catchy", shape: "statement", opening: "action",
+          onFocusChange: () => {}, onToneChange: () => {}, onShapeChange: () => {}, onOpeningChange: () => {},
+          onRefreshFocus: () => {}, hasHook: true,
+        };
+        await mount(HookPicksControl, { ...picksProps, focusRefreshing: true })(ctx);
+        const busyBuffet = ctx.container.querySelector('[data-testid="hook-picks-focus-refresh"]');
+        if (!busyBuffet || !(busyBuffet.textContent || "").includes("Buffet")) {
+          throw new Error("the Buffet face did not render on the picks control");
+        }
+        if (!busyBuffet.classList.contains("text-link-busy")) {
+          throw new Error("the Buffet wears no pulse while the outcome refresh runs");
+        }
+        await mount(HookPicksControl, { ...picksProps, focusRefreshing: false })(ctx);
+        const idleBuffet = ctx.container.querySelector('[data-testid="hook-picks-focus-refresh"]');
+        if (!idleBuffet || idleBuffet.classList.contains("text-link-busy")) {
+          throw new Error("the Buffet wears the pulse at rest");
+        }
+        // Remake the script (the rewrite assists' shared
+        // trigger): no pulse at rest; the trigger pulses while
+        // the rewrite call is gated open; when the suggestion
+        // lands the trigger leaves, and the pulse with it.
+        let releaseRewrite;
+        const rewriteGate = new Promise((resolve) => { releaseRewrite = resolve; });
+        await withApi(
+          { rewriteLine: () => rewriteGate },
+          async () => {
+            const LineRewriteAction = load("components/studio/LineRewriteAction.jsx").default;
+            await mount(LineRewriteAction, {
+              projectId: "p1",
+              line: "I try to clear my head before bed.",
+              role: "script",
+              onAccept: () => {},
+              testIdPrefix: "script-rewrite",
+              buttonLabel: "Remake the script",
+              busyLabel: "Remaking the script",
+            })(ctx);
+            const trigger = ctx.container.querySelector('[data-testid="script-rewrite-button"]');
+            if (!trigger) throw new Error("the Remake the script trigger did not render");
+            if (trigger.classList.contains("text-link-busy")) {
+              throw new Error("the Remake the script trigger wears the pulse at rest");
+            }
+            await clickEl(ctx, trigger);
+            const busyTrigger = ctx.container.querySelector('[data-testid="script-rewrite-button"]');
+            if (!busyTrigger || !busyTrigger.classList.contains("text-link-busy")) {
+              throw new Error("the Remake the script trigger wears no pulse while the rewrite runs");
+            }
+            await act(async () => { releaseRewrite({ line: "I clear my head before bed." }); });
+            await act(async () => {});
+            if (!ctx.container.querySelector('[data-testid="script-rewrite-suggestion"]')) {
+              throw new Error("the rewrite suggestion never landed");
+            }
+          }
+        );
+        // Shuffle on Create: the class rides the link only
+        // while its own reshuffle is in flight.
+        const SIX = ANGLE_GOALS.problem_solution;
+        let releaseShuffle;
+        const shuffleGate = new Promise((resolve) => { releaseShuffle = resolve; });
+        await withApi(
+          {
+            getContentAngles: async () => ({
+              angles: [{ ...ANGLE, goal_variant: 0, goal_suggestions: [...SIX] }],
+              objective_evidence: {},
+            }),
+            regenerateContentAngles: async () => ({
+              angles: [{ ...ANGLE, goal_variant: 0, goal_suggestions: [...SIX] }],
+              objective_evidence: {},
+            }),
+            regenerateContentAngleGoals: () => shuffleGate,
+          },
+          async () => {
+            global.__SMOKE_PARAMS = "";
+            try {
+              await mount(CreateVideo, {})(ctx);
+              await openStep(ctx, "Audience & template");
+              await passAngleGate(ctx);
+              await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-option-a1"]'), "no angle row to pick");
+              await passGoalGate(ctx);
+              const restLink = ctx.container.querySelector('[data-testid="regenerate-goals-button"]');
+              if (!restLink) throw new Error("the Shuffle link did not render");
+              if (restLink.classList.contains("text-link-busy")) {
+                throw new Error("the Shuffle link wears the pulse at rest");
+              }
+              await clickEl(ctx, restLink);
+              const busyShuffle = ctx.container.querySelector('[data-testid="regenerate-goals-button"]');
+              if (!busyShuffle || !busyShuffle.classList.contains("text-link-busy")) {
+                throw new Error("the Shuffle link wears no pulse while goals reshuffle");
+              }
+              await act(async () => { releaseShuffle({ goal_variant: 1, suggestions: [...SIX].reverse() }); });
+              await act(async () => {});
+              const settled = ctx.container.querySelector('[data-testid="regenerate-goals-button"]');
+              if (!settled || settled.classList.contains("text-link-busy")) {
+                throw new Error("the Shuffle link still wears the pulse after the reshuffle landed");
+              }
+            } finally {
+              global.__SMOKE_PARAMS = "";
+            }
+          }
+        );
+      });
+
       await check("Review's angle gate names the angle in its own words", async (ctx) => {
         // ADR 0229: Review carries no angle redirect at all — the gate is
         // a sentence in the panel's own words naming the step that holds
@@ -16319,6 +16496,64 @@ async function runHookCtaChecks() {
         if (area.querySelector('[data-testid="hook-rewrite-button"]')) {
           throw new Error("Suggest a clearer hook still stands inside the spoken line area");
         }
+      }
+    );
+  });
+
+  await check("HookSnap's text links pulse while their own process runs (Kasra's order, Nov 29 2026)", async (ctx) => {
+    // The page-level half of the shared text-link pulse (the
+    // stylesheet and the family's other seats are pinned in the
+    // Create checks): Generate a new hook, the Focus New options
+    // link and the Location New options link each wear
+    // .text-link-busy only while their own call is in flight —
+    // never at rest, never after the output lands, and never on
+    // a sibling's flight. Wardrobe's New options rides the same
+    // shared DirectionSelect refresh as Location's.
+    let releaseHook;
+    let releaseFocus;
+    let releaseDirection;
+    const hookGate = new Promise((resolve) => { releaseHook = resolve; });
+    const focusGate = new Promise((resolve) => { releaseFocus = resolve; });
+    const directionGate = new Promise((resolve) => { releaseDirection = resolve; });
+    await inHookCta(
+      ctx,
+      {
+        createHookCtaProject: async () => hookRow({ id: "hook-cta-1", hook_line: HOOK }),
+        getGenerations: async () => ({ generations: [] }),
+        generateHookLine: () => hookGate,
+        refreshProfileOutcomes: () => focusGate,
+        refreshDirectionOptions: () => directionGate,
+      },
+      "",
+      async () => {
+        const pulse = (testid) => {
+          const el = ctx.container.querySelector(`[data-testid="${testid}"]`);
+          if (!el) throw new Error(`${testid} did not render`);
+          return el.classList.contains("text-link-busy");
+        };
+        if (pulse("hook-generate-new")) throw new Error("Generate a new hook wears the pulse at rest");
+        if (pulse("hook-picks-focus-refresh")) throw new Error("the Focus New options link wears the pulse at rest");
+        if (pulse("hook-cta-location-refresh")) throw new Error("the Location New options link wears the pulse at rest");
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-generate-new"]'));
+        if (!pulse("hook-generate-new")) throw new Error("Generate a new hook wears no pulse while the hook is written");
+        if (pulse("hook-picks-focus-refresh")) throw new Error("the Focus link pulses on the hook's flight, not its own");
+        await act(async () => { releaseHook(hookRow({ id: "hook-cta-1", hook_line: HOOK })); });
+        await act(async () => {});
+        if (pulse("hook-generate-new")) throw new Error("Generate a new hook still wears the pulse after the hook landed");
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-picks-focus-refresh"]'));
+        if (!pulse("hook-picks-focus-refresh")) throw new Error("the Focus New options link wears no pulse while outcomes refresh");
+        await act(async () => {
+          releaseFocus({ id: "p1", brand_name: "Threadly", status: "approved", outcome_statements: [], desired_outcomes: [] });
+        });
+        await act(async () => {});
+        if (pulse("hook-picks-focus-refresh")) throw new Error("the Focus New options link still wears the pulse after the refresh landed");
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-cta-location-refresh"]'));
+        if (!pulse("hook-cta-location-refresh")) throw new Error("the Location New options link wears no pulse while options generate");
+        await act(async () => {
+          releaseDirection({ options: ["Garden bench", "Kitchen table", "Library desk", "Park path"] });
+        });
+        await act(async () => {});
+        if (pulse("hook-cta-location-refresh")) throw new Error("the Location New options link still wears the pulse after the options landed");
       }
     );
   });

@@ -1051,7 +1051,7 @@ export default function HookCta() {
                   {hasHook ? (
                     <button
                       type="button"
-                      className="inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50"
+                      className={`inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50${hookBusy ? " text-link-busy" : ""}`}
                       onClick={generateHook}
                       disabled={hookBusy}
                       aria-busy={hookBusy || undefined}

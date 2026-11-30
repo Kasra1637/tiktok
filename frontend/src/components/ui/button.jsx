@@ -134,6 +134,10 @@ const Button = React.forwardRef(({ className, variant, size, asChild = false, bu
     }, 1000);
     return () => clearInterval(id);
   }, [generatingWait, etaSeconds, anchored, startedAtMs]);
+  // The link face is text, not a fill: its busy state cannot ride
+  // the sweep, so a busy link wears the text links' shared pulse
+  // class while its process runs (Kasra's order, Nov 29 2026).
+  const linkBusy = Boolean(busy) && effectiveVariant === "link";
   const countdownSuffix = generatingWait && remainingSeconds !== null
     ? formatBusyCountdown(remainingSeconds)
     : null;
@@ -143,7 +147,7 @@ const Button = React.forwardRef(({ className, variant, size, asChild = false, bu
     // Children.only. asChild links never take a countdown (they are not busy CTAs).
     return (
       <Comp
-        className={cn(buttonVariants({ variant: effectiveVariant, size, className }))}
+        className={cn(buttonVariants({ variant: effectiveVariant, size }), linkBusy && "text-link-busy", className)}
         ref={ref}
         data-busy={busy || undefined}
         data-progress={determinate ? "true" : undefined}
@@ -158,7 +162,7 @@ const Button = React.forwardRef(({ className, variant, size, asChild = false, bu
   }
   return (
     <Comp
-      className={cn(buttonVariants({ variant: effectiveVariant, size, className }))}
+      className={cn(buttonVariants({ variant: effectiveVariant, size }), linkBusy && "text-link-busy", className)}
       ref={ref}
       data-busy={busy || undefined}
       data-progress={determinate ? "true" : undefined}

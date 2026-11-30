@@ -87,7 +87,7 @@ export function PostKitSection({ postKit: initialKit, generationId, onUpdated, t
             // sat on this heading line, beside Copy all.
             <button
               type="button"
-              className="inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50"
+              className={`inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50${regenBusy ? " text-link-busy" : ""}`}
               onClick={handleRegenerate}
               disabled={regenBusy}
               aria-busy={regenBusy || undefined}

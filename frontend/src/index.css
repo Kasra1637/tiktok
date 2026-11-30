@@ -2891,6 +2891,33 @@ h1,
     }
 }
 
+/* The text links' busy pulse (Nov 29 2026, Kasra's order,
+   approved from a mockup — the first version, after he
+   reversed a slower/softer variant): every text-based
+   button that runs a process (the ADR 0382 regenerate
+   links, the direction and Focus refreshes, the rewrite
+   triggers, the shared Button's link face) wears this one
+   shared class while its own process is in flight — a
+   gentle opacity pulse on a 1.6s cycle, dipping to 0.35 —
+   and the class leaves with the busy state, so the link
+   stands still the moment its output lands. The seats are
+   disabled while they run, so under reduced motion (no
+   animation, the app's pattern) the link simply stands at
+   its steady disabled opacity instead. */
+@keyframes text-link-pulse {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.35;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .text-link-busy {
+        animation: text-link-pulse 1.6s ease-in-out infinite;
+    }
+}
+
 /* ---------- Equal alignment inside containers (layout reset) ----------
    Kasra's order, Nov 27 2026, superseding ADR 0381's app-wide
    centering whole: ONE title spacing and ONE equal alignment

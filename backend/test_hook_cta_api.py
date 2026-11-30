@@ -1982,6 +1982,15 @@ class TestCrossedDirectionPair:
 
     def test_the_render_stores_prompts_and_shows_the_uncrossed_pair(self, api, monkeypatch):
         from models import GenerateHookRequest
+        # This pin's subject is the uncrossed pair reaching the
+        # prompt, not the opening angle: since Nov 29 2026 each
+        # HookSnap generation rolls its angle, which varies the
+        # framed shot's length and the fit scale the pair is measured
+        # against. Pin the roll to the shortest framing; the angle
+        # itself is pinned in test_hook_opening_angle.py.
+        import generation_planning as gp
+        monkeypatch.setattr(
+            gp, "pick_hook_opening_angle", lambda: "straight-on")
         project, _ = _hook_cta(api, "Crossed Render")
         self._cross_the_row(api, project)
         # The hook line names no place of its own: the fixture's

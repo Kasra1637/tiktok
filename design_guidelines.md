@@ -612,6 +612,18 @@ body inside fading and rising on `rise-settle` itself (480ms,
 for ~900ms. It fires only on the unlock/open transition, never
 on page load or re-renders, and under reduced motion the
 section simply appears.
+Text-based buttons that run a process pulse while it runs
+(Nov 29 2026): the one shared `.text-link-busy` class in
+`index.css` — a gentle opacity pulse (`text-link-pulse`,
+1.6s ease-in-out, dipping to 0.35) worn by the regenerate
+and refresh text links, the rewrite triggers and the
+shared Button's link face only while their own process is
+in flight; the class leaves with the busy state. Filled
+buttons keep their busy sweep, and navigation-only links
+get nothing. The animation stands only under the
+no-preference gate; the seats are disabled while they
+run, so reduced motion leaves the link at its steady
+disabled opacity.
 
 **Hard rules:**
 

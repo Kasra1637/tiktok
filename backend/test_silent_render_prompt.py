@@ -31,7 +31,22 @@ was apart from that widening.
 """
 import copy
 
+import pytest
+
 import generation_planning as gp
+
+
+@pytest.fixture(autouse=True)
+def _fixed_opening_angle(monkeypatch):
+    """This file pins the silent/talking wording, not the opening
+    angle: since Nov 29 2026 every HookSnap build rolls its opening
+    angle per generation, which varies the framed shot's length and
+    with it the fit scale these wording pins are measured against.
+    The roll is pinned to the shortest framing so the wording stands
+    or falls on its own; the angle itself is pinned in
+    test_hook_opening_angle.py."""
+    monkeypatch.setattr(
+        gp, "pick_hook_opening_angle", lambda: "straight-on")
 
 
 HOOK_LINE = "My chest tight after lunch, why can't I name it before fading?"

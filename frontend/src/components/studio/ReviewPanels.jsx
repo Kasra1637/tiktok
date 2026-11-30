@@ -160,7 +160,7 @@ export function DirectionSelect({
             }}
             disabled={disabled || refresh.refreshing}
             data-testid={refresh.refreshTestId}
-            className="shrink-0 text-sm text-muted-foreground underline disabled:opacity-50"
+            className={`shrink-0 text-sm text-muted-foreground underline disabled:opacity-50${refresh.refreshing ? " text-link-busy" : ""}`}
           >
             {refresh.refreshing ? "Finding new options…" : "New options"}
           </button>
