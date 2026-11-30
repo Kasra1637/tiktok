@@ -156,7 +156,7 @@ class TestTheMovingElementClause:
         prompt = _hook_prompt(4090)
         assert (
             f"the one thing of {PLACE} that would move here "
-            "is in gentle motion for the whole take" in prompt)
+            "moves gently for the whole take" in prompt)
         assert "ONE MOVING ELEMENT" not in prompt
 
     def test_exactly_one_element_is_asked_for(self):
@@ -169,7 +169,7 @@ class TestTheMovingElementClause:
         assert "never competes with the presenter" in full
         tight = _hook_prompt(4090)
         assert tight.lower().count("moving element") == 1
-        assert "one only, subtle and secondary" in tight
+        assert "one only, subtle" in tight
 
     def test_the_clause_names_no_element_and_no_catalogue(self):
         """The model picks the element from the place itself: the

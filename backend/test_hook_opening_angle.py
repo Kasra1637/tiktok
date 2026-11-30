@@ -305,7 +305,7 @@ class TestTheAccurateBackground:
         assert "never a different place" in full
         tight = _hook_prompt(4090)
         assert (
-            f"{PLACE} — that exact place — is its own real "
+            f"{PLACE} — that exact place — is a real "
             "setting" in tight)
         assert "never a different place" in tight
 
@@ -505,5 +505,5 @@ class TestThePlaceFallback:
         assert where_lines and any(
             "A quiet bedroom" in line for line in where_lines), where_lines
         assert (
-            "A quiet bedroom — that exact place — is its own "
+            "A quiet bedroom — that exact place — is a "
             "real setting" in prompt)

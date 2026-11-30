@@ -446,11 +446,22 @@ async def generate_hook_cta(
         # re-crosses the row's location column (the save mirror), and
         # that outfit must not override the scene's stored place. An
         # uncrossed place from the row still wins, as it always has.
-        row_location, _row_wardrobe, _pair_crossed = (
+        # The pair's wardrobe seat is rebound on the same discipline
+        # (Kasra's bug report, Nov 30 2026): the rebind used to take
+        # the place and discard the outfit, so a wardrobe re-pick
+        # after the hook was written never reached the render — the
+        # page showed the new pick ("Soft sage crewneck") and the
+        # render wore the outfit frozen into the strategy at hook
+        # generation. An uncrossed outfit from the row now wins the
+        # same way its place does; no outfit standing in the pair
+        # leaves the scene's stored wardrobe untouched.
+        row_location, row_wardrobe, _pair_crossed = (
             scene_consistency.uncross_direction_pair(
                 row.get("location"), row.get("visual_direction")))
         if row_location:
             scene["location"] = row_location
+        if row_wardrobe:
+            scene["wardrobe"] = row_wardrobe
         strategy = {**strategy, "scene": scene}
 
     project = dict(row)

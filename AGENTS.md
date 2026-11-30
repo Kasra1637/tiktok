@@ -904,6 +904,26 @@ One render path, single-pass video generation via OpenRouter.
   run fails its own way. A silent judge leaves the layer as the
   form checks settled it; the direction-options refresh
   (location, wardrobe) is untouched.
+- HookSnap render fidelity (Nov 30 2026, Kasra's bug report):
+  the selected wardrobe now also stands in the render prompt
+  as an exact requirement — name and colour words verbatim,
+  this outfit only, clipped absolute at every tier — beside
+  the scene lock, whose wardrobe field is absolute too; the
+  submit rebind takes the row's current wardrobe with its
+  place, so a re-pick after generation reaches the render.
+  The no-phone rule states its reason (the camera IS the phone
+  recording the take; her hands hold no phone) in the final
+  beat and the silent performance, and the moving element is
+  fenced to the place itself — never a held object, never a
+  phone, camera or device. The hook camera move starts at the
+  further distance, sharp from the first frame (the starting
+  shot states it), with at most one slight, soft move closer
+  ending at a comfortable distance — no pull-back, no zoom or
+  focus ramp, never a tight face-filling end — superseding
+  ADR 0323's land-close on this surface. Wardrobe suitability
+  verified end to end: the GET first offer now pairs wardrobe
+  against the final offered locations (after the angle fit and
+  fixed-camera filter), as the refresh already did.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no

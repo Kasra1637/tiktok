@@ -391,7 +391,8 @@ class TestHookPromptDirection:
         """ADR 0352: the fit math subtracts a floor before the
         variables get anything, so the hook surface's own fixed
         passages — the physical opening, the real scene, the scene
-        motion and the moving element, in the form the budget
+        motion, the moving element and the exact-wardrobe statement,
+        in the form the budget
         selects — are counted in the floor a hook render is scaled
         against. Uncounted, the correction loop would divide by
         room the fixed text already spent and the 4,090 fit
@@ -407,6 +408,7 @@ class TestHookPromptDirection:
             + len(gp._HOOK_REAL_SCENE)
             + len(gp._HOOK_SCENE_MOTION)
             + len(gp._HOOK_MOVING_ELEMENT)
+            + len(gp._HOOK_WARDROBE)
         )
         condensed_extra = (
             gp._prompt_floors(strategy, True, hook_surface=True)
@@ -417,6 +419,7 @@ class TestHookPromptDirection:
             + len(gp._CONDENSED_HOOK_REAL_SCENE)
             + len(gp._CONDENSED_HOOK_SCENE_MOTION)
             + len(gp._CONDENSED_HOOK_MOVING_ELEMENT)
+            + len(gp._CONDENSED_HOOK_WARDROBE)
         )
 
 

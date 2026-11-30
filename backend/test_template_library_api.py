@@ -2494,6 +2494,34 @@ class TestDirectionOptionsEndpoint:
             "Flannel pajama set", "Plain navy t-shirt",
             "Denim jacket over a tee", "Grey crewneck sweater"]
 
+    def test_first_options_pair_against_the_locations_left_by_the_angle_fit(
+            self, api, monkeypatch):
+        # The pairing must judge the locations the founder is
+        # actually offered, not the static list behind them: this
+        # group's static list holds an indoor place, so a pairing
+        # computed on it keeps the pajamas — but the angle fit
+        # removes that place for contradicting the angle's outdoor
+        # opening, and every location left standing is outdoors.
+        # Offered beside those, the pajamas break the rule.
+        import template_library as tl
+        group = self._paired_group(["Garden bench", "Living room",
+                                    "Park table", "Beach path"])
+        monkeypatch.setattr(tl, "DIRECTION_OPTIONS",
+                            {name: group for name in tl.DIRECTION_OPTIONS})
+        calm = _make_profile(api, ANON, name="Pairing Fitted",
+                             category="Meditation")
+        angle_id = _make_direction_angle(
+            api, calm["id"],
+            "The person names the tight chest feeling on the park bench in the morning")
+        out = _run(api.profile_direction_options(
+            profile_id=calm["id"], angle_id=angle_id,
+            camera_setup="handheld", user_id=ANON))
+        assert "Living room" not in out["location"]
+        assert "Flannel pajama set" not in out["wardrobe"]
+        assert out["wardrobe"] == [
+            "Plain navy t-shirt", "Denim jacket over a tee",
+            "Grey crewneck sweater"]
+
 
 class TestDirectionRefresh:
     """A founder can ask for a fresh list per dropdown, still profile-shaped.

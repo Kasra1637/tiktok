@@ -1188,7 +1188,11 @@ class TestPromptFitGuarantee:
             strategy=fixed_strategy, prompt_budget=4096, **empty)
         assert len(full) == gp.FIXED_FULL_PROMPT_FLOOR
         assert len(condensed) == gp.FIXED_CONDENSED_PROMPT_FLOOR
-        assert gp.FIXED_CONDENSED_PROMPT_FLOOR > gp.CONDENSED_PROMPT_FLOOR
+        # Nov 30 2026 (render fix round): the selfie condensed floor
+        # rose past the fixed one when the final beat's no-phone guard
+        # was restated with its reason — the handheld condensed text
+        # is now the longer of the two, measured, not assumed.
+        assert gp.FIXED_CONDENSED_PROMPT_FLOOR < gp.CONDENSED_PROMPT_FLOOR
 
     def test_the_fallback_build_also_fits_a_tight_budget(self):
         """The no-strategy builder had no final walk at all: its correction

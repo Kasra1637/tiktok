@@ -326,8 +326,16 @@ CONDENSE_BELOW = 5000
 # violation) and neither did the single-pass floor (that builder's
 # talking text is untouched; its silent builds count their added
 # section through _silent_floor_extra instead).
-FULL_PROMPT_FLOOR = 4051
-CONDENSED_PROMPT_FLOOR = 2544
+#
+# Nov 30 2026 (Kasra's render fix round): the selfie final beat's
+# guard restated with its reason — the camera IS the phone recording
+# the take, the lens itself, never an object in the frame, and her
+# hands hold no phone. Measured on the empty assembly:
+# full floor rose 83 (4051 -> 4134), condensed rose 62
+# (2544 -> 2606). The fixed floors did not move (a fixed camera's
+# final beat is its own text) and neither did the single-pass floor.
+FULL_PROMPT_FLOOR = 4134
+CONDENSED_PROMPT_FLOOR = 2606
 
 # The same floors for a FIXED camera (ADR 0255). The pair above is the
 # handheld assembly's: a fixed camera swaps the handheld sentences for
@@ -394,11 +402,12 @@ NATURAL_VARIABLE_SPACE = 2790
 def _hook_floor_extra(condensed: bool) -> int:
     """The hook surface's own fixed passages, in the form the budget
     selects: the physical opening (ADR 0250), the real scene (ADR
-    0250), the scene motion (ADR 0352) and the moving element
-    (Kasra's order, Nov 29 2026).
+    0250), the scene motion (ADR 0352), the moving element
+    (Kasra's order, Nov 29 2026) and the exact-wardrobe statement
+    (Kasra's bug report, Nov 30 2026).
 
     The measured floor constants are taken on an assembly with no
-    surface marker, so none of these four is inside them — yet on a
+    surface marker, so none of these is inside them — yet on a
     hook render they are fixed text in exactly the floor's sense:
     they do not scale, and the fit correction divides the variable
     text by the room the floor leaves. Uncounted, the correction
@@ -412,12 +421,14 @@ def _hook_floor_extra(condensed: bool) -> int:
             + len(_CONDENSED_HOOK_REAL_SCENE)
             + len(_CONDENSED_HOOK_SCENE_MOTION)
             + len(_CONDENSED_HOOK_MOVING_ELEMENT)
+            + len(_CONDENSED_HOOK_WARDROBE)
         )
     return (
         len(_HOOK_PHYSICAL_OPENING)
         + len(_HOOK_REAL_SCENE)
         + len(_HOOK_SCENE_MOTION)
         + len(_HOOK_MOVING_ELEMENT)
+        + len(_HOOK_WARDROBE)
     )
 
 
@@ -643,17 +654,18 @@ _TIGHTEST_AUDIO = (
 # direction left room for produced exactly that grab. The wording is
 # gender-neutral, like every direction the app writes (ADR 0089).
 _SILENT_PERFORMANCE = (
-    "SILENT PERFORMANCE — NO VOICE, NO LIP MOVEMENT: this clip is "
-    "silent. The presenter does not speak, does not say the words "
-    "aloud and does not mouth them — the mouth stays closed and "
-    "still for the whole clip, with no lip movement at all. The "
+    "SILENT PERFORMANCE — NO VOICE, NO LIP MOVEMENT: "
+    "the presenter does not speak "
+    "or mouth them — the mouth stays closed and still, with no lip movement. The "
     "words are the moment being lived, not lines delivered aloud: "
-    "the presenter acts the feeling and situation they name through "
-    "gesture, posture and expression, and every beat, gesture, gaze "
-    "and posture directed here happens exactly as written, in "
-    "silence. For the whole clip the presenter never picks up, "
-    "holds, raises or films with a phone — this take is already a "
-    "selfie, and the camera is the phone in the presenter's hand."
+    "she acts the feeling they name through "
+    "gesture, posture and expression, and every beat "
+    "happens exactly as written, in "
+    "silence. For the whole clip no phone or camera is ever visible "
+    "in frame, and she never picks up, "
+    "holds, raises or films with a phone — already a "
+    "selfie: the camera is the phone recording it, "
+    "never an object in frame, and the presenter's hands hold no phone."
 )
 
 _CONDENSED_SILENT_PERFORMANCE = (
@@ -661,20 +673,23 @@ _CONDENSED_SILENT_PERFORMANCE = (
     "does not speak or mouth the words; the mouth stays closed and "
     "still for the whole clip. The words are the moment being lived, "
     "acted through gesture, posture and expression — every directed "
-    "beat happens exactly as written, in silence. Whole clip: the "
-    "presenter never picks up, holds, raises or films with a phone "
-    "— this take is already a selfie; the camera is the phone in "
-    "the presenter's hand."
+    "beat happens exactly as written, in silence. Whole clip: no "
+    "phone or camera is ever visible in frame; the presenter never "
+    "picks up, holds, raises or films with a phone "
+    "— already a selfie; the camera is the phone "
+    "recording it, never an object in frame; hands "
+    "hold no phone."
 )
 
 _TIGHTEST_SILENT_PERFORMANCE = (
     "SILENT PERFORMANCE: no voice, no lip movement — the presenter "
-    "does not speak or mouth the words; the mouth stays closed and "
+    "does not speak or mouth the words; mouth stays closed and "
     "still. The "
-    "words are the moment lived, acted via gesture, posture and "
-    "expression; every beat happens in silence. Never picks up, "
-    "holds, raises or films with a phone, whole clip: already a "
-    "selfie, the camera is the phone in hand."
+    "words are the moment lived, acted via gesture and "
+    "expression; every beat in silence; the presenter never "
+    "picks up, holds, raises or films with a phone, whole clip: no "
+    "phone is ever visible; hands hold no phone — already a "
+    "selfie, the camera is the phone recording it."
 )
 
 # The audio rule's silent forms: a silent render has no presenter
@@ -837,8 +852,8 @@ def hook_starting_shot(angle: str, condensed: bool = False) -> str:
         "clear headroom above the hair. "
         if condensed else
         "Frame waist up, full head and all her hair in frame with "
-        "clear headroom above the hair, room at the sides for hand "
-        "gestures; never crop the hair, forehead or chin. "
+        "clear headroom above the hair, room at the sides for "
+        "gestures; never crop the hair or chin. "
     )
     return (
         "HANDHELD SELFIE: held at arm's length, a little further "
@@ -846,8 +861,8 @@ def hook_starting_shot(angle: str, condensed: bool = False) -> str:
         f"The opening: {phrase}. "
         + frame +
         "Her face must not fill the frame — no tight head-and-"
-        "shoulders close-up. Natural facial proportions, no "
-        "wide-angle distortion. Very subtle handheld sway."
+        "shoulders close-up. Sharp and in focus from the very "
+        "first frame — no soft or blurry opening, no focus ramp."
     )
 
 # The fixed shot as it stood before the set-down (ADR 0216, reversed by
@@ -998,58 +1013,71 @@ _SELFIE_CAMERA_MOVE = (
     "frame; never tighten or crop the head."
 )
 
-# A Hook + CTA hook swaps the hold for its own move (ADR 0323, Kasra's
-# ruling): the hook starts WIDE — waist up, the place visible around
-# her — and her own hand eases the phone toward her face as she
-# delivers the line, landing at the close framing by its end. Starting
-# zoomed in is the fault the ruling names; arriving close is the
-# design. Create Video's hold above is untouched: this text replaces
-# it only on the hook surface, whose renders are handheld by rule
-# (ADR 0252), so the two framings never share a prompt.
+# A Hook + CTA hook swaps the hold for its own move (ADR 0323,
+# Kasra's ruling): the hook starts WIDE — waist up, the place
+# visible around her. The move's second half changed on Kasra's
+# order (Nov 30 2026): ADR 0323 landed her close by the line's
+# end, her own hand easing the phone toward her face — and a live
+# render inverted it, opening tight and blurry and pulling back,
+# with the phone her hand was easing standing visible in frame.
+# The hook now starts AT the further distance, sharp. Kasra
+# softened the hold the same night: the push-in toward her face
+# during the take was too strong, so at most ONE slight, soft
+# move closer is allowed, ending at a comfortable distance —
+# never tight in her face. No pull-back, no zoom ramp, no focus
+# ramp, and no hand moves a phone anywhere. Create Video's
+# hold above is untouched: this text replaces it only on the hook
+# surface, whose renders are handheld by rule (ADR 0252), so the
+# two framings never share a prompt.
 _HOOK_SELFIE_CAMERA_MOVE = (
-    "START WIDE, LAND CLOSE (this hook's own framing): the take opens on the "
-    "wide framing above — waist up, full head and all her hair in frame, the "
-    "place visible around her — and as she delivers the line her own hand "
-    "eases the phone naturally toward her face, landing at the close "
-    "straight-on framing by the line's end. The move in is hers alone: "
-    "unhurried, continuous, no zoom and no cut. Starting on her face "
-    "filling the frame is a failed opening; arriving close is the design. "
+    "START AT THE FURTHER DISTANCE: the take "
+    "opens on the wide framing above — waist up. At most one move "
+    "closer: slight and soft, easing in once and ending at a "
+    "comfortable distance — still waist up, her face never filling "
+    "the frame. No pull-back, no zoom ramp, no focus ramp at any "
+    "point, and never a second move. Opening tight, blurry or soft "
+    "is a failed opening, and so is ending tight in her face. "
     "In the same moment the actor makes one small story-specific "
     "action{gesture}. Keep it subtle and natural, eyes on the lens. No "
-    "cut. Keep the full head, hair and chin inside frame throughout."
+    "cut."
 )
 
 _CONDENSED_HOOK_SELFIE_CAMERA_MOVE = (
-    "Start wide (waist up, the place visible around her); as she speaks, "
-    "her own hand eases the phone toward her face, landing close by the "
-    "line's end — no zoom, no cut; never open on a face filling the "
-    "frame. Simultaneous actor gesture{gesture}; subtle, natural, eyes "
-    "on lens. Never crop the head or hair."
+    "Open at the distance above (waist up, the place visible around "
+    "her), sharp from the first frame. At most one slight, soft "
+    "move closer, ending at a comfortable distance — never tight, "
+    "never face-filling. No pull-back, no zoom ramp, no focus "
+    "ramp. Actor gesture{gesture}; subtle, "
+    "natural, eyes on lens. Never crop the head or hair."
 )
 
-# The hook move's silent forms (Nov 28 2026): the same start-wide,
-# land-close move, with the delivery restated as acting — the hand
-# still eases the phone toward her face, but on the moment being
-# lived, not on a line being spoken.
+# The hook move's silent forms (Nov 28 2026): the same start-at-
+# the-distance rule, with the delivery restated as acting — the
+# camera still holds on the moment being lived, not on a line
+# being spoken.
 _HOOK_SELFIE_CAMERA_MOVE_SILENT = (
-    "START WIDE, LAND CLOSE (this hook's own framing): the take opens on the "
-    "wide framing above — waist up, full head and all her hair in frame, the "
-    "place visible around her — and as she acts the line out her own hand "
-    "eases the phone naturally toward her face, landing at the close "
-    "straight-on framing by the moment's end. The move in is hers alone: "
-    "unhurried, continuous, no zoom and no cut. Starting on her face "
-    "filling the frame is a failed opening; arriving close is the design. "
+    "START AT THE FURTHER DISTANCE: the take "
+    "opens on the wide framing above — waist up, on the moment "
+    "being lived. At most one move "
+    "closer: slight and soft, easing in once and ending at a "
+    "comfortable distance — still waist up, her face never filling "
+    "the frame. No pull-back, no zoom ramp, no focus ramp at any "
+    "point, and never a second move. Opening tight, blurry or soft "
+    "is a failed opening, and so is ending tight in her face. "
     "In the same moment the actor makes one small story-specific "
     "action{gesture}. Keep it subtle and natural, eyes on the lens. No "
-    "cut. Keep the full head, hair and chin inside frame throughout."
+    "cut."
 )
 
 _CONDENSED_HOOK_SELFIE_CAMERA_MOVE_SILENT = (
-    "Start wide (waist up, the place visible around her); as she acts "
-    "it out, her own hand eases the phone toward her face, landing "
-    "close by the moment's end — no zoom, no cut; never open on a "
-    "face filling the frame. Simultaneous actor gesture{gesture}; "
-    "subtle, natural, eyes on lens. Never crop the head or hair."
+    "Open at the distance above (waist up, the place visible around "
+    "her), sharp from the first frame, as she acts it out. At most "
+    "one slight, soft "
+    "move closer, ending at a comfortable distance — never tight, "
+    "never face-filling. No pull-back, no zoom ramp, no focus "
+    "ramp. Actor "
+    "gesture{gesture}; subtle, natural, eyes on lens. Never crop "
+    "the head or hair."
 )
 
 _CONDENSED_SELFIE_CAMERA_MOVE = (
@@ -1101,8 +1129,8 @@ _CONDENSED_PHONE_HANDOFF_FRAMING = (
 # The selfie ending: one short physical beat in the same final moment the
 # phone handoff used to occupy, physical only, no extra words or time, with a
 # split-second hold before the cut. The character can never reach toward,
-# hold, raise or show a phone or camera, and one hand holds the camera so no
-# action needs a second free hand. This is where the rule is stated: it is
+# hold, raise or show a phone or camera, and no action needs a second free
+# hand. This is where the rule is stated: it is
 # the only place in the prompt that has to carry it, so the rest of the fixed
 # text can stay short enough for the tightest provider ceiling.
 #
@@ -1113,18 +1141,31 @@ _CONDENSED_PHONE_HANDOFF_FRAMING = (
 # camera is the phone, for the whole clip — so the guard now says so,
 # on every selfie render this builder assembles, talking included
 # (the silent performance section restates it for silent renders).
+#
+# The guard's reason is stated outright (Kasra's bug report, Nov 30
+# 2026): a render still came back with a phone visible in the
+# presenter's hand. The old wording named the phone as an object in
+# her hand ("the camera is the phone in their hand", "one hand
+# holds it") in the same breath as the ban on showing it. The guard
+# now states the physics instead: the camera IS the phone recording
+# the take, the lens itself, never an object in the frame — so no
+# phone can ever be visible, and her hands hold no phone.
 _SELFIE_FINAL_BEAT = (
-    "Final 1-2s (selfie: the camera is the phone in their hand for the whole clip, "
-    "so never reach toward, pick up, hold, raise or show a phone or camera at any "
-    "point, and never need a second free hand): "
+    "Final 1-2s (selfie: the camera IS the phone recording this take — "
+    "the lens itself, never an object in the frame — so no phone or "
+    "camera is ever visible, for the whole clip: never reach "
+    "toward, pick up, hold, raise or show one, her hands "
+    "hold no phone, no second free hand needed): "
     "{ending} Physical only \u2014 no new words, no "
     "extra time \u2014 sharp, no soft fade, no passive smile hold — hold the last pose a split second, face in "
     "the central 88% to the final frame."
 )
 
 _CONDENSED_SELFIE_FINAL_BEAT = (
-    "Final 1-2s (selfie, for the whole clip: never reach toward, pick up, hold, raise "
-    "or show a phone/camera at any point; one hand holds it, no second free hand): "
+    "Final 1-2s (selfie: the camera is the phone recording "
+    "this — never an object in frame, no phone visible for the "
+    "whole clip; never reach toward, pick up, hold, raise or show one; hands hold "
+    "no phone, no second free hand): "
     "{ending} No words; sharp, opening energy; no fade, no passive smile hold; split-second hold before the cut; face central."
 )
 
@@ -1138,11 +1179,13 @@ def camera_move_section(strategy: dict, hook_seconds=None, condensed: bool = Fal
     A handheld selfie has no orbit at all — the held phone cannot be the
     framing and also move to a 3/4 angle, so its wording holds straight-on.
 
-    A Hook + CTA hook (`hook_surface`, ADR 0323) is the one exception
-    to the hold: it starts wide and lands close, its own move above.
-    A fixed strategy keeps the fixed text whatever the surface — the
-    hook surface is handheld by rule, so the exception can only ever
-    meet a handheld strategy in production.
+    A Hook + CTA hook (`hook_surface`, ADR 0323 as superseded in
+    part Nov 30 2026) is the one exception to the hold's wording:
+    it starts at the further distance, sharp, with at most one
+    slight, soft move closer ending at a comfortable distance,
+    stated as its own move above. A fixed strategy keeps the fixed text whatever
+    the surface — the hook surface is handheld by rule, so the
+    exception can only ever meet a handheld strategy in production.
     """
     beat = (strategy or {}).get("camera_beat")
     beat = beat if isinstance(beat, dict) else {}
@@ -1159,8 +1202,8 @@ def camera_move_section(strategy: dict, hook_seconds=None, condensed: bool = Fal
     clause = f": {gesture}" if gesture else " (a slight head tilt or expression shift)"
     if hook_surface and (strategy or {}).get("camera_setup") != "fixed":
         # A silent hook's move is the same move with the delivery
-        # restated as acting (Nov 28 2026): the hand eases the phone
-        # in on the moment being lived, not on a spoken line.
+        # restated as acting (Nov 28 2026): the camera holds the
+        # distance on the moment being lived, not on a spoken line.
         if silent:
             template = _CONDENSED_HOOK_SELFIE_CAMERA_MOVE_SILENT if condensed else _HOOK_SELFIE_CAMERA_MOVE_SILENT
         else:
@@ -1253,13 +1296,13 @@ _OPENING_INTERRUPT_SILENT = (
     " no neutral pose, no fade, drift or slow push-in, no "
     "greeting to camera. Inside the first half-second, ONE thing a "
     "thumb must pause for: the beat that physically performs this "
-    "story's central action at its sharpest instant, through this video's channel (hand or "
-    "fingers, a face, the body, or a camera move "
+    "story's central action at its sharpest instant, through this video's channel (hand, "
+    "a face, the body, or a camera move "
     "toward the presenter) — snap done inside that half-second, no resting "
     "pose, no hand sitting on the chest, no slow settle. Beats escalate: two or three, "
     "each bigger than the last, never settling. The face, gaze, hands and posture carry it, "
-    "and the presenter does not speak at all — no voice, no mouthing: the mouth "
-    "stays closed and still, and the performance is physical from the first frame. "
+    "and the presenter does not speak at all: the mouth "
+    "stays closed and still. "
     "Read the beats below as the physical score.\n"
     "Every beat comes out of THIS video\u2019s own situation \u2014 its props, place and "
     "problem \u2014 and leaves a question the rest answers."
@@ -1291,18 +1334,15 @@ _CONDENSED_OPENING_SILENT = (
 # is what lets the scenery statements stand whole together.)
 _HOOK_PHYSICAL_OPENING = (
     "FOR THIS HOOK, THE OPENING IS PHYSICAL: the opening movement MUST be the "
-    "hook's physical gesture — the story's central action performed with the "
-    "hands and body, the presenter framed waist-up "
-    "and already mid-gesture in the first frame. "
-    "A face-only change does NOT satisfy the opening beat when the scene has a "
-    "physical action to perform; the face rides the gesture, it never "
-    "replaces it."
+    "hook's physical gesture — its central action, hands "
+    "and body, mid-gesture in the first frame. "
+    "A face-only change does NOT satisfy the opening beat; the face rides "
+    "the gesture, it never replaces it."
 )
 
 _CONDENSED_HOOK_PHYSICAL_OPENING = (
-    "This hook opens on its physical gesture: hands and body perform its "
-    "central action, waist-up, mid-gesture in frame one. "
-    "A face-only change does not open this hook."
+    "This hook opens on its physical gesture — hands and body, waist-up, "
+    "mid-gesture in frame one. A face-only change does not open this hook."
 )
 
 # The scenery statement names the place itself (Kasra's order, Nov 29
@@ -1321,14 +1361,14 @@ _CONDENSED_HOOK_PHYSICAL_OPENING = (
 _HOOK_REAL_SCENE = (
     "THE PLACE MUST BE IN FRAME: {location} — that exact place, "
     "rendered as its own real setting, "
-    "its real features and furnishings readable "
+    "features and furnishings readable "
     "for the whole take. Never a generic backdrop, "
     "never a blank or empty wall, never a different place. A "
     "plain, empty or white background is a failed render."
 )
 
 _CONDENSED_HOOK_REAL_SCENE = (
-    "{location} — that exact place — is its own real setting, "
+    "{location} — that exact place — is a real setting, "
     "its real features and furnishings in "
     "frame; never a different place. A plain or white backdrop "
     "is a failed render."
@@ -1346,10 +1386,9 @@ _CONDENSED_HOOK_REAL_SCENE = (
 # carrier, and the room the examples took is what lets it stand
 # whole beside this one under the ceiling.)
 _HOOK_SCENE_MOTION = (
-    "THE SCENE STAYS ALIVE: the place behind the presenter moves subtly for "
-    "the whole take — quiet, secondary motion that never competes "
-    "with the presenter. A frozen, "
-    "still-photo room is a failed render."
+    "THE SCENE STAYS ALIVE: the place behind her moves subtly for "
+    "the whole take — secondary motion that never competes "
+    "with the presenter. A frozen, still-photo room is a failed render."
 )
 
 _CONDENSED_HOOK_SCENE_MOTION = (
@@ -1371,18 +1410,63 @@ _CONDENSED_HOOK_SCENE_MOTION = (
 # directly above it in the prompt, and the room saved here and in
 # that statement's trim is what lets the hook's fixed passages
 # stand whole together under the ceiling.
+#
+# The device exclusion (Kasra's bug report, Nov 30 2026): as first
+# written the clause excluded nothing — "one small thing that
+# belongs to {location}" is a description a phone fits (small,
+# present in most places, its screen alive with motion), and a
+# render came back with a phone in the presenter's hand. The
+# element is now fenced to the place itself: never a held or
+# carried object, never a phone, a camera or any device.
 _HOOK_MOVING_ELEMENT = (
-    "ONE MOVING ELEMENT: one small thing that belongs to {location}, "
+    "ONE MOVING ELEMENT: one thing that belongs to {location}, "
     "and to no other place, is in gentle, natural motion for the whole "
     "take — the one element of this exact place that would move here. "
+    "It is part of the place itself, never a held or carried object, "
+    "and never a phone, a camera or any device. "
     "One element only, picked from the place itself; subtle and "
     "secondary."
 )
 
 _CONDENSED_HOOK_MOVING_ELEMENT = (
     "One moving element, the place's own: the one thing of "
-    "{location} that would move here is in gentle motion for the whole "
-    "take; one only, subtle and secondary."
+    "{location} that would move here moves gently for the whole "
+    "take; part of the place itself, never a held object, never a "
+    "phone, camera or device; one only, subtle."
+)
+
+# The wardrobe, stated as a hard requirement (Kasra's bug report,
+# Nov 30 2026): the scene lock below carries the selected wardrobe
+# as one field in a list — "wardrobe: Soft sage crewneck" — and a
+# render wore black against it. A label in a list is a fact the
+# model may weigh; this statement is the requirement form of the
+# same pick, standing on the hook surface beside the lock: the
+# name and its colour words verbatim, the colour named is the
+# colour worn, exactly this outfit and no other. The assembler
+# formats the strategy scene's wardrobe — the founder's current
+# pick, rebound at submit — into the {wardrobe} slot; the fit
+# floor counts the template and the builder adds the name's own
+# length on top, exactly like the place name's slots.
+_HOOK_WARDROBE = (
+    "THE WARDROBE IS EXACT: she wears {wardrobe}, "
+    "verbatim. Its colour words are literal: the colour "
+    "named is the colour on screen, the garment named the garment "
+    "worn. Exactly this outfit and no other — no "
+    "different garment, no different colour, no default outfit."
+)
+
+_CONDENSED_HOOK_WARDROBE = (
+    "Wardrobe, exact: she wears {wardrobe}, verbatim — its colour "
+    "words are literal: the colour named is the colour worn, the "
+    "garment named the garment worn. This outfit only: no other "
+    "garment, no other colour, no default outfit."
+)
+
+# The tightest tier's form: the same requirement at its shortest —
+# the pick verbatim, its colour words literal, this outfit only.
+_TIGHTEST_HOOK_WARDROBE = (
+    "Wardrobe, exact: she wears {wardrobe} verbatim — colour "
+    "words literal. This outfit only."
 )
 
 # The App Profile's must_not_show list, turned into a prompt section.
@@ -2102,7 +2186,7 @@ def character_scene_lock(strategy: dict, location: str = "", silent: bool = Fals
         if not isinstance(values, dict):
             continue
         described = [
-            f"{label}: {_clip(values.get(key), 300 if key == 'location' else 100, protect=True, absolute=key == 'location')}"
+            f"{label}: {_clip(values.get(key), 300 if key == 'location' else 100, protect=True, absolute=key in ('location', 'wardrobe'))}"
             for key, label in fields
             # The fixed selfie instruction replaces even an older strategy's
             # metre-based camera/framing fields, rather than contradicting them.
@@ -2532,6 +2616,14 @@ def build_segment_prompt(
             or (plan or {}).get("visual_direction") or ""
         ).split()).strip()
         hook_extra += 2 * max(0, min(len(hook_place), 160) - len("{location}"))
+        # The exact-wardrobe statement formats the scene's wardrobe
+        # into its own slot the same way (Nov 30 2026): the name's
+        # length beyond the template's slot is this build's fixed
+        # text, measured like the place name's.
+        hook_wardrobe = " ".join(str(
+            ((strategy or {}).get("scene") or {}).get("wardrobe") or ""
+        ).split()).strip()
+        hook_extra += max(0, min(len(hook_wardrobe), 100) - len("{wardrobe}"))
     scale = _budget_scale(budget, condensed, _prompt_floors(strategy, condensed, hook_surface, silent, hook_extra))
 
     # Protected values hold their full budget, so the scale is no longer a
@@ -2935,6 +3027,30 @@ def _assemble_prompt(
     if lock:
         sections.append(lock)
 
+    # The wardrobe as a hard requirement, on the hook surface only
+    # (Kasra's bug report, Nov 30 2026): the lock states the pick as
+    # one field in its list, and a render wore black against a soft
+    # sage pick — so the pick is restated here as the requirement
+    # it is, verbatim, with its colour words made literal. The
+    # value is the strategy scene's wardrobe, which the submit
+    # rebind keeps equal to the founder's current pick; it is
+    # clipped absolute, like the place name, because a squeezed
+    # stub of an outfit is a different outfit.
+    if hook_surface:
+        scene_wardrobe = _clip(
+            (strategy.get("scene") or {}).get("wardrobe"), 100,
+            absolute=True)
+        if scene_wardrobe:
+            if condensed and _PROMPT_TIGHTEST.get():
+                wardrobe_form = _TIGHTEST_HOOK_WARDROBE
+            elif condensed:
+                wardrobe_form = _CONDENSED_HOOK_WARDROBE
+            else:
+                wardrobe_form = _HOOK_WARDROBE
+            sections.append(
+                wardrobe_form.format(wardrobe=scene_wardrobe)
+            )
+
     brief = strategy_brief(strategy)
     if brief:
         sections.append(brief)
@@ -3063,7 +3179,7 @@ def _assemble_prompt(
         silent=silent,
     ))
     # The final moment: the phone handoff when both hands are free, the chosen
-    # physical ending when the camera is the phone in their hand (ADR 0093).
+    # physical ending when the camera is the phone recording the take (ADR 0093).
     if str(strategy.get("camera_setup") or "handheld") == "fixed":
         sections.append(
             _TIGHTEST_PHONE_HANDOFF_FRAMING

@@ -2048,8 +2048,12 @@ class TestCrossedDirectionPair:
         where_lines = [line for line in prompt.splitlines() if "WHERE" in line]
         assert where_lines and any(self.PLACE in line for line in where_lines)
         assert not any(self.OUTFIT in line for line in where_lines)
-        # The outfit stands once, as the clothing the scene locks.
-        assert f"wardrobe: {self.OUTFIT}" in prompt
+        # The outfit reaches the render as the exact-wardrobe
+        # requirement (Nov 30 2026): the pick stated verbatim as
+        # what she wears — the carrier clipped absolute, so it
+        # stands whole at this ceiling where the fit walk can
+        # squeeze the scene lock's own copy of the line.
+        assert f"she wears {self.OUTFIT}" in prompt
         # The framing shows the outfit: the hook's start-wide waist-up
         # ask, with the place visible around her.
         assert "waist up" in prompt
@@ -2058,3 +2062,50 @@ class TestCrossedDirectionPair:
         mine = [g for g in history["generations"] if g["id"] == generation["id"]]
         assert mine and mine[0]["location"].rstrip(".") == self.PLACE
         assert mine[0]["wardrobe"] == self.OUTFIT
+
+    # -- a wardrobe re-pick after the hook was written -------------------
+
+    SAGE = "Soft sage crewneck"
+
+    def test_a_wardrobe_repick_after_generation_reaches_the_render(
+            self, api, monkeypatch):
+        """Kasra's render fault (Nov 30 2026): the page showed the
+        pick "Soft sage crewneck" and the render wore black. The
+        submit rebind refreshed the scene's place from the row's
+        current pair but discarded the pair's wardrobe seat, so
+        the render wore whatever outfit stood in the strategy
+        when the hook line was generated — a re-pick after that
+        moment never reached the model. The rebind now takes the
+        row's current outfit the same way it takes its place."""
+        import generation_planning as gp
+        monkeypatch.setattr(
+            gp, "pick_hook_opening_angle", lambda: "straight-on")
+        project, _ = _hook_cta(api, "Repicked Wardrobe Render")
+        _run(api._execute(
+            "UPDATE studio_projects SET location = ?, visual_direction = ? "
+            "WHERE id = ?",
+            (self.PLACE, self.CLEAN_OUTFIT, project["id"])))
+        _write_hook(api, project["id"], monkeypatch,
+                    reply={"location": self.PLACE,
+                           "hook_line": "I'm trying to name this tight "
+                                        "feeling before it slips away."})
+        _row, scene = self._stored_scene(api, project["id"])
+        assert scene["wardrobe"] == self.CLEAN_OUTFIT
+        # The re-pick: an uncrossed pair — the place in its seat,
+        # the new outfit in its own.
+        _run(api._execute(
+            "UPDATE studio_projects SET visual_direction = ? WHERE id = ?",
+            (self.SAGE, project["id"])))
+        _attach_face(api, project)
+        calls = _mock_submit(api, monkeypatch)
+        _silence_poster(api, monkeypatch)
+        from models import GenerateHookRequest
+        generation = _run(api.generate_hook_cta(
+            project["id"], GenerateHookRequest(), ANON))
+        prompt = calls[0]["prompt"]
+        assert f"she wears {self.SAGE}" in prompt
+        assert self.CLEAN_OUTFIT not in prompt
+        row = _run(api._fetch_one(
+            "SELECT wardrobe FROM generations WHERE id = ?",
+            (generation["id"],)))
+        assert row["wardrobe"] == self.SAGE

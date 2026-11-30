@@ -668,12 +668,24 @@ def direction_group_for_profile(profile: Optional[dict]) -> str:
     return "default"
 
 
-def direction_options_for_profile(profile: Optional[dict] = None) -> dict:
-    """The five direction dropdown option lists for one App Profile."""
+def direction_options_for_profile(profile: Optional[dict] = None,
+                                  paired: bool = True) -> dict:
+    """The five direction dropdown option lists for one App Profile.
+
+    With `paired` (the default) the wardrobe list is paired against
+    the location list here (see pair_wardrobe_with_locations). A
+    caller that goes on to filter the location list itself — the
+    direction-options endpoint, whose angle fit and fixed-camera
+    filter can change which locations are actually offered — passes
+    paired=False and pairs against the final lists instead, so the
+    pairing judges the locations the founder is truly offered.
+    """
     group = direction_group_for_profile(profile)
     options = DIRECTION_OPTIONS.get(group) or DIRECTION_OPTIONS["default"]
-    return pair_wardrobe_with_locations(
-        {"group": group, **{k: list(v) for k, v in options.items()}})
+    out = {"group": group, **{k: list(v) for k, v in options.items()}}
+    if paired:
+        return pair_wardrobe_with_locations(out)
+    return out
 
 # Indoor/outdoor classification for direction locations (ADR 0219).
 #

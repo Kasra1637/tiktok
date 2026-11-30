@@ -2235,7 +2235,8 @@ async def profile_direction_options(
     )
     if not profile:
         raise HTTPException(status_code=404, detail="App Profile not found")
-    options = template_library.direction_options_for_profile(profile)
+    options = template_library.direction_options_for_profile(
+        profile, paired=False)
     static_locations = list(options.get("location") or [])
     angle = None
     if (angle_id or "").strip():
@@ -2259,7 +2260,14 @@ async def profile_direction_options(
                 and not angle_scene.conflict_reason(option, {**scene, "place": ""})
             ]
         options = {**options, "location": locations}
-    return options
+    # The wardrobe pairing runs LAST (Nov 30 2026): wardrobe reads
+    # the location, so the pairing must judge the location list the
+    # founder is actually offered — after the angle fit and the
+    # fixed-camera filter above have had their say. Paired against
+    # the static list instead, an angle that removed the group's
+    # one indoor place left home-only clothing standing beside an
+    # all-outdoor offer.
+    return template_library.pair_wardrobe_with_locations(options)
 
 
 @router.post("/app-profiles/{profile_id}/direction-options/refresh")
