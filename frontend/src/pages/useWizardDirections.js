@@ -60,7 +60,19 @@ export function useWizardDirections({ profileId, project, angle, dispatchDraft, 
 
   const [dirSel, setDirSel] = useState({ location: "", lighting: "", wardrobe: "" });
 
+  // Set only by a Location refresh (Nov 30 2026): the fresh set
+  // takes over the slider and the pick moves to its first
+  // option, but the pick's own save is still in flight when the
+  // refreshed list lands — and that list carries the old pick on
+  // its last seat, so the saved-text derivation below would
+  // restore the old pick over the refresh's pick. The guard
+  // names the refresh's pick for exactly that one derivation;
+  // the derivation spends it, and any manual Location pick
+  // clears it.
+  const refreshPickRef = useRef(null);
+
   useEffect(() => {
+    refreshPickRef.current = null;
     setDirSel({ location: "", lighting: "", wardrobe: "" });
   }, [profileId]);
 
@@ -74,6 +86,16 @@ export function useWizardDirections({ profileId, project, angle, dispatchDraft, 
 
   useEffect(() => {
     if (!directionOptions) return;
+    // A Location refresh's guard, spent by this derivation: see
+    // refreshPickRef above. A guard for another project, or one
+    // whose pick the landed list no longer carries, names
+    // nothing and the derivation stands as it always has.
+    const refreshPick = refreshPickRef.current;
+    refreshPickRef.current = null;
+    const refreshLocation =
+      refreshPick && refreshPick.projectId === project?.id && (directionOptions.location || []).includes(refreshPick.value)
+        ? refreshPick.value
+        : "";
     // A re-read of the lists (the camera setup flipped, the angle
     // changed) must not clobber a pick the founder just made on this
     // same project before it saved: a pick that is still offered
@@ -90,7 +112,7 @@ export function useWizardDirections({ profileId, project, angle, dispatchDraft, 
       const keep = (pick, list) =>
         sameProject && pick && (list || []).includes(pick) ? pick : "";
       return {
-        location: matchPart(savedLocation, directionOptions.location) || matchPart(savedVisual, directionOptions.location) || keep(previous.location, directionOptions.location),
+        location: refreshLocation || matchPart(savedLocation, directionOptions.location) || matchPart(savedVisual, directionOptions.location) || keep(previous.location, directionOptions.location),
         // No Lighting control reads this slot any more; it is kept so a wardrobe
         // pick recomposes the strategy's own lighting word instead of dropping it.
         lighting: matchPart(savedVisual, directionOptions.lighting) || keep(previous.lighting, directionOptions.lighting),
@@ -100,6 +122,9 @@ export function useWizardDirections({ profileId, project, angle, dispatchDraft, 
   }, [project?.id, directionOptions]);
 
   const pickScenePart = (field) => (value) => {
+    // A manual Location pick spends any refresh guard still
+    // standing: the founder's own choice is the pick now.
+    if (field === "location") refreshPickRef.current = null;
     const next = { ...dirSel, [field]: value };
     setDirSel(next);
     if (field === "location") {
@@ -134,9 +159,36 @@ export function useWizardDirections({ profileId, project, angle, dispatchDraft, 
         setDirectionOptions((previous) => {
           if (!previous) return previous;
           const pick = dirSel[field] || "";
+          if (field === "location") {
+            // Location takes over (Kasra's order, Nov 30 2026,
+            // his pick of the recommended behaviour): the fresh
+            // set becomes the slider's stops in its returned
+            // order, and an old pick the fresh set does not
+            // carry survives on the LAST seat, displacing the
+            // fourth fresh option — the standing last-seat
+            // rule, never a five-stop shape, so the pick is
+            // never destroyed. Every other field keeps the
+            // standing merge below: the current pick placed
+            // first, the pick itself unmoved.
+            const standing = fresh.slice(0, 4);
+            const merged = pick && !standing.includes(pick)
+              ? [...standing.slice(0, 3), pick]
+              : standing;
+            return { ...previous, [field]: merged };
+          }
           const merged = pick && !fresh.includes(pick) ? [pick, ...fresh] : [...fresh];
           return { ...previous, [field]: merged };
         });
+        if (field === "location" && directionOptions) {
+          // The pick moves to the first fresh option through
+          // the manual pick's own path (pickScenePart → the
+          // draft's edit-field), so it autosaves exactly as a
+          // tap or drag would; the guard keeps the derivation
+          // above from restoring the saved location before
+          // that save lands.
+          pickScenePart("location")(fresh[0]);
+          refreshPickRef.current = { projectId: project?.id, value: fresh[0] };
+        }
       } else {
         // An empty success is the failure wearing a 200 (ADR 0257):
         // the endpoint fails loudly when nothing survives its filters,

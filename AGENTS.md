@@ -1115,3 +1115,20 @@ five on wording alone, so a kit never breaks.
 `provider_capabilities.py` compares
 the catalog to OpenRouter's live listing at boot as a warning only — never a
 gate. Frontend design constraints live in `design_guidelines.md`.
+- Location New options takes over (Nov 30 2026, Kasra's
+  order, his pick of the recommended behaviour): a Location
+  refresh's fresh set becomes the slider's stops in its
+  returned order, the pick moves to the first fresh option
+  through the manual pick's own path (pickScenePart → the
+  draft's edit-field, so it autosaves like any pick), and an
+  old pick the fresh set does not carry survives on the last
+  seat, displacing the fourth fresh option — the standing
+  last-seat rule, never a five-stop shape. The old merge
+  (current pick placed first, the rest sliced off at four)
+  made a successful refresh leave the face identical; it
+  stands unchanged for Wardrobe and every other field. A
+  refresh guard in useWizardDirections names the moved pick
+  for the one derivation the refreshed list triggers, so the
+  saved-text match cannot restore the old pick (which the
+  list still carries, on the last seat) before the pick's
+  own save lands.

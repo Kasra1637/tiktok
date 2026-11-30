@@ -158,3 +158,100 @@ test("a refresh that returns no options names the failure instead of dying silen
     container.remove();
   }
 });
+
+test("a Location refresh takes over: fresh set stands, first fresh option becomes the pick, old pick on the last seat", async () => {
+  // Kasra's order (Nov 30 2026, his pick of the recommended
+  // behaviour): the old merge placed the current pick first, so
+  // a successful New options left the slider's face identical
+  // and the founder saw nothing change. For Location only, the
+  // fresh set now takes over in its returned order, the pick
+  // moves to the first fresh option through the same dispatch a
+  // manual pick makes, and the old pick survives on the last
+  // seat, displacing the fourth fresh option — never destroyed,
+  // one drag away.
+  api.getDirectionOptions.mockResolvedValue({ location: ["Kitchen", "Rooftop", "Balcony", "Studio"], lighting: [], wardrobe: [], voice: [], tone: [] });
+  api.refreshDirectionOptions.mockResolvedValue({ field: "location", options: ["Harbour", "Market", "Library", "Station"] });
+  const dispatchDraft = jest.fn();
+  let direction;
+  function Harness() {
+    direction = useWizardDirections({
+      profileId: "TEST_profile", project: { id: "TEST_project", location: "Kitchen" },
+      angle: null, dispatchDraft,
+    });
+    return <span data-testid="location-selection">{direction.dirSel.location}</span>;
+  }
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => { root.render(<Harness />); });
+    expect(container.querySelector('[data-testid="location-selection"]').textContent).toBe("Kitchen");
+    await act(async () => { await direction.refreshDirectionField("location")(); });
+    expect(direction.directionOptions.location).toEqual(["Harbour", "Market", "Library", "Kitchen"]);
+    expect(container.querySelector('[data-testid="location-selection"]').textContent).toBe("Harbour");
+    expect(dispatchDraft).toHaveBeenLastCalledWith({ type: "edit-field", field: "location", value: "Harbour", omitDefault: true });
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});
+
+test("a Location refresh whose fresh set carries the old pick still moves the pick to the first fresh option", async () => {
+  api.getDirectionOptions.mockResolvedValue({ location: ["Kitchen", "Rooftop", "Balcony", "Studio"], lighting: [], wardrobe: [], voice: [], tone: [] });
+  api.refreshDirectionOptions.mockResolvedValue({ field: "location", options: ["Harbour", "Kitchen", "Library", "Station"] });
+  const dispatchDraft = jest.fn();
+  let direction;
+  function Harness() {
+    direction = useWizardDirections({
+      profileId: "TEST_profile", project: { id: "TEST_project", location: "Kitchen" },
+      angle: null, dispatchDraft,
+    });
+    return <span data-testid="location-selection">{direction.dirSel.location}</span>;
+  }
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => { root.render(<Harness />); });
+    expect(container.querySelector('[data-testid="location-selection"]').textContent).toBe("Kitchen");
+    await act(async () => { await direction.refreshDirectionField("location")(); });
+    expect(direction.directionOptions.location).toEqual(["Harbour", "Kitchen", "Library", "Station"]);
+    expect(container.querySelector('[data-testid="location-selection"]').textContent).toBe("Harbour");
+    expect(dispatchDraft).toHaveBeenLastCalledWith({ type: "edit-field", field: "location", value: "Harbour", omitDefault: true });
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});
+
+test("a Wardrobe refresh keeps the standing merge: current pick first, pick unmoved, nothing dispatched", async () => {
+  // The takeover is Location only (Kasra's order, Nov 30 2026):
+  // Wardrobe's merge stays exactly as it stood — the current
+  // pick placed first ahead of the fresh options — and no pick
+  // change is dispatched for it.
+  api.getDirectionOptions.mockResolvedValue({ location: ["Kitchen"], lighting: [], wardrobe: ["Plain navy t-shirt", "Denim jacket"], voice: [], tone: [] });
+  api.refreshDirectionOptions.mockResolvedValue({ field: "wardrobe", options: ["Wool coat", "Linen shirt", "Canvas jacket", "Silk scarf"] });
+  const dispatchDraft = jest.fn();
+  let direction;
+  function Harness() {
+    direction = useWizardDirections({
+      profileId: "TEST_profile", project: { id: "TEST_project", visual_direction: "Plain navy t-shirt" },
+      angle: null, dispatchDraft,
+    });
+    return <span data-testid="wardrobe-selection">{direction.dirSel.wardrobe}</span>;
+  }
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => { root.render(<Harness />); });
+    expect(container.querySelector('[data-testid="wardrobe-selection"]').textContent).toBe("Plain navy t-shirt");
+    await act(async () => { await direction.refreshDirectionField("wardrobe")(); });
+    expect(direction.directionOptions.wardrobe).toEqual(["Plain navy t-shirt", "Wool coat", "Linen shirt", "Canvas jacket", "Silk scarf"]);
+    expect(container.querySelector('[data-testid="wardrobe-selection"]').textContent).toBe("Plain navy t-shirt");
+    expect(dispatchDraft).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});

@@ -17629,6 +17629,161 @@ async function runHookCtaChecks() {
     }
   });
 
+  await check("a Location New options set takes over the slider — first fresh option becomes the pick, old pick on the last seat (Nov 30 2026)", async (ctx) => {
+    // Kasra's order (Nov 30 2026, his pick of the recommended
+    // behaviour for the Location New options bug): a refresh's
+    // fresh set must CHANGE the face — the fresh options become
+    // the slider's stops in their returned order, the FIRST
+    // fresh option becomes the pick (named under the track,
+    // autosaved through the same pick-change path a manual pick
+    // uses), and the old pick survives on the LAST stop,
+    // displacing the fourth fresh option — the standing
+    // last-seat rule, never a five-stop shape, so the founder's
+    // pick is one drag away and never destroyed. Location only:
+    // Wardrobe's refresh keeps the standing merge (the current
+    // pick placed first, the pick itself unmoved), pinned at
+    // this check's end.
+    const LOCATIONS = ["Location one", "Location two", "Location three", "Location four"];
+    const WARDROBES = ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"];
+    const MOMENTS = ["Trying to sleep while thoughts race", "On the train home after a long shift", "At the desk, overwhelmed by the inbox", "Waking up with a tight chest"];
+    const FRESH_LOCATIONS = ["Fresh place one", "Fresh place two", "Fresh place three", "Fresh place four"];
+    const FRESH_WARDROBES = ["Fresh wardrobe one", "Fresh wardrobe two", "Fresh wardrobe three", "Fresh wardrobe four"];
+    const patches = [];
+    let row = blankRow({ id: "hook-cta-1", location: "Location two", visual_direction: "Wardrobe two" });
+    await inHookCta(
+      ctx,
+      {
+        createHookCtaProject: async () => row,
+        getAppProfile: async () => ({ ...PROFILE, usage_moments: MOMENTS }),
+        updateStudioProject: async (_id, patch) => {
+          patches.push(patch);
+          row = { ...row, ...patch };
+          return row;
+        },
+        getDirectionOptions: async () => ({
+          group: "default",
+          location: LOCATIONS, wardrobe: WARDROBES,
+          setting: [], lighting: [], voice: [], tone: [],
+        }),
+        refreshDirectionOptions: async (_id, { field }) => ({
+          options: field === "location" ? FRESH_LOCATIONS : FRESH_WARDROBES,
+        }),
+        getGenerations: async () => ({ generations: [] }),
+      },
+      "",
+      async () => {
+        const card = ctx.container.querySelector('[data-testid="hook-cta-direction-card"]');
+        if (!card) throw new Error("the direction card did not render");
+        const locGroup = card.querySelector('[data-testid="hook-cta-location-direction"]');
+        if (!locGroup) throw new Error("the Location group did not render");
+        if (locGroup.getAttribute("data-value") !== "Location two") {
+          throw new Error(`the Location pick stands at "${locGroup.getAttribute("data-value")}" before the refresh, not the saved "Location two"`);
+        }
+        await clickEl(ctx, card.querySelector('[data-testid="hook-cta-location-refresh"]'));
+        await act(async () => {});
+        if (!locGroup.querySelector(".pick-slider")) {
+          throw new Error("after New options the Location control is no longer the slider");
+        }
+        const stops = [...locGroup.querySelectorAll("button[data-value]")].map((b) => b.dataset.value);
+        if (JSON.stringify(stops) !== JSON.stringify(["Fresh place one", "Fresh place two", "Fresh place three", "Location two"])) {
+          throw new Error(`after New options Location's stops are ${JSON.stringify(stops)}, not the fresh set with the old pick on the last seat`);
+        }
+        if (locGroup.getAttribute("data-value") !== "Fresh place one") {
+          throw new Error(`after New options the Location pick is "${locGroup.getAttribute("data-value")}", not the first fresh option`);
+        }
+        const value = locGroup.querySelector('[data-testid="hook-cta-location-direction-slider-value"]');
+        if (!value || value.textContent.trim() !== "Fresh place one") {
+          throw new Error("the Location slider does not name the first fresh option under its track");
+        }
+        const knob = locGroup.querySelector('[data-testid="hook-cta-location-direction-slider-knob"]');
+        if (!knob || knob.getAttribute("aria-valuenow") !== "0") {
+          throw new Error("the Location knob does not rest on the first fresh option");
+        }
+        // The pick move autosaves through the pick-change path,
+        // and the pick survives the autosave settling.
+        await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
+        if (!patches.some((patch) => patch.location === "Fresh place one")) {
+          throw new Error(`the refresh's pick move saved ${JSON.stringify(patches)}, never location "Fresh place one"`);
+        }
+        if (locGroup.getAttribute("data-value") !== "Fresh place one") {
+          throw new Error("the refresh's pick did not survive the autosave settling");
+        }
+        // Wardrobe: the standing merge stands — the current pick
+        // placed first, the pick itself unmoved by its refresh.
+        const wardGroup = card.querySelector('[data-testid="hook-cta-wardrobe"]');
+        if (!wardGroup || wardGroup.getAttribute("data-value") !== "Wardrobe two") {
+          throw new Error("the Wardrobe pick does not stand at its saved option before its refresh");
+        }
+        await clickEl(ctx, card.querySelector('[data-testid="hook-cta-wardrobe-refresh"]'));
+        await act(async () => {});
+        const wardStops = [...wardGroup.querySelectorAll("button[data-value]")].map((b) => b.dataset.value);
+        if (JSON.stringify(wardStops) !== JSON.stringify(["Wardrobe two", "Fresh wardrobe one", "Fresh wardrobe two", "Fresh wardrobe three"])) {
+          throw new Error(`after its refresh Wardrobe's stops are ${JSON.stringify(wardStops)}, not the standing merge with the current pick first`);
+        }
+        if (wardGroup.getAttribute("data-value") !== "Wardrobe two") {
+          throw new Error("a Wardrobe refresh moved the Wardrobe pick — the takeover is Location only");
+        }
+      }
+    );
+  });
+
+  await check("a Location refresh whose fresh set carries the old pick still moves the pick to the first fresh option (Nov 30 2026)", async (ctx) => {
+    // The takeover holds when the old pick survives inside the
+    // fresh set too: the stops are simply the fresh four as
+    // returned, and the pick still moves to the first of them —
+    // staying on the old pick is what made the refresh look
+    // broken in the first place.
+    const LOCATIONS = ["Location one", "Location two", "Location three", "Location four"];
+    const WARDROBES = ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"];
+    const MOMENTS = ["Trying to sleep while thoughts race", "On the train home after a long shift", "At the desk, overwhelmed by the inbox", "Waking up with a tight chest"];
+    const FRESH_LOCATIONS = ["Fresh place one", "Location two", "Fresh place three", "Fresh place four"];
+    const patches = [];
+    let row = blankRow({ id: "hook-cta-1", location: "Location two" });
+    await inHookCta(
+      ctx,
+      {
+        createHookCtaProject: async () => row,
+        getAppProfile: async () => ({ ...PROFILE, usage_moments: MOMENTS }),
+        updateStudioProject: async (_id, patch) => {
+          patches.push(patch);
+          row = { ...row, ...patch };
+          return row;
+        },
+        getDirectionOptions: async () => ({
+          group: "default",
+          location: LOCATIONS, wardrobe: WARDROBES,
+          setting: [], lighting: [], voice: [], tone: [],
+        }),
+        refreshDirectionOptions: async (_id, { field }) => ({
+          options: field === "location" ? FRESH_LOCATIONS : WARDROBES,
+        }),
+        getGenerations: async () => ({ generations: [] }),
+      },
+      "",
+      async () => {
+        const card = ctx.container.querySelector('[data-testid="hook-cta-direction-card"]');
+        if (!card) throw new Error("the direction card did not render");
+        const locGroup = card.querySelector('[data-testid="hook-cta-location-direction"]');
+        if (!locGroup || locGroup.getAttribute("data-value") !== "Location two") {
+          throw new Error("the Location pick does not stand at the saved option before the refresh");
+        }
+        await clickEl(ctx, card.querySelector('[data-testid="hook-cta-location-refresh"]'));
+        await act(async () => {});
+        const stops = [...locGroup.querySelectorAll("button[data-value]")].map((b) => b.dataset.value);
+        if (JSON.stringify(stops) !== JSON.stringify(FRESH_LOCATIONS)) {
+          throw new Error(`after New options Location's stops are ${JSON.stringify(stops)}, not the fresh four as returned`);
+        }
+        if (locGroup.getAttribute("data-value") !== "Fresh place one") {
+          throw new Error(`after New options the Location pick is "${locGroup.getAttribute("data-value")}", not the first fresh option`);
+        }
+        await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
+        if (!patches.some((patch) => patch.location === "Fresh place one")) {
+          throw new Error(`the refresh's pick move saved ${JSON.stringify(patches)}, never location "Fresh place one"`);
+        }
+      }
+    );
+  });
+
   await check("the Moment pick stands beside Location, rests on the first moment, saves and refreshes (Nov 30 2026)", async (ctx) => {
     // Kasra's own idea (Nov 30 2026): HookSnap gains a Moment
     // pick — the exact situation a user is in when they reach
