@@ -714,6 +714,14 @@ One render path, single-pass video generation via OpenRouter.
   column on tablet and phone. The cap is this player's
   alone — the preview stage and every other player
   stand as they were.
+- Your week columns share one hover (Nov 29 2026,
+  Kasra's order): the landing's Starting from scratch
+  card carries the With HookForge card's hover
+  treatment (`.surface-interactive` lift +
+  `.shimmer-on-hover` light sweep), so both columns
+  behave the same on hover. The scratch side's flat
+  rest face and the HookForge side's gradient
+  hairline wrapper stand — hover behavior only.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no

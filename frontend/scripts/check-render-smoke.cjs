@@ -13053,6 +13053,34 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     }
   });
 
+  // Kasra's order (Nov 29 2026): the two Your week columns behave the
+  // same on hover. The With HookForge card lifts 2px, brightens its
+  // border and deepens its shadow while a light band sweeps across it
+  // (`.surface-interactive` + `.shimmer-on-hover` in index.css); the
+  // Starting from scratch card stood still. Both cards carry the same
+  // two hover classes now — pinned so one side cannot quietly lose
+  // the treatment again. The scratch side's flat face at rest (plain
+  // eyebrow, muted X marks) is the comparison's storytelling and
+  // stands untouched; only the hover behavior is shared.
+  await check("Landing Your week columns share one hover treatment", async (ctx) => {
+    await mount(Landing)(ctx);
+    const section = ctx.container.querySelector('[data-testid="landing-your-week"]');
+    if (!section) throw new Error("missing the Your week section");
+    const cardFor = (label) => {
+      const eyebrow = [...section.querySelectorAll(".eyebrow")].find((e) => e.textContent.trim() === label);
+      if (!eyebrow) throw new Error(`missing the ${label} column`);
+      return eyebrow.closest(".surface");
+    };
+    const scratch = cardFor("Starting from scratch");
+    const withForge = cardFor("With HookForge");
+    if (!scratch || !withForge) throw new Error("both Your week columns must be surface cards");
+    const hoverClasses = (el) => ["surface-interactive", "shimmer-on-hover"].filter((c) => el.classList.contains(c));
+    if (hoverClasses(withForge).length !== 2) throw new Error("the With HookForge column lost its hover treatment");
+    if (JSON.stringify(hoverClasses(scratch)) !== JSON.stringify(hoverClasses(withForge))) {
+      throw new Error(`the Starting from scratch column does not share the hover treatment: ${scratch.className}`);
+    }
+  });
+
   for (const authState of ["signed-out", "signed-in", "no-auth"]) {
     await check(`Landing actions work in ${authState} mode`, async (ctx) => {
       // Marketing.jsx is cleared too: it re-exports the header/CTA that read

@@ -582,7 +582,7 @@ export default function Landing() {
         />
 
         <div className="grid gap-5 lg:grid-cols-2">
-          <div className="surface rounded-2xl">
+          <div className="surface surface-interactive shimmer-on-hover rounded-2xl">
             <span className="eyebrow">Starting from scratch</span>
             <ul className="mt-5 space-y-3.5">
               {WEEK_WITHOUT.map((line) => (
