@@ -554,6 +554,20 @@ CRAFT_EVALUATION_SCHEMA = _strict_object({
 })
 
 
+# The HookSnap coverage judgment reply (Kasra's order, Nov 29 2026):
+# one verdict per judged line — inside the app's coverage or not,
+# and for a miss, the reason the correction loop charges by name.
+HOOK_COVERAGE_SCHEMA = _strict_object({
+    "verdicts": {
+        "type": "array",
+        "items": _strict_object({
+            "on_coverage": {"type": "boolean"},
+            "reason": _str_prop(),
+        }),
+    },
+})
+
+
 APP_PROFILE_JSON_SCHEMA = _strict_object({
     "brand_name": _str_prop(),
     "brand_description": _str_prop(),
@@ -3604,6 +3618,253 @@ def _hook_steering_block(project: dict, profile: dict) -> str:
     )
 
 
+def _hook_coverage_summary(facts: dict) -> str:
+    """The app's coverage in its own words, compact (Kasra's order,
+    Nov 29 2026): what a HookSnap hook line must stay inside, built
+    only from the profile facts generate_hook_line holds — the
+    problems it solves, the outcomes it promises (each outcome
+    statement carried as a linked pair, the outcome plus the
+    feature that earns it — never a bare outcome), its use cases,
+    its features, its description and the moments it is used in,
+    plus the app's language sources (Kasra's enrichment, same
+    order): its recorded voice, the doubts its audience voices in
+    their own framing, and the person the profile describes.
+    Empty when the profile records none of it: then there is
+    nothing for a line to fall outside of, and the coverage rule
+    and its judgment both stand down.
+    """
+    parts = []
+    problems = facts.get("problems") or []
+    if problems:
+        parts.append("problems it solves: " + "; ".join(problems))
+    outcomes = []
+    for item in facts.get("outcome_statements") or []:
+        if isinstance(item, dict):
+            text = str(item.get("outcome") or "").strip()
+            feature = str(item.get("from_feature") or "").strip()
+            if text and feature:
+                # The linked pair, never the bare outcome (Kasra's
+                # calibration, Nov 29 2026): relevance is judged
+                # against an outcome a named feature of this app
+                # earns, the link the plan machinery draws through
+                # from_feature — a flattened outcome string would
+                # let a line claim the outcome for nothing.
+                text = f"{text} (earned by {feature})"
+        else:
+            text = str(item or "").strip()
+        if text:
+            outcomes.append(text)
+    outcomes += list(facts.get("desired_outcomes") or [])
+    if outcomes:
+        parts.append("outcomes it promises: " + "; ".join(outcomes))
+    if facts.get("use_cases"):
+        parts.append("use cases: " + "; ".join(facts["use_cases"]))
+    if facts.get("usage_moments"):
+        parts.append(
+            "moments it is used in: " + "; ".join(facts["usage_moments"]))
+    if facts.get("features"):
+        parts.append("features: " + "; ".join(facts["features"]))
+    description = str(facts.get("description") or "").strip()
+    if description and description != "(unstated)":
+        parts.append("what it does: " + description)
+    voice = str(facts.get("voice") or "").strip()
+    if voice and voice != "(unstated)":
+        parts.append("the app's own voice: " + voice)
+    objections = []
+    for item in facts.get("viewer_objections") or []:
+        if isinstance(item, dict):
+            text = str(item.get("objection") or "").strip()
+        else:
+            text = str(item or "").strip()
+        if text:
+            objections.append(text)
+    if objections:
+        parts.append(
+            "doubts its audience voices, in their own words: "
+            + "; ".join(objections))
+    icp = str(facts.get("ideal_customer_profile") or "").strip()
+    if icp and icp != "(unstated)":
+        parts.append("the person it is for, in the profile's words: " + icp)
+    return " | ".join(parts)
+
+
+def _hook_coverage_block(facts: dict) -> str:
+    """The coverage rule for one hook line, stated from the profile
+    in hand (Kasra's order, Nov 29 2026): the line's pain, moment and
+    object belong to THIS app's coverage, and its words are the app's
+    own language for its work. App-agnostic — nothing is hardcoded
+    to any one app; the profile defines the coverage. The vocabulary
+    tie is the heart of it: generic feeling or body words imported
+    from nowhere do not put a line inside the coverage, and a body
+    signal by itself never does — the line as a whole must be
+    traceable to the coverage, in the app's own words. Empty when
+    the profile records no coverage to hold a line to.
+    """
+    summary = _hook_coverage_summary(facts)
+    if not summary:
+        return ""
+    block = (
+        "COVERAGE — the line stays inside THIS app's coverage, in "
+        "the app's own words: its pain, its moment and the object "
+        f"it holds come from what the app covers — {summary} — and "
+        "the words for them are the app's own language for its "
+        "work, drawn from those facts: its recorded voice is the "
+        "voice the line speaks in, and its audience's own phrasing "
+        "of their doubts is part of that language. A line whose "
+        "content could belong to any app, or to a subject the "
+        "facts never touch, is off-coverage and fails. A body "
+        "signal or a feeling by itself does not put a line inside "
+        "the coverage: the signal may open the line, but the pain "
+        "and the object must land in what the app covers, in its "
+        "own words."
+    )
+    exclusions = [
+        str(value).strip()
+        for value in (facts.get("must_not_show") or [])
+        if str(value).strip()
+    ]
+    if exclusions:
+        # The negative bound (Kasra's audit, Nov 29 2026): the
+        # must-not-show list is an exclusion from the coverage by
+        # definition, stated beside the positive coverage so the
+        # writer holds both bounds at once.
+        block += (
+            " A line that implies or names anything the app must "
+            "not show — " + "; ".join(exclusions) + " — is "
+            "off-coverage by definition."
+        )
+    return block
+
+
+# The budget for the coverage judgment call. The visible answer is a
+# few one-line verdicts, but the shipped text model reasons at Max
+# and bills that reasoning against max_tokens (ADR 0129), so the
+# budget mirrors the craft evaluation's 2500 — almost entirely
+# headroom for thought; _chat_json's retry doubles it from there.
+HOOK_COVERAGE_MAX_TOKENS = 2500
+
+
+async def _judge_hook_coverage(lines, facts: dict):
+    """Judge hook lines against the app's coverage (Kasra's order,
+    Nov 29 2026): does each line's pain, moment and object belong to
+    what the app covers, in the app's own words for them?
+
+    The judgment is the craft evaluation's machinery pointed at one
+    question (ADR 0312's pattern): the same `_chat_json` transport
+    and reasoning, a strict verdict schema, the profile's coverage
+    stated in the prompt — no parallel system. The craft rubric
+    itself has no coverage area (its audience_truth judges the
+    viewer's voice, not the app's), so this judgment stands beside
+    it rather than duplicating it. Returns a list of
+    (on_coverage, reason) aligned with `lines`, or None when there
+    is nothing to judge — the profile records no coverage, or the
+    judge cannot speak (a provider error, an unusable reply): a
+    silent judge never refuses a line the hard gates accepted, the
+    advisory stages' standing contract, and the failure is logged,
+    never swallowed.
+    """
+    lines = [str(line or "") for line in lines]
+    summary = _hook_coverage_summary(facts)
+    if not summary or not lines:
+        return None
+    numbered = "\n".join(
+        f"{index + 1}. {line}" for index, line in enumerate(lines))
+    exclusions = [
+        str(value).strip()
+        for value in (facts.get("must_not_show") or [])
+        if str(value).strip()
+    ]
+    exclusion_block = ""
+    if exclusions:
+        # The judgment's explicit exclusion list (Kasra's audit,
+        # Nov 29 2026): must_not_show is the coverage's negative
+        # bound, handed to the judge as its own section so a line
+        # implying or naming an exclusion is off-coverage by
+        # definition, not by interpretation.
+        exclusion_block = (
+            "\nMUST NOT SHOW — the app's recorded exclusions, the "
+            "coverage's negative bound: a line that implies or "
+            "names any of these is off-coverage by definition:\n"
+            + "\n".join(f"- {item}" for item in exclusions)
+            + "\n"
+        )
+    prompt = (
+        "THE APP'S COVERAGE — everything the app covers, in its own "
+        "words (verified profile facts):\n"
+        f"- App: {facts.get('app_name') or ''} — "
+        f"{facts.get('category') or ''}\n"
+        f"- {summary}\n"
+        f"{exclusion_block}"
+        "\nJudge each hook line below against that coverage, and "
+        "nothing else:\n"
+        "- A line is ON coverage when its pain, its moment and the "
+        "object it holds belong to that coverage AND its words for "
+        "them are the app's own language for its work — the words "
+        "the facts above use for the problems, the outcomes and the "
+        "features.\n"
+        "- A line can also sit inside the coverage through the "
+        "app's recorded voice, its audience's own phrasing of their "
+        "doubts, or the person the profile describes: the coverage "
+        "is the whole of the facts above, not only its problems "
+        "and features.\n"
+        "- A line is OFF coverage when its content could belong to "
+        "any app, or belongs to a subject the coverage never "
+        "touches, or renders the app's kind of moment in generic "
+        "words imported from nowhere.\n"
+        "- A body signal or a feeling by itself does NOT establish "
+        "coverage, even when it sits near the app's world: judge "
+        "the whole line — its pain and its object must land inside "
+        "the coverage, in the app's own words.\n"
+        "- Judge coverage only — not craft, length or shape.\n\n"
+        f"THE LINES:\n{numbered}\n\n"
+        "Return ONLY JSON: {\"verdicts\": [{\"on_coverage\": true, "
+        "\"reason\": \"\"}, ...]} — one verdict per line, in the "
+        "lines' order. For an off-coverage line, the reason names, "
+        "in one short sentence, what in the line falls outside the "
+        "coverage; for an on-coverage line the reason is empty."
+    )
+    try:
+        data = await _chat_json(
+            system_message=(
+                "You are the coverage evaluator inside a TikTok "
+                "studio app. You judge whether short presenter hook "
+                "lines stay inside the app each hook promotes — its "
+                "coverage and its own language — and return only "
+                "the JSON object."
+            ),
+            prompt=prompt,
+            context="Hook coverage check",
+            max_tokens=HOOK_COVERAGE_MAX_TOKENS,
+            attempts=2,
+            timeout=60,
+            json_schema=HOOK_COVERAGE_SCHEMA,
+        )
+    except Exception as exc:
+        logger.warning(
+            "Hook coverage check failed (%s); the lines stand "
+            "unjudged.", exc)
+        return None
+    raw = data.get("verdicts") if isinstance(data, dict) else None
+    if not isinstance(raw, list) or len(raw) != len(lines):
+        logger.warning(
+            "Hook coverage check returned an unusable verdict set "
+            "(%s for %s lines); the lines stand unjudged.",
+            len(raw) if isinstance(raw, list) else type(raw).__name__,
+            len(lines))
+        return None
+    verdicts = []
+    for entry in raw:
+        if (not isinstance(entry, dict)
+                or not isinstance(entry.get("on_coverage"), bool)):
+            logger.warning(
+                "Hook coverage check returned a malformed verdict; "
+                "the lines stand unjudged.")
+            return None
+        verdicts.append(
+            (entry["on_coverage"], str(entry.get("reason") or "").strip()))
+    return verdicts
+
+
 async def generate_hook_line(project: dict, profile: dict) -> dict:
     """
     One hook for the Hook + CTA page (ADR 0244): ONE goal-first spoken
@@ -3677,6 +3938,21 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     only when it passes the same gates and scores higher. Neither
     stage can refuse or worsen the hook: any failure inside them
     returns the draft this loop accepted, byte-for-byte.
+
+    One gate stands after those stages, and it CAN refuse (Kasra's
+    order, Nov 29 2026): coverage. Every line that would leave the
+    generation — the winner and the runner-ups — is judged against
+    the app's coverage in the app's own words
+    (`_judge_hook_coverage`); an off-coverage runner-up is dropped,
+    and an off-coverage winner is charged by name and rewritten in
+    a bounded loop of the draft loop's shape, exhaustion raising
+    like the draft loop's — an off-coverage line is never stored.
+    The rule is stated in the draft prompt, the bake-off
+    instructions and the craft correction from the same profile
+    facts, so the judgment enforces a rule the writer already
+    holds; the standing rules (universal structure, the 60 cap,
+    one object, no content word twice, the picks) stand alongside
+    it, never instead of it.
     """
     project = project or {}
     profile = profile or {}
@@ -3716,6 +3992,23 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
         "outcome_statements": profile.get("outcome_statements") or [],
         "differentiators": profile.get("differentiation") or "(unstated)",
         "known_limitations": profile.get("known_limitations") or "(none recorded)",
+        # The app's language sources the other generators already
+        # read (Kasra's enrichment, Nov 29 2026): the brand voice,
+        # the audience's doubts in their own framing, and the person
+        # the profile describes. The hook path never read them; the
+        # coverage rule and its judgment draw on them below.
+        "voice": profile.get("tone_voice") or "(unstated)",
+        "viewer_objections": profile.get("viewer_objections") or [],
+        "ideal_customer_profile": profile.get("ideal_customer_profile") or "(unstated)",
+        # The audit's second pair (Kasra's order, Nov 29 2026): the
+        # recorded moments ground the hook, and the must-not-show
+        # list bounds the coverage from the negative side. Two keys
+        # are deliberately NOT read here: proof_moment — the hook
+        # withholds the resolution and the demo is the proof, so
+        # the proof must not steer the line — and icp_segments,
+        # which duplicate the ideal customer profile above.
+        "usage_moments": _list("usage_moments"),
+        "must_not_show": _list("must_not_show"),
     }
 
     # A regenerate carries the line on file (ADR 0343): without it the
@@ -3734,6 +4027,8 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
         if existing_line else ""
     )
 
+    coverage_block = _hook_coverage_block(facts)
+    coverage_bullet = f"- {coverage_block}\n" if coverage_block else ""
     prompt = (
         f"VERIFIED APP FACTS:\n{json.dumps(facts, indent=2)}\n\n"
         f"{_angle_grounding_block(None)}\n\n"
@@ -3767,6 +4062,7 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
         "stays withheld: no payoff, no result, no relief yet — and "
         "the line ends on the open ache, pointing forward, so the "
         "demo that follows lands as the answer to this exact pain.\n"
+        f"{coverage_bullet}"
         f"- hook_line is ONE finished sentence of at most {word_budget} "
         f"words and at most {char_budget} characters — what {seconds} "
         "seconds holds at a natural pace. A thought that needs more "
@@ -3953,6 +4249,12 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
         f"THE PAIN IT RESOLVES: {'; '.join(facts['problems']) or facts['description']}\n"
         f"THE OUTCOME IT PROMISES: {'; '.join(outcomes) or facts['description']}\n"
     )
+    if coverage_block:
+        # The bake-off writes candidates for this same hook, so the
+        # coverage rule stands in its instructions too (Kasra's
+        # order, Nov 29 2026) — this caller's context only: the plan
+        # builds its own story context and is untouched.
+        bakeoff_context += f"{coverage_block}\n"
     demo_story = (
         "THE DEMO THAT FOLLOWS (the founder's own app demo, recorded "
         "right after this hook — it is the answer the hook points "
@@ -4011,7 +4313,8 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
             retry_data = await _chat_json(
                 system_message=system_message,
                 prompt=prompt + _hook_craft_retry_block(
-                    result, craft, word_budget, char_budget),
+                    result, craft, word_budget, char_budget,
+                    coverage_block=coverage_block),
                 context="Hook line craft correction",
                 max_tokens=HOOK_LINE_MAX_TOKENS,
                 json_schema=HOOK_LINE_JSON_SCHEMA,
@@ -4061,6 +4364,106 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
         result["hook_alternates"] = alternates[:2]
     else:
         result["hook_alternates"] = list(bakeoff_alternates)
+
+    # COVERAGE GATE (Kasra's order, Nov 29 2026): the stages above
+    # check form — budgets, finished sentences, craft. This one
+    # checks content: every line that leaves the generation, the
+    # winner and the runner-ups the founder can swap in, is judged
+    # against the app's coverage in the app's own words. An
+    # off-coverage runner-up is dropped — the list is never padded,
+    # the standing pattern. An off-coverage winner is charged by
+    # name and rewritten inside this same generation, in a bounded
+    # loop of the draft loop's shape: the rewrite is a whole package
+    # held to the same hard gates and re-judged before it ships,
+    # and exhaustion raises — an off-coverage line is never stored.
+    # A profile that records no coverage stands the gate down (the
+    # block is empty), and a judge that cannot speak leaves the
+    # package as the stages above settled it, its failure logged in
+    # _judge_hook_coverage — the advisory stages' standing contract.
+    if coverage_block:
+        verdicts = await _judge_hook_coverage(
+            [result["hook_line"], *result["hook_alternates"]], facts)
+        if verdicts is not None:
+            result["hook_alternates"] = [
+                line for line, (on_coverage, _reason) in zip(
+                    result["hook_alternates"], verdicts[1:])
+                if on_coverage
+            ]
+            if not verdicts[0][0]:
+                summary = _hook_coverage_summary(facts)
+                reason = (
+                    verdicts[0][1]
+                    or "its content sits outside the app's coverage")
+                last_failure = f"the line is off-coverage: {reason}"
+                charge = (
+                    f"\n\nCOVERAGE CORRECTION: the hook line "
+                    f"\"{result['hook_line']}\" falls outside the "
+                    f"app's coverage — {reason}. Rewrite the whole "
+                    f"reply so the line's pain, moment and object "
+                    f"come from the app's coverage, in the app's own "
+                    f"words for them: {summary}. Every other rule "
+                    f"stands — one finished sentence of at most "
+                    f"{word_budget} words and at most {char_budget} "
+                    f"characters."
+                )
+                corrected = None
+                for _attempt in range(3):
+                    data = await _chat_json(
+                        system_message=system_message,
+                        prompt=prompt + charge,
+                        context="Hook line coverage correction",
+                        max_tokens=HOOK_LINE_MAX_TOKENS,
+                        attempts=2,
+                        json_schema=HOOK_LINE_JSON_SCHEMA,
+                    )
+                    reply = _parse_reply(data)
+                    issues = []
+                    if not reply["hook_line"]:
+                        issues.append("the hook line is missing")
+                    else:
+                        issues = _line_issues(reply["hook_line"])
+                    if issues:
+                        last_failure = "; ".join(issues)
+                        charge = (
+                            f"\n\nCorrection: your previous reply "
+                            f"failed these checks: {last_failure}. "
+                            f"Rewrite the whole reply so every check "
+                            f"passes — and keep the line inside the "
+                            f"app's coverage, in the app's own words: "
+                            f"{summary}."
+                        )
+                        continue
+                    recheck = await _judge_hook_coverage(
+                        [reply["hook_line"]], facts)
+                    if recheck is None or recheck[0][0]:
+                        corrected = reply
+                        break
+                    reason = (
+                        recheck[0][1]
+                        or "its content sits outside the app's coverage")
+                    last_failure = f"the line is off-coverage: {reason}"
+                    charge = (
+                        f"\n\nCOVERAGE CORRECTION: the hook line "
+                        f"\"{reply['hook_line']}\" falls outside the "
+                        f"app's coverage — {reason}. Rewrite the whole "
+                        f"reply so the line's pain, moment and object "
+                        f"come from the app's coverage, in the app's "
+                        f"own words for them: {summary}. Every other "
+                        f"rule stands — one finished sentence of at "
+                        f"most {word_budget} words and at most "
+                        f"{char_budget} characters."
+                    )
+                if corrected is None:
+                    raise RuntimeError(
+                        "The hook could not be written inside the "
+                        f"app's coverage ({last_failure}). Try again, "
+                        "or write the line yourself."
+                    )
+                corrected["hook_alternates"] = [
+                    line for line in result["hook_alternates"]
+                    if line.lower() != corrected["hook_line"].lower()
+                ]
+                result = corrected
     return result
 
 
@@ -5983,7 +6386,7 @@ def _craft_retry_block(result: dict, report: dict) -> str:
     )
 
 
-def _hook_craft_retry_block(result: dict, report: dict, word_budget: int, char_budget: int) -> str:
+def _hook_craft_retry_block(result: dict, report: dict, word_budget: int, char_budget: int, coverage_block: str = "") -> str:
     """A targeted correction block for a Hook + CTA hook's weakest craft dimensions.
 
     ADR 0115's pattern, adapted to the page (ADR 0323): the plan's
@@ -6018,12 +6421,14 @@ def _hook_craft_retry_block(result: dict, report: dict, word_budget: int, char_b
         f"- {dimension['label']} ({dimension['score']}/{dimension['max']}): {dimension['next_step']}"
         for dimension in weak
     )
+    coverage = f"{coverage_block}\n" if coverage_block else ""
     return (
         "\n\nCRAFT CORRECTION: The hook is complete and fits, but it scores "
         f"{report['total']} on the craft rubric's hook scale. Rewrite the hook "
         "line AND its direction (hook_action, closing_action, location) as one "
         "package, fixing these craft findings:\n"
         f"{findings}\n"
+        f"{coverage}"
         "Keep the same goal — the internal pain she is trying to get out of — "
         "the same verified facts and the same withheld resolution: the line "
         "still ends on the open ache, and the demo that follows is still its "

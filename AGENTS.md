@@ -842,6 +842,27 @@ One render path, single-pass video generation via OpenRouter.
   (its two dropped clauses are the ones the hook's sections
   and heading already carry), which is the room that lets
   the new statements stand whole under the 4,090 ceiling.
+- HookSnap hooks stay inside the app's coverage (Nov 29 2026,
+  Kasra's order): a hook line's pain, moment and object belong to
+  the app's coverage as its profile records it — problems,
+  outcome statements as linked outcome-plus-feature pairs,
+  outcomes, use cases, features, description and the recorded
+  usage moments — in the app's own words, its recorded voice
+  (tone_voice) and its audience's own phrasing
+  (viewer_objections, ideal_customer_profile) included; the
+  must-not-show list bounds it from the negative side,
+  off-coverage by definition; a bare body signal by itself
+  establishes nothing. The rule is
+  stated in generate_hook_line's draft prompt, its bake-off
+  context and the craft correction, and enforced after them:
+  one batched coverage judgment (the craft evaluation's
+  machinery, a strict verdict schema) over the winner and the
+  runner-ups — a judged off-coverage runner-up is dropped, a
+  judged off-coverage winner is charged by name and rewritten
+  in a bounded loop, exhaustion raises and nothing is stored.
+  A profile recording no coverage stands the judgment down; a
+  judge that cannot speak leaves the package standing, logged.
+  Create's plan and the hook rewrite are untouched.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no
