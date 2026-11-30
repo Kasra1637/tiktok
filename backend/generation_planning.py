@@ -394,10 +394,11 @@ NATURAL_VARIABLE_SPACE = 2790
 def _hook_floor_extra(condensed: bool) -> int:
     """The hook surface's own fixed passages, in the form the budget
     selects: the physical opening (ADR 0250), the real scene (ADR
-    0250) and the scene motion (ADR 0352).
+    0250), the scene motion (ADR 0352) and the moving element
+    (Kasra's order, Nov 29 2026).
 
     The measured floor constants are taken on an assembly with no
-    surface marker, so none of these three is inside them — yet on a
+    surface marker, so none of these four is inside them — yet on a
     hook render they are fixed text in exactly the floor's sense:
     they do not scale, and the fit correction divides the variable
     text by the room the floor leaves. Uncounted, the correction
@@ -410,11 +411,13 @@ def _hook_floor_extra(condensed: bool) -> int:
             len(_CONDENSED_HOOK_PHYSICAL_OPENING)
             + len(_CONDENSED_HOOK_REAL_SCENE)
             + len(_CONDENSED_HOOK_SCENE_MOTION)
+            + len(_CONDENSED_HOOK_MOVING_ELEMENT)
         )
     return (
         len(_HOOK_PHYSICAL_OPENING)
         + len(_HOOK_REAL_SCENE)
         + len(_HOOK_SCENE_MOTION)
+        + len(_HOOK_MOVING_ELEMENT)
     )
 
 
@@ -1280,20 +1283,25 @@ _CONDENSED_OPENING_SILENT = (
 # on a face-only flicker instead, with the chosen place nowhere in
 # frame. So for this surface the opening's channel is narrowed to the
 # gesture itself, and the place is required to render as a scene.
+# (Three phrases gave way when the moving-element statement landed
+# below: the head/hair/hands framing restated what the hook's
+# starting shot already states verbatim, the mid-gesture first
+# frame already carries the visibility, and the face-only examples
+# illustrated a rule the sentence itself states whole — the room
+# is what lets the scenery statements stand whole together.)
 _HOOK_PHYSICAL_OPENING = (
     "FOR THIS HOOK, THE OPENING IS PHYSICAL: the opening movement MUST be the "
     "hook's physical gesture — the story's central action performed with the "
-    "hands and body, visibly in frame, the presenter framed waist-up (head, "
-    "all hair and hands in frame) and already mid-gesture in the first frame. "
-    "A face-only change — eyes widening, brows lifting, an expression "
-    "shifting — does NOT satisfy the opening beat when the scene has a "
+    "hands and body, the presenter framed waist-up "
+    "and already mid-gesture in the first frame. "
+    "A face-only change does NOT satisfy the opening beat when the scene has a "
     "physical action to perform; the face rides the gesture, it never "
     "replaces it."
 )
 
 _CONDENSED_HOOK_PHYSICAL_OPENING = (
-    "This hook opens on its physical gesture: hands and body perform the "
-    "story's central action, waist-up, mid-gesture in frame one. "
+    "This hook opens on its physical gesture: hands and body perform its "
+    "central action, waist-up, mid-gesture in frame one. "
     "A face-only change does not open this hook."
 )
 
@@ -1305,19 +1313,23 @@ _CONDENSED_HOOK_PHYSICAL_OPENING = (
 # the no-background one. The assembler formats the selected location
 # into the {location} slot; the fit floor counts the template and the
 # builder adds the name's own length on top (see build_segment_prompt).
+# (The inside-the-place clause and the around-and-behind phrase
+# this statement once carried gave way when the moving-element
+# statement landed below: the scene lock that follows already
+# fixes her inside the one place, and the room is what lets the
+# scenery statements stand whole together under the ceiling.)
 _HOOK_REAL_SCENE = (
     "THE PLACE MUST BE IN FRAME: {location} — that exact place, "
-    "rendered as its own real setting around and behind the "
-    "presenter, with its real features and furnishings readable "
-    "for the whole take; the presenter inside the place, not "
-    "pasted in front of nothing. Never a generic backdrop, "
+    "rendered as its own real setting, "
+    "its real features and furnishings readable "
+    "for the whole take. Never a generic backdrop, "
     "never a blank or empty wall, never a different place. A "
     "plain, empty or white background is a failed render."
 )
 
 _CONDENSED_HOOK_REAL_SCENE = (
-    "{location} — that exact place — is its own real setting "
-    "behind the presenter, its real features and furnishings in "
+    "{location} — that exact place — is its own real setting, "
+    "its real features and furnishings in "
     "frame; never a different place. A plain or white backdrop "
     "is a failed render."
 )
@@ -1328,18 +1340,49 @@ _CONDENSED_HOOK_REAL_SCENE = (
 # room behind a moving presenter. On a five-second hook the eye reads
 # that stillness instantly. The scene itself carries subtle, secondary
 # motion for the whole take — alive behind her, never competing: the
-# presenter stays the motion of the shot.
+# presenter stays the motion of the shot. (The example motions this
+# statement once listed gave way when the moving-element statement
+# below landed: that statement now names the motion's one concrete
+# carrier, and the room the examples took is what lets it stand
+# whole beside this one under the ceiling.)
 _HOOK_SCENE_MOTION = (
     "THE SCENE STAYS ALIVE: the place behind the presenter moves subtly for "
-    "the whole take — light shifting across a surface, a curtain stirring, "
-    "distant movement passing — quiet, secondary motion that never competes "
-    "with the presenter, who stays the motion of the shot. A frozen, "
+    "the whole take — quiet, secondary motion that never competes "
+    "with the presenter. A frozen, "
     "still-photo room is a failed render."
 )
 
 _CONDENSED_HOOK_SCENE_MOTION = (
-    "The scene stays alive behind the presenter — light shifting, a curtain "
-    "stirring — subtle, secondary; a frozen room is a failed render."
+    "The scene stays alive behind the presenter — subtle, secondary; "
+    "a frozen room is a failed render."
+)
+
+# The scene's life rides on ONE element of the place itself (Kasra's
+# order, Nov 29 2026): the ambient motion above stays diffuse unless
+# it has a carrier, so the place supplies one — a single small
+# element that belongs to the exact selected location, in gentle
+# motion for the whole take. The clause names no element and keeps
+# no catalogue: the model picks the one thing of THIS place that
+# would move here, so the element is the place's own for any place
+# and any app. The founder selects nothing; the element arrives
+# with the place, inside this statement, on the hook surface only.
+# The clause is worded tight on purpose: the never-competing
+# priority is the scene-motion statement's own line, standing
+# directly above it in the prompt, and the room saved here and in
+# that statement's trim is what lets the hook's fixed passages
+# stand whole together under the ceiling.
+_HOOK_MOVING_ELEMENT = (
+    "ONE MOVING ELEMENT: one small thing that belongs to {location}, "
+    "and to no other place, is in gentle, natural motion for the whole "
+    "take — the one element of this exact place that would move here. "
+    "One element only, picked from the place itself; subtle and "
+    "secondary."
+)
+
+_CONDENSED_HOOK_MOVING_ELEMENT = (
+    "One moving element, the place's own: the one thing of "
+    "{location} that would move here is in gentle motion for the whole "
+    "take; one only, subtle and secondary."
 )
 
 # The App Profile's must_not_show list, turned into a prompt section.
@@ -2473,9 +2516,11 @@ def build_segment_prompt(
     # the builder honours the strategy it is handed — keeps the
     # fixed shot and rolls nothing. The shot's length beyond the
     # shared framing, and the selected place's name beyond the
-    # scenery template's slot, are this build's own fixed text:
-    # both are measured into the floor so the fit arithmetic prices
-    # them like the passages in _hook_floor_extra.
+    # scenery templates' slots — the name fills one slot in the
+    # real-scene statement and one in the moving-element statement
+    # — are this build's own fixed text: both are measured into
+    # the floor so the fit arithmetic prices them like the
+    # passages in _hook_floor_extra.
     hook_framing = ""
     hook_extra = 0
     if hook_surface and str((strategy or {}).get("camera_setup") or "handheld") != "fixed":
@@ -2486,7 +2531,7 @@ def build_segment_prompt(
             (plan or {}).get("location")
             or (plan or {}).get("visual_direction") or ""
         ).split()).strip()
-        hook_extra += max(0, min(len(hook_place), 160) - len("{location}"))
+        hook_extra += 2 * max(0, min(len(hook_place), 160) - len("{location}"))
     scale = _budget_scale(budget, condensed, _prompt_floors(strategy, condensed, hook_surface, silent, hook_extra))
 
     # Protected values hold their full budget, so the scale is no longer a
@@ -2875,6 +2920,15 @@ def _assemble_prompt(
             # extends, on this surface only.
             sections.append(
                 _CONDENSED_HOOK_SCENE_MOTION if condensed else _HOOK_SCENE_MOTION
+            )
+            # And that motion rides on ONE element of the place
+            # itself (Kasra's order, Nov 29 2026): the exact place
+            # named above supplies a single small element of its
+            # own, in gentle motion for the whole take — the model
+            # picks it from the place, the founder selects nothing.
+            sections.append(
+                (_CONDENSED_HOOK_MOVING_ELEMENT if condensed
+                 else _HOOK_MOVING_ELEMENT).format(location=location)
             )
 
     lock = character_scene_lock(strategy, location, silent=silent)

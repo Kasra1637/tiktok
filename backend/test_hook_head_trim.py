@@ -390,12 +390,12 @@ class TestHookPromptDirection:
     def test_the_hook_floor_counts_the_hook_passages(self):
         """ADR 0352: the fit math subtracts a floor before the
         variables get anything, so the hook surface's own fixed
-        passages — the physical opening, the real scene and the new
-        scene motion, in the form the budget selects — are counted
-        in the floor a hook render is scaled against. Uncounted, the
-        correction loop would divide by room the fixed text already
-        spent and the 4,090 fit guarantee (ADR 0327) would rest on
-        the retry loop alone."""
+        passages — the physical opening, the real scene, the scene
+        motion and the moving element, in the form the budget
+        selects — are counted in the floor a hook render is scaled
+        against. Uncounted, the correction loop would divide by
+        room the fixed text already spent and the 4,090 fit
+        guarantee (ADR 0327) would rest on the retry loop alone."""
         import generation_planning as gp
         strategy = {"camera_setup": "handheld"}
         full_extra = (
@@ -406,6 +406,7 @@ class TestHookPromptDirection:
             len(gp._HOOK_PHYSICAL_OPENING)
             + len(gp._HOOK_REAL_SCENE)
             + len(gp._HOOK_SCENE_MOTION)
+            + len(gp._HOOK_MOVING_ELEMENT)
         )
         condensed_extra = (
             gp._prompt_floors(strategy, True, hook_surface=True)
@@ -415,6 +416,7 @@ class TestHookPromptDirection:
             len(gp._CONDENSED_HOOK_PHYSICAL_OPENING)
             + len(gp._CONDENSED_HOOK_REAL_SCENE)
             + len(gp._CONDENSED_HOOK_SCENE_MOTION)
+            + len(gp._CONDENSED_HOOK_MOVING_ELEMENT)
         )
 
 

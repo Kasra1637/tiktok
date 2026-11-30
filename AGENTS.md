@@ -863,6 +863,18 @@ One render path, single-pass video generation via OpenRouter.
   A profile recording no coverage stands the judgment down; a
   judge that cannot speak leaves the package standing, logged.
   Create's plan and the hook rewrite are untouched.
+- HookSnap's place brings one moving element (Nov 29 2026,
+  Kasra's order): beside the real-scene and scene-motion
+  statements in `generation_planning`, the scenery assembly adds
+  one statement asking for exactly one small element of the
+  exact selected place in gentle motion for the whole take —
+  the model picks it from the place itself (no catalogue,
+  nothing hardcoded), the founder selects nothing, and Create
+  prompts are unchanged. The fit floor counts the statement in
+  both its forms, and the place name's second slot with it;
+  redundant phrases in the sibling statements and their
+  condensed forms gave way so the hook's fixed passages
+  stand whole together under the 4,090 ceiling.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no
