@@ -486,6 +486,13 @@ class RefreshDirectionOptionsRequest(BaseModel):
     # so its fresh options are grounded in the picked place and
     # home-only clothing is never offered for an outdoor one.
     location: Optional[str] = None
+    # The founder's current Moment pick, sent on a moment refresh
+    # only (Nov 30 2026): the moment refresh writes its fresh set
+    # onto the profile as the recorded usage moments (the Focus
+    # refresh's shape), with this pick holding the standing set's
+    # last seat when the fresh set does not carry it — so the pick
+    # survives its own refresh instead of being displaced by it.
+    current_pick: Optional[str] = None
 
 
 class GenerateStrategyRequest(BaseModel):

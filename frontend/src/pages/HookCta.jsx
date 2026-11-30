@@ -394,6 +394,10 @@ export default function HookCta() {
 
   const savePicksRef = useRef(null);
   savePicksRef.current = savePicks;
+  // The moment refresh below moves its pick through changePick,
+  // which is defined further down the page; it calls through
+  // this ref, the savePicksRef pattern above.
+  const changePickRef = useRef(null);
   const hasEdits = Object.keys(edits).length > 0;
   const editsSignature = JSON.stringify(edits);
   const autosaveProjectId = project?.id || "";
@@ -521,11 +525,22 @@ export default function HookCta() {
     : (momentOptions[0] || "");
   // The Moment refresh rides the direction picks' own endpoint
   // with field "moment": four fresh situation lines for the
-  // profile. Unlike the Focus refresh it writes nothing onto the
-  // profile — the fresh set lives here, merged with the standing
-  // pick the way the direction refresh merges (the pick keeps
-  // its seat at the front), and picking one saves it like any
-  // pick. The failure is the refresh's own line, under the card.
+  // profile. The endpoint writes the fresh set onto the profile
+  // as the recorded usage moments (the Focus refresh's shape)
+  // and returns the standing set — the fresh moments in their
+  // order, with the pick this refresh was sent holding the last
+  // seat when the set does not carry it — so the returned list
+  // IS the slider's new stops, no merge stands here any more.
+  // The write is what makes a refreshed pick save at all
+  // (Kasra's bug, Nov 30 2026): page-local moments were never
+  // the profile's, the studio PATCH stored every refreshed pick
+  // as cleared, and the toggle fell back to the first standing
+  // moment — anything selected undid itself. The takeover
+  // completes it: the pick moves to the first fresh moment
+  // through changePick, the pick's own autosave path, so the
+  // moment standing after a refresh is a recorded one the save
+  // accepts. The failure is the refresh's own line, under the
+  // card.
   const [momentRefreshing, setMomentRefreshing] = useState(false);
   const [momentRefreshError, setMomentRefreshError] = useState("");
   const refreshMomentOptions = async () => {
@@ -536,14 +551,14 @@ export default function HookCta() {
       const data = await api.refreshDirectionOptions(profileId, {
         field: "moment",
         avoid: momentOptions,
+        currentPick: momentValue,
       });
       const fresh = Array.isArray(data?.options) ? data.options : [];
       if (fresh.length) {
-        setMomentOptionsOverride(
-          momentValue && !fresh.includes(momentValue)
-            ? [momentValue, ...fresh]
-            : [...fresh]
-        );
+        setMomentOptionsOverride([...fresh]);
+        if (fresh[0] && fresh[0] !== momentValue) {
+          changePickRef.current?.("hook_moment", fresh[0], { omitDefault: true, fallback: "" });
+        }
       }
     } catch (err) {
       setMomentRefreshError(getErrorMessage(err));
@@ -736,6 +751,7 @@ export default function HookCta() {
     if (hasHook) setPicksStale(true);
     editField(field, value, options);
   };
+  changePickRef.current = changePick;
 
   return (
     <PageFrame className="space-y-6">

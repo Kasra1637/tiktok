@@ -219,8 +219,9 @@ describe("HookPicksControl", () => {
     await view.unmount();
   });
 
-  test("the slider form renders three sliders, Focus first among them", async () => {
-    // Focus stands in the pick row as its first group (Kasra's
+  test("the slider form renders three sliders, Result first among them", async () => {
+    // Result (named Focus until Kasra renamed it, Nov 30 2026)
+    // stands in the pick row as its first group (Kasra's
     // order, Nov 27 2026) — three sliders on one line since the
     // Tone removal (Nov 30 2026). Every knob
     // rests on its first stop (Nov 28 2026): the mount's legacy
@@ -254,8 +255,8 @@ describe("HookPicksControl", () => {
     await view.unmount();
   });
 
-  test("the slider form caps the Focus stops at four standing (Nov 27 2026)", async () => {
-    // Kasra's 3–4 range rule: the Focus slider's standing stops
+  test("the slider form caps the Result stops at four standing (Nov 27 2026)", async () => {
+    // Kasra's 3–4 range rule: the Result slider's standing stops
     // are the first four complete lines (the app's-choice stop
     // that used to lead them was removed Nov 28 2026); a chosen
     // line outside them takes the fourth seat. The option list

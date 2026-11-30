@@ -398,3 +398,41 @@ class TestFirstResearchCoverage:
         assert result["brand_name"] == "Vocolens"
         assert not _calls(calls, "Outcome coverage check")
         assert not _calls(calls, "App profile outcome correction")
+
+
+# Kasra's paragraph-length example (Nov 30 2026): a generated
+# moment must never run this long — one breath, at most 60
+# characters, at the research seat as at the refresh's.
+RESEARCH_LONG_MOMENT = (
+    "I finally have a quiet moment alone at home and I want to "
+    "talk out loud about how today really felt now that I don't "
+    "have to hold it in"
+)
+assert len(RESEARCH_LONG_MOMENT) > 60
+
+
+class TestResearchMomentLength:
+    def test_research_drops_over_cap_moments_at_acceptance(self, monkeypatch):
+        """The research seat's own bar (Kasra's order, Nov 30
+        2026): the drafting rules carry the 60-character cap, and
+        an over-cap drafted moment is dropped at acceptance —
+        the desired_outcomes completeness filter's shape, beside
+        it in the same normalization: dropped whole, never
+        clipped into a fragment. The in-cap moments stand in
+        their drafted order."""
+        reply = {
+            **_research_reply([], []),
+            "usage_moments": [
+                "Lying awake at night",
+                RESEARCH_LONG_MOMENT,
+                "Right after a hard conversation",
+            ],
+        }
+        calls = _stub_chat_by_context(monkeypatch, {"App profile": reply})
+        result = _run(ai_service.analyze_app_profile({"website": "text"}))
+        assert result["usage_moments"] == [
+            "Lying awake at night",
+            "Right after a hard conversation",
+        ]
+        research_prompt = _calls(calls, "App profile")[0]["prompt"]
+        assert "at most 60 characters" in research_prompt

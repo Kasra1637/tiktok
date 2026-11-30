@@ -224,11 +224,22 @@ test("a Location refresh whose fresh set carries the old pick still moves the pi
   }
 });
 
-test("a Wardrobe refresh keeps the standing merge: current pick first, pick unmoved, nothing dispatched", async () => {
-  // The takeover is Location only (Kasra's order, Nov 30 2026):
-  // Wardrobe's merge stays exactly as it stood — the current
-  // pick placed first ahead of the fresh options — and no pick
-  // change is dispatched for it.
+test("a Wardrobe refresh takes over: fresh set stands, first fresh option becomes the pick, old pick on the last seat", async () => {
+  // Kasra's order (later Nov 30 2026): Wardrobe's refresh showed
+  // the same stuck face Location's did — the standing merge
+  // placed the current pick first, so after New options the
+  // first option still showed the old outfit ("Comfortable
+  // cream knit") and the set never visibly became new choices.
+  // Wardrobe now takes over exactly as Location does: the fresh
+  // set stands in its returned order, the pick moves to the
+  // first fresh option through the same dispatch a manual pick
+  // makes (the composed visual direction), the old pick
+  // survives on the last seat — and the refresh guard keeps the
+  // saved-text derivation from restoring the old outfit out of
+  // the project's saved visual direction while the move's own
+  // save is still in flight (the derivation re-runs on the
+  // refreshed list below, and the saved text still names the
+  // old outfit, which the list still carries on its last seat).
   api.getDirectionOptions.mockResolvedValue({ location: ["Kitchen"], lighting: [], wardrobe: ["Plain navy t-shirt", "Denim jacket"], voice: [], tone: [] });
   api.refreshDirectionOptions.mockResolvedValue({ field: "wardrobe", options: ["Wool coat", "Linen shirt", "Canvas jacket", "Silk scarf"] });
   const dispatchDraft = jest.fn();
@@ -247,9 +258,9 @@ test("a Wardrobe refresh keeps the standing merge: current pick first, pick unmo
     await act(async () => { root.render(<Harness />); });
     expect(container.querySelector('[data-testid="wardrobe-selection"]').textContent).toBe("Plain navy t-shirt");
     await act(async () => { await direction.refreshDirectionField("wardrobe")(); });
-    expect(direction.directionOptions.wardrobe).toEqual(["Plain navy t-shirt", "Wool coat", "Linen shirt", "Canvas jacket", "Silk scarf"]);
-    expect(container.querySelector('[data-testid="wardrobe-selection"]').textContent).toBe("Plain navy t-shirt");
-    expect(dispatchDraft).not.toHaveBeenCalled();
+    expect(direction.directionOptions.wardrobe).toEqual(["Wool coat", "Linen shirt", "Canvas jacket", "Plain navy t-shirt"]);
+    expect(container.querySelector('[data-testid="wardrobe-selection"]').textContent).toBe("Wool coat");
+    expect(dispatchDraft).toHaveBeenLastCalledWith({ type: "edit-field", field: "visual_direction", value: "Wool coat", omitDefault: true });
   } finally {
     await act(async () => { root.unmount(); });
     container.remove();

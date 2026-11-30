@@ -80,6 +80,12 @@ const PICK_INFO = {
  * and the backend proves membership again when the pick saves; a
  * line the profile no longer carries reads here as the first
  * standing line, and generation heals it the same way.
+ * The pick's NAME is Result (Kasra's order, Nov 30 2026,
+ * renamed from Focus): every label the founder reads — the
+ * group heading, the pop-up's title and list, the slider's
+ * aria name, the hint's label — says Result. The field
+ * (hook_focus), the testids and this file's own identifiers
+ * keep the focus spelling; they are internal and unchanged.
  *
  * SHAPE is a question, a statement, or a
  * command: Kasra's framing of a good hook — it names a feeling
@@ -422,8 +428,8 @@ export default function HookPicksControl({
       : focusRows.slice(0, 4);
   const focusHeader = (
         <div className="flex items-center gap-2">
-          <GroupLabel icon={Focus}>Focus</GroupLabel>
-          <PickInfoHint label="Focus" text={PICK_INFO.focus} testId={`${testId}-focus-info`} />
+          <GroupLabel icon={Focus}>Result</GroupLabel>
+          <PickInfoHint label="Result" text={PICK_INFO.focus} testId={`${testId}-focus-info`} />
           {/* The outcome refresh (ADR 0288, Kasra's order): one click
               writes a fresh outcome layer onto the profile from its
               stored facts — the fresh ideas land in this list, and a
@@ -500,7 +506,7 @@ export default function HookPicksControl({
               className="fixed inset-0 z-[100] flex items-center justify-center p-4"
               role="dialog"
               aria-modal="true"
-              aria-label="Focus"
+              aria-label="Result"
             >
               <button
                 type="button"
@@ -513,7 +519,7 @@ export default function HookPicksControl({
                 data-testid={`${testId}-focus-popup`}
               >
                 <div className="flex items-center justify-between gap-2 border-b border-[color:var(--hairline)] row-pad">
-                  <GroupLabel icon={Focus}>Focus</GroupLabel>
+                  <GroupLabel icon={Focus}>Result</GroupLabel>
                   <button
                     type="button"
                     aria-label="Close"
@@ -523,7 +529,7 @@ export default function HookPicksControl({
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
-                <div className="row-pad space-y-1" role="listbox" aria-label="Focus options">
+                <div className="row-pad space-y-1" role="listbox" aria-label="Result options">
                   {focusRows.map((row) => {
                     const picked = focusValue === row.value;
                     return (
@@ -593,7 +599,7 @@ export default function HookPicksControl({
                 onChange={onFocusChange}
                 disabled={disabled}
                 testId={`${testId}-focus`}
-                ariaLabel="Focus"
+                ariaLabel="Result"
               />
             </div>
             )}

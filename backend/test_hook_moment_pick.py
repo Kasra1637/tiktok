@@ -695,3 +695,189 @@ class TestMomentRefresh:
         import ai_service
         with pytest.raises(RuntimeError):
             _run(ai_service.refresh_direction_options(PROFILE, "nonsense"))
+
+
+# ------------------------------------- the refreshed pick sticks
+
+MASKING = "Right after a long day of masking"
+BED = "In bed at night, naming what I felt today"
+
+
+class TestRefreshedMomentSticks:
+    """Kasra's bug report (Nov 30 2026): anything selected on the
+    Moment toggle undid itself and went back to the original
+    selection — he picked a bed-at-night moment and it jumped
+    back to "Right after a long day of masking", the first
+    standing moment.
+
+    The chain, traced: the refresh's fresh moments lived only in
+    the page's state and never became the profile's recorded
+    usage moments, so the studio PATCH's membership proof (the
+    hook_focus rule) stored every refreshed pick as cleared, and
+    the resolver — and the page, reading the same heal — fell
+    back to the first standing moment. A standing pick was never
+    broken; a refreshed one could never stick.
+
+    The fix follows the Focus refresh's own shape (ADR 0288): a
+    moment refresh now writes its fresh set onto the profile as
+    the recorded usage moments — the standing set the endpoint
+    returns, with the founder's current pick holding the last
+    seat when the fresh set does not carry it (the direction
+    takeover's rule) and the previously recorded moments kept
+    below the standing four as facts. Membership, the resolver
+    heal and the resting behaviour are untouched: what changed
+    is that an offered moment is a recorded one.
+    """
+
+    def _refresh(self, api, profile_id, current_pick, avoid=None):
+        from models import RefreshDirectionOptionsRequest
+        return _run(api.refresh_profile_direction_options(
+            profile_id,
+            RefreshDirectionOptionsRequest(
+                field="moment", avoid=avoid or [], current_pick=current_pick),
+            ANON))
+
+    def test_a_refreshed_moment_pick_saves_resolves_and_reads_back(
+            self, api, monkeypatch):
+        import ai_service
+        project, profile = _hook_cta(
+            api, "Refreshed Pick Sticks",
+            moments=(MOMENT_A, MOMENT_B, MOMENT_C, MOMENT_D, MOMENT_E))
+        _stub_chat(monkeypatch, [{"options": FRESH_MOMENTS}])
+        out = self._refresh(api, profile["id"], MOMENT_B, avoid=[MOMENT_A])
+        # The standing set: the fresh options in their order,
+        # the founder's current pick holding the last seat.
+        standing = [FRESH_MOMENTS[0], FRESH_MOMENTS[1], FRESH_MOMENTS[2], MOMENT_B]
+        assert out["options"] == standing
+        # A fresh read of the profile — the page reload's shape —
+        # offers the same standing set.
+        reread = _run(api.get_app_profile(profile["id"], ANON))
+        assert ai_service.profile_moment_options(reread) == standing
+        # Picking a refreshed moment now stores it, the save's own
+        # answer reads it back, and generation resolves to it.
+        saved = _patch_moment(api, project["id"], FRESH_MOMENTS[1])
+        assert saved["hook_moment"] == FRESH_MOMENTS[1]
+        assert ai_service.hook_moment_pick(saved, reread) == FRESH_MOMENTS[1]
+
+    def test_kasras_sequence_a_picked_refreshed_moment_never_reverts(
+            self, api, monkeypatch):
+        """His exact sequence: the standing pick is the masking
+        moment; a refresh brings a bed-at-night moment; he picks
+        the bed moment; the pick must stay the bed moment —
+        stored, resolved and read back — never the masking one."""
+        import ai_service
+        project, profile = _hook_cta(
+            api, "Kasra Sequence", moments=(MASKING, MOMENT_C, MOMENT_D))
+        fresh = [BED, FRESH_MOMENTS[1], FRESH_MOMENTS[2], FRESH_MOMENTS[3]]
+        _stub_chat(monkeypatch, [{"options": fresh}])
+        self._refresh(api, profile["id"], MASKING, avoid=[MASKING])
+        saved = _patch_moment(api, project["id"], BED)
+        assert saved["hook_moment"] == BED
+        reread = _run(api.get_app_profile(profile["id"], ANON))
+        assert ai_service.hook_moment_pick(saved, reread) == BED
+
+    def test_an_unpicked_project_rests_on_the_first_moment_after_a_refresh(
+            self, api, monkeypatch):
+        """The resting discipline survives the write: a project
+        with nothing stored resolves to the first standing
+        moment of the refreshed set, exactly as the page shows."""
+        import ai_service
+        _project, profile = _hook_cta(
+            api, "Resting After Refresh", moments=(MOMENT_A, MOMENT_B))
+        _stub_chat(monkeypatch, [{"options": FRESH_MOMENTS}])
+        self._refresh(api, profile["id"], MOMENT_A, avoid=[MOMENT_A])
+        reread = _run(api.get_app_profile(profile["id"], ANON))
+        assert ai_service.hook_moment_pick({}, reread) == FRESH_MOMENTS[0]
+
+    def test_recorded_moments_below_the_standing_four_survive_as_facts(
+            self, api, monkeypatch):
+        """The write replaces the standing set, not the record:
+        moments the refresh displaced stay on the profile below
+        the standing four, where generation still reads them as
+        facts — they simply no longer stand as picks."""
+        project, profile = _hook_cta(
+            api, "Record Survives", moments=(MOMENT_A, MOMENT_B, MOMENT_C, MOMENT_D, MOMENT_E))
+        _stub_chat(monkeypatch, [{"options": FRESH_MOMENTS}])
+        self._refresh(api, profile["id"], MOMENT_B, avoid=[MOMENT_A])
+        reread = _run(api.get_app_profile(profile["id"], ANON))
+        recorded = reread["usage_moments"]
+        for moment in (MOMENT_A, MOMENT_C, MOMENT_D, MOMENT_E):
+            assert moment in recorded
+
+
+# --------------------------------------- moment length (60 cap)
+
+# Kasra's own example of the fault (Nov 30 2026): a generated
+# moment running a full paragraph, 137 characters.
+LONG_MOMENT = (
+    "I finally have a quiet moment alone at home and I want to "
+    "talk out loud about how today really felt now that I don't "
+    "have to hold it in"
+)
+assert len(LONG_MOMENT) > 60
+LONG_MOMENTS = [
+    LONG_MOMENT,
+    "When the whole house is finally asleep and the day keeps replaying itself in my head for an hour",
+    "After everyone else has gone home and the office is empty and quiet for the first time today",
+    "On the long drive back from my parents' place with the radio off and my thoughts getting louder",
+]
+assert all(len(m) > 60 for m in LONG_MOMENTS)
+
+
+class TestMomentLength:
+    """Generated moments are short and punchy (Kasra's order,
+    Nov 30 2026): one short situation line, one breath, at most
+    60 characters — the shape of "Trying to sleep while thoughts
+    race" (35). The brief carries the cap, and the endpoint drops
+    an over-cap reply deterministically, the way it drops every
+    other field's rule-breakers — dropped, never clipped: a
+    clipped moment is a fragment, not a shorter moment."""
+
+    def test_the_moment_brief_carries_the_sixty_character_cap(
+            self, monkeypatch):
+        import ai_service
+        calls = _stub_chat(monkeypatch, [{"options": FRESH_MOMENTS}])
+        _run(ai_service.refresh_direction_options(PROFILE, "moment", []))
+        assert "at most 60 characters" in calls[0]["prompt"]
+
+    def test_over_cap_moments_never_reach_the_offered_set(
+            self, api, monkeypatch):
+        from models import RefreshDirectionOptionsRequest
+        profile = _profile(api, "Moment Length", [MOMENT_A, MOMENT_B])
+        reply = [FRESH_MOMENTS[0], LONG_MOMENT, FRESH_MOMENTS[1], LONG_MOMENTS[1]]
+        _stub_chat(monkeypatch, [{"options": reply}])
+        out = _run(api.refresh_profile_direction_options(
+            profile["id"],
+            RefreshDirectionOptionsRequest(field="moment", avoid=[MOMENT_A]),
+            ANON))
+        assert out["options"] == [FRESH_MOMENTS[0], FRESH_MOMENTS[1]]
+
+    def test_an_all_over_cap_reply_retries_once_with_them_avoided(
+            self, api, monkeypatch):
+        from models import RefreshDirectionOptionsRequest
+        profile = _profile(api, "Moment Length Retry", [MOMENT_A, MOMENT_B])
+        calls = _stub_chat(monkeypatch, [
+            {"options": LONG_MOMENTS},
+            {"options": FRESH_MOMENTS},
+        ])
+        out = _run(api.refresh_profile_direction_options(
+            profile["id"],
+            RefreshDirectionOptionsRequest(field="moment", avoid=[MOMENT_A]),
+            ANON))
+        assert out["options"] == FRESH_MOMENTS
+        assert len(calls) == 2
+
+    def test_over_cap_replies_fail_loudly_like_every_field(
+            self, api, monkeypatch):
+        from models import RefreshDirectionOptionsRequest
+        profile = _profile(api, "Moment Length Fail", [MOMENT_A, MOMENT_B])
+        _stub_chat(monkeypatch, [
+            {"options": LONG_MOMENTS},
+            {"options": LONG_MOMENTS},
+        ])
+        with pytest.raises(HTTPException) as exc:
+            _run(api.refresh_profile_direction_options(
+                profile["id"],
+                RefreshDirectionOptionsRequest(field="moment", avoid=[MOMENT_A]),
+                ANON))
+        assert exc.value.status_code == 502

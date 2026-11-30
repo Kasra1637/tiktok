@@ -1157,3 +1157,29 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   Create's cover generation is byte-identical (the surface
   gate), and the kit loader now hands over surface and
   hook_moment beside the fields it already read.
+- Result rename, direction takeovers, the Moment pick fix and
+  moment length (Nov 30 2026, Kasra's orders): the Focus pick
+  is renamed Result — every label the founder reads (group
+  heading, pop-up title and list, slider aria name, hint
+  label) says Result; hook_focus, the testids and internal
+  names are unchanged. Wardrobe's New options takes over like
+  Location's (fresh set stands, first fresh becomes the pick
+  through the manual path, old pick on the last seat), with
+  the refresh guard generalized to cover it — the saved visual
+  direction's derivation had the same restore risk as
+  Location's. The Moment toggle's revert is fixed at its root:
+  a moment refresh now writes its fresh set onto the profile
+  as the recorded usage moments (the outcome refresh's shape),
+  returning the standing set with the current pick on the last
+  seat, and HookSnap's pick moves to the first fresh moment —
+  before the write, refreshed moments were never the profile's,
+  so the studio PATCH stored every refreshed pick as cleared
+  and the pick fell back to the first standing moment.
+  Recorded moments below the standing four stay on the profile
+  as facts. Generated moments are capped at 60 characters at
+  both seats: the refresh brief and the research drafting
+  rules carry the cap, the refresh endpoint drops an over-cap
+  reply into its bounded retry like every field's
+  rule-breakers, and research drops one at acceptance beside
+  the outcomes filter — dropped whole, never clipped. Stored
+  profile moments are not rewritten.

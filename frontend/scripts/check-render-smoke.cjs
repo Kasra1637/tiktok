@@ -17036,19 +17036,22 @@ async function runHookCtaChecks() {
         if (!cells[2].querySelector('[data-testid^="hook-picks-opening"]')) {
           throw new Error("the row's third area is not Opening");
         }
-        // The Focus group's header wears the one face, and its
+        // The Result group's header wears the one face, and its
         // pick is the unified slider (Nov 27 2026) — no pop-up
-        // opens on this page anymore.
-        const focusHead = [...card.querySelectorAll(".eyebrow")].find((el) => el.textContent.trim() === "Focus");
+        // opens on this page anymore. (The pick was named Focus
+        // until Nov 30 2026, when Kasra renamed it to Result;
+        // its testids and the lucide Focus glyph it wears are
+        // internal and unchanged.)
+        const focusHead = [...card.querySelectorAll(".eyebrow")].find((el) => el.textContent.trim() === "Result");
         if (!focusHead || !focusHead.querySelector("svg")) {
-          throw new Error("the Focus header does not wear the eyebrow face with the Focus icon (ADR 0366)");
+          throw new Error("the Result header does not wear the eyebrow face with its icon (ADR 0366)");
         }
         const focusGroup = card.querySelector('[data-testid="hook-picks-focus"]');
         if (!focusGroup || !focusGroup.querySelector(".pick-slider")) {
-          throw new Error("the Focus pick does not wear the unified slider (Nov 27 2026)");
+          throw new Error("the Result pick does not wear the unified slider (Nov 27 2026)");
         }
         if (ctx.container.ownerDocument.querySelector('[data-testid="hook-picks-focus-popup"]')) {
-          throw new Error("a Focus pop-up stands on the slider page (Nov 27 2026)");
+          throw new Error("a Result pop-up stands on the slider page (Nov 27 2026)");
         }
         // This tail used to read the caption preview's label in
         // the post kit card; the whole Post kit section is
@@ -17099,7 +17102,7 @@ async function runHookCtaChecks() {
     }
   });
 
-  await check("HookSnap's hook picks are drag sliders — Focus, Shape and Opening on one line (Nov 27 2026)", async (ctx) => {
+  await check("HookSnap's hook picks are drag sliders — Result, Shape and Opening on one line (Nov 27 2026)", async (ctx) => {
     // Kasra's order (Nov 27 2026, from his approved mockups): on
     // HookSnap the Shape pill row becomes a drag slider and
     // a third pick, Opening, joins it — sliders on one line
@@ -17310,7 +17313,7 @@ async function runHookCtaChecks() {
     // under the toggle: the explainer lines Kasra ordered
     // removed stay removed — the overview lives only in the tip.
     const PICKS = [
-      { key: "focus", name: "Focus", icon: "lucide-focus", line: "What the hook aims at — the outcome it works toward." },
+      { key: "focus", name: "Result", icon: "lucide-focus", line: "What the hook aims at — the outcome it works toward." },
       { key: "shape", name: "Shape", icon: "lucide-shapes", line: "The hook's form — a question, a statement or a command." },
       { key: "opening", name: "Opening", icon: "lucide-sparkles", line: "How the hook starts — mid-action, on a feeling or on a reaction." },
     ];
@@ -17639,10 +17642,10 @@ async function runHookCtaChecks() {
     // uses), and the old pick survives on the LAST stop,
     // displacing the fourth fresh option — the standing
     // last-seat rule, never a five-stop shape, so the founder's
-    // pick is one drag away and never destroyed. Location only:
-    // Wardrobe's refresh keeps the standing merge (the current
-    // pick placed first, the pick itself unmoved), pinned at
-    // this check's end.
+    // pick is one drag away and never destroyed. Wardrobe took
+    // over the same way later that day (Kasra's report: its
+    // first option still showed the old outfit after a refresh)
+    // — pinned at this check's end.
     const LOCATIONS = ["Location one", "Location two", "Location three", "Location four"];
     const WARDROBES = ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"];
     const MOMENTS = ["Trying to sleep while thoughts race", "On the train home after a long shift", "At the desk, overwhelmed by the inbox", "Waking up with a tight chest"];
@@ -17708,8 +17711,11 @@ async function runHookCtaChecks() {
         if (locGroup.getAttribute("data-value") !== "Fresh place one") {
           throw new Error("the refresh's pick did not survive the autosave settling");
         }
-        // Wardrobe: the standing merge stands — the current pick
-        // placed first, the pick itself unmoved by its refresh.
+        // Wardrobe: the same takeover (Kasra's order, later
+        // Nov 30 2026) — the fresh set becomes the stops, the
+        // first fresh outfit becomes the pick through the same
+        // pick-change path, and the old outfit survives on the
+        // last seat instead of pinning the face to itself.
         const wardGroup = card.querySelector('[data-testid="hook-cta-wardrobe"]');
         if (!wardGroup || wardGroup.getAttribute("data-value") !== "Wardrobe two") {
           throw new Error("the Wardrobe pick does not stand at its saved option before its refresh");
@@ -17717,11 +17723,27 @@ async function runHookCtaChecks() {
         await clickEl(ctx, card.querySelector('[data-testid="hook-cta-wardrobe-refresh"]'));
         await act(async () => {});
         const wardStops = [...wardGroup.querySelectorAll("button[data-value]")].map((b) => b.dataset.value);
-        if (JSON.stringify(wardStops) !== JSON.stringify(["Wardrobe two", "Fresh wardrobe one", "Fresh wardrobe two", "Fresh wardrobe three"])) {
-          throw new Error(`after its refresh Wardrobe's stops are ${JSON.stringify(wardStops)}, not the standing merge with the current pick first`);
+        if (JSON.stringify(wardStops) !== JSON.stringify(["Fresh wardrobe one", "Fresh wardrobe two", "Fresh wardrobe three", "Wardrobe two"])) {
+          throw new Error(`after its refresh Wardrobe's stops are ${JSON.stringify(wardStops)}, not the fresh set with the old pick on the last seat`);
         }
-        if (wardGroup.getAttribute("data-value") !== "Wardrobe two") {
-          throw new Error("a Wardrobe refresh moved the Wardrobe pick — the takeover is Location only");
+        if (wardGroup.getAttribute("data-value") !== "Fresh wardrobe one") {
+          throw new Error(`after New options the Wardrobe pick is "${wardGroup.getAttribute("data-value")}", not the first fresh option`);
+        }
+        const wardValue = wardGroup.querySelector('[data-testid="hook-cta-wardrobe-slider-value"]');
+        if (!wardValue || wardValue.textContent.trim() !== "Fresh wardrobe one") {
+          throw new Error("the Wardrobe slider does not name the first fresh option under its track");
+        }
+        // The pick move autosaves through the pick-change path
+        // (the composed visual direction), and the pick survives
+        // the autosave settling — the saved-text derivation must
+        // not restore the old outfit from the row's saved text
+        // while the move's own save is in flight.
+        await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
+        if (!patches.some((patch) => String(patch.visual_direction || "").includes("Fresh wardrobe one"))) {
+          throw new Error(`the Wardrobe refresh's pick move saved ${JSON.stringify(patches)}, never the first fresh outfit`);
+        }
+        if (wardGroup.getAttribute("data-value") !== "Fresh wardrobe one") {
+          throw new Error("the Wardrobe refresh's pick did not survive the autosave settling");
         }
       }
     );
@@ -17798,9 +17820,16 @@ async function runHookCtaChecks() {
     // on the backend. Picking another stop autosaves
     // hook_moment through the same debounced PATCH as every
     // pick on the page and survives the settling; New options
-    // spends the direction refresh with field "moment", the
-    // fresh set becomes the stops with the standing pick kept
-    // at the front, and the face stays the slider throughout.
+    // spends the direction refresh with field "moment" and the
+    // takeover applies (Kasra's orders, later Nov 30 2026): the
+    // endpoint writes the fresh set onto the profile as the
+    // recorded moments and returns the standing set — the fresh
+    // options in their order with the standing pick on the last
+    // seat — the pick moves to the first fresh moment through
+    // the pick's own change path, and the face stays the slider
+    // throughout. (Before the write, a refreshed pick could
+    // never save and the toggle fell back to the first standing
+    // moment — Kasra's revert bug.)
     const MOMENTS = ["Trying to sleep while thoughts race", "On the train home after a long shift", "At the desk, overwhelmed by the inbox", "Waking up with a tight chest"];
     const FRESH_MOMENTS = ["Lying awake replaying one hard conversation", "On the bus, dreading the day ahead", "In the shower, mind already racing", "At midnight, scrolling instead of sleeping"];
     const patches = [];
@@ -17824,7 +17853,16 @@ async function runHookCtaChecks() {
         }),
         refreshDirectionOptions: async (_id, payload) => {
           refreshCalls.push(payload);
-          return { options: FRESH_MOMENTS };
+          // The endpoint's standing set (Nov 30 2026): the
+          // fresh options in their order, the current pick
+          // holding the last seat when the set does not carry
+          // it — the mock stands in for that merge, which the
+          // backend tests pin at the endpoint itself.
+          const pick = payload.currentPick || "";
+          const standing = pick && !FRESH_MOMENTS.includes(pick)
+            ? [...FRESH_MOMENTS.slice(0, 3), pick]
+            : [...FRESH_MOMENTS];
+          return { options: standing };
         },
         getGenerations: async () => ({ generations: [] }),
       },
@@ -17875,21 +17913,42 @@ async function runHookCtaChecks() {
         if (!settledValue || settledValue.textContent.trim() !== MOMENTS[1]) {
           throw new Error("the picked moment did not survive the autosave settling");
         }
-        // New options: the refresh runs with field "moment",
-        // the fresh set becomes the stops with the standing
-        // pick kept at the front, and the face stays the slider.
+        // New options: the refresh runs with field "moment"
+        // and carries the standing pick; the returned standing
+        // set becomes the stops — the fresh moments in their
+        // order, the standing pick on the last seat — and the
+        // pick moves to the first fresh moment and autosaves
+        // there, so a refreshed pick is the pick that stays.
         await clickEl(ctx, card.querySelector('[data-testid="hook-cta-moment-refresh"]'));
         await act(async () => {});
         if (!refreshCalls.some((call) => call.field === "moment")) {
           throw new Error(`the Moment refresh ran with ${JSON.stringify(refreshCalls)}, never field "moment"`);
         }
+        if (!refreshCalls.some((call) => call.currentPick === MOMENTS[1])) {
+          throw new Error(`the Moment refresh carried ${JSON.stringify(refreshCalls.map((c) => c.currentPick))}, never the standing pick as currentPick`);
+        }
         if (!group.querySelector(".pick-slider")) {
           throw new Error("after New options the Moment control is no longer the slider");
         }
         const stopsAfter = [...group.querySelectorAll("button[data-value]")].map((b) => b.dataset.value);
-        const expectedStops = [MOMENTS[1], FRESH_MOMENTS[0], FRESH_MOMENTS[1], FRESH_MOMENTS[2]];
+        const expectedStops = [FRESH_MOMENTS[0], FRESH_MOMENTS[1], FRESH_MOMENTS[2], MOMENTS[1]];
         if (JSON.stringify(stopsAfter) !== JSON.stringify(expectedStops)) {
-          throw new Error(`after New options the Moment stops are ${JSON.stringify(stopsAfter)}, not the fresh set behind the standing pick`);
+          throw new Error(`after New options the Moment stops are ${JSON.stringify(stopsAfter)}, not the fresh set with the standing pick on the last seat`);
+        }
+        if (group.getAttribute("data-value") !== FRESH_MOMENTS[0]) {
+          throw new Error(`after New options the Moment pick is "${group.getAttribute("data-value")}", not the first fresh moment`);
+        }
+        const movedValue = group.querySelector('[data-testid="hook-cta-moment-slider-value"]');
+        if (!movedValue || movedValue.textContent.trim() !== FRESH_MOMENTS[0]) {
+          throw new Error("the Moment slider does not name the first fresh moment under its track");
+        }
+        await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
+        if (!patches.some((patch) => patch.hook_moment === FRESH_MOMENTS[0])) {
+          throw new Error(`the Moment refresh's pick move saved ${JSON.stringify(patches)}, never the first fresh moment as hook_moment`);
+        }
+        const settledMoved = group.querySelector('[data-testid="hook-cta-moment-slider-value"]');
+        if (!settledMoved || settledMoved.textContent.trim() !== FRESH_MOMENTS[0]) {
+          throw new Error("the refreshed Moment pick did not survive the autosave settling");
         }
       }
     );

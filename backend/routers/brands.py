@@ -2289,7 +2289,10 @@ async def refresh_profile_direction_options(
     the pick is an outdoor place. The "moment" field is the
     HookSnap Moment pick's refresh (Nov 30 2026): four fresh usage
     moments for the profile — complete situation lines, not place
-    labels — so no place filter applies to its replies.
+    labels — so no place filter applies to its replies; its one
+    filter is the 60-character moment cap, and a successful reply
+    is written onto the profile as the recorded usage moments
+    (the outcome refresh's shape), so a refreshed pick can save.
 
     The filters can empty a whole reply — every option indoors against
     an outdoor opening, or every option at a clashing time — and an
@@ -2337,9 +2340,17 @@ async def refresh_profile_direction_options(
             # below judges place and time words against the angle's
             # scene, and a situation that names when it happens
             # ("at midnight", "on the train home") is the pick
-            # working, not a conflict. No place filter applies;
-            # the reply stands as the service cleaned it.
-            return list(raw_options)
+            # working, not a conflict. No place filter applies.
+            # Its one deterministic bar is length (Kasra's order,
+            # later Nov 30 2026): a generated moment is at most 60
+            # characters, so an over-cap line is dropped here the
+            # way every other field's rule-breakers are dropped —
+            # feeding the same bounded retry below — never clipped
+            # into a fragment.
+            return [
+                o for o in raw_options
+                if len(str(o).strip()) <= ai_service.MOMENT_MAX_CHARS
+            ]
         kept = [o for o in raw_options if not angle_scene.conflict_reason(o, filter_scene)]
         if camera_fixed:
             kept = [
@@ -2380,6 +2391,43 @@ async def refresh_profile_direction_options(
         avoid = avoid + list(raw_options or [])
     if not options:
         raise HTTPException(status_code=502, detail="AI direction options failed. Please try again.")
+    if field == "moment":
+        # A moment refresh writes its set onto the profile (Nov 30
+        # 2026, Kasra's bug fix — the Focus refresh's shape, ADR
+        # 0288): the fresh moments become the profile's recorded
+        # usage moments, so a refreshed pick is a member the studio
+        # PATCH's proof accepts, the resolver resolves and a page
+        # reload still offers. Before this write the fresh set
+        # lived only in the page's state, every refreshed pick
+        # stored as cleared, and the Moment toggle fell back to
+        # the first standing moment — anything selected undid
+        # itself. The standing set the founder sees is what is
+        # written: the fresh options in their order, the current
+        # pick holding the last seat when the fresh set does not
+        # carry it (the direction takeover's rule, so the pick
+        # survives its own refresh), and the previously recorded
+        # moments kept below the standing four as facts.
+        pick = " ".join(str(payload.current_pick or "").split()).strip()
+        standing = list(options[: ai_service.MOMENT_OPTION_LIMIT])
+        if pick and pick not in standing:
+            standing = standing[: ai_service.MOMENT_OPTION_LIMIT - 1] + [pick]
+        recorded = []
+        seen = set(standing)
+        for entry in _normalize_str_list(profile.get("usage_moments")):
+            line = " ".join(str(entry or "").split()).strip()
+            if line and line not in seen:
+                seen.add(line)
+                recorded.append(line)
+        for option in options:
+            if option not in seen:
+                seen.add(option)
+                recorded.append(option)
+        await _cfg("_execute")(
+            "UPDATE brand_profiles SET usage_moments = ?, updated_at = ? "
+            "WHERE id = ? AND user_id = ?",
+            (json.dumps(standing + recorded), now_iso(), profile_id, user_id),
+        )
+        options = standing
     return {"field": field, "options": options}
 
 

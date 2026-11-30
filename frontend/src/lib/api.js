@@ -306,10 +306,10 @@ export const api = {
   // text model call grounded in the profile and the selected angle, avoiding
   // the options already shown. A wardrobe refresh also carries the current
   // location pick — wardrobe reads the location.
-  refreshDirectionOptions: (profileId, { field, avoid = [], angleId = "", cameraSetup = "", location = "" } = {}) =>
+  refreshDirectionOptions: (profileId, { field, avoid = [], angleId = "", cameraSetup = "", location = "", currentPick = "" } = {}) =>
     client.post(`/app-profiles/${profileId}/direction-options/refresh`, {
       field, avoid, angle_id: angleId || undefined, camera_setup: cameraSetup || undefined,
-      location: location || undefined,
+      location: location || undefined, current_pick: currentPick || undefined,
     }, { timeout: AI_CALL_TIMEOUT }).then((r) => r.data),
 
   // A fresh outcome layer for the profile (ADR 0288): one text model

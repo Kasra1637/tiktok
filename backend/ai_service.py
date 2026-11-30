@@ -1977,7 +1977,8 @@ async def analyze_app_profile(sources: dict, notes: str = "") -> dict:
         'each a concrete moment with a time and a trigger matching its platforms (desk/workstation '
         'moments like before a client call or staring at open tabs for web/desktop software; '
         'end of a night shift, 7am before the house wakes up, or payday for mobile/everyday apps). '
-        'Not categories -- moments. 3-5, or empty"],\n'
+        'Not categories -- moments. Each ONE short situation line, at most 60 characters: '
+        'one breath, punchy and plain. 3-5, or empty"],\n'
         '  "proof_moment": "the ONE thing a camera can film that makes this app\'s main claim '
         'believable -- the moment the user sees the result happen. One sentence, present tense, '
         'filmmable: \'the envelope splits the moment the transfer lands\'. Empty string if the '
@@ -2063,6 +2064,19 @@ async def analyze_app_profile(sources: dict, notes: str = "") -> dict:
     # outcome statements get the same bar in their normalizer below.
     result["desired_outcomes"] = [
         v for v in result["desired_outcomes"] if _outcome_stands_alone(v)
+    ]
+
+    # The usage moments carry their own bar (Kasra's order, Nov 30
+    # 2026): a generated moment is one short situation line, at
+    # most 60 characters — the drafted paragraph ("I finally have
+    # a quiet moment alone at home and I want to talk out loud…")
+    # is not a pick a founder can read at a glance. Same shape as
+    # the filter above: an over-cap entry is dropped at
+    # acceptance, never clipped — a clipped moment is a fragment.
+    # The stored profiles' existing moments are untouched; the
+    # bar governs what research drafts from here on.
+    result["usage_moments"] = [
+        v for v in result["usage_moments"] if len(v) <= MOMENT_MAX_CHARS
     ]
 
     # The description is one short line, enforced rather than asked for twice:
@@ -2409,12 +2423,17 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
         # lines' pattern, not the 25-character rule the direction
         # fields carry — a situation cannot be said in 25
         # characters, and a chopped one would steer the hook with
-        # a fragment. The direction fields' prompt below is
-        # byte-for-byte what it was.
+        # a fragment. Its own length rule instead (Kasra's order,
+        # later Nov 30 2026): one short line, one breath, at most
+        # 60 characters — punchy, never a paragraph. The endpoint
+        # drops an over-cap reply whole; it is never clipped into
+        # a shorter fragment here either. The direction fields'
+        # prompt below is byte-for-byte what it was.
         option_shape = (
             "Each option is one complete situation in a single line — the exact moment "
-            "someone reaches for this app, in their own plain words, as long as the "
-            "situation needs and never a fragment, a bare activity label or a place. "
+            "someone reaches for this app, in their own plain words, at most 60 "
+            "characters: one short line, one breath, punchy and plain, and never "
+            "a fragment, a bare activity label or a place. "
         )
     else:
         option_shape = (
@@ -3942,6 +3961,18 @@ FOCUS_LINE_LIMIT = 6
 # order — the rest wait for the moment refresh to bring a fresh
 # set forward.
 MOMENT_OPTION_LIMIT = 4
+
+
+# A generated moment is ONE short situation line, one breath, at
+# most 60 characters (Kasra's order, Nov 30 2026): the shape of
+# "Trying to sleep while thoughts race" (35) and "Right after a
+# long day of masking" (34) — never the paragraph a research or
+# refresh draft can run to. Both generation seats carry the cap
+# (the research drafting rules and the moment refresh's brief),
+# and both enforce it deterministically by dropping an over-cap
+# line whole — never by clipping it, which would manufacture a
+# fragment.
+MOMENT_MAX_CHARS = 60
 
 
 def profile_moment_options(profile: dict) -> list:
