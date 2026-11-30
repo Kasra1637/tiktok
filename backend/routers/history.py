@@ -37,8 +37,8 @@ import storage_service
 import video_providers
 from auth import get_current_user_id
 from models import (
-    PerformanceSnapshotRequest, TikTokLinkRequest, TikTokViewsRequest,
-    VideoVerdictRequest, now_iso,
+    BulkDeleteGenerationsRequest, PerformanceSnapshotRequest,
+    TikTokLinkRequest, TikTokViewsRequest, VideoVerdictRequest, now_iso,
 )
 
 logger = logging.getLogger(__name__)
@@ -1074,15 +1074,15 @@ async def generation_history(
     return {"generations": out, "verdict_summary": verdict_summary}
 
 
-@router.delete("/generations/{generation_id}")
-async def delete_generation(generation_id: str, user_id: str = Depends(get_current_user_id)):
-    """
-    Delete a generation and its derived records.
-
-    Archiving is usually the better choice: the row keeps the render, its
-    prompt, and its verdict while dropping it from the working list. Delete is
-    for removing something that was never usable.
-    """
+async def _delete_one_generation(generation_id: str, user_id: str) -> dict:
+    """Single delete's whole behaviour, shared by the bulk endpoint:
+    the generations row goes with its video_assets and video_verdicts
+    rows, the R2 video and poster objects go, and the local video and
+    poster files go — file failures are best-effort and never fail the
+    delete. The studio project the render came from is untouched, and
+    the dated performance snapshots stay: they are a record that
+    outlives the row. A missing render, or one owned by someone else,
+    is the same 404 single delete raises."""
     row = await _fetch_one(
         "SELECT * FROM generations WHERE id = ? AND user_id = ?", (generation_id, user_id)
     )
@@ -1112,3 +1112,50 @@ async def delete_generation(generation_id: str, user_id: str = Depends(get_curre
             logger.warning(f"Could not remove {local}: {e}")
     logger.info(f"Deleted generation {generation_id}")
     return {"deleted": generation_id}
+
+
+@router.delete("/generations/{generation_id}")
+async def delete_generation(generation_id: str, user_id: str = Depends(get_current_user_id)):
+    """
+    Delete a generation and its derived records.
+
+    Archiving is usually the better choice: the row keeps the render, its
+    prompt, and its verdict while dropping it from the working list. Delete is
+    for removing something that was never usable.
+    """
+    return await _delete_one_generation(generation_id, user_id)
+
+
+@router.post("/generations/bulk-delete")
+async def bulk_delete_generations(
+    payload: BulkDeleteGenerationsRequest, user_id: str = Depends(get_current_user_id)
+):
+    """
+    Delete several of the caller's own renders in one call — the
+    History page's select mode. Every id runs through single delete's
+    helper, so ownership and file cleanup are identical item for item;
+    one bad id fails that item alone, with single delete's own reason,
+    and never blocks the rest. An empty selection is refused whole,
+    before anything is touched.
+    """
+    ids = list(dict.fromkeys(
+        str(raw).strip() for raw in payload.generation_ids if str(raw or "").strip()
+    ))
+    if not ids:
+        raise HTTPException(
+            status_code=400, detail="Select at least one render to delete."
+        )
+    deleted: list = []
+    failed: list = []
+    results: list = []
+    for generation_id in ids:
+        try:
+            await _delete_one_generation(generation_id, user_id)
+        except HTTPException as exc:
+            reason = str(exc.detail)
+            failed.append({"id": generation_id, "reason": reason})
+            results.append({"id": generation_id, "deleted": False, "reason": reason})
+        else:
+            deleted.append(generation_id)
+            results.append({"id": generation_id, "deleted": True})
+    return {"deleted": deleted, "failed": failed, "results": results}

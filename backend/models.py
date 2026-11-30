@@ -609,6 +609,14 @@ class BulkDeleteAssetsRequest(BaseModel):
     asset_ids: List[str] = []
 
 
+class BulkDeleteGenerationsRequest(BaseModel):
+    """Delete several History renders in one call (the History page's
+    select mode). Each id is deleted by single delete's own helper, so
+    ownership and file cleanup match it item for item; the answer
+    reports per item rather than failing the batch."""
+    generation_ids: List[str] = []
+
+
 class AttachAssetRequest(BaseModel):
     """Attach an existing library asset to a studio project, with timing."""
     asset_id: str

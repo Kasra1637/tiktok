@@ -189,6 +189,7 @@ from routers.history import (
     set_generation_performance_snapshot, set_generation_video_verdict,
     _posted_performance_rows,
     archive_generation, generation_history, delete_generation,
+    bulk_delete_generations,
     # The story-kit parser lives with History since the Stories removal
     # (ADR 0243): History is its last reader, and the generation
     # serializer below reads a legacy story render's kit through it.

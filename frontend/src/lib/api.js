@@ -511,6 +511,8 @@ export const api = {
   getGenerationHistory: (params = {}) =>
     client.get("/history/generations", { params }).then((r) => r.data),
   deleteGeneration: (id) => client.delete(`/generations/${id}`).then((r) => r.data),
+  bulkDeleteGenerations: (generationIds) =>
+    client.post(`/generations/bulk-delete`, { generation_ids: generationIds }).then((r) => r.data),
 
   // Feedback
   getFeedbackCatalog: () => client.get("/feedback/catalog").then((r) => r.data),

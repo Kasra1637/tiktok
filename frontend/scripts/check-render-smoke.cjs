@@ -29801,6 +29801,179 @@ async function runDemoCtaChecks() {
     );
   });
 
+  await check("History select mode bulk deletes the ticked renders after one confirm", async (ctx) => {
+    // Kasra's order (Nov 30 2026): History takes the Assets pattern —
+    // the list stays clean until Select is tapped; select mode turns
+    // on a checkbox on every card; a click on the card ticks it while
+    // the card's own controls (the player, the verdict thumbs, its
+    // Delete) never tick; one Delete selected removes the ticked
+    // renders after ONE confirm that names the count; Cancel leaves
+    // everything alone.
+    const GenerationHistory = load("pages/GenerationHistory.jsx").default;
+    const stamp = new Date().toISOString();
+    const row = (id, hook) => ({
+      ...COMPLETED,
+      id,
+      hook_line: hook,
+      video_url: `/api/media/videos/${id}.mp4`,
+      playback_url: `/api/media/videos/${id}.mp4?exp=1&sig=abc`,
+      brand_name: "Test App",
+      audience: "Night scrollers",
+      created_at: stamp,
+    });
+    let bulkCalls = [];
+    await withApi(
+      {
+        getGenerationHistory: async () => ({
+          generations: [
+            row("g1", "First hook about mornings"),
+            row("g2", "Second hook about evenings"),
+            row("g3", "Third hook about nights"),
+          ],
+        }),
+        getAppProfiles: async () => ({ profiles: [PROFILE] }),
+        deleteGeneration: async (id) => ({ deleted: id }),
+        bulkDeleteGenerations: async (ids) => {
+          bulkCalls.push(ids);
+          return {
+            deleted: ids,
+            failed: [],
+            results: ids.map((id) => ({ id, deleted: true })),
+          };
+        },
+      },
+      async () => {
+        await mount(GenerationHistory, { onChanged: () => {} })(ctx);
+        const doc = ctx.container.ownerDocument;
+        doc.querySelectorAll('[data-testid="history-bulk-delete-dialog"]').forEach((n) => n.remove());
+        const boxes = () => ctx.container.querySelectorAll('[data-testid="history-select-checkbox"]');
+        if (boxes().length !== 0) throw new Error("checkboxes stand on the cards before Select is tapped");
+        const selectButton = ctx.container.querySelector('[data-testid="history-select-toggle"]');
+        if (!selectButton) throw new Error("the History page has no Select button");
+        await clickEl(ctx, selectButton, "the Select button does nothing");
+        if (boxes().length !== 3) throw new Error(`select mode shows ${boxes().length} checkboxes, not one per card`);
+        const deleteSelected = () => ctx.container.querySelector('[data-testid="history-bulk-delete"]');
+        if (!deleteSelected()) throw new Error("select mode has no Delete selected action");
+        if (!deleteSelected().disabled) throw new Error("Delete selected stands enabled with nothing ticked");
+        // Cancel exits with nothing deleted and the list back to clean.
+        const firstBox = ctx.container.querySelector('[data-testid="history-select-checkbox"][data-generation-id="g1"]');
+        if (!firstBox) throw new Error("the first card carries no checkbox in select mode");
+        await clickEl(ctx, firstBox, "the first checkbox does not tick");
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="history-select-cancel"]'), "select mode has no Cancel");
+        if (boxes().length !== 0) throw new Error("Cancel did not leave select mode");
+        if (bulkCalls.length !== 0) throw new Error("Cancel still deleted");
+        // Back in: tick one card by its checkbox, one by clicking the card.
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="history-select-toggle"]'), "Select does not re-enter select mode");
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="history-select-checkbox"][data-generation-id="g1"]'), "the first checkbox does not tick");
+        const thirdCard = ctx.container.querySelector('[id="generation-g3"]');
+        if (!thirdCard) throw new Error("the third card is missing in select mode");
+        await clickEl(ctx, thirdCard, "clicking the third card does not tick it");
+        // The card's own Delete opens its single-delete dialog and
+        // never ticks the box.
+        const ownDelete = ctx.container.querySelector('[data-testid="history-delete-g2"]');
+        if (!ownDelete) throw new Error("the second card lost its own Delete in select mode");
+        await clickEl(ctx, ownDelete, "the card's own Delete does nothing in select mode");
+        await new Promise((r) => setTimeout(r, 150));
+        const singleDialog = doc.querySelector('[data-testid="delete-render-dialog-g2"]');
+        if (!singleDialog) throw new Error("the card's own Delete did not open its single-delete dialog");
+        await clickEl(ctx, singleDialog.querySelector('[data-testid="delete-render-cancel-g2"]'), "the single-delete Cancel does nothing");
+        const count = ctx.container.querySelector('[data-testid="history-select-count"]');
+        if (!count || !count.textContent.includes("2 of 3 selected")) {
+          throw new Error(`the selected count reads ${count ? JSON.stringify(count.textContent) : "nothing"}, not 2 of 3 selected`);
+        }
+        if (deleteSelected().disabled) throw new Error("Delete selected stays disabled with two ticked");
+        // The one confirm names the count and the consequence, and
+        // opening it deletes nothing.
+        await clickEl(ctx, deleteSelected(), "Delete selected does nothing");
+        await new Promise((r) => setTimeout(r, 150));
+        const dialog = doc.querySelector('[data-testid="history-bulk-delete-dialog"]');
+        if (!dialog) throw new Error("the bulk delete confirm did not open");
+        if (!dialog.textContent.includes("Delete 2 items?")) {
+          throw new Error(`the confirm does not name the count: ${dialog.textContent}`);
+        }
+        if (!dialog.textContent.includes("cannot be undone")) {
+          throw new Error("the confirm does not say the delete cannot be undone");
+        }
+        if (!dialog.textContent.includes("project plans stay untouched")) {
+          throw new Error("the confirm does not carry single delete's consequence: the project plan stays untouched");
+        }
+        if (bulkCalls.length !== 0) throw new Error("opening the confirm still deleted");
+        const confirm = dialog.querySelector('[data-testid="history-bulk-delete-confirm"]');
+        if (!confirm) throw new Error("the bulk confirm carries no confirm button");
+        await clickEl(ctx, confirm, "the bulk confirm button does nothing");
+        await new Promise((r) => setTimeout(r, 150));
+        if (bulkCalls.length !== 1) throw new Error(`confirming made ${bulkCalls.length} bulk calls, not one`);
+        if ([...bulkCalls[0]].sort().join(",") !== "g1,g3") {
+          throw new Error(`the bulk call carried ${JSON.stringify(bulkCalls[0])}, not the two ticked ids`);
+        }
+        const text = ctx.container.textContent || "";
+        if (text.includes("First hook about mornings") || text.includes("Third hook about nights")) {
+          throw new Error("the deleted cards still stand in the list");
+        }
+        if (!text.includes("Second hook about evenings")) throw new Error("the unticked card left the list");
+        if (boxes().length !== 0) throw new Error("select mode stands after a finished bulk delete");
+      }
+    );
+  });
+
+  await check("History bulk delete keeps the renders that fail and names why", async (ctx) => {
+    const GenerationHistory = load("pages/GenerationHistory.jsx").default;
+    const stamp = new Date().toISOString();
+    const row = (id, hook) => ({
+      ...COMPLETED,
+      id,
+      hook_line: hook,
+      video_url: `/api/media/videos/${id}.mp4`,
+      playback_url: `/api/media/videos/${id}.mp4?exp=1&sig=abc`,
+      brand_name: "Test App",
+      audience: "Night scrollers",
+      created_at: stamp,
+    });
+    await withApi(
+      {
+        getGenerationHistory: async () => ({
+          generations: [
+            row("g1", "First hook about mornings"),
+            row("g2", "Second hook about evenings"),
+          ],
+        }),
+        getAppProfiles: async () => ({ profiles: [PROFILE] }),
+        bulkDeleteGenerations: async () => ({
+          deleted: ["g1"],
+          failed: [{ id: "g2", reason: "Generation not found" }],
+          results: [
+            { id: "g1", deleted: true },
+            { id: "g2", deleted: false, reason: "Generation not found" },
+          ],
+        }),
+      },
+      async () => {
+        await mount(GenerationHistory, { onChanged: () => {} })(ctx);
+        const doc = ctx.container.ownerDocument;
+        doc.querySelectorAll('[data-testid="history-bulk-delete-dialog"]').forEach((n) => n.remove());
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="history-select-toggle"]'), "no Select button");
+        for (const id of ["g1", "g2"]) {
+          await clickEl(ctx, ctx.container.querySelector(`[data-testid="history-select-checkbox"][data-generation-id="${id}"]`), `no checkbox for ${id}`);
+        }
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="history-bulk-delete"]'), "no Delete selected action");
+        await new Promise((r) => setTimeout(r, 150));
+        const dialog = doc.querySelector('[data-testid="history-bulk-delete-dialog"]');
+        if (!dialog) throw new Error("the bulk delete confirm did not open");
+        await clickEl(ctx, dialog.querySelector('[data-testid="history-bulk-delete-confirm"]'), "the bulk confirm button does nothing");
+        await new Promise((r) => setTimeout(r, 150));
+        const text = ctx.container.textContent || "";
+        if (text.includes("First hook about mornings")) throw new Error("the deleted card still stands after a partial failure");
+        if (!text.includes("Second hook about evenings")) throw new Error("the failed card left the list");
+        if (!text.includes("1 item could not be deleted")) {
+          throw new Error("a partial failure names no count of what could not be deleted");
+        }
+        if (!text.includes("Generation not found")) {
+          throw new Error("a partial failure does not say why in plain terms");
+        }
+      }
+    );
+  });
+
   await check("Asset Library names a failed assets fetch and retries it", async (ctx) => {
     const AssetLibrary = load("pages/AssetLibrary.jsx").default;
     let fail = true;

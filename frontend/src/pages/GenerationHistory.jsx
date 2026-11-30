@@ -23,6 +23,7 @@ import { GroupLabel } from "../components/SectionCard";
 import { Skeleton } from "../components/ui/skeleton";
 import { api, getErrorMessage, durableMediaUrl, downloadMediaUrl, mediaUrl } from "../lib/api";
 import { FactChip } from "../components/FactChip";
+import { Checkbox } from "../components/ui/checkbox";
 import { PostKitSection } from "../components/PostKitSection";
 import { HistoryFeedback } from "../components/HistoryFeedback";
 import { VideoVerdict } from "../components/VideoVerdict";
@@ -262,7 +263,7 @@ function describeSnapshot(snapshot) {
 // deep-link state while the rows stay put. Props are stable callbacks plus
 // row objects react-query structurally shares, so untouched rows skip the
 // re-render and only the changed row pays for one.
-const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, deepLinked = false, draftIds = null, pollState = "active" }) {
+const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, deepLinked = false, draftIds = null, pollState = "active", selectable = false, selected = false, onToggleSelect }) {
   // A #generation- deep link (export "View in History", Analytics "View
   // render") opens this row; when it is still awaiting its TikTok link,
   // finish the job by focusing that input, so the founder lands with the
@@ -596,8 +597,22 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
   return (
     <article
       id={`generation-${row.id}`}
-      className="surface surface-flush history-card history-row min-w-0 scroll-mt-6"
+      className={`surface surface-flush history-card history-row min-w-0 scroll-mt-6${selected ? " ring-2 ring-[color:var(--brand-indigo)]/40" : ""}`}
       data-testid="history-card"
+      data-selected={selected ? "true" : undefined}
+      onClick={
+        selectable
+          ? (e) => {
+              // Select mode (the Assets pattern): a click anywhere on
+              // the card ticks it, except a click that lands on one of
+              // the card's own controls — the player, the verdict
+              // thumbs, the fields and the buttons keep their jobs and
+              // never tick the box.
+              if (e.target.closest("button, a, input, textarea, select, video, audio, [role='checkbox'], [role='listbox'], [role='slider']")) return;
+              onToggleSelect?.(row);
+            }
+          : undefined
+      }
     >
       <div className="history-row-grid">
         <div className="history-media min-w-0">
@@ -689,6 +704,16 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
             className="flex gap-2 border-t border-[color:var(--hairline)] py-2 px-3"
             data-testid="history-media-actions"
           >
+            {selectable && (
+              <Checkbox
+                checked={selected}
+                onCheckedChange={() => onToggleSelect?.(row)}
+                aria-label="Select this render"
+                data-testid="history-select-checkbox"
+                data-generation-id={row.id}
+                className="h-5 w-5 shrink-0 self-center"
+              />
+            )}
             {saveUrl && (
               <Button variant="secondary" size="sm" asChild className="min-w-0 flex-1">
                 <a
@@ -1132,6 +1157,71 @@ export default function GenerationHistory() {
     window.addEventListener("hookforge:pending-saves-changed", refreshPending);
     return () => window.removeEventListener("hookforge:pending-saves-changed", refreshPending);
   }, [refreshPending]);
+  // Bulk delete (Kasra's order, Nov 30 2026): select mode mirrors the
+  // Assets page. The list stays clean until Select is tapped; in the
+  // mode every card carries a checkbox, and one Delete selected
+  // removes the ticked renders after one confirm that names the
+  // count — the same promise-and-dialog pattern as the row's single
+  // delete. Selection is page-local state: leaving the page drops it.
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkError, setBulkError] = useState(null);
+  // A reload can retire rows (a filter change, a finished poll), so
+  // the selection keeps only ids the loaded list still holds.
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (!prev.size) return prev;
+      const alive = new Set(rows.map((r) => r.id));
+      const next = new Set([...prev].filter((id) => alive.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [rows]);
+  const exitSelectMode = useCallback(() => {
+    setSelectMode(false);
+    setSelectedIds(new Set());
+  }, []);
+  const toggleSelected = useCallback((row) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(row.id)) next.delete(row.id);
+      else next.add(row.id);
+      return next;
+    });
+  }, []);
+  const handleBulkDelete = async () => {
+    const picked = rows.filter((r) => selectedIds.has(r.id));
+    if (!picked.length) return;
+    setBulkBusy(true);
+    setBulkError(null);
+    try {
+      const result = await api.bulkDeleteGenerations(picked.map((r) => r.id));
+      const deletedIds = new Set(result?.deleted || []);
+      const failed = result?.failed || [];
+      // The answer is the truth, applied directly: deleted cards
+      // leave, failed ones stay, exactly as the endpoint reports.
+      if (deletedIds.size) {
+        setRows((current) => current.filter((r) => !deletedIds.has(r.id)));
+      }
+      if (failed.length) {
+        const reasons = [...new Set(failed.map((f) => f.reason).filter(Boolean))];
+        setBulkError(
+          `${failed.length} item${failed.length === 1 ? "" : "s"} could not be deleted` +
+            (reasons.length ? `: ${reasons.join("; ")}` : ".")
+        );
+      }
+      setBulkConfirmOpen(false);
+      exitSelectMode();
+    } catch (err) {
+      // The call itself failed: nothing was applied, so the mode and
+      // the picks stand and the failure names itself.
+      setBulkConfirmOpen(false);
+      setBulkError(getErrorMessage(err));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
   // The URL owns filters, so back/forward and same-page links cannot disagree
   // with a second local copy. Preserve the clip anchor when editing a filter.
   const [searchParams] = useSearchParams();
@@ -1273,6 +1363,9 @@ export default function GenerationHistory() {
       deepLinked={hashId !== "" && hashId === row.id}
       draftIds={draftIds}
       pollState={pollStates[row.id] || "active"}
+      selectable={selectMode}
+      selected={selectedIds.has(row.id)}
+      onToggleSelect={toggleSelected}
     />
   );
   // Turning the page swaps the rows above the fold, so bring the list back
@@ -1488,6 +1581,13 @@ export default function GenerationHistory() {
         </Alert>
       )}
 
+      {bulkError && (
+        <Alert variant="destructive" data-testid="history-bulk-error">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>{bulkError}</AlertDescription>
+        </Alert>
+      )}
+
       {loading ? (
         /* Mirrors the finished card exactly (ADR 0143), not a centered
            spinner and not a lone phone-shaped box: the same flush card,
@@ -1577,10 +1677,63 @@ export default function GenerationHistory() {
         />
       ) : (
         <div className="history-grid page-content-enter" data-testid="history-list" ref={listRef}>
-          {visible.length > 1 && (
-            <p className="col-span-full text-sm text-muted-foreground">
-              {visible.length} results · {completed} completed · {failed} failed
-            </p>
+          {/* The count heads the list it counts, and the bulk
+              delete's Select seat rides the same row (the Assets
+              pattern): out of select mode the row carries the count
+              and the Select button; in the mode it carries the
+              running count, Delete selected and Cancel. */}
+          {(selectMode || visible.length > 0) && (
+            <div className="col-span-full flex flex-wrap items-center justify-between gap-2">
+              {selectMode ? (
+                <span className="text-sm text-muted-foreground" role="status" data-testid="history-select-count">
+                  {selectedIds.size} of {rows.length} selected
+                </span>
+              ) : visible.length > 1 ? (
+                <span className="text-sm text-muted-foreground">
+                  {visible.length} results · {completed} completed · {failed} failed
+                </span>
+              ) : (
+                <span />
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {selectMode ? (
+                  <>
+                    <Button
+                      variant="accent"
+                      size="sm"
+                      disabled={bulkBusy || selectedIds.size === 0}
+                      busy={bulkBusy}
+                      onClick={() => {
+                        setBulkError(null);
+                        setBulkConfirmOpen(true);
+                      }}
+                      data-testid="history-bulk-delete"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Delete selected
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={exitSelectMode}
+                      data-testid="history-select-cancel"
+                    >
+                      Cancel
+                    </Button>
+                  </>
+                ) : (
+                  visible.length > 0 && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setSelectMode(true)}
+                      data-testid="history-select-toggle"
+                    >
+                      Select
+                    </Button>
+                  )
+                )}
+              </div>
+            </div>
           )}
           {visible.length === 0 && rows.length > 0 && (
             <p className="col-span-full text-sm text-muted-foreground" role="status">
@@ -1654,6 +1807,61 @@ export default function GenerationHistory() {
           </span>
         </nav>
       )}
+
+      {/* The one confirmation for a bulk delete: the ask names the
+          count, states that it cannot be undone, and carries single
+          delete's own consequence line — the picked renders, their
+          video files and post copy go; the project plans stay
+          untouched. Nothing is deleted while this is open: Cancel is
+          the focused default, and the delete runs only from the
+          confirm button. */}
+      <Dialog
+        open={bulkConfirmOpen}
+        onOpenChange={(open) => {
+          if (bulkBusy) return;
+          setBulkConfirmOpen(open);
+        }}
+      >
+        <DialogContent data-testid="history-bulk-delete-dialog">
+          <DialogHeader>
+            <DialogTitle>
+              {`Delete ${selectedIds.size} item${selectedIds.size === 1 ? "" : "s"}?`}
+            </DialogTitle>
+            <DialogDescription>This cannot be undone.</DialogDescription>
+          </DialogHeader>
+
+          <ul
+            className="list-disc space-y-1 pl-5 text-sm text-muted-foreground"
+            data-testid="history-bulk-delete-consequences"
+          >
+            <li>
+              Only the picked renders go — their video files and post copy are
+              deleted with them. Your project plans stay untouched.
+            </li>
+          </ul>
+
+          <DialogFooter>
+            <Button
+              variant="secondary"
+              autoFocus
+              onClick={() => setBulkConfirmOpen(false)}
+              disabled={bulkBusy}
+              data-testid="history-bulk-delete-cancel"
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="accent"
+              onClick={handleBulkDelete}
+              disabled={bulkBusy}
+              busy={bulkBusy}
+              data-testid="history-bulk-delete-confirm"
+            >
+              Delete items
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </PageFrame>
   );
 }

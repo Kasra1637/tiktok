@@ -1183,3 +1183,21 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   rule-breakers, and research drops one at acceptance beside
   the outcomes filter — dropped whole, never clipped. Stored
   profile moments are not rewritten.
+- History bulk delete (Nov 30 2026, Kasra's order): History
+  takes the Assets select-mode pattern whole — a Select button
+  in the count row that heads the list; in the mode every card
+  carries a checkbox in its Download row, a click on the card
+  ticks it and a click on any of the card's own controls never
+  does, and picked cards wear the indigo ring; one Delete
+  selected removes the ticked renders after one confirm naming
+  the count and carrying single delete's consequence (the
+  picked renders, their video files and post copy go; project
+  plans stay untouched). The bulk endpoint loops single
+  delete's factored helper, so a render's row, its
+  video_assets and video_verdicts rows, its R2 video and
+  poster and its local files go item for item, while the
+  project it came from and the dated performance snapshots
+  are spared; one bad id fails alone with single delete's
+  reason, and an empty selection is refused whole. A partial
+  failure keeps the failed cards standing and names the count
+  and the reasons above the list.
