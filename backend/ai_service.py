@@ -2011,6 +2011,20 @@ async def analyze_app_profile(sources: dict, notes: str = "") -> dict:
         "makes sense attached to another phrase (a lone word like 'triggers', "
         "an 'and …' continuation, a trailing 'on your terms') is not an "
         "outcome; write the whole thought as one entry or leave it out. "
+        # The language feed (Kasra's order, Nov 30 2026): the five
+        # fields the hook coverage round feeds its writer reach this
+        # seat in the only form it admits — they are co-drafted in
+        # this same reply, so the outcome rules tie the outcomes to
+        # them as recorded here, and the coverage gate below judges
+        # the drafted layer against them before the profile stands.
+        "Phrase every outcome in the app's own voice as the sources "
+        "evidence it (the tone_voice you record), in its audience's "
+        "own phrasing of their problems and doubts (the "
+        "viewer_objections you record), for the person you describe "
+        "(ideal_customer_profile), in the moments the app is reached "
+        "for (usage_moments). An outcome that could belong to any "
+        "app is not this app's outcome, and no outcome may promise "
+        "or imply anything the must_not_show you record forbids. "
         "Keep every list to 8 items max. Return ONLY valid JSON."
     )
 
@@ -2069,6 +2083,76 @@ async def analyze_app_profile(sources: dict, notes: str = "") -> dict:
     # carries, and a how_it_helps that restates the spec is a feature wearing
     # benefit clothes. Both are dropped rather than repaired.
     _normalize_outcome_statements(result)
+
+    # COVERAGE GATE for the outcome layer (Kasra's order, Nov 30
+    # 2026): the first research is the second seat that writes the
+    # Focus lines, so its drafted layer passes the same judgment
+    # the outcome refresh's does — judged against the coverage of
+    # the profile this very reply drafted (its problems, features,
+    # use cases, voice, objections, person, moments and exclusions,
+    # read back through the shared facts builder). An off-coverage
+    # line is charged by name and rewritten by a dedicated
+    # outcome-layer call; exhaustion raises RuntimeError, the
+    # failure shape this flow already uses, and the caller stores
+    # nothing. A profile whose draft carries no outcome lines, or
+    # no coverage to judge against, never reaches the judge.
+    facts = _outcome_coverage_facts(result)
+
+    async def _redraft_outcome_layer(charge):
+        rewrite_prompt = (
+            f"VERIFIED APP FACTS (the profile as drafted — use ONLY these):\n"
+            f"{json.dumps(facts, indent=2)}\n\n"
+            "Write the outcome layer for this app: what its users get, in "
+            "benefit phrasing a viewer would recognise from their own life. "
+            "Rules: use ONLY functionality evidenced by the facts above; never "
+            "invent ratings, download counts, or features. Do NOT report "
+            "pricing, plan names or trial terms. "
+            "Write 3-6 outcome_statements, one per evidenced core feature. Each "
+            "outcome and how_it_helps must be benefit phrasing, never a "
+            "restatement of the feature spec, and never a guaranteed result. "
+            "from_feature must name a core_features entry verbatim. "
+            "Also write 3-6 desired_outcomes: the flat list of the same "
+            "benefits in the user's own words. "
+            "Every outcome, in desired_outcomes and in outcome_statements "
+            "alike, stands alone: one complete, punchy phrase naming a single "
+            "real user outcome, plain enough to recognize and pick at a "
+            "glance. "
+            "Return ONLY a JSON object of the form {\"outcome_statements\": "
+            "[{\"outcome\": \"...\", \"who_feels_it\": \"...\", \"from_feature\": "
+            "\"...\", \"how_it_helps\": \"...\"}], \"desired_outcomes\": [\"...\"]}."
+        )
+        parsed = await _chat_json(
+            system_message=(
+                "You write the outcome layer of an app profile: the benefits "
+                "its users get, in their own words. Respond with STRICT JSON "
+                "only, no markdown fences."
+            ),
+            prompt=rewrite_prompt + charge,
+            context="App profile outcome correction",
+            max_tokens=OUTCOME_REFRESH_MAX_TOKENS,
+            timeout=90,
+            json_schema=OUTCOME_LAYER_SCHEMA,
+        )
+        layer = _normalize_outcome_layer(parsed)
+        if layer is None:
+            return None
+        if not layer["outcome_statements"] and not layer["desired_outcomes"]:
+            # A rewrite that yields no lines at all is a failed
+            # attempt, not a layer: the research's own bars set no
+            # minimum count, but an empty layer is never a repair.
+            return None
+        return layer
+
+    layer = await _enforce_outcome_coverage(
+        {
+            "outcome_statements": result["outcome_statements"],
+            "desired_outcomes": result["desired_outcomes"],
+        },
+        facts,
+        _redraft_outcome_layer,
+    )
+    result["outcome_statements"] = layer["outcome_statements"]
+    result["desired_outcomes"] = layer["desired_outcomes"]
 
     return result
 
@@ -2350,6 +2434,383 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
 # endpoint, so every surface the outcomes feed reads whole lines.
 OUTCOME_REFRESH_MAX_TOKENS = 4000
 
+# The outcome layer reply's shape, shared by the refresh's draft
+# and correction calls and the research seat's correction call.
+OUTCOME_LAYER_SCHEMA = _strict_object({
+    "outcome_statements": {
+        "type": "array",
+        "items": _strict_object({
+            "outcome": _str_prop(),
+            "who_feels_it": _str_prop(),
+            "from_feature": _str_prop(),
+            "how_it_helps": _str_prop(),
+        }),
+    },
+    "desired_outcomes": _str_array_prop(),
+})
+
+
+def _outcome_coverage_facts(profile: dict) -> dict:
+    """The facts the outcome layer is written and judged from.
+
+    The first eight entries are the refresh's standing set. The
+    last five are the fields the outcome writer never read
+    (Kasra's order, Nov 30 2026): the app's recorded voice, its
+    audience's doubts in their own framing, the person the profile
+    describes, the moments the app is used in, and its
+    must-not-show list. One builder for both seats that write the
+    outcome lines — the refresh reads a stored profile row, the
+    first research reads its own drafted result; both carry the
+    same keys.
+    """
+    profile = profile or {}
+
+    def _list(name):
+        val = profile.get(name)
+        if isinstance(val, list):
+            return [str(v) for v in val if str(v).strip()]
+        if val:
+            return [str(val)]
+        return []
+
+    return {
+        "app_name": profile.get("brand_name") or "(unnamed app)",
+        "category": profile.get("app_category") or profile.get("niche") or "(unstated)",
+        "description": profile.get("brand_description") or "(unstated)",
+        "audience": profile.get("target_audience") or "(unstated)",
+        "features": _list("core_features"),
+        "use_cases": _list("primary_use_cases"),
+        "problems": _list("problems_solved"),
+        "differentiators": profile.get("differentiation") or "(unstated)",
+        # The five fields the Focus strengthening feeds the writer
+        # (Kasra's order, Nov 30 2026): the same enrichment the
+        # hook coverage round read into the hook facts.
+        "voice": profile.get("tone_voice") or "(unstated)",
+        "viewer_objections": profile.get("viewer_objections") or [],
+        "ideal_customer_profile": profile.get("ideal_customer_profile") or "(unstated)",
+        "usage_moments": _list("usage_moments"),
+        "must_not_show": _list("must_not_show"),
+    }
+
+
+def _outcome_coverage_summary(facts: dict) -> str:
+    """The app's coverage in its own words, compact: the reference
+    the outcome judgment reads and the corrections point at. Built
+    from the facts both outcome seats hold — the problems, features
+    and use cases an outcome must trace to, what the app does and
+    what sets it apart, the moments it is used in, and its language
+    sources: its recorded voice, its audience's doubts in their own
+    words, and the person the profile describes. The outcome lines
+    themselves are deliberately NOT part of it: they are the
+    artifact under judgment, not the reference. Empty when the
+    profile records none of it — then there is nothing for a line
+    to fall outside of, and the coverage rule and its judgment
+    both stand down.
+    """
+    parts = []
+    if facts.get("problems"):
+        parts.append("problems it solves: " + "; ".join(facts["problems"]))
+    if facts.get("features"):
+        parts.append("features: " + "; ".join(facts["features"]))
+    if facts.get("use_cases"):
+        parts.append("use cases: " + "; ".join(facts["use_cases"]))
+    if facts.get("usage_moments"):
+        parts.append(
+            "moments it is used in: " + "; ".join(facts["usage_moments"]))
+    description = str(facts.get("description") or "").strip()
+    if description and description != "(unstated)":
+        parts.append("what it does: " + description)
+    differentiators = str(facts.get("differentiators") or "").strip()
+    if differentiators and differentiators != "(unstated)":
+        parts.append("what sets it apart: " + differentiators)
+    voice = str(facts.get("voice") or "").strip()
+    if voice and voice != "(unstated)":
+        parts.append("the app's own voice: " + voice)
+    objections = []
+    for item in facts.get("viewer_objections") or []:
+        if isinstance(item, dict):
+            text = str(item.get("objection") or "").strip()
+        else:
+            text = str(item or "").strip()
+        if text:
+            objections.append(text)
+    if objections:
+        parts.append(
+            "doubts its audience voices, in their own words: "
+            + "; ".join(objections))
+    icp = str(facts.get("ideal_customer_profile") or "").strip()
+    if icp and icp != "(unstated)":
+        parts.append("the person it is for, in the profile's words: " + icp)
+    return " | ".join(parts)
+
+
+def _outcome_coverage_block(facts: dict) -> str:
+    """The coverage rule for the outcome layer, stated from the
+    profile in hand (Kasra's order, Nov 30 2026): the Focus
+    strengthening — the same method the hook coverage round applied
+    to HookSnap's hook lines, at the seats that write the Focus
+    lines. Every outcome is a benefit THIS app's features earn,
+    phrased in the app's own language for its work. App-agnostic —
+    nothing is hardcoded to any one app; the profile defines the
+    coverage. Empty when the profile records no coverage to hold
+    a line to.
+    """
+    summary = _outcome_coverage_summary(facts)
+    if not summary:
+        return ""
+    block = (
+        "COVERAGE — every outcome stays inside THIS app's coverage, "
+        "in the app's own words: each outcome is a benefit this "
+        f"app's features earn — {summary} — and the words for it "
+        "are the app's own language for its work: its recorded "
+        "voice is the voice the outcomes speak in, and its "
+        "audience's own phrasing of their doubts is part of that "
+        "language. An outcome that could belong to any app, or to "
+        "a subject the facts never touch, or phrased in words "
+        "foreign to the profile, is off-coverage and fails."
+    )
+    exclusions = [
+        str(value).strip()
+        for value in (facts.get("must_not_show") or [])
+        if str(value).strip()
+    ]
+    if exclusions:
+        # The negative bound, as in the hook block: the
+        # must-not-show list is an exclusion from the coverage by
+        # definition, stated beside the positive coverage so the
+        # writer holds both bounds at once.
+        block += (
+            " An outcome that implies or names anything the app "
+            "must not show — " + "; ".join(exclusions) + " — is "
+            "off-coverage by definition."
+        )
+    return block
+
+
+# The budget for the outcome coverage judgment call, mirroring the
+# hook judgment's: the visible answer is a few one-line verdicts,
+# but the shipped text model reasons at Max and bills that
+# reasoning against max_tokens (ADR 0129) — almost entirely
+# headroom for thought; _chat_json's retry doubles it from there.
+OUTCOME_COVERAGE_MAX_TOKENS = 2500
+
+
+async def _judge_outcome_coverage(lines, facts: dict):
+    """Judge outcome lines against the app's coverage (Kasra's
+    order, Nov 30 2026): is each line a benefit this app's features
+    earn, phrased in the app's own words for its work?
+
+    The hook coverage judgment's machinery pointed at the Focus
+    lines (the coverage round's pattern): the same `_chat_json`
+    transport and reasoning, the same strict verdict schema, the
+    profile's coverage stated in the prompt — no parallel system.
+    Returns a list of (on_coverage, reason) aligned with `lines`,
+    or None when there is nothing to judge — the profile records
+    no coverage, or the judge cannot speak (a provider error, an
+    unusable reply): a silent judge never refuses a layer the form
+    checks accepted, the advisory stages' standing contract, and
+    the failure is logged, never swallowed.
+    """
+    lines = [str(line or "") for line in lines]
+    summary = _outcome_coverage_summary(facts)
+    if not summary or not lines:
+        return None
+    numbered = "\n".join(
+        f"{index + 1}. {line}" for index, line in enumerate(lines))
+    exclusions = [
+        str(value).strip()
+        for value in (facts.get("must_not_show") or [])
+        if str(value).strip()
+    ]
+    exclusion_block = ""
+    if exclusions:
+        # The judgment's explicit exclusion list, as in the hook
+        # judgment: must_not_show is the coverage's negative bound,
+        # handed to the judge as its own section so a line implying
+        # or naming an exclusion is off-coverage by definition,
+        # not by interpretation.
+        exclusion_block = (
+            "\nMUST NOT SHOW — the app's recorded exclusions, the "
+            "coverage's negative bound: a line that implies or "
+            "names any of these is off-coverage by definition:\n"
+            + "\n".join(f"- {item}" for item in exclusions)
+            + "\n"
+        )
+    prompt = (
+        "THE APP'S COVERAGE — everything the app covers, in its own "
+        "words (verified profile facts):\n"
+        f"- App: {facts.get('app_name') or ''} — "
+        f"{facts.get('category') or ''}\n"
+        f"- {summary}\n"
+        f"{exclusion_block}"
+        "\nJudge each outcome line below against that coverage, and "
+        "nothing else:\n"
+        "- A line is ON coverage when the benefit it names is one "
+        "this app's features earn — traceable to its problems, its "
+        "features or its use cases — AND it is phrased in the app's "
+        "own language for its work: its recorded voice, its "
+        "audience's own phrasing of their doubts, for the person "
+        "the profile describes, in the moments it is used.\n"
+        "- A line is OFF coverage when the benefit belongs to a "
+        "subject the coverage never touches, could belong to any "
+        "app, or is phrased in language foreign to the profile — "
+        "words, jargon or a register the facts never use.\n"
+        "- Judge coverage only — not completeness, freshness or "
+        "whether a line stands alone; other checks own those.\n\n"
+        f"THE LINES:\n{numbered}\n\n"
+        "Return ONLY JSON: {\"verdicts\": [{\"on_coverage\": true, "
+        "\"reason\": \"\"}, ...]} — one verdict per line, in the "
+        "lines' order. For an off-coverage line, the reason names, "
+        "in one short sentence, what in the line falls outside the "
+        "coverage; for an on-coverage line the reason is empty."
+    )
+    try:
+        data = await _chat_json(
+            system_message=(
+                "You are the coverage evaluator inside a TikTok "
+                "studio app. You judge whether an app profile's "
+                "outcome lines stay inside the app they describe — "
+                "its coverage and its own language — and return only "
+                "the JSON object."
+            ),
+            prompt=prompt,
+            context="Outcome coverage check",
+            max_tokens=OUTCOME_COVERAGE_MAX_TOKENS,
+            attempts=2,
+            timeout=60,
+            json_schema=HOOK_COVERAGE_SCHEMA,
+        )
+    except Exception as exc:
+        logger.warning(
+            "Outcome coverage check failed (%s); the lines stand "
+            "unjudged.", exc)
+        return None
+    raw = data.get("verdicts") if isinstance(data, dict) else None
+    if not isinstance(raw, list) or len(raw) != len(lines):
+        logger.warning(
+            "Outcome coverage check returned an unusable verdict set "
+            "(%s for %s lines); the lines stand unjudged.",
+            len(raw) if isinstance(raw, list) else type(raw).__name__,
+            len(lines))
+        return None
+    verdicts = []
+    for entry in raw:
+        if (not isinstance(entry, dict)
+                or not isinstance(entry.get("on_coverage"), bool)):
+            logger.warning(
+                "Outcome coverage check returned a malformed verdict; "
+                "the lines stand unjudged.")
+            return None
+        verdicts.append(
+            (entry["on_coverage"], str(entry.get("reason") or "").strip()))
+    return verdicts
+
+
+def _outcome_layer_lines(layer: dict) -> list:
+    """The lines of one outcome layer the coverage judgment reads:
+    each statement's outcome, then the flat desired outcomes — the
+    same lines the Focus pick offers (`profile_outcome_lines`'
+    order), taken from a layer dict rather than a stored profile.
+    """
+    lines = []
+    for entry in (layer or {}).get("outcome_statements") or []:
+        if isinstance(entry, dict):
+            text = str(entry.get("outcome") or "").strip()
+        else:
+            text = str(entry or "").strip()
+        if text:
+            lines.append(text)
+    for entry in (layer or {}).get("desired_outcomes") or []:
+        text = str(entry or "").strip()
+        if text:
+            lines.append(text)
+    return lines
+
+
+def _normalize_outcome_layer(parsed):
+    """One outcome-layer reply, normalized by the same code a
+    research run is accepted through — `_normalize_outcome_
+    statements` and the flat list's completeness bar. Returns the
+    {"outcome_statements", "desired_outcomes"} layer, or None when
+    the reply is not an object at all. Each seat applies its own
+    usability bar to what survives.
+    """
+    if not isinstance(parsed, dict):
+        return None
+    result = {
+        "outcome_statements": parsed.get("outcome_statements"),
+        "desired_outcomes": [
+            str(v).strip() for v in (parsed.get("desired_outcomes") or [])
+            if str(v or "").strip()
+        ][:8],
+    }
+    _normalize_outcome_statements(result)
+    result["desired_outcomes"] = [
+        v for v in result["desired_outcomes"] if _outcome_stands_alone(v)
+    ]
+    return result
+
+
+async def _enforce_outcome_coverage(layer: dict, facts: dict, redraft):
+    """Judge one outcome layer against the app's coverage and
+    repair it before it stands (Kasra's order, Nov 30 2026).
+
+    `redraft` is the seat's own writer: an async callable taking
+    the charge text and returning a fresh normalized layer, or
+    None when its reply cannot yield a usable one. Returns the
+    layer that stands — the input when the judgment passes it, a
+    rewrite when it does not. The bounded loop is the hook gate's
+    shape (three attempts): off-coverage lines are charged by name
+    with the judge's reasons, the rewrite is re-judged before it
+    ships, and exhaustion raises RuntimeError — the caller then
+    fails its own way and stores nothing, so an off-coverage layer
+    never replaces a standing one. A silent judge (None verdicts)
+    leaves the layer as the form checks settled it, the advisory
+    stages' standing contract.
+    """
+    lines = _outcome_layer_lines(layer)
+    if not lines:
+        return layer
+    verdicts = await _judge_outcome_coverage(lines, facts)
+    if verdicts is None or all(on for on, _reason in verdicts):
+        return layer
+    summary = _outcome_coverage_summary(facts)
+    last_failure = ""
+    for _attempt in range(3):
+        miss_text = []
+        for line, (on_coverage, reason) in zip(lines, verdicts):
+            if on_coverage:
+                continue
+            why = reason or "its content sits outside the app's coverage"
+            miss_text.append(
+                f"The outcome \"{line}\" falls outside the app's "
+                f"coverage — {why}.")
+        charge = (
+            "\n\nCOVERAGE CORRECTION: " + " ".join(miss_text)
+            + f" Rewrite the whole outcome layer so every outcome "
+            f"comes from the app's coverage, in the app's own words "
+            f"for them: {summary}. Every other rule stands."
+        )
+        rewritten = await redraft(charge)
+        if rewritten is None:
+            last_failure = "the rewrite did not yield a usable outcome layer"
+            continue
+        layer = rewritten
+        lines = _outcome_layer_lines(layer)
+        if not lines:
+            return layer
+        verdicts = await _judge_outcome_coverage(lines, facts)
+        if verdicts is None or all(on for on, _reason in verdicts):
+            return layer
+        last_failure = "; ".join(
+            reason or f"\"{line}\" sits outside the app's coverage"
+            for line, (on_coverage, reason) in zip(lines, verdicts)
+            if not on_coverage
+        )
+    raise RuntimeError(
+        "The outcome layer could not be written inside the app's "
+        f"coverage ({last_failure}). Try again.")
+
 
 async def generate_outcome_refresh(profile: dict) -> dict:
     """A fresh outcome layer for an existing profile, from its stored facts.
@@ -2364,35 +2825,34 @@ async def generate_outcome_refresh(profile: dict) -> dict:
     when the reply cannot yield a usable layer (fewer than three
     linked statements survive the bars); the caller then changes
     nothing, so a failed refresh never halves a profile's outcomes.
+
+    The layer also passes the coverage gate (Kasra's order, Nov 30
+    2026): the writer's facts now carry the five fields it never
+    read — the app's voice, its audience's objections, the person
+    it describes, its usage moments and its must-not-show list —
+    the coverage rule is stated in the prompt, and the fresh lines
+    are judged against the coverage before they can replace the
+    old set. An off-coverage line is charged by name and rewritten
+    inside the gate's bounded attempts; exhaustion raises, so the
+    endpoint fails loudly and the old Focus set stands.
     """
     profile = profile or {}
-
-    def _list(name):
-        val = profile.get(name)
-        if isinstance(val, list):
-            return [str(v) for v in val if str(v).strip()]
-        if val:
-            return [str(val)]
-        return []
-
-    facts = {
-        "app_name": profile.get("brand_name") or "(unnamed app)",
-        "category": profile.get("app_category") or profile.get("niche") or "(unstated)",
-        "description": profile.get("brand_description") or "(unstated)",
-        "audience": profile.get("target_audience") or "(unstated)",
-        "features": _list("core_features"),
-        "use_cases": _list("primary_use_cases"),
-        "problems": _list("problems_solved"),
-        "differentiators": profile.get("differentiation") or "(unstated)",
-    }
+    facts = _outcome_coverage_facts(profile)
     current = profile_outcome_lines(profile)
     avoid_block = (
         "\n\nLINES ALREADY ON THE PROFILE (write fresh ones — do not repeat any of these):\n"
         + "\n".join(f"- {line}" for line in current)
     ) if current else ""
+    coverage_block = _outcome_coverage_block(facts)
+    coverage_paragraph = f"\n\n{coverage_block}" if coverage_block else ""
+    system_message = (
+        "You write the outcome layer of an app profile: the benefits "
+        "its users get, in their own words. Respond with STRICT JSON "
+        "only, no markdown fences."
+    )
     prompt = (
         f"VERIFIED APP FACTS (the profile as it stands — use ONLY these):\n"
-        f"{json.dumps(facts, indent=2)}{avoid_block}\n\n"
+        f"{json.dumps(facts, indent=2)}{avoid_block}{coverage_paragraph}\n\n"
         "Write a FRESH outcome layer for this app: what its users get, in "
         "benefit phrasing a viewer would recognise from their own life. "
         "Rules: use ONLY functionality evidenced by the facts above; never "
@@ -2417,44 +2877,37 @@ async def generate_outcome_refresh(profile: dict) -> dict:
         "\"...\", \"how_it_helps\": \"...\"}], \"desired_outcomes\": [\"...\"]}."
     )
     parsed = await _chat_json(
-        system_message=(
-            "You write the outcome layer of an app profile: the benefits "
-            "its users get, in their own words. Respond with STRICT JSON "
-            "only, no markdown fences."
-        ),
+        system_message=system_message,
         prompt=prompt,
         context="Outcome refresh",
         max_tokens=OUTCOME_REFRESH_MAX_TOKENS,
         timeout=90,
-        json_schema=_strict_object({
-            "outcome_statements": {
-                "type": "array",
-                "items": _strict_object({
-                    "outcome": _str_prop(),
-                    "who_feels_it": _str_prop(),
-                    "from_feature": _str_prop(),
-                    "how_it_helps": _str_prop(),
-                }),
-            },
-            "desired_outcomes": _str_array_prop(),
-        }),
+        json_schema=OUTCOME_LAYER_SCHEMA,
     )
-    if not isinstance(parsed, dict):
+    result = _normalize_outcome_layer(parsed)
+    if result is None:
         raise RuntimeError("Outcome refresh response was not an object.")
-    result = {
-        "outcome_statements": parsed.get("outcome_statements"),
-        "desired_outcomes": [
-            str(v).strip() for v in (parsed.get("desired_outcomes") or [])
-            if str(v or "").strip()
-        ][:8],
-    }
-    _normalize_outcome_statements(result)
-    result["desired_outcomes"] = [
-        v for v in result["desired_outcomes"] if _outcome_stands_alone(v)
-    ]
     if len(result["outcome_statements"]) < 3:
         raise RuntimeError("Outcome refresh response contained too few usable outcomes.")
-    return result
+
+    async def _redraft(charge):
+        # The gate's rewrite seat: the same draft, with the charge
+        # appended. A reply that cannot yield a usable layer is a
+        # failed attempt (None), never a stored layer.
+        parsed = await _chat_json(
+            system_message=system_message,
+            prompt=prompt + charge,
+            context="Outcome refresh coverage correction",
+            max_tokens=OUTCOME_REFRESH_MAX_TOKENS,
+            timeout=90,
+            json_schema=OUTCOME_LAYER_SCHEMA,
+        )
+        layer = _normalize_outcome_layer(parsed)
+        if layer is None or len(layer["outcome_statements"]) < 3:
+            return None
+        return layer
+
+    return await _enforce_outcome_coverage(result, facts, _redraft)
 
 
 async def generate_content_angles(profile: dict, max_angles: int = 4,

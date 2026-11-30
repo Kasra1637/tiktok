@@ -2907,6 +2907,12 @@ class TestOutcomeRefresh:
 
         async def fake_chat_json(system_message, prompt, context, **kwargs):
             seen["prompt"] = prompt
+            # Every call's prompt, in order: since the Focus
+            # coverage round the refresh makes a second call (the
+            # coverage judgment), whose reply here is the same layer
+            # dict — no verdicts in it, so the judge cannot speak
+            # and the layer stands as the form checks settled it.
+            seen.setdefault("prompts", []).append(prompt)
             return layer
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
 
@@ -2959,8 +2965,10 @@ class TestOutcomeRefresh:
         for fragment in self.FRAGMENTS + ["from your own words"]:
             assert fragment not in lines
         # The old lines rode along as the avoid list — fresh means new.
-        assert "triggers" in seen["prompt"]
-        assert "Task timer" in seen["prompt"]
+        # (The draft call's prompt: the refresh's first call. A
+        # second, judgment call follows it since the coverage round.)
+        assert "triggers" in seen["prompts"][0]
+        assert "Task timer" in seen["prompts"][0]
 
     def test_refresh_with_too_few_usable_outcomes_changes_nothing(self, api, monkeypatch):
         seen = {}
@@ -2993,3 +3001,56 @@ class TestOutcomeRefresh:
         with pytest.raises(HTTPException) as err:
             _run(api.refresh_profile_outcomes(profile_id=str(uuid.uuid4()), user_id=ANON))
         assert err.value.status_code == 404
+
+    def test_refresh_that_cannot_reach_coverage_changes_nothing(self, api, monkeypatch):
+        """The coverage gate's exhaustion at the endpoint (Kasra's
+        order, Nov 30 2026): the judge keeps charging the fresh
+        layer's diagnosis line, every rewrite hands it back, and
+        the bounded loop gives up — the endpoint fails with the
+        standard sentence and the stored layer, fragments and all,
+        stands exactly as it was."""
+        import ai_service
+
+        bad_layer = {
+            "outcome_statements": [
+                {"outcome": "A diagnosis of the mood patterns behind your week",
+                 "who_feels_it": "people who go blank",
+                 "from_feature": "Task timer",
+                 "how_it_helps": "The patterns are named for you"},
+                {"outcome": "Starting without stalling on setup",
+                 "who_feels_it": "people who stall on starting",
+                 "from_feature": "Task timer",
+                 "how_it_helps": "The timer starts in one tap so there is nothing to set up"},
+                {"outcome": "A nudge that lands before the drift does",
+                 "who_feels_it": "people who stall on starting",
+                 "from_feature": "Reminders",
+                 "how_it_helps": "The reminder arrives before the drift does"},
+            ],
+            "desired_outcomes": ["Starting without stalling on setup"],
+        }
+
+        async def fake_chat_json(system_message, prompt, context, **kwargs):
+            if context == "Outcome coverage check":
+                section = prompt.split("THE LINES:\n", 1)[1]
+                verdicts = []
+                for raw in section.splitlines():
+                    raw = raw.strip()
+                    if not raw or raw.startswith("Return ONLY"):
+                        continue
+                    text = raw.split(". ", 1)[1] if ". " in raw else raw
+                    bad = "diagnosis" in text.lower()
+                    verdicts.append({
+                        "on_coverage": not bad,
+                        "reason": "the line promises a diagnosis" if bad else "",
+                    })
+                return {"verdicts": verdicts}
+            return bad_layer
+
+        monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
+        profile = self._profile_with_fragments(api)
+        with pytest.raises(HTTPException) as err:
+            _run(api.refresh_profile_outcomes(profile_id=profile["id"], user_id=ANON))
+        assert err.value.status_code == 502
+        assert err.value.detail == "AI outcome refresh failed. Please try again."
+        stored = _run(api.get_app_profile(profile["id"], ANON))
+        assert stored["desired_outcomes"] == self.FRAGMENTS

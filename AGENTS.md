@@ -888,6 +888,22 @@ One render path, single-pass video generation via OpenRouter.
   reads back as stored with no heal, and stays out of the
   content keys so it can never bump a version; wizard rows
   keep their free-text plan tone untouched.
+- Focus lines stay inside the app's coverage (Nov 30 2026,
+  Kasra's order): the hook coverage method now governs the
+  outcome lines the Focus pick offers, at both seats that write
+  them — `generate_outcome_refresh` and the first research
+  (`analyze_app_profile`). The writer's facts carry the five
+  fields it never read (tone_voice, viewer_objections,
+  ideal_customer_profile, usage_moments, must_not_show as the
+  negative bound), the rule is stated to the writer (at the
+  research seat as a tie to the fields the same reply records),
+  and the finished layer is judged against the coverage before
+  it can stand: an off-coverage line is charged by name and
+  rewritten in a bounded loop; exhaustion raises, so the
+  refresh endpoint 502s and the old set stands, and a research
+  run fails its own way. A silent judge leaves the layer as the
+  form checks settled it; the direction-options refresh
+  (location, wardrobe) is untouched.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no
