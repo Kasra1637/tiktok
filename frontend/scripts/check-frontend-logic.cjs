@@ -1096,6 +1096,66 @@ check("three overlay text styles with signature default and fallback",
   }),
   DC.TEXT_STYLES && DC.TEXT_STYLES.map((s) => s.id).join(","));
 
+// The finished text cover (Kasra's order, Nov 30 2026): Export Ready
+// builds the cover in the browser from the finished video the card
+// already holds — sample candidate frames past the burned-in hook
+// window, keep the sharpest, paint the cover text over it. The pure
+// arithmetic stands here; the canvas walk itself is pinned by the
+// render smoke checks that click the button.
+const COVER = loadModule(path.resolve(__dirname, "..", "src", "demoCta", "coverImage.js"));
+check("cover candidates start after the burned-in hook window and stay inside the clip",
+  (() => {
+    const times = COVER.coverCandidateTimes({ duration: 20, hookWindowEnd: 2.25 });
+    return times.length === 5 &&
+      times.every((t, i) => t > 2.25 && t < 20 && (i === 0 || t > times[i - 1]));
+  })());
+check("cover candidates with no hook window sample the opening seconds",
+  (() => {
+    const times = COVER.coverCandidateTimes({ duration: 12, hookWindowEnd: 0 });
+    return times.length === 5 && times[0] >= 0 && times[times.length - 1] <= 2 &&
+      times.every((t, i) => i === 0 || t > times[i - 1]);
+  })());
+check("cover candidates survive a clip shorter than the hook window",
+  (() => {
+    const times = COVER.coverCandidateTimes({ duration: 1.5, hookWindowEnd: 2.25 });
+    return times.length === 1 && times[0] >= 0 && times[0] < 1.5;
+  })());
+check("cover candidates with an unknown duration fall back to the first frame",
+  (() => {
+    return JSON.stringify(COVER.coverCandidateTimes({ duration: 0 })) === "[0]" &&
+      JSON.stringify(COVER.coverCandidateTimes({ duration: NaN })) === "[0]";
+  })());
+check("a flat frame scores zero sharpness and a busy frame scores above it",
+  (() => {
+    const flat = new Uint8ClampedArray(8 * 8 * 4).fill(120);
+    const busy = new Uint8ClampedArray(8 * 8 * 4);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const v = (x + y) % 2 === 0 ? 0 : 255;
+      const i = (y * 8 + x) * 4;
+      busy[i] = v; busy[i + 1] = v; busy[i + 2] = v; busy[i + 3] = 255;
+    }
+    return COVER.frameSharpness(flat, 8, 8) === 0 &&
+      COVER.frameSharpness(busy, 8, 8) > 0 &&
+      COVER.frameSharpness(undefined, 8, 8) === 0 &&
+      COVER.frameSharpness(new Uint8ClampedArray(16), 2, 2) === 0;
+  })());
+check("the cover filename rides the video's own export name",
+  (() => {
+    return COVER.buildCoverFilename("demo-cta-phone-tiktok-1080x1920.mp4") ===
+        "demo-cta-phone-tiktok-1080x1920-cover.png" &&
+      COVER.buildCoverFilename("clip") === "clip-cover.png" &&
+      COVER.buildCoverFilename("") === "demo-cta-cover.png";
+  })());
+check("the cover block centres on the lower portion of the frame",
+  (() => {
+    // A block standing at the hook's seat (top 13%) moves so its
+    // centre lands at 70% of the frame height — the lower portion.
+    const off = COVER.coverOffsetYForCentre({ y: 250, h: 120 }, 1920);
+    return Math.abs((250 + 60 + off * 1920) - 0.7 * 1920) < 1 &&
+      COVER.coverOffsetYForCentre(null, 1920) === 0 &&
+      COVER.COVER_WIDTH === 1080 && COVER.COVER_HEIGHT === 1920;
+  })());
+
 // Paused/idle preview paints on demand, not per frame. A paused clip with
 // settled settings renders the same frame forever, so the draw loop must
 // only reschedule while the video plays and paint single dirty frames

@@ -77,6 +77,7 @@ import {
   resolveStoryWindow,
 } from "./constants";
 import { checkOverlaySafety, drawEndCard, drawHookOverlay, drawStoryOverlay, getEndCardBounds, getHookBounds } from "./overlays";
+import { buildCoverBlob, buildCoverFilename, coverOffsetYForCentre } from "./coverImage";
 import { useOverlayTaste } from "./useOverlayTaste";
 import { fitVideoToScreen } from "./fit";
 import { preloadHandViewImages } from "./handView";
@@ -104,7 +105,7 @@ import {
 } from "./appendSequence";
 import { createSequencePlayer } from "./sequencePlayer";
 import { LibraryPicker, isVideoAsset as isLibraryVideoAsset } from "./LibraryPicker";
-import { mediaUrl } from "../lib/api";
+import { api, mediaUrl } from "../lib/api";
 import { TrimTimeline } from "./TrimTimeline";
 
 const SECTIONS_KEY = "hookforge.demoCta.openSections.v4";
@@ -725,6 +726,9 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(null);
   const [saveError, setSaveError] = useState(null);
+  const [projectCoverText, setProjectCoverText] = useState("");
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [coverError, setCoverError] = useState(null);
   const [error, setError] = useState(null);
   const [viewMode, setViewMode] = useState(DEFAULTS.viewMode);
   const [envBg, setEnvBg] = useState(DEFAULTS.envBg);
@@ -1274,6 +1278,26 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
       }
     }
   }, []);
+
+  // The project's own cover text (the ADR 0145 seat): the kit the
+  // export save returned carries one when it stands; otherwise the
+  // project's drafted or approved cover is what the cover button
+  // paints. A failed read leaves the seat empty — the button then
+  // delivers the plain sharp frame.
+  useEffect(() => {
+    let cancelled = false;
+    const projectId = generation?.studio_project_id;
+    if (!projectId) {
+      setProjectCoverText("");
+      return undefined;
+    }
+    api.getStudioProject(projectId)
+      .then((project) => {
+        if (!cancelled) setProjectCoverText(String(project?.cover_text || "").trim());
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [generation?.studio_project_id]);
 
   /**
    * Put a finished export in front of the founder.
@@ -2101,6 +2125,70 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   };
 
   const duration = baseDuration + appendDuration;
+
+  // The finished text cover (Kasra's order, Nov 30 2026): the cover
+  // text as it stands — the saved kit's cover first (the project's
+  // cover, shipped with the export; on HookSnap it is the
+  // moment-built one when a Moment was picked), else the project's
+  // own drafted or approved cover. With neither standing, the cover
+  // is the plain sharp frame. The build walks the finished video
+  // the Export ready card already holds — no re-export, no render,
+  // no model call — and paints the words with this editor's own
+  // hook painter at its settled state, centred in the frame's
+  // lower portion, over the sharpest frame past the hook window
+  // (whose frames already carry the hook's own burned-in words).
+  const kitCoverText = String(saved?.post_kit?.cover_text || "").trim();
+  const coverText = kitCoverText || projectCoverText;
+  const coverHookWindowEnd = hookEnabled && hookText.trim()
+    ? Math.min(hookDuration, baseDuration * 0.45)
+    : 0;
+  const downloadCover = async () => {
+    if (!result?.url || coverBusy) return;
+    setCoverBusy(true);
+    setCoverError(null);
+    try {
+      if (document.fonts?.load) {
+        await document.fonts.load(`100px ${fontStack(captionFont)}`).catch(() => {});
+      }
+      const paintCoverText = coverText
+        ? (ctx, cw, ch) => {
+            const bounds = getHookBounds(cw, ch, coverText, 0, 0, fontStack(captionFont), captionScale);
+            drawHookOverlay(ctx, cw, ch, 2, {
+              text: coverText,
+              duration: 10,
+              accent: overlayAccent,
+              offsetX: 0,
+              offsetY: coverOffsetYForCentre(bounds, ch),
+              font: fontStack(captionFont),
+              anim: "punch",
+              scale: captionScale,
+              textStyle,
+            });
+          }
+        : null;
+      const blob = await buildCoverBlob({
+        src: result.url,
+        durationHint: duration,
+        hookWindowEnd: coverHookWindowEnd,
+        paintText: paintCoverText,
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = buildCoverFilename(result.name);
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => {
+        try { URL.revokeObjectURL(url); } catch { /* already gone */ }
+      }, 4000);
+    } catch (e) {
+      setCoverError(e?.message || "The cover image could not be built. Try again.");
+    } finally {
+      setCoverBusy(false);
+    }
+  };
+
   const interval = tickInterval(duration);
   const ticks = [];
   if (duration > 0) {
@@ -3710,6 +3798,16 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                     <Download className="h-3.5 w-3.5" /> Download
                   </a>
                 </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  busy={coverBusy}
+                  disabled={coverBusy}
+                  onClick={downloadCover}
+                  data-testid="download-cover"
+                >
+                  <Download className="h-3.5 w-3.5" /> Download cover
+                </Button>
                 {saved ? (
                   <Button variant="accent" size="sm" asChild>
                     <Link to={`/history#generation-${saved.id}`}>View in History</Link>
@@ -3720,6 +3818,12 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                   </Button>
                 )}
               </div>
+              {coverError && (
+                <Alert variant="destructive">
+                  <AlertTriangle className="h-4 w-4" />
+                  <AlertDescription>{coverError}</AlertDescription>
+                </Alert>
+              )}
               {saveError && (
                 <Alert variant="destructive">
                   <AlertTriangle className="h-4 w-4" />

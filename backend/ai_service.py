@@ -5149,6 +5149,37 @@ async def generate_post_kit(project: dict, profile: dict) -> dict:
         "demo_brief": (project or {}).get("demo_brief") or "(none)",
     }
 
+    # The founder's approved cover, read before the prompt: it wins
+    # verbatim below (ADR 0145), so it also decides whether the
+    # moment direction stands — a cover already approved needs no
+    # source instruction.
+    approved_cover = str((project or {}).get("cover_text") or "").strip()
+    # The Moment as the cover's source (Kasra's order, Nov 30 2026):
+    # on the HookSnap surface the picked moment — the stored pick,
+    # or the first standing moment the page rests on, resolved by
+    # the same resolver that steered the hook — becomes what the
+    # cover is built from. The surface gate is the scope: Create
+    # has no Moment pick, and its cover generation is untouched.
+    # The moment is the SOURCE, never the copy (Kasra's sharpening,
+    # same order): the instruction directs a punchy rewrite of it,
+    # and the drafted cover still answers to _cover_text_issues
+    # below exactly like every model draft.
+    picked_moment = ""
+    if not approved_cover and (project or {}).get("surface") == "hook_cta":
+        picked_moment = hook_moment_pick(project, profile)
+    cover_moment_block = (
+        f"COVER FROM THE MOMENT: the founder picked the moment this "
+        f"clip lives in: \"{picked_moment}\". Build the cover text "
+        f"from THAT moment — a sharpened rewrite of it, punchy in "
+        f"the cover's own racing style: the moment up front, the "
+        f"outcome open, its situation recognisable in fewer, "
+        f"stronger words. Never the moment copied word for word, "
+        f"and never its first words cut short — a rewrite, not a "
+        f"truncation. It obeys the same cover rules as every cover: "
+        f"3 to 5 words, 30 to 35 characters.\n"
+        if picked_moment else ""
+    )
+
     system_message = (
         "You write TikTok post copy for an app or software product's finished clip. Every "
         "word must be grounded in the render material and profile facts "
@@ -5174,6 +5205,7 @@ async def generate_post_kit(project: dict, profile: dict) -> dict:
         '    "broad app-category tag; the app\'s own name may be one of them"],\n'
         '  "cover_text": "the cover text, written to these rules: 3 to 5 words, eye catching, punchy and enticing, first person in the person\'s own voice (never a label or title), the ache up front in plain words with one concrete felt detail, never the place, the resolution withheld — a second angle on the hook\'s moment, never a copy of the hook line"\n'
         "}\n"
+        f"{cover_moment_block}"
         "Rules: use ONLY the hook, script, CTA, plan, and profile facts above. "
         "No content word appears twice in the caption or the cover text — "
         "if an idea returns, use a synonym or reframe it (ADR 0346). "
@@ -5218,8 +5250,8 @@ async def generate_post_kit(project: dict, profile: dict) -> dict:
     # with the hook and script, Review showed it scored, and the founder
     # may have edited or regenerated it — the kit ships those exact
     # words rather than a second, unseen draft of the same line. The
-    # model's cover is used only when the project carries none.
-    approved_cover = str((project or {}).get("cover_text") or "").strip()
+    # model's cover is used only when the project carries none. (The
+    # value itself was read before the prompt, above.)
     if approved_cover:
         # Verbatim means verbatim (ADR 0145): the founder's words ship
         # whole — never sliced, never re-validated against the draft

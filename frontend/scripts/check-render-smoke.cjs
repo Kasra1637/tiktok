@@ -26954,6 +26954,184 @@ async function runDemoCtaChecks() {
     }
   });
 
+  // The finished text cover (Kasra's order, Nov 30 2026): Export
+  // Ready hands over a ready-made cover image — the finished video's
+  // sharpest frame past the hook window with the generation's cover
+  // text painted on it in the app's own hook treatment — so the
+  // founder never opens TikTok's cover editor. One button, beside
+  // the video download, in the same secondary family.
+  await check("the Download cover button stands in the Export ready card beside the video download (Nov 30 2026)", async () => {
+    const src = fs.readFileSync(
+      path.join(__dirname, "..", "src", "demoCta", "DemoCtaEditor.jsx"),
+      "utf8"
+    );
+    const cardAt = src.indexOf('title="Export ready"');
+    if (cardAt === -1) throw new Error("no Export ready card in the editor");
+    const card = src.slice(cardAt);
+    const count = src.split("Download cover").length - 1;
+    if (count !== 1) {
+      throw new Error(`"Download cover" stands ${count} times in the editor — the one button in the Export ready card is the whole feature`);
+    }
+    const downloadAt = card.indexOf("download={result.name}");
+    const coverAt = card.indexOf('data-testid="download-cover"');
+    if (downloadAt === -1 || coverAt === -1 || coverAt < downloadAt) {
+      throw new Error("the cover button does not stand inside the Export ready card after the video download");
+    }
+    const buttonFace = card.slice(Math.max(0, coverAt - 300), coverAt);
+    if (!buttonFace.includes('variant="secondary"')) {
+      throw new Error("the cover button does not wear the download row's secondary family");
+    }
+    if (!card.slice(coverAt, coverAt + 300).includes("Download cover")) {
+      throw new Error("the cover button's label does not stand on the button");
+    }
+    const historyAt = card.indexOf("View in History", coverAt);
+    const saveAt = card.indexOf("Save to History", coverAt);
+    const nextSeat = Math.min(...[historyAt, saveAt].filter((i) => i > coverAt));
+    if (!Number.isFinite(nextSeat)) {
+      throw new Error("the History seats no longer follow the download row");
+    }
+  });
+
+  // Drive one standalone export (the retire check's pattern), then
+  // click the cover button with a recording canvas context: the
+  // downloads and the painted words are the evidence. The cover
+  // build seeks the finished video the card holds — in the harness
+  // those seeks land on the seek timeout, so the poll below allows
+  // for them.
+  const driveCoverExport = async (ctx, saveRow) => {
+    const clip = installLoadedClipStubs({ width: 1080, height: 1920 });
+    const encoder = load("demoCta/exportTikTok.js");
+    const originalEncode = encoder.exportTikTok;
+    const originalFetch = global.fetch;
+    const hadScroll = Object.prototype.hasOwnProperty.call(dom.window.HTMLElement.prototype, "scrollIntoView");
+    const originalScroll = dom.window.HTMLElement.prototype.scrollIntoView;
+    dom.window.HTMLElement.prototype.scrollIntoView = () => {};
+    const originalRevoke = URL.revokeObjectURL;
+    URL.revokeObjectURL = () => {};
+    const downloads = [];
+    const fills = [];
+    let videoName = "";
+    const stubGetContext = dom.window.HTMLCanvasElement.prototype.getContext;
+    dom.window.HTMLCanvasElement.prototype.getContext = function () {
+      const canvasEl = this;
+      return new Proxy({}, {
+        get: (t, prop) => {
+          if (prop === "canvas") return canvasEl;
+          if (prop === "measureText") return () => ({ width: 10 });
+          if (prop === "getImageData") {
+            return (x, y, w, h) => ({
+              data: new Uint8ClampedArray(Math.max(0, (w | 0) * (h | 0) * 4)),
+              width: w,
+              height: h,
+            });
+          }
+          if (prop === "fillText") return (text) => { fills.push(String(text)); };
+          if (typeof prop === "string" && prop.startsWith("create")) {
+            return () => ({ addColorStop() {} });
+          }
+          return () => undefined;
+        },
+        set: () => true,
+      });
+    };
+    const origToBlob = dom.window.HTMLCanvasElement.prototype.toBlob;
+    dom.window.HTMLCanvasElement.prototype.toBlob = function (cb) {
+      cb(new Blob(["png-bytes"], { type: "image/png" }));
+    };
+    const origAnchorClick = dom.window.HTMLAnchorElement.prototype.click;
+    dom.window.HTMLAnchorElement.prototype.click = function () {
+      downloads.push(this.getAttribute("download") || "");
+    };
+    const blob = new Blob([new Uint8Array([0, 0, 0, 8, 102, 116, 121, 112])], { type: "video/mp4" });
+    blob.slice = () => ({ arrayBuffer: async () => new Uint8Array([0, 0, 0, 8, 102, 116, 121, 112]).buffer });
+    encoder.exportTikTok = async ({ canvas }) => {
+      canvas.width = 1080;
+      canvas.height = 1920;
+      return { blob, duration: 8, audioSegments: [] };
+    };
+    global.fetch = async () => ({ ok: true, blob: async () => blob });
+    try {
+      await withApi({ saveDemoCtaExport: async () => saveRow }, async () => {
+        await clip.loadClip(ctx);
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="demo-cta-export"]'), "export current edit");
+        const probe = [...clip.createdVideos].reverse().find((v) => v.onloadeddata);
+        if (!probe) throw new Error("the MP4 validation gate was not reached");
+        await act(async () => probe.onloadeddata());
+        await clip.flush();
+        const downloadAnchor = ctx.container.querySelector("a[download]");
+        if (!downloadAnchor) throw new Error("the export never produced its download");
+        videoName = downloadAnchor.getAttribute("download") || "";
+        const coverButton = ctx.container.querySelector('[data-testid="download-cover"]');
+        if (!coverButton) {
+          throw new Error("no Download cover button stands in the Export ready card");
+        }
+        // Only words painted from this click count: the preview
+        // loop paints through the same recording context.
+        fills.length = 0;
+        await clickEl(ctx, coverButton, "download the cover");
+        const deadline = Date.now() + 9000;
+        while (!downloads.some((d) => d.endsWith("-cover.png")) && Date.now() < deadline) {
+          await new Promise((r) => setTimeout(r, 50));
+          await clip.flush();
+        }
+      });
+    } finally {
+      encoder.exportTikTok = originalEncode;
+      global.fetch = originalFetch;
+      if (hadScroll) dom.window.HTMLElement.prototype.scrollIntoView = originalScroll;
+      else delete dom.window.HTMLElement.prototype.scrollIntoView;
+      URL.revokeObjectURL = originalRevoke;
+      dom.window.HTMLCanvasElement.prototype.getContext = stubGetContext;
+      dom.window.HTMLCanvasElement.prototype.toBlob = origToBlob;
+      dom.window.HTMLAnchorElement.prototype.click = origAnchorClick;
+      await act(async () => ctx.root.unmount());
+      clip.restore();
+    }
+    return { downloads, fills, videoName };
+  };
+
+  await check(
+    "clicking Download cover delivers a PNG painted with the kit's cover text (Nov 30 2026)",
+    async (ctx) => {
+      // The kit's cover here is a moment-built one (the picked
+      // Moment "Trying to sleep while thoughts race", sharpened
+      // into cover form by the kit generation) — the export paints
+      // the project's cover text as it stands, whatever built it.
+      const { downloads, fills, videoName } = await driveCoverExport(ctx, {
+        id: "cover-kit-export",
+        post_kit: {
+          caption: "That unnamed feeling fading fast, do you chase it too?",
+          hashtags: ["#alexithymia", "#emotions", "#journaling", "#mentalhealth", "#selfawareness"],
+          cover_text: "Trying to sleep, thoughts racing",
+        },
+      });
+      const cover = downloads.find((d) => d.endsWith("-cover.png"));
+      if (!cover) {
+        throw new Error(`no cover download arrived (downloads seen: ${downloads.join(", ") || "none"})`);
+      }
+      const expected = videoName.replace(/\.mp4$/, "-cover.png");
+      if (cover !== expected) {
+        throw new Error(`the cover download is named ${cover} — it must ride the video's export name (${expected})`);
+      }
+      if (!fills.some((t) => t.includes("TRYING TO SLEEP, THOUGHTS RACING"))) {
+        throw new Error(`the cover canvas was never painted with the cover text (fillText saw: ${fills.join(" | ") || "nothing"})`);
+      }
+    }
+  );
+
+  await check(
+    "with no cover text standing, Download cover still delivers the plain sharp frame (Nov 30 2026)",
+    async (ctx) => {
+      const { downloads, fills } = await driveCoverExport(ctx, { id: "plain-frame-export" });
+      if (!downloads.some((d) => d.endsWith("-cover.png"))) {
+        throw new Error(`no cover download arrived (downloads seen: ${downloads.join(", ") || "none"})`);
+      }
+      if (fills.some((t) => t.trim().length > 0)) {
+        throw new Error(`words were painted on a cover that has no cover text (fillText saw: ${fills.join(" | ")})`);
+      }
+    }
+  );
+
   await check(
     "the empty frame offers a real upload control",
     async (ctx) => {

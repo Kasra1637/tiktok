@@ -84,8 +84,12 @@ async def _load_post_kit_materials(generation_row: dict, user_id: str):
     _require_configured()
     project = None
     if generation_row.get("studio_project_id"):
+        # surface and hook_moment ride along so the kit generator can
+        # build a HookSnap kit's cover from the project's Moment pick
+        # (Kasra's order, Nov 30 2026); the render's own words and
+        # plan fields above are the grounding, unchanged.
         project = await _fetch_one(
-            "SELECT hook_line, script, cta, objective, audience, demo_brief, kind FROM studio_projects WHERE id = ? AND user_id = ?",
+            "SELECT hook_line, script, cta, objective, audience, demo_brief, kind, surface, hook_moment FROM studio_projects WHERE id = ? AND user_id = ?",
             (generation_row["studio_project_id"], user_id),
         )
     profile = None

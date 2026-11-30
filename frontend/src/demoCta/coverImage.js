@@ -1,0 +1,204 @@
+// The finished text cover (Kasra's order, Nov 30 2026): Export Ready
+// builds the cover in the browser from the finished video the card
+// already holds — no re-export, no re-render, no model call.
+// Candidate frames are sampled just past the burned-in hook window
+// (the cover text must never stack on the hook's own words), scored
+// by a canvas sharpness heuristic, and the sharpest is painted at
+// full size; the caller lays the cover text over it with the
+// editor's own hook painter, so the cover wears the exact branded
+// treatment the app already draws.
+//
+// The honest limit of the sharpness seat: the heuristic reads luma
+// edge energy on a small scratch canvas. It reliably ranks a crisp
+// frame above a blurred or flat one among the candidates sampled —
+// it says nothing about frames never sampled.
+
+export const COVER_WIDTH = 1080;
+export const COVER_HEIGHT = 1920;
+
+const SAMPLE_WIDTH = 270;
+const SAMPLE_HEIGHT = 480;
+
+// Where the candidates stand: just past the hook window, across the
+// next stretch of the clip — the opening seconds, where the
+// presenter stands framed the way a cover needs. A clip too short
+// for the window falls back to its middle; an unknown duration to
+// the first frame.
+export function coverCandidateTimes({ duration, hookWindowEnd = 0, count = 5, span = 1.8 } = {}) {
+  const total = Number(duration);
+  if (!Number.isFinite(total) || total <= 0) return [0];
+  const end = Math.max(0, total - 0.05);
+  const start = Math.min(Math.max(0, Number(hookWindowEnd) || 0) + 0.05, end);
+  if (start >= end) return [Math.max(0, total / 2)];
+  const last = Math.min(start + span, end);
+  if (count <= 1 || last <= start) return [start];
+  const times = [];
+  for (let i = 0; i < count; i += 1) {
+    times.push(start + ((last - start) * i) / (count - 1));
+  }
+  return times;
+}
+
+// Mean Laplacian energy of the luma channel: a sharp frame carries
+// strong second-derivative edges, a blurred or flat frame almost
+// none. Anything unreadable — no pixels, a frame too small to have
+// an interior — scores 0, so it can only win when every candidate
+// is unreadable, in which case the first candidate stands.
+export function frameSharpness(data, width, height) {
+  if (!data || !width || !height || width < 3 || height < 3) return 0;
+  if (data.length < width * height * 4) return 0;
+  const luma = (x, y) => {
+    const i = (y * width + x) * 4;
+    return 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+  };
+  let energy = 0;
+  let n = 0;
+  for (let y = 1; y < height - 1; y += 1) {
+    for (let x = 1; x < width - 1; x += 1) {
+      const lap = 4 * luma(x, y) - luma(x - 1, y) - luma(x + 1, y) - luma(x, y - 1) - luma(x, y + 1);
+      energy += lap * lap;
+      n += 1;
+    }
+  }
+  return n ? energy / n : 0;
+}
+
+// The cover rides the video's own export name (the stem
+// buildExportFilename gives the MP4 in exportFlow): the same stem,
+// "-cover" and the PNG extension.
+export function buildCoverFilename(videoName) {
+  const stem = String(videoName || "").replace(/\.[a-z0-9]+$/i, "");
+  return stem ? `${stem}-cover.png` : "demo-cta-cover.png";
+}
+
+// The hook painter seats its block from the top of the frame; the
+// cover wants the same block centred in the frame's lower portion.
+// Given the block's bounds painted at offset 0, the offsetY — in
+// frame-height units, the painter's own — that lands its centre on
+// centreRatio of the height.
+export function coverOffsetYForCentre(bounds, canvasHeight, centreRatio = 0.7) {
+  if (!bounds || !canvasHeight) return 0;
+  const centre = bounds.y + bounds.h / 2;
+  return (centreRatio * canvasHeight - centre) / canvasHeight;
+}
+
+function waitForEvent(target, event, timeoutMs) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (hit) => {
+      if (settled) return;
+      settled = true;
+      try { target.removeEventListener(event, onEvent); } catch { /* the seat is gone */ }
+      resolve(hit);
+    };
+    const onEvent = () => finish(true);
+    try {
+      target.addEventListener(event, onEvent);
+    } catch {
+      resolve(false);
+      return;
+    }
+    setTimeout(() => finish(false), timeoutMs);
+  });
+}
+
+async function seekTo(video, time, timeoutMs) {
+  try {
+    video.currentTime = time;
+  } catch {
+    return;
+  }
+  await waitForEvent(video, "seeked", timeoutMs);
+}
+
+function canvasToBlob(canvas) {
+  const viaDataUrl = () => {
+    try {
+      return fetch(canvas.toDataURL("image/png")).then((r) => r.blob());
+    } catch {
+      return Promise.resolve(null);
+    }
+  };
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      viaDataUrl().then(resolve);
+    }, 2000);
+    try {
+      canvas.toBlob((blob) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (blob) resolve(blob);
+        else viaDataUrl().then(resolve);
+      }, "image/png");
+    } catch {
+      clearTimeout(timer);
+      viaDataUrl().then(resolve);
+    }
+  });
+}
+
+// Walk the finished video at the candidate times, keep the sharpest
+// frame, paint it at 1080x1920 and hand back the PNG blob.
+// paintText(ctx, width, height) — the caller's text pass — runs on
+// the winning frame before the blob is taken; with no paintText the
+// plain sharp frame is the cover.
+export async function buildCoverBlob({
+  src,
+  durationHint = 0,
+  hookWindowEnd = 0,
+  paintText = null,
+  seekTimeoutMs = 300,
+  metadataTimeoutMs = 1200,
+} = {}) {
+  if (!src) throw new Error("The finished video is not ready yet.");
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  video.src = src;
+  try { video.load(); } catch { /* metadata wait below covers it */ }
+  let duration = Number(video.duration);
+  if (!Number.isFinite(duration) || duration <= 0) {
+    await waitForEvent(video, "loadedmetadata", metadataTimeoutMs);
+    duration = Number(video.duration);
+  }
+  if (!Number.isFinite(duration) || duration <= 0) duration = Number(durationHint) || 0;
+  const times = coverCandidateTimes({ duration, hookWindowEnd });
+  const scratch = document.createElement("canvas");
+  scratch.width = SAMPLE_WIDTH;
+  scratch.height = SAMPLE_HEIGHT;
+  const sctx = scratch.getContext("2d");
+  let bestTime = times[0];
+  let bestScore = -1;
+  for (const t of times) {
+    await seekTo(video, t, seekTimeoutMs);
+    let score = 0;
+    try {
+      sctx.drawImage(video, 0, 0, SAMPLE_WIDTH, SAMPLE_HEIGHT);
+      const img = sctx.getImageData(0, 0, SAMPLE_WIDTH, SAMPLE_HEIGHT);
+      score = img && img.data ? frameSharpness(img.data, SAMPLE_WIDTH, SAMPLE_HEIGHT) : 0;
+    } catch {
+      score = 0;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestTime = t;
+    }
+  }
+  await seekTo(video, bestTime, seekTimeoutMs);
+  const canvas = document.createElement("canvas");
+  canvas.width = COVER_WIDTH;
+  canvas.height = COVER_HEIGHT;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(video, 0, 0, COVER_WIDTH, COVER_HEIGHT);
+  if (paintText) paintText(ctx, COVER_WIDTH, COVER_HEIGHT);
+  const blob = await canvasToBlob(canvas);
+  try { video.pause(); } catch { /* already still */ }
+  try { video.removeAttribute("src"); } catch { /* throwaway element */ }
+  if (!blob) throw new Error("The cover image could not be built. Try again.");
+  return blob;
+}

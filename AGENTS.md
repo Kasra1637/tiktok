@@ -1132,3 +1132,28 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   saved-text match cannot restore the old pick (which the
   list still carries, on the last seat) before the pick's
   own save lands.
+- Text cover export + the Moment as its source (Nov 30 2026,
+  Kasra's orders): Export Ready carries one Download cover
+  button beside the video Download — the cover is built in
+  the browser at click time from the finished video the card
+  holds (no re-export, no render, no model call): candidate
+  frames just past the burned-in hook window are scored by a
+  luma Laplacian heuristic on a scratch canvas, the sharpest
+  is painted at 1080x1920, and the cover text goes over it
+  through the editor's own hook painter at its settled state,
+  centred at 70% of the frame height, downloaded as the
+  video's export name plus "-cover.png". The text is the
+  cover as it stands — the saved kit's cover first, else the
+  project's own cover_text (one project read on mount); with
+  none standing, the button delivers the plain sharp frame.
+  On the HookSnap surface the kit's cover is built from the
+  picked Moment: generate_post_kit resolves the pick with
+  hook_moment_pick (stored pick, else first standing) and,
+  only there and only when no approved cover stands, adds a
+  COVER FROM THE MOMENT block directing a sharpened rewrite
+  — the moment is the source, never the copy: never word for
+  word, never a truncation, inside the standing 3-5 word /
+  30-35 character band, still judged by _cover_text_issues.
+  Create's cover generation is byte-identical (the surface
+  gate), and the kit loader now hands over surface and
+  hook_moment beside the fields it already read.
