@@ -2275,7 +2275,10 @@ async def refresh_profile_direction_options(
     still runs the normal claim check, since the dropdown is a UX
     constraint, not a trust boundary. A location refresh for a fixed
     camera is filtered to indoor locations, exactly like the static
-    list (ADRs 0219/0220).
+    list (ADRs 0219/0220). A wardrobe refresh reads the founder's
+    current location pick: the prompt holds every outfit to that
+    place, and home-only clothing is filtered out of the reply when
+    the pick is an outdoor place.
 
     The filters can empty a whole reply — every option indoors against
     an outdoor opening, or every option at a clashing time — and an
@@ -2306,6 +2309,15 @@ async def refresh_profile_direction_options(
     camera_fixed = field == "location" and (payload.camera_setup or "").strip().lower() == "fixed"
     scene = angle_scene.angle_scene(angle)
     filter_scene = {**scene, "place": ""} if camera_fixed else scene
+    # Wardrobe reads the location (Nov 29 2026, Kasra's order): the
+    # founder's current pick grounds the prompt, and for an outdoor
+    # pick the deterministic half of the rule filters home-only
+    # clothing out of the reply, feeding the same bounded retry.
+    current_location = (payload.location or "").strip() if field == "wardrobe" else ""
+    outdoor_wardrobe = (
+        field == "wardrobe"
+        and template_library.location_setting(current_location) == "outdoor"
+    )
 
     def _usable(raw_options):
         kept = [o for o in raw_options if not angle_scene.conflict_reason(o, filter_scene)]
@@ -2313,6 +2325,11 @@ async def refresh_profile_direction_options(
             kept = [
                 o for o in kept
                 if template_library.location_setting(o) == "indoor"
+            ]
+        if outdoor_wardrobe:
+            kept = [
+                o for o in kept
+                if template_library.wardrobe_setting(o) != "home"
             ]
         return kept
 
@@ -2324,7 +2341,8 @@ async def refresh_profile_direction_options(
                 "direction_options", "text", TEXT_MODEL,
                 lambda avoid=avoid: ai_service.refresh_direction_options(
                     profile, field, avoid, angle,
-                    camera_setup=payload.camera_setup or ""),
+                    camera_setup=payload.camera_setup or "",
+                    location=current_location),
                 user_id,
                 brand_profile_id=profile_id,
             )

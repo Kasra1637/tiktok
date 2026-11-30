@@ -89,6 +89,42 @@ test("direction Location selection dispatches the same editable Location field",
   }
 });
 
+test("a wardrobe refresh sends the current location pick; other refreshes send none", async () => {
+  // Kasra's order (Nov 29 2026): wardrobe reads the location, so its
+  // New options are grounded in the picked place — sleepwear is never
+  // offered for an outdoor place. The location rides only on the
+  // wardrobe refresh; a location refresh itself carries none.
+  api.getDirectionOptions.mockResolvedValue({ location: ["Kitchen", "Garden bench"], lighting: [], wardrobe: ["Plain navy t-shirt"], voice: [], tone: [] });
+  api.refreshDirectionOptions.mockResolvedValue({ field: "wardrobe", options: ["Denim jacket over a tee"] });
+  const dispatchDraft = jest.fn();
+  let direction;
+  function Harness() {
+    direction = useWizardDirections({
+      profileId: "TEST_profile", project: { id: "TEST_project", location: "Garden bench" },
+      angle: null, dispatchDraft,
+    });
+    return <span data-testid="location-selection">{direction.dirSel.location}</span>;
+  }
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => { root.render(<Harness />); });
+    expect(container.querySelector('[data-testid="location-selection"]').textContent).toBe("Garden bench");
+    await act(async () => { await direction.refreshDirectionField("wardrobe")(); });
+    expect(api.refreshDirectionOptions).toHaveBeenLastCalledWith("TEST_profile", expect.objectContaining({
+      field: "wardrobe", location: "Garden bench",
+    }));
+    await act(async () => { await direction.refreshDirectionField("location")(); });
+    expect(api.refreshDirectionOptions).toHaveBeenLastCalledWith("TEST_profile", expect.objectContaining({
+      field: "location", location: "",
+    }));
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});
+
 test("a refresh that returns no options names the failure instead of dying silently", async () => {
   // Kasra's dead button (Nov 21 2026): "New options" for the location
   // produced nothing and said nothing. The endpoint now fails loudly

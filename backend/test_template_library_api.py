@@ -2450,6 +2450,50 @@ class TestDirectionOptionsEndpoint:
             "The person names the tight chest feeling on the park bench in the morning")
         assert len(out["location"]) >= 3
 
+    def _paired_group(self, locations):
+        return {
+            "location": locations,
+            "lighting": ["Soft natural window light"],
+            "wardrobe": ["Flannel pajama set", "Plain navy t-shirt",
+                         "Denim jacket over a tee", "Grey crewneck sweater"],
+            "voice": ["Natural friendly delivery"],
+            "tone": ["friendly and natural"],
+        }
+
+    def test_first_options_drop_home_wardrobe_for_an_all_outdoor_group(
+            self, api, monkeypatch):
+        # Kasra's order (Nov 29 2026): wardrobe reads the location from
+        # the first offer too. A group whose every location is outdoors
+        # never offers sleepwear beside them.
+        import template_library as tl
+        group = self._paired_group(["Garden bench", "Rooftop corner",
+                                    "Park table", "Beach path"])
+        monkeypatch.setattr(tl, "DIRECTION_OPTIONS",
+                            {name: group for name in tl.DIRECTION_OPTIONS})
+        profile = _make_profile(api, ANON, name="Pairing Outdoor")
+        out = _run(api.profile_direction_options(
+            profile_id=profile["id"], user_id=ANON))
+        assert "Flannel pajama set" not in out["wardrobe"]
+        assert out["wardrobe"] == [
+            "Plain navy t-shirt", "Denim jacket over a tee",
+            "Grey crewneck sweater"]
+
+    def test_first_options_keep_home_wardrobe_when_a_location_is_indoor(
+            self, api, monkeypatch):
+        # One indoor place in the group is enough: the founder may pick
+        # it, and the pajamas are legitimate there.
+        import template_library as tl
+        group = self._paired_group(["Garden bench", "Living room",
+                                    "Park table", "Beach path"])
+        monkeypatch.setattr(tl, "DIRECTION_OPTIONS",
+                            {name: group for name in tl.DIRECTION_OPTIONS})
+        profile = _make_profile(api, ANON, name="Pairing Indoor")
+        out = _run(api.profile_direction_options(
+            profile_id=profile["id"], user_id=ANON))
+        assert out["wardrobe"] == [
+            "Flannel pajama set", "Plain navy t-shirt",
+            "Denim jacket over a tee", "Grey crewneck sweater"]
+
 
 class TestDirectionRefresh:
     """A founder can ask for a fresh list per dropdown, still profile-shaped.
@@ -2704,6 +2748,123 @@ class TestDirectionRefresh:
                 user_id=ANON))
         assert err.value.status_code == 502
         assert err.value.detail == "AI direction options failed. Please try again."
+
+    def _fake_wardrobe_refresh(self, monkeypatch, prompts, replies):
+        import ai_service
+
+        async def fake_chat_json(system_message, prompt, context, **kwargs):
+            prompts.append(prompt)
+            return replies[min(len(prompts) - 1, len(replies) - 1)]
+        monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
+
+    def test_wardrobe_refresh_reads_the_current_location(self, api, monkeypatch):
+        # Kasra's order (Nov 29 2026): a wardrobe refresh is grounded in
+        # the founder's picked place — the prompt names it and holds
+        # every outfit to it, and a home-only option in the reply is
+        # filtered out for an outdoor place, like the location filters.
+        from models import RefreshDirectionOptionsRequest
+        prompts = []
+        self._fake_wardrobe_refresh(monkeypatch, prompts, [
+            {"options": [
+                "Flannel pajama set",
+                "Plain navy t-shirt",
+                "Denim jacket over a tee",
+                "Grey crewneck sweater",
+            ]},
+        ])
+        profile = _make_profile(api, ANON, name="Wardrobe Outdoor",
+                                category="Meditation")
+        out = _run(api.refresh_profile_direction_options(
+            profile_id=profile["id"],
+            payload=RefreshDirectionOptionsRequest(
+                field="wardrobe", location="Garden bench"),
+            user_id=ANON))
+        assert out["options"] == [
+            "Plain navy t-shirt",
+            "Denim jacket over a tee",
+            "Grey crewneck sweater",
+        ]
+        assert len(prompts) == 1
+        assert "Garden bench" in prompts[0]
+        assert "suit that exact place" in prompts[0]
+
+    def test_wardrobe_refresh_retries_then_fails_when_every_option_is_home_only(
+            self, api, monkeypatch):
+        # The pairing filter feeds the endpoint's standing bounded
+        # retry: an all-sleepwear reply against an outdoor place is
+        # rejected whole, the rejected options join the avoid list, and
+        # a second all-sleepwear reply ends in the loud 502 — never an
+        # empty success.
+        from models import RefreshDirectionOptionsRequest
+        prompts = []
+        self._fake_wardrobe_refresh(monkeypatch, prompts, [
+            {"options": [
+                "Flannel pajama set",
+                "Striped pyjamas",
+                "Long nightgown",
+                "Bathrobe and slippers",
+            ]},
+        ])
+        profile = _make_profile(api, ANON, name="Wardrobe Hopeless",
+                                category="Meditation")
+        with pytest.raises(HTTPException) as err:
+            _run(api.refresh_profile_direction_options(
+                profile_id=profile["id"],
+                payload=RefreshDirectionOptionsRequest(
+                    field="wardrobe", location="Garden bench"),
+                user_id=ANON))
+        assert err.value.status_code == 502
+        assert err.value.detail == "AI direction options failed. Please try again."
+        assert len(prompts) == 2
+        assert "Flannel pajama set" in prompts[1]
+
+    def test_wardrobe_refresh_with_an_indoor_location_filters_nothing(
+            self, api, monkeypatch):
+        # Home clothing is legitimate indoors: the prompt still names
+        # the place, but the deterministic ban never fires.
+        from models import RefreshDirectionOptionsRequest
+        prompts = []
+        self._fake_wardrobe_refresh(monkeypatch, prompts, [
+            {"options": [
+                "Flannel pajama set",
+                "Plain navy t-shirt",
+                "Denim jacket over a tee",
+                "Grey crewneck sweater",
+            ]},
+        ])
+        profile = _make_profile(api, ANON, name="Wardrobe Indoor",
+                                category="Meditation")
+        out = _run(api.refresh_profile_direction_options(
+            profile_id=profile["id"],
+            payload=RefreshDirectionOptionsRequest(
+                field="wardrobe", location="Living room"),
+            user_id=ANON))
+        assert len(out["options"]) == 4
+        assert "Flannel pajama set" in out["options"]
+        assert "Living room" in prompts[0]
+
+    def test_wardrobe_refresh_without_a_location_behaves_as_before(
+            self, api, monkeypatch):
+        # No location supplied: no place in the prompt, no filtering —
+        # the refresh is exactly the one that shipped before the order.
+        from models import RefreshDirectionOptionsRequest
+        prompts = []
+        self._fake_wardrobe_refresh(monkeypatch, prompts, [
+            {"options": [
+                "Flannel pajama set",
+                "Plain navy t-shirt",
+                "Denim jacket over a tee",
+                "Grey crewneck sweater",
+            ]},
+        ])
+        profile = _make_profile(api, ANON, name="Wardrobe No Place",
+                                category="Meditation")
+        out = _run(api.refresh_profile_direction_options(
+            profile_id=profile["id"],
+            payload=RefreshDirectionOptionsRequest(field="wardrobe"),
+            user_id=ANON))
+        assert len(out["options"]) == 4
+        assert "CURRENT LOCATION" not in prompts[0]
 
 
 class TestOutcomeRefresh:

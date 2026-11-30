@@ -672,7 +672,8 @@ def direction_options_for_profile(profile: Optional[dict] = None) -> dict:
     """The five direction dropdown option lists for one App Profile."""
     group = direction_group_for_profile(profile)
     options = DIRECTION_OPTIONS.get(group) or DIRECTION_OPTIONS["default"]
-    return {"group": group, **{k: list(v) for k, v in options.items()}}
+    return pair_wardrobe_with_locations(
+        {"group": group, **{k: list(v) for k, v in options.items()}})
 
 # Indoor/outdoor classification for direction locations (ADR 0219).
 #
@@ -716,6 +717,63 @@ def location_setting(location: Optional[str]) -> Optional[str]:
     if any(signal in text for signal in _INDOOR_LOCATION_SIGNALS):
         return "indoor"
     return None
+
+
+# Home-only wardrobe classification (Nov 29 2026, Kasra's order).
+#
+# Wardrobe reads the location now: an outfit someone wears to bed or
+# only around the house must never be offered for an outdoor place.
+# Like location_setting this is a one-way ban — it names the home-only
+# class and nothing else. Sleepwear and at-home-only signals only;
+# anything without one returns None (not home-only — wearable
+# anywhere the classifier can tell), never a guess the other way.
+_HOME_WARDROBE_SIGNALS = (
+    "pajama", "pyjama", "nightgown", "nightdress", "nightshirt",
+    "nightwear", "sleepwear", "sleep shirt", "sleep pants",
+    "bathrobe", "dressing gown", "slipper", "loungewear",
+    "lounge set", "onesie", "housecoat", "house coat",
+)
+
+
+def wardrobe_setting(wardrobe: Optional[str]) -> Optional[str]:
+    """Classify a wardrobe option as "home" (home-only) or None.
+
+    "home" means sleepwear or at-home-only clothing — the class that
+    must never stand beside an outdoor location. None means the text
+    carries no home-only signal (or is empty); it is not a claim the
+    outfit suits any particular place.
+    """
+    text = str(wardrobe or "").strip().lower()
+    if not text:
+        return None
+    if any(signal in text for signal in _HOME_WARDROBE_SIGNALS):
+        return "home"
+    return None
+
+
+def pair_wardrobe_with_locations(options: dict) -> dict:
+    """Drop home-only wardrobe options when every location is outdoors.
+
+    The first offer pairs the two lists (Nov 29 2026, Kasra's order):
+    if none of the offered locations is a place home clothing belongs
+    — every one classifies outdoor — sleepwear leaves the wardrobe
+    list. One indoor or unclassified location keeps the list whole:
+    the founder may pick that place, and unclassified is unknown,
+    never guessed at. A pairing that would empty the wardrobe list
+    leaves it whole instead — the static lists are curated, and an
+    empty dropdown is worse than an unpaired one.
+    """
+    out = dict(options or {})
+    locations = out.get("location") or []
+    wardrobe = out.get("wardrobe") or []
+    if not locations or not wardrobe:
+        return out
+    if not all(location_setting(place) == "outdoor" for place in locations):
+        return out
+    kept = [o for o in wardrobe if wardrobe_setting(o) != "home"]
+    if kept:
+        out["wardrobe"] = kept
+    return out
 
 # Content angles, per the product spec. Angles are app-specific and get
 # generated per App Profile; this list is the controlled set of kinds.

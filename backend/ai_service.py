@@ -2210,7 +2210,8 @@ DIRECTION_REFRESH_MAX_TOKENS = 4000
 
 
 async def refresh_direction_options(profile: dict, field: str, avoid: Optional[list] = None,
-                                    angle: Optional[dict] = None, camera_setup: str = "") -> list:
+                                    angle: Optional[dict] = None, camera_setup: str = "",
+                                    location: str = "") -> list:
     """Four fresh dropdown options for one direction field, profile-shaped.
 
     `avoid` carries the options already shown so the model returns genuinely
@@ -2221,12 +2222,18 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
     told the camera is FIXED and placed indoors, so it stops proposing
     the angle's outdoor place the endpoint would only discard. The
     angle's time of day still binds.
+
+    For a wardrobe refresh the founder's current location pick rides
+    along (`location`): the prompt names the place and holds every
+    outfit to it — wardrobe reads the location (Nov 29 2026, Kasra's
+    order). No other field reads it.
     """
     field = (field or "").strip().lower()
     if field not in DIRECTION_REFRESH_FIELDS:
         raise RuntimeError(f"Unknown direction field: {field!r}.")
     profile = profile or {}
     fixed_location = field == "location" and (camera_setup or "").strip().lower() == "fixed"
+    current_location = (location or "").strip() if field == "wardrobe" else ""
 
     def _list(name):
         val = profile.get(name)
@@ -2270,6 +2277,14 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
         angle_block = (
             "\n\nThe camera is FIXED and placed indoors: every location must be an indoor place."
         )
+    location_block = ""
+    if current_location:
+        location_block = (
+            f"\n\nCURRENT LOCATION (the founder's picked place for this video): {current_location}\n"
+            "Every outfit must suit that exact place — clothing someone would actually wear there. "
+            "Sleepwear and at-home-only clothing are never offered for an outdoor or public place; "
+            "activewear only where it fits the place."
+        )
     avoid_list = [str(a) for a in (avoid or []) if str(a or "").strip()][:12]
     avoid_block = ("\n\nALREADY SHOWN (do not repeat any of these):\n" + "\n".join(f"- {a}" for a in avoid_list)) if avoid_list else ""
 
@@ -2279,7 +2294,7 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
         if field == "location" else ""
     )
     prompt = (
-        f"APP PROFILE:\n{json.dumps(context, indent=2)}{angle_block}{avoid_block}\n\n"
+        f"APP PROFILE:\n{json.dumps(context, indent=2)}{angle_block}{location_block}{avoid_block}\n\n"
         f"Propose exactly 4 DISTINCT options for the video's {field}: {_DIRECTION_FIELD_BRIEFS[field]}. "
         "Each option is one short concrete phrase a founder can picture instantly. "
         "Each option is at most 25 characters and stands complete on its own — never ending in a, an, the, with, or a describing word still waiting for what it describes. "

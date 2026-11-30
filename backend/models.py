@@ -470,6 +470,11 @@ class RefreshDirectionOptionsRequest(BaseModel):
     # location refresh for it must not offer outdoor or unclassifiable
     # places.
     camera_setup: Optional[str] = None
+    # The founder's current Location pick, sent on a wardrobe refresh
+    # only (Nov 29 2026, Kasra's order): wardrobe reads the location,
+    # so its fresh options are grounded in the picked place and
+    # home-only clothing is never offered for an outdoor one.
+    location: Optional[str] = None
 
 
 class GenerateStrategyRequest(BaseModel):

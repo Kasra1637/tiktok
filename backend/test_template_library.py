@@ -412,6 +412,70 @@ the only authority on appearance."""
         assert tl.location_setting(None) is None
         assert tl.location_setting("somewhere unspecified") is None
 
+    def test_wardrobe_setting_names_home_only_clothing(self):
+        # Kasra's order (Nov 29 2026): wardrobe reads the location, and
+        # sleepwear / at-home-only clothing is the class that must never
+        # be offered for an outdoor place. The classifier names that
+        # class only — everything else is None (wearable anywhere the
+        # classifier can tell), never a guess the other way.
+        assert tl.wardrobe_setting("Flannel pajama set") == "home"
+        assert tl.wardrobe_setting("Striped pyjamas") == "home"
+        assert tl.wardrobe_setting("Long nightgown") == "home"
+        assert tl.wardrobe_setting("Bathrobe and slippers") == "home"
+        assert tl.wardrobe_setting("Soft loungewear set") == "home"
+        assert tl.wardrobe_setting("Plain navy t-shirt") is None
+        assert tl.wardrobe_setting("Grey workout tee with shorts") is None
+        assert tl.wardrobe_setting("Navy button-down shirt") is None
+        assert tl.wardrobe_setting("") is None
+        assert tl.wardrobe_setting(None) is None
+
+    def test_no_curated_wardrobe_is_home_only(self):
+        # The static lists are pre-vetted: no group's wardrobe may read
+        # as home-only, or the pairing below would bite the curated set.
+        for group, options in tl.DIRECTION_OPTIONS.items():
+            for value in options["wardrobe"]:
+                assert tl.wardrobe_setting(value) is None, \
+                    f"{group}.wardrobe reads home-only: {value!r}"
+
+    def test_pairing_drops_home_wardrobe_when_every_location_is_outdoor(self):
+        options = {
+            "location": ["Garden bench", "Rooftop corner"],
+            "wardrobe": ["Flannel pajama set", "Plain navy t-shirt"],
+        }
+        paired = tl.pair_wardrobe_with_locations(options)
+        assert paired["wardrobe"] == ["Plain navy t-shirt"]
+        assert paired["location"] == ["Garden bench", "Rooftop corner"]
+
+    def test_pairing_keeps_home_wardrobe_when_a_location_is_indoor(self):
+        # The founder may pick the indoor place, so its clothing stands.
+        options = {
+            "location": ["Garden bench", "Living room"],
+            "wardrobe": ["Flannel pajama set", "Plain navy t-shirt"],
+        }
+        paired = tl.pair_wardrobe_with_locations(options)
+        assert paired["wardrobe"] == ["Flannel pajama set", "Plain navy t-shirt"]
+
+    def test_pairing_keeps_home_wardrobe_when_a_location_is_unclassified(self):
+        # Unclassified is unknown, never guessed at: the pairing fires
+        # only when every offered location classifies outdoor.
+        options = {
+            "location": ["Garden bench", "Somewhere unspecified"],
+            "wardrobe": ["Flannel pajama set", "Plain navy t-shirt"],
+        }
+        paired = tl.pair_wardrobe_with_locations(options)
+        assert paired["wardrobe"] == ["Flannel pajama set", "Plain navy t-shirt"]
+
+    def test_pairing_never_empties_the_wardrobe_list(self):
+        # The static lists are curated; an empty dropdown is worse than
+        # an unpaired one, so a filter that would take every option
+        # leaves the list whole.
+        options = {
+            "location": ["Garden bench", "Park bench"],
+            "wardrobe": ["Flannel pajama set", "Striped pyjamas"],
+        }
+        paired = tl.pair_wardrobe_with_locations(options)
+        assert paired["wardrobe"] == ["Flannel pajama set", "Striped pyjamas"]
+
     def test_no_option_describes_face_or_body(self):
         import re
         banned = [

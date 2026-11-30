@@ -2038,6 +2038,36 @@ class TestDirectionRefreshBudget:
         asyncio.run(ai_service.refresh_direction_options(self.PROFILE, "wardrobe"))
         assert "name only the place itself" not in json.dumps(rec2.payloads[0])
 
+    def test_direction_refresh_wardrobe_reads_the_current_location(self, monkeypatch):
+        """Kasra's order (Nov 29 2026): a wardrobe refresh carries the
+        founder's picked place and holds every outfit to it — clothing
+        someone would actually wear there, sleepwear never for an
+        outdoor or public place. No other field's prompt changes, and
+        a wardrobe refresh with no location reads exactly as before."""
+        import ai_service
+        rec = _Recorder([_completion(json.dumps({"options": self.OPTIONS}))])
+        rec.timeouts = []
+        _install_direction_transport(monkeypatch, rec)
+        asyncio.run(ai_service.refresh_direction_options(
+            self.PROFILE, "wardrobe", location="Garden bench"))
+        payload = json.dumps(rec.payloads[0])
+        assert "Garden bench" in payload
+        assert "suit that exact place" in payload
+        assert "Sleepwear and at-home-only clothing" in payload
+
+        rec2 = _Recorder([_completion(json.dumps({"options": self.OPTIONS}))])
+        rec2.timeouts = []
+        _install_direction_transport(monkeypatch, rec2)
+        asyncio.run(ai_service.refresh_direction_options(self.PROFILE, "wardrobe"))
+        assert "CURRENT LOCATION" not in json.dumps(rec2.payloads[0])
+
+        rec3 = _Recorder([_completion(json.dumps({"options": self.OPTIONS}))])
+        rec3.timeouts = []
+        _install_direction_transport(monkeypatch, rec3)
+        asyncio.run(ai_service.refresh_direction_options(
+            self.PROFILE, "location", location="Garden bench"))
+        assert "CURRENT LOCATION" not in json.dumps(rec3.payloads[0])
+
     def test_spoken_rules_land_the_verb(self):
         """ADR 0340 (Kasra's rule): the shared spoken-line block tells
         the generator to finish the sentence itself — a question

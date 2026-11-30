@@ -788,6 +788,21 @@ One render path, single-pass video generation via OpenRouter.
   hand edit. Demo + CTA's Base clip & look wears the same
   `.surface` container as the other four editor sections,
   superseding the Nov 28 2026 bare entry above.
+- Wardrobe reads the location (Nov 29 2026, Kasra's order):
+  wardrobe options are offered against the picked place, first
+  generation and New options alike — no pajamas for an outdoor
+  place. The refresh request carries the current location pick
+  on wardrobe only; the prompt names the place and holds every
+  outfit to it, and `template_library.wardrobe_setting` (the
+  home-only classifier beside `location_setting`) filters
+  sleepwear and at-home-only options out of the reply when the
+  pick classifies outdoor, feeding the endpoint's bounded
+  retry and its loud 502. An indoor or unclassified pick
+  filters nothing. The static first offer pairs the same way
+  (`pair_wardrobe_with_locations`, inside
+  `direction_options_for_profile`): home-only wardrobe drops
+  only when every offered location classifies outdoor, and
+  never if dropping would empty the list.
 - Significant trade-offs add or supersede a record in `docs/adr/` same-commit
   (see `docs/adr/README.md` for the rules).
 - Fail loudly, never silently: no fallback model, no invented lookalike, no

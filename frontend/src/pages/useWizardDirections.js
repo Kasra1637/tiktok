@@ -123,6 +123,11 @@ export function useWizardDirections({ profileId, project, angle, dispatchDraft, 
         avoid: directionOptions?.[field] || [],
         angleId: angle?.id || "",
         cameraSetup,
+        // Wardrobe reads the location (Kasra's order, Nov 29 2026):
+        // its fresh options are grounded in the current place pick,
+        // so an outdoor place never earns sleepwear. No other field
+        // sends it.
+        location: field === "wardrobe" ? dirSel.location || "" : "",
       });
       const fresh = (data?.options || []).filter(Boolean);
       if (fresh.length > 0) {
