@@ -23144,17 +23144,26 @@ async function runDemoCtaChecks() {
   });
 
   await check(
-    "the preview column is pinned, and neither column scrolls inside itself (Nov 28 2026)",
+    "the editor's two columns share one height, and neither column scrolls inside itself (Nov 30 2026)",
     async (ctx) => {
-      // The sticky half of this check is unchanged from the one
-      // that stood here: sticky belongs on the preview column
-      // itself, not on the preview card inside it — a sticky card
-      // is bounded by its column and scrolls away with the page.
-      // The scroll half inverts (Kasra's round-2 order, Nov 28
-      // 2026): the settings column used to scroll independently
-      // in its own container; now neither column scrolls inside
-      // itself — the page scrolls, the settings column stands in
-      // its flow, and the preview column sticks beside it.
+      // The scroll half stands from the Nov 28 2026 round: neither
+      // column scrolls inside itself — the page scrolls. The sticky
+      // half is superseded by Kasra's shared-height order (Nov 30
+      // 2026): the two columns end on the same line in both editor
+      // states, so the grid stretches both columns to the row's
+      // height (no items-start), each column is a flex column that
+      // fills that height, the preview stage grows to fill the
+      // preview column (the transport and trim close its foot),
+      // and the settings column anchors its last section — the
+      // End Card, whose tail is the Your looks block — at its own
+      // foot with mt-auto. A sticky preview column was sized to
+      // its content and stuck inside the row; a column that must
+      // match its neighbour's height cannot also be the viewport's
+      // height, so the sticky seat is gone whole. jsdom has no
+      // layout engine: this pins the structure that carries the
+      // rule, and the stylesheet half is pinned by the fit checks
+      // below. The visual equality itself is Kasra's served-page
+      // check.
       const DemoCtaEditor = load("demoCta/DemoCtaEditor.jsx").DemoCtaEditor;
       await withApi(
         { getGenerations: async () => ({ generations: [COMPLETED] }) },
@@ -23164,14 +23173,65 @@ async function runDemoCtaChecks() {
           if (!previewColumn) {
             throw new Error("no preview column to check");
           }
-          if (!/lg:sticky/.test(previewColumn.className)) {
+          if (/lg:sticky/.test(previewColumn.className)) {
             throw new Error(
-              "the preview column is not sticky. Sticky belongs on the column " +
-                "itself, not on the preview card inside it — a sticky card is bounded " +
-                "by that column and scrolls away with the page."
+              "the preview column is sticky again. Under the shared-height " +
+                "rule the column takes the row's full height and fills it; " +
+                "a sticky seat would size it to its content instead and the " +
+                "two columns would end on different lines."
             );
           }
-          const columns = [...previewColumn.parentElement.children];
+          if (
+            !previewColumn.classList.contains("flex") ||
+            !previewColumn.classList.contains("flex-col")
+          ) {
+            throw new Error(
+              "the preview column is not a flex column, so its stage cannot " +
+                "grow to fill the shared height and the transport and trim " +
+                "cannot close its foot."
+            );
+          }
+          const grid = previewColumn.parentElement;
+          if (!grid || !grid.classList.contains("grid") || grid.classList.contains("items-start")) {
+            throw new Error(
+              "the editor grid does not stretch its columns to one shared " +
+                "height (items-start lets each column end at its own content)."
+            );
+          }
+          const stage = previewColumn.querySelector('[data-testid="demo-cta-stage"]');
+          if (!stage || !stage.classList.contains("flex-1")) {
+            throw new Error(
+              "the preview stage does not grow inside its column, so the gap " +
+                "under the trim card is back."
+            );
+          }
+          if (!stage.querySelector(".demo-cta-frame")) {
+            throw new Error("the preview stage does not carry the frame");
+          }
+          const endCard = ctx.container.querySelector('[data-testid="cta-controls"]');
+          if (!endCard) {
+            throw new Error("no End Card section to check");
+          }
+          if (!endCard.classList.contains("mt-auto")) {
+            throw new Error(
+              "the End Card section is not anchored at the settings column's " +
+                "foot, so when the export column runs longer the empty space " +
+                "hangs under the settings column's last block again."
+            );
+          }
+          const settingsColumn = endCard.parentElement;
+          if (
+            !settingsColumn ||
+            !settingsColumn.classList.contains("flex") ||
+            !settingsColumn.classList.contains("flex-col") ||
+            !settingsColumn.classList.contains("flex-1")
+          ) {
+            throw new Error(
+              "the settings column is not a full-height flex column, so the " +
+                "End Card's foot anchor has no height to anchor in."
+            );
+          }
+          const columns = [...grid.children];
           for (const column of columns) {
             if (/overflow-y-auto|max-h-\[/.test(column.className)) {
               throw new Error(
@@ -26096,11 +26156,13 @@ async function runDemoCtaChecks() {
       // would pass on an empty column.
       const col = ctx.container.querySelector(".demo-cta-column");
       if (!col) throw new Error("no preview column");
-      if (col.getAttribute("data-player") !== "on") {
-        throw new Error("the column never reported a loaded player, so the row below proves nothing");
-      }
+      // The loaded state is witnessed by the player row itself
+      // (it mounts only with a loaded clip's metadata). The
+      // column's old data-player report went with the Nov 28 2026
+      // height budget it fed; the shared-height rule (Nov 30 2026)
+      // spends no budget, so the column reports nothing.
       const player = ctx.container.querySelector('[data-testid="demo-cta-player"]');
-      if (!player) throw new Error("no loaded player row");
+      if (!player) throw new Error("no loaded player row — the loaded state was never reached, so the row below proves nothing");
       if (!player.classList.contains("overflow-x-clip")) {
         throw new Error("the player row lost overflow-x-clip: scrubber ticks and the seek knob bleed past 0%/100% and grow a horizontal bar");
       }
@@ -26507,42 +26569,12 @@ async function runDemoCtaChecks() {
             throw new Error("the player picked up a surface class");
           }
           
-          // The empty column's chrome is slack and nothing else: with
-          // the caption row and the export bar both gone, the empty
-          // column is just the frame. It must stay above zero — the
-          // slack is what keeps sub-pixel rounding of the 9:16 ratio
-          // from standing the column a pixel past its view.
-          const emptyChrome = Number(
-            (/--demo-cta-chrome:\s*(\d+)px/.exec(css) || [])[1]
-          );
-          if (!Number.isFinite(emptyChrome) || emptyChrome < 8) {
-            throw new Error(
-              `the empty column's height budget is ${emptyChrome}px. It must keep ` +
-                "slack, or rounding stands the frame a pixel past its view."
-            );
-          }
-          // The loaded budget must cover the player's real height.
-          // The first data-player="on" value is the below-xl measure
-          // (the transport row wraps there): the stack measures
-          // 448px — trim timeline 244 + scrubber 52 + wrapped
-          // transport 92 + the player's and column's gaps 60 — and
-          // the budget adds slack on top. The exact pair (472 below
-          // xl, 424 at xl) is pinned by the fit check below.
-          const loadedChrome = Number(
-            (/data-player="on"\]\s*\{[^}]*?--demo-cta-chrome:\s*(\d+)px/.exec(css) || [])[1]
-          );
-          if (!Number.isFinite(loadedChrome) || loadedChrome < 448) {
-            throw new Error(
-              `the loaded column's height budget is ${loadedChrome}px. It must cover ` +
-                "the player stack's real 448px below xl, plus slack."
-            );
-          }
-          if (!/data-player=\{videoUrl && videoMeta \? "on" : "off"\}/.test(src)) {
-            throw new Error(
-              "the column no longer reports whether the player bar is present, so " +
-                "the frame gets the wrong height budget."
-            );
-          }
+          // The Nov 28 2026 height budget (--demo-cta-chrome, the
+          // data-player report that fed it, and the assertions that
+          // pinned its numbers) is removed whole: Kasra's
+          // shared-height order (Nov 30 2026) spends no budget —
+          // the frame is measured against the stage its column
+          // gives it, and the fit check below pins that rule.
           // The zoom-keyframe strip keeps its box when empty, so locking a zoom
           // cannot silently resize the video.
           if (/\{zoomKeyframes\.length > 0 && \(\s*\n\s*<div className="relative h-2/.test(src)) {
@@ -26555,10 +26587,11 @@ async function runDemoCtaChecks() {
           // was 176px/313px until Nov 28 2026 — at the old floor the
           // floor itself forced the overflow, because 313px of frame
           // plus the player's real height exceeded the column's cap
-          // on ordinary laptop viewports. Below the new floor the
-          // frame holds at 249px and the page scrolls to the stuck
-          // column; no inner bar exists to appear (the caps and the
-          // columns' own scroll were removed whole, Nov 28 2026).
+          // on ordinary laptop viewports. The floor itself stands
+          // (Nov 30 2026): it now sits in the stage-measured width
+          // rule at the two-column breakpoint, and the stage floors
+          // at the same 249px so the frame's floor can always
+          // stand; the fit check below pins both.
           if (!/max\(140px/.test(css)) {
             throw new Error(
               "the preview frame has no ~249px floor (140px wide at 9:16). Below " +
@@ -26584,13 +26617,14 @@ async function runDemoCtaChecks() {
   // columns used to cap below the header and scroll inside their
   // own slim bars; the preview column's bar stood beside the
   // player no matter how carefully its height was budgeted, so
-  // the caps and the inner scroll are gone whole. The settings
-  // column stands in the page's flow; the preview column is
-  // sticky, and its frame spends a height budget derived from
-  // the player's real height, so frame and player stand inside
-  // the stuck column's one view. A viewport lock back on the page
-  // would trap founders inside fixed frames instead of scrolling
-  // through End Card, Story, Hook, Second clip and Base clip & look.
+  // the caps and the inner scroll are gone whole. Both columns
+  // stand in the page's flow and share one height (Kasra's order,
+  // Nov 30 2026): the frame is measured against the stage its
+  // column gives it, not against a viewport budget, and the
+  // preview column's old sticky seat went with that budget. A
+  // viewport lock back on the page would trap founders inside
+  // fixed frames instead of scrolling through End Card, Story,
+  // Hook, Second clip and Base clip & look.
   await check(
     "the demo-cta page scrolls end to end and no editor column scrolls inside itself (Nov 28 2026)",
     async () => {
@@ -26628,33 +26662,47 @@ async function runDemoCtaChecks() {
             "inside itself, so the bar has no seat."
         );
       }
-      // The preview column keeps its sticky seat at the top of
-      // the view; the settings column carries no sticky or cap.
-      if (!/demo-cta-column min-w-0 space-y-3 px-2 lg:sticky lg:top-6/.test(editor)) {
+      // The preview column is a full-height flex column (Nov 30
+      // 2026): no sticky seat and no cap — it takes the grid row's
+      // height like the settings column does, and its stage fills
+      // what the player does not spend.
+      if (!/demo-cta-column flex min-w-0 flex-col space-y-3 px-2/.test(editor)) {
         throw new Error(
-          "the preview column lost its sticky seat. Without it the video " +
-            "scrolls away with the page while the settings are adjusted."
+          "the preview column is not the shared-height flex column. Without " +
+            "it the two columns end on different lines again."
         );
       }
-      // The frame spends its height budget: the viewport minus
-      // the 8rem the stuck column shares its view with, minus
-      // the player's measured chrome.
-      if (!/\(100vh - 8rem - var\(--demo-cta-chrome\)\)/.test(css)) {
+      if (/demo-cta-column[^"]*lg:sticky/.test(editor)) {
         throw new Error(
-          "the preview frame is not spending its height budget. A frame " +
-            "taller than its budget pushes the player out of the stuck " +
-            "column's one view."
+          "the preview column is sticky again. A column that must match " +
+            "its neighbour's height cannot also stick at the viewport's."
+        );
+      }
+      // The frame is measured against its stage, not the
+      // viewport: the Nov 28 2026 budget (the viewport minus 8rem
+      // minus the player's measured chrome) is gone whole.
+      if (/--demo-cta-chrome|100vh - 8rem/.test(css)) {
+        throw new Error(
+          "the viewport height budget is back in the stylesheet. The " +
+            "frame is measured against its stage now; a budget would " +
+            "shrink it out of the shared height again."
+        );
+      }
+      if (!/\.demo-cta-stage\s*\{[^}]*container-type:\s*size/.test(css)) {
+        throw new Error(
+          "the preview stage is not a size container, so the frame has " +
+            "no stage measure to spend."
         );
       }
     }
   );
 
-  // The editor column fit (Kasra's order, Nov 27 2026): the preview
-  // stands smaller, the stack below it is tightened onto one shared
-  // inset, and nothing is clipped at the left. Asserted in source like
-  // the budget checks above — jsdom has no layout engine, so the
-  // geometry lives in the stylesheet's numbers, and those are what
-  // must not drift back.
+  // The editor column fit (Kasra's order, Nov 27 2026): the stack
+  // below the preview is tightened onto one shared inset, and
+  // nothing is clipped at the left. Asserted in source like the
+  // shared-height checks above — jsdom has no layout engine, so
+  // the geometry lives in the stylesheet's numbers, and those are
+  // what must not drift back.
   await check(
     "the preview column fits without a scrollbar, on one inset, with the seek knob whole",
     async () => {
@@ -26672,49 +26720,41 @@ async function runDemoCtaChecks() {
       if (!/\.demo-cta-frame\s*\{[^}]*aspect-ratio:\s*9\s*\/\s*16/.test(css)) {
         throw new Error("the preview frame lost its 9:16 aspect ratio");
       }
-      // The loaded budget must cover the player's real height, as
-      // re-measured for the Nov 28 2026 round: the trim timeline
-      // at 244px (two cards at 118px and their gap), the scrubber
-      // at 52px, the transport row at 44px on one line (92px
-      // wrapped below xl), the player's two 12px gaps and the
-      // column's three — 400px at xl, 448px below it, each with
-      // 24px of slack on top. The budget this replaces (484px)
-      // still carried the locked-segments disclosure the Lock
-      // removal took out and priced the trim timeline at its
-      // pre-restyle height, while the old floor plus the real
-      // stack overflowed the column's cap on ordinary laptops.
-      const loadedChrome = Number(
-        (/data-player="on"\]\s*\{[^}]*?--demo-cta-chrome:\s*(\d+)px/.exec(css) || [])[1]
-      );
-      if (!Number.isFinite(loadedChrome) || loadedChrome !== 472) {
+      // The Nov 28 2026 loaded budget (472px below xl, 424px at
+      // xl — the player's measured height plus slack, spent
+      // against the viewport) is superseded whole by Kasra's
+      // shared-height order (Nov 30 2026): there is no budget to
+      // cover the player, because the player stands in the column
+      // and the stage takes whatever height the shared row leaves
+      // it. What must not drift back is the replacement's shape:
+      // the stage is a size container floored at the frame's own
+      // 249px, and the frame's width is the largest 9:16 the
+      // stage holds, from the same 140px floor as before.
+      if (!/\.demo-cta-stage\s*\{[^}]*min-height:\s*249px/.test(css)) {
         throw new Error(
-          `the loaded column's below-xl height budget is ${loadedChrome}px, expected 472 ` +
-            "(448px of measured player and gaps + 24px slack). A smaller budget " +
-            "pushes the player out of the stuck column's one view."
+          "the preview stage has no 249px floor. Without it a short " +
+            "shared row (every section closed) crushes the frame to " +
+            "nothing instead of holding it at its floor."
         );
       }
-      const xlChrome = Number(
-        (/@media \(min-width: 1280px\)\s*\{\s*\.demo-cta-column\[data-player="on"\]\s*\{[^}]*?--demo-cta-chrome:\s*(\d+)px/.exec(css) || [])[1]
-      );
-      if (!Number.isFinite(xlChrome) || xlChrome !== 424) {
-        throw new Error(
-          `the loaded column's xl height budget is ${xlChrome}px, expected 424 ` +
-            "(400px of measured player and gaps + 24px slack, the transport row " +
-            "on one line)."
-        );
-      }
-      // No headroom factor shrinks the frame out of its own budget, and
-      // the floor is the new 140px: at 176px the floor itself forced
-      // the overflow the budget was meant to prevent.
+      // No headroom factor shrinks the frame out of its stage, and
+      // the floor is the standing 140px: at 176px the floor itself
+      // once forced an overflow the old budget was meant to prevent.
       if (/\* 9 \/ 16 \* 0\.75/.test(css)) {
-        throw new Error("the frame's 0.75 headroom factor is back, shrinking the preview out of its budget");
+        throw new Error("the frame's 0.75 headroom factor is back, shrinking the preview out of its stage");
       }
-      if (!/max\(140px, calc\(\(100vh - 8rem - var\(--demo-cta-chrome\)\) \* 9 \/ 16\)\)/.test(css)) {
-        throw new Error("the frame is not spending its full height budget from the 140px floor");
+      if (!/max\(140px, calc\(100cqh \* 9 \/ 16\)\)/.test(css)) {
+        throw new Error("the frame is not spending its full stage height from the 140px floor");
+      }
+      if (!/width:\s*min\(100cqw, max\(140px, calc\(100cqh \* 9 \/ 16\)\)\)/.test(css)) {
+        throw new Error(
+          "the frame's width is not the largest 9:16 its stage holds — " +
+            "capped by the stage's width, grown from the stage's height."
+        );
       }
       // The trim tracks wear the tightened density — the same
-      // `.inset-panel` face at a 12px/14px gutter — so two tracks fit
-      // the budget the chrome number promises.
+      // `.inset-panel` face at a 12px/14px gutter — so the two
+      // tracks keep the player's measured height.
       if (!/\.trim-timeline \.inset-panel\s*\{\s*padding:\s*12px 14px;/.test(css)) {
         throw new Error("index.css carries no .trim-timeline density for the trim tracks");
       }
@@ -26725,8 +26765,8 @@ async function runDemoCtaChecks() {
       // preview starts on the same left edge as the frame's seat.
       // (The panel-scroll class that stood in this string is gone
       // with the columns' inner scroll, Nov 28 2026.)
-      if (!/demo-cta-column min-w-0 space-y-3 px-2 lg:sticky lg:top-6/.test(src)) {
-        throw new Error("the preview column lost its shared 8px inset or its sticky seat");
+      if (!/demo-cta-column flex min-w-0 flex-col space-y-3 px-2/.test(src)) {
+        throw new Error("the preview column lost its shared 8px inset or its shared-height flex shape");
       }
       // The seek knob and the scrubber ticks are centred on their
       // percentage, so at 0%/100% half of each reaches 8px past the
@@ -26735,6 +26775,47 @@ async function runDemoCtaChecks() {
       // half at the column's edge.
       if (!/<div className="space-y-1 px-2" data-testid="demo-cta-scrubber">/.test(src)) {
         throw new Error("the scrubber strip lost the 8px inset that keeps its knob and ticks whole");
+      }
+    }
+  );
+
+  // The shared-height order in source order (Kasra's order, Nov 30
+  // 2026): inside the preview column the stage stands before the
+  // player, so the transport row and the trim card close the
+  // column's foot while the stage takes the height above them;
+  // and the stage's container rule stands at the two-column
+  // breakpoint, where the shared height exists. Asserted in
+  // source like the fit checks — jsdom has no layout engine, so
+  // the mounted half of this rule is pinned by the shared-height
+  // check above and the visual equality is Kasra's served-page
+  // check.
+  await check(
+    "the stage stands before the player in the column, and its container rule stands at the two-column breakpoint (Nov 30 2026)",
+    async () => {
+      const src = fs.readFileSync(
+        path.join(__dirname, "..", "src", "demoCta", "DemoCtaEditor.jsx"),
+        "utf8"
+      );
+      const css = fs.readFileSync(path.join(__dirname, "..", "src", "index.css"), "utf8");
+      const stageIdx = src.indexOf('data-testid="demo-cta-stage"');
+      const frameIdx = src.indexOf("demo-cta-frame relative");
+      const playerIdx = src.indexOf('data-testid="demo-cta-player"');
+      if ([stageIdx, frameIdx, playerIdx].some((i) => i === -1)) {
+        throw new Error("the stage, the frame, or the player is missing from the editor source");
+      }
+      if (!(stageIdx < frameIdx && frameIdx < playerIdx)) {
+        throw new Error(
+          "the preview column is out of order. The stage carries the frame " +
+            "first and the player closes the column's foot; a player above " +
+            "the stage would put the gap back under the trim card."
+        );
+      }
+      if (!/@media \(min-width: 1024px\)\s*\{[\s\S]*?\.demo-cta-stage\s*\{[^}]*container-type:\s*size/.test(css)) {
+        throw new Error(
+          "the stage's size-container rule does not stand at the two-column " +
+            "breakpoint, so the frame has no stage measure where the " +
+            "columns share their height."
+        );
       }
     }
   );
@@ -26943,8 +27024,10 @@ async function runDemoCtaChecks() {
       // until Nov 28 2026, when the columns' inner scroll was removed
       // whole: at 313px the floor itself overflowed the old cap on
       // ordinary laptops, so the floor dropped to 249px and its job
-      // changed seat — below it the frame holds and the PAGE scrolls
-      // to the stuck column, because no column scroll remains.
+      // changed seat — below it the frame holds and the PAGE scrolls,
+      // because no column scroll remains. The floor's seat moved
+      // again on Nov 30 2026: it stands in the stage's min-height
+      // and in the frame's stage-measured width rule.
       const css = fs.readFileSync(
         path.join(__dirname, "..", "src", "index.css"),
         "utf8"

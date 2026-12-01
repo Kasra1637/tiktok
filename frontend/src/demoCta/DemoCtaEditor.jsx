@@ -176,11 +176,16 @@ function fontStack(id) {
  * container now, so no usage passes `bare` — the prop stands
  * for any future bare section, and the toggle, the testid and
  * the content's own insets are unchanged either way.
+ *
+ * `className` lands on the section's card. One usage passes it:
+ * the End Card section's mt-auto, which anchors that section at
+ * the settings column's foot under the shared-height rule
+ * (Kasra's order, Nov 30 2026).
  */
-function EditorSection({ title, icon, open, onToggle, testId, bare = false, children }) {
+function EditorSection({ title, icon, open, onToggle, testId, bare = false, className, children }) {
   const panelId = useId();
   return (
-    <SectionCard flush={!bare} bare={bare} className={bare ? "space-y-0" : undefined} data-testid={testId}>
+    <SectionCard flush={!bare} bare={bare} className={[bare ? "space-y-0" : "", className].filter(Boolean).join(" ") || undefined} data-testid={testId}>
       <button
         type="button"
         onClick={onToggle}
@@ -2290,15 +2295,19 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
       {draftLoadError && <div className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => setDraftLoadAttempt((n) => n + 1)}>Retry recovery</Button><Button size="sm" variant="secondary" onClick={() => { setDraftLoadError(null); setDraftReady(true); }}>Start without recovery</Button></div>}
       {session.saveStatus.startsWith("Draft not saved") && <Button size="sm" variant="secondary" onClick={session.saveNow}>Retry draft save</Button>}
     </div>
-    <div inert={!draftReady ? true : undefined} className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.3fr)] xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)]">
-      <div className="relative min-w-0">
+    <div inert={!draftReady ? true : undefined} className="grid gap-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.3fr)] xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)]">
+      <div className="relative flex min-w-0 flex-col">
         {/* Plain page flow — no inner scroll container (Nov 28 2026):
             the groups scroll with the page like every other page's
-            content, and the sticky preview column stays in view. */}
+            content. The grid stretches both columns to one shared
+            height (Kasra's order, Nov 30 2026), and this column is
+            a flex column filling it, so when the preview column
+            runs longer its own last section anchors at its foot
+            instead of ending over empty space. */}
         <div
           ref={settingsRef}
           inert={recording ? true : undefined}
-          className="space-y-3"
+          className="flex flex-1 flex-col gap-3"
         >
         {/* The file input lives outside the collapsible section content on
             purpose. The preview frame's Upload button drives it by ref from
@@ -2990,7 +2999,15 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           {storyOffsetY !== 0 && <ResetButton onClick={() => setStoryOffsetY(0)}>Reset position</ResetButton>}
         </EditorSection>
 
-        <EditorSection title="End Card" icon={Megaphone} open={openSections.cta} onToggle={() => toggleSection("cta")} testId="cta-controls">
+        {/* mt-auto anchors this last section at the column's foot
+            (Kasra's order, Nov 30 2026): when the preview column
+            runs longer — the Export ready card stands in it — the
+            free height lands above this section instead of under
+            it, so the Your looks block at its tail ends on the
+            same line as the preview column. When this column is
+            the taller one there is no free height and the section
+            stacks as it always has. */}
+        <EditorSection title="End Card" icon={Megaphone} open={openSections.cta} onToggle={() => toggleSection("cta")} testId="cta-controls" className="mt-auto">
           <label className="flex items-center gap-2 text-sm text-muted-foreground">
             <Switch data-testid="cta-toggle" checked={ctaEnabled} onCheckedChange={(next) => { setCtaEnabled(next); if (next) startScopedPreview("cta"); }} />
             Show end card
@@ -3191,22 +3208,22 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
         </div>
       </div>
 
-      {/* Sticky on the COLUMN, not on the preview card inside it. A sticky card
-          bounded by a column that also holds the player and the export bar has
-          almost no travel, which is exactly the bug this replaces: the video
-          scrolled off the top while the settings were still being adjusted.
-          The column never scrolls inside itself (Nov 28 2026): the frame's
-          height budget in index.css is derived from the player's real
-          height, so frame and player together stand inside the stuck
-          column's one view, and the page — never the column — is what
-          moves to reach them. */}
-      {/* `demo-cta-column` carries the one width token the frame and the export
-          button both resolve, so they cannot drift apart. `data-player` tells
-          the stylesheet whether the player bar is in the column, because its
-          height comes out of the frame's budget when it is. */}
+      {/* The two columns share one height (Kasra's order, Nov 30
+          2026): the grid stretches this column to the row's height
+          and the column is a flex column that fills it — the
+          preview stage takes the height the player does not spend,
+          so the transport row and the trim card close the column's
+          foot and both columns end on the same line. The sticky
+          seat and the viewport height budget that sized the frame
+          inside it (Nov 28 2026) are gone whole: a column that
+          must match its neighbour's height cannot also be the
+          viewport's height. The column never scrolls inside
+          itself — the page scrolls, as it did. */}
+      {/* `demo-cta-column` carries the one width token the stacked
+          frame resolves below the two-column breakpoint, so the
+          frame and the column cannot drift apart there. */}
       <div
-        className="demo-cta-column min-w-0 space-y-3 px-2 lg:sticky lg:top-6"
-        data-player={videoUrl && videoMeta ? "on" : "off"}
+        className="demo-cta-column flex min-w-0 flex-col space-y-3 px-2"
       >
         {/* Text-placement warnings live here and only here: right above the
             preview they describe, so the alert stays in view while copy is
@@ -3261,12 +3278,22 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           </div>
         )}
         
+        {/* The stage takes the column's leftover height (Kasra's
+            order, Nov 30 2026): it is the flex column's growing
+            child, so the frame inside it spends the full shared
+            height and the player below stands at the column's
+            foot. At the two-column breakpoint the stage is the
+            size container the frame is measured against
+            (index.css); below it the stage is a plain wrapper and
+            the frame spends its stacked width token. */}
+        <div className="demo-cta-stage flex flex-1 items-center justify-center" data-testid="demo-cta-stage">
         {/* A fixed 9:16 frame rather than a box that grows to the canvas.
             Portrait output filled the width of a flexible card and left black
             bars either side; a real aspect frame makes the preview the shape
-            the export will be, and the empty state can share it. Its width comes
-            from `--demo-cta-frame-w`, which spends the column's leftover height
-            on the video. */}
+            the export will be, and the empty state can share it. Its width is
+            the largest 9:16 its seat holds: below the two-column
+            breakpoint the `--demo-cta-frame-w` token (a 52vh budget);
+            at it, the stage's own measure in index.css. */}
         <div
           className={`demo-cta-frame relative mx-auto flex items-center justify-center overflow-hidden rounded-xl border ${
             videoUrl ? "border-[color:var(--hairline)] bg-black" : "border-dashed border-[color:var(--hairline-strong)] bg-secondary/20"
@@ -3404,6 +3431,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                 </p>
               </div>
             )}
+        </div>
         </div>
 
         {/* The History door lives only in the empty frame: upload or History,

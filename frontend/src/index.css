@@ -725,95 +725,78 @@ body {
     padding-right: 12px;
 }
 
-/* Demo + CTA preview-column geometry.
+/* Demo + CTA column geometry.
  *
  * The page scrolls end to end and neither column scrolls inside
  * itself (Kasra's order, Nov 28 2026). The columns used to cap
  * below the header and scroll inside their own slim bars; the
  * preview column's bar stood beside the player no matter how
  * carefully its height was budgeted, so the caps and the inner
- * scroll are gone whole. The settings column stands in the
- * page's flow, the preview column is sticky beside it, and the
- * frame's height budget is what keeps frame and player inside
- * the stuck column's one view.
+ * scroll are gone whole.
  *
- * `--demo-cta-frame-w` expresses that budget. The width is
- * derived from the height the column may spend rather than a
- * percentage of the column, so the 9:16 ratio is never
- * distorted and the frame never leaves dead space beside it.
- * The height allowance is the viewport minus 8rem — the sticky
- * offset and the page chrome the stuck column shares its view
- * with, with room to spare — minus `--demo-cta-chrome`.
+ * The two columns share one height (Kasra's order, Nov 30
+ * 2026): the grid stretches both columns to the row's height —
+ * the taller side sets it — and each column is a flex column
+ * that fills its height, so both end on the same line in both
+ * editor states. While editing, the settings column is usually
+ * the taller side: the preview stage (`.demo-cta-stage`) grows
+ * to fill the preview column, the frame grows with it, and the
+ * transport row and trim card close the column's foot. After
+ * export, the Export ready card makes the preview column the
+ * taller side: the settings column's last section anchors at
+ * its foot (mt-auto on the End Card section), so its tail — the
+ * Your looks block — ends on the same line.
  *
- * `--demo-cta-chrome` is the height the frame does NOT get: the
- * player's REAL height, measured off the components that carry
- * it, plus the column's own gaps. The loaded player measures:
- * the trim timeline at 244px (two trim cards at 118px apiece —
- * the `.trim-timeline` gutter, a title row, the trim bar, and
- * the In/Out row at the `.trim-range` touch height — and their
- * 8px gap), the scrubber cluster at 52px (ticks, the lock
- * strip, the seek slider), the transport row at 44px on one
- * line, the player's two 12px gaps, and the column's three
- * 12px gaps around the frame, history row and status block:
- * 400px at xl. Below xl the transport row wraps and its button
- * cluster takes a second line (44 + 12 + 36 = 92px), so the
- * same stack measures 448px. The budget adds 24px of slack to
- * each measure — 424px at xl, 472px below it — and errs toward
- * a smaller frame, never toward overflow. The lock strip keeps
- * its 8px box when empty, so a restored draft's first lock
- * cannot resize the video.
+ * The frame is the largest 9:16 box its seat holds, so the
+ * ratio is never distorted. At the two-column breakpoint the
+ * seat is the stage: the stage is a size container and the
+ * frame's width is min(100cqw, max(140px, 100cqh * 9 / 16)) —
+ * capped by the stage's width, grown from the stage's height.
+ * The 140px floor (249px tall) is the floor the frame has held
+ * since Nov 28 2026, moved to this seat; the stage floors at
+ * the same 249px so a short shared row (every section closed)
+ * cannot crush the frame below it. This sizing is display
+ * only: the canvas paints the same framing at any size, and
+ * trim and export never read it.
  *
- * What actually overflowed before this round: the old 484px
- * budget was itemised against a stack that no longer matched
- * it — it still carried the locked-segments disclosure (gone
- * with the Lock controls this round) and priced the trim
- * timeline at its pre-restyle height — while the 176px frame
- * floor (313px tall) plus the player's real height exceeded
- * the column's cap outright on ordinary laptop viewports, so
- * the column scrolled beside the player it was meant to fit.
- * The floor is 140px now (249px tall): on a viewport too short
- * for even that, the floor holds the preview usable and the
- * page scrolls to the stuck column — there is no inner bar
- * left to appear.
+ * What this supersedes: the Nov 28 2026 sticky column and its
+ * viewport height budget (the viewport minus the sticky offset
+ * and the player's measured height, spent so frame and player
+ * fit the stuck column's one view). A column that must match
+ * its neighbour's height cannot also be the viewport's height,
+ * so the sticky seat and the budget are gone whole — the
+ * player needs no budget now, because it stands in the column
+ * and the stage takes what is left. No inner scroll returns
+ * with them: the page scrolls, as it did.
  *
- * Below lg the panel stacks, so the frame spends a 52vh budget
- * with no headroom factor — stacked on a phone the frame IS
- * the preview and a 45vh-with-headroom box shrank it past
- * usability. */
+ * Below lg the panel stacks and none of this engages: the
+ * columns take their own heights in the page's flow and the
+ * frame spends a 52vh budget with no headroom factor — stacked
+ * on a phone the frame IS the preview and a 45vh-with-headroom
+ * box shrank it past usability. */
 .demo-cta-column {
-    /* 16px is slack, not content: with no player in the column
-       the frame spends the whole allowance, and the slack keeps
-       sub-pixel rounding of the 9:16 ratio from standing the
-       column a pixel past its view. */
-    --demo-cta-chrome: 16px;
     --demo-cta-frame-w: min(100%, calc(52vh * 9 / 16));
-}
-.demo-cta-column[data-player="on"] {
-    /* The itemised budget in the block comment above, at the
-       below-xl measure where the transport row wraps: 448px of
-       player and gaps + 24px slack. */
-    --demo-cta-chrome: 472px;
-}
-@media (min-width: 1280px) {
-    .demo-cta-column[data-player="on"] {
-        /* At xl the transport row stands on one line, so the
-           player's measure drops to 400px and the budget to
-           424px. */
-        --demo-cta-chrome: 424px;
-    }
 }
 .demo-cta-frame {
     width: var(--demo-cta-frame-w);
     aspect-ratio: 9 / 16;
 }
 @media (min-width: 1024px) {
-    .demo-cta-column {
-        --demo-cta-frame-w: min(100%, max(140px, calc((100vh - 8rem - var(--demo-cta-chrome)) * 9 / 16)));
+    /* The stage is a size container: its height comes from the
+       flex column (the shared row height minus the player),
+       never from its content, and the frame is measured against
+       it in container units. The 249px min-height is the frame's
+       own floor (140px wide at 9:16) standing on the stage, so
+       the frame's width floor can always stand. */
+    .demo-cta-stage {
+        container-type: size;
+        min-height: 249px;
     }
-    /* Width comes from the column height budget, so the 9:16 ratio is exact and
-       the frame is centred by its own margin rather than by a grid track. */
+    /* Width comes from the stage's measure, so the 9:16 ratio
+       is exact and the frame is centred by its own margin
+       rather than by a grid track. */
     .demo-cta-frame {
-        width: var(--demo-cta-frame-w);
+        width: min(100cqw, max(140px, calc(100cqh * 9 / 16)));
         margin-inline: auto;
     }
 }

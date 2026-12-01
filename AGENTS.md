@@ -1225,3 +1225,18 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   (the kit's cover first, else the project's own). With none
   standing the line says the cover downloads as the plain
   frame. Display only; the kit section below owns the copy.
+- The editor's two columns share one height (Nov 30 2026,
+  Kasra's order, both states approved from mockups): the
+  Demo + CTA grid stretches both columns to the row's height
+  and each column is a flex column filling it. While editing,
+  the preview stage grows to fill its column — the frame is
+  the largest 9:16 the stage holds, measured in container
+  units against the stage as a size container — and the
+  transport row and trim card close the column's foot. After
+  export, the settings column's End Card section anchors at
+  its foot (mt-auto), so the Your looks block at its tail ends
+  on the same line as the Export ready column. The Nov 28
+  2026 sticky seat and viewport height budget are gone whole:
+  a column that matches its neighbour's height cannot also be
+  the viewport's. No inner scroll returns; below lg the panel
+  stacks as before on the frame's 52vh width token.
