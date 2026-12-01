@@ -1282,3 +1282,14 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   "App chooses" refreshes the offered places without moving the
   pick; under a manual pick the takeover stands at a
   three-real-seat budget.
+- History round (Nov 30 2026, Kasra's orders): a card's clip
+  source attaches only when the card nears the viewport — the
+  poster stands in the frame from the first render, a press on
+  the frame attaches too, and preload="none" still keeps the
+  file for Play — because fifty mounted cards attaching at once
+  flooded the page's first paint. The Plan context / Post copy
+  pair fills one height inside the boxes too: both sections are
+  flex columns whose content areas grow to the foot. Plan
+  context closes with a Goal line — the plan's stored objective
+  read through OBJECTIVE_OUTCOMES, carried on the list payload
+  as `goal`; no stored objective, no line.

@@ -22927,6 +22927,31 @@ async function runDemoCtaChecks() {
     playback_url: "/api/media/videos/gen-1.mp4?exp=1&sig=abc",
   };
 
+  // The visibility gate's firing double (Nov 30 2026): the harness's
+  // own IntersectionObserver never fires, which is exactly the state
+  // an off-screen card holds. A check whose subject is the mounted,
+  // on-screen player installs this double for its span — it reports
+  // every element as intersecting the moment it is observed, as a
+  // browser does for a card in view — and restores the harness's
+  // double afterwards.
+  const installFiringIntersectionObserver = () => {
+    class FiringIntersectionObserver {
+      constructor(callback) { this.callback = callback; }
+      observe(target) { this.callback([{ isIntersecting: true, target }], this); }
+      unobserve() {}
+      disconnect() {}
+      takeRecords() { return []; }
+    }
+    const previousGlobal = global.IntersectionObserver;
+    const previousWindow = dom.window.IntersectionObserver;
+    global.IntersectionObserver = FiringIntersectionObserver;
+    dom.window.IntersectionObserver = FiringIntersectionObserver;
+    return () => {
+      global.IntersectionObserver = previousGlobal;
+      dom.window.IntersectionObserver = previousWindow;
+    };
+  };
+
   async function mountStudio(ctx, generations) {
     // Mounted directly rather than through the wizard, like the other
     // GenerationPanel checks: the block under test only renders for a finished
@@ -31496,6 +31521,12 @@ await check(
       // provider's link, which is what raw `r2_url || video_url` order can end
       // up reaching for, and what a stripped query string would leave behind.
       const signed = "/api/media/videos/gen-durable.mp4?exp=1791302519&sig=abc123";
+      // The card's source now attaches when the card nears the
+      // viewport (Nov 30 2026); this check's subject is which URL
+      // the on-screen player uses, so it installs the firing
+      // observer for its span — the state every in-view card is in.
+      const restoreObserver = installFiringIntersectionObserver();
+      try {
       await withApi(
         {
           getGenerationHistory: async () => ({
@@ -31538,6 +31569,7 @@ await check(
           }
         }
       );
+      } finally { restoreObserver(); }
     }
   );
 
@@ -31604,6 +31636,12 @@ await check(
     const initial = "/api/media/videos/retry.mp4?sig=old";
     const fresh = "/api/media/videos/retry.mp4?sig=fresh";
     const calls = [];
+    // The card's source attaches when the card nears the viewport
+    // (Nov 30 2026); the recovery path this check drives belongs to
+    // the on-screen player, so the firing observer stands for its
+    // span — the state every in-view card is in.
+    const restoreObserver = installFiringIntersectionObserver();
+    try {
     await withApi({
       getGenerationHistory: async () => ({ generations: [{ ...COMPLETED, id: "retry", playback_url: initial, audience: "Night scrollers" }] }),
       getAppProfiles: async () => ({ profiles: [] }),
@@ -31622,6 +31660,7 @@ await check(
       await act(async () => player.dispatchEvent(new dom.window.Event("loadeddata")));
       expectAbsent(ctx, "Checking recovered video", "decode success must finish the recovery check");
     });
+    } finally { restoreObserver(); }
   });
 
   await check("History surfaces recovery failure instead of claiming success", async (ctx) => {
@@ -31636,6 +31675,144 @@ await check(
       expectText(ctx, "Re-upload your export", "recovery error must be visible");
       if (ctx.container.querySelector("video")) throw new Error("failed recovery cannot mount a player");
     });
+  });
+
+  await check("a History card's video source attaches only when the card nears the viewport", async (ctx) => {
+    // Kasra's report (Nov 30 2026): the videos on the History page
+    // took a while to display. The trace: the list itself never
+    // waited on the clips, and every row carries a poster — but all
+    // fifty mounted cards attached their clip's source at mount,
+    // visible or not, so fifty media loads competed for the page's
+    // first paint. Now the poster stands in the exact frame from
+    // the first render and the source attaches only when the card
+    // nears the viewport (the LazyHeroVideo contract: a 400px
+    // margin, an immediate attach where no observer exists, and a
+    // press on the frame as intent). preload="none" stands, so the
+    // file itself still loads only on Play. The harness's own
+    // observer never fires — the off-screen state — so the first
+    // span pins the deferred card exactly as it holds off-screen;
+    // the firing double then pins the attach. Real network timing
+    // is the served-page check, not this one.
+    const GenerationHistory = load("pages/GenerationHistory.jsx").default;
+    const previousParams = global.__SMOKE_PARAMS;
+    const row = {
+      ...COMPLETED, id: "lazy-1", audience: "Night scrollers",
+      poster_url: "/api/media/posters/lazy-1.jpg",
+    };
+    try {
+      global.__SMOKE_PARAMS = "";
+      await withApi({
+        getGenerationHistory: async () => ({ generations: [row] }),
+        getAppProfiles: async () => ({ profiles: [PROFILE] }),
+      }, async () => {
+        await mount(GenerationHistory)(ctx);
+        const frame = ctx.container.querySelector('#generation-lazy-1 [data-testid="history-brand-frame"]');
+        const video = frame?.querySelector("video.history-preview");
+        if (!video) throw new Error("the card's preview element did not render");
+        if (video.getAttribute("src")) {
+          throw new Error("the clip's source is attached before the card nears the viewport");
+        }
+        if (!(video.getAttribute("poster") || "").includes("lazy-1.jpg")) {
+          throw new Error("the poster does not stand in the frame while the source waits");
+        }
+        if (video.getAttribute("preload") !== "none") {
+          throw new Error("the clip lost preload=none, so an attached source would pull the file before Play");
+        }
+        // A press on the frame is intent: the source attaches so
+        // the press can play, observer or no observer.
+        await act(async () => {
+          frame.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true }));
+        });
+        if (!(video.getAttribute("src") || "").includes("/api/media/videos/gen-1.mp4")) {
+          throw new Error("a press on the frame did not attach the clip's source");
+        }
+      });
+      const restoreObserver = installFiringIntersectionObserver();
+      try {
+        await withApi({
+          getGenerationHistory: async () => ({ generations: [row] }),
+          getAppProfiles: async () => ({ profiles: [PROFILE] }),
+        }, async () => {
+          await mount(GenerationHistory)(ctx);
+          const video = ctx.container.querySelector("#generation-lazy-1 video.history-preview");
+          if (!(video?.getAttribute("src") || "").includes("/api/media/videos/gen-1.mp4")) {
+            throw new Error("the clip's source did not attach when the card neared the viewport");
+          }
+        });
+      } finally { restoreObserver(); }
+    } finally {
+      global.__SMOKE_PARAMS = previousParams;
+    }
+  });
+
+  await check("Plan context closes with the plan's Goal and the pair fills one height", async (ctx) => {
+    // Kasra's approved mock (Nov 30 2026): in the record, Plan
+    // context stands shorter than Post copy with dead space in the
+    // pair. The pair now fills one shared height — the grid
+    // stretches both sections to the row, and each section stands
+    // as a flex column whose content area grows to its foot, the
+    // ADR 0149 fill doctrine inside the boxes. Plan context also
+    // gains the one line Kasra approved to fill it: the plan's
+    // Goal, in plain language, as the closing row under Location,
+    // read from the payload's goal (the plan's own stored goal —
+    // the backend reads it from the project's stored objective).
+    // A row with no goal stored shows no Goal row. jsdom runs no
+    // layout, so the pins are the structure the rules act on; the
+    // visual equality is the served-page check.
+    const GenerationHistory = load("pages/GenerationHistory.jsx").default;
+    const previousParams = global.__SMOKE_PARAMS;
+    try {
+      global.__SMOKE_PARAMS = "";
+      await withApi({
+        getGenerationHistory: async () => ({ generations: [
+          { ...COMPLETED, id: "goal-1", audience: "Night scrollers", location: "Kitchen table", wardrobe: "Navy zip hoodie", demo_brief: "Record the emotion suggestions.", post_kit: POST_KIT, goal: "Leaves them wanting the answer" },
+          { ...COMPLETED, id: "goal-2", audience: "Night scrollers", location: "Kitchen table", post_kit: POST_KIT },
+        ] }),
+        getAppProfiles: async () => ({ profiles: [PROFILE] }),
+      }, async () => {
+        await mount(GenerationHistory)(ctx);
+        const card = ctx.container.querySelector("#generation-goal-1");
+        const pair = card?.querySelector(".history-record-sections-paired");
+        if (!pair) throw new Error("Post copy and Plan context do not stand paired");
+        if (!pair.classList.contains("items-stretch")) {
+          throw new Error("the paired sections do not stretch to the row's one height");
+        }
+        const postCopy = pair.querySelector('[data-testid="history-post-copy-goal-1"]');
+        const context = pair.querySelector('[data-testid="history-context"]');
+        if (!postCopy || !context) throw new Error("the pair lost a section");
+        for (const [section, name] of [[postCopy, "Post copy"], [context, "Plan context"]]) {
+          if (!section.classList.contains("flex") || !section.classList.contains("flex-col")) {
+            throw new Error(`${name} does not stand as a flex column, so its box cannot fill the pair's height`);
+          }
+          const content = section.children[1];
+          if (!content?.classList.contains("flex-1")) {
+            throw new Error(`${name}'s content area does not grow to fill its box`);
+          }
+        }
+        const contextList = context.querySelector("dl");
+        if (!contextList?.classList.contains("flex-1")) {
+          throw new Error("Plan context's field panel does not grow to fill its box");
+        }
+        const rows = [...context.querySelectorAll(".post-kit-row")];
+        const labels = rows.map((r) => r.querySelector("dt")?.textContent);
+        if (labels[labels.length - 1] !== "Goal") {
+          throw new Error(`Plan context does not close with the Goal line (saw: ${labels.join(", ")})`);
+        }
+        if (!(labels.indexOf("Goal") > labels.indexOf("Location"))) {
+          throw new Error("the Goal line does not stand under Location");
+        }
+        if (!rows[rows.length - 1].textContent.includes("Leaves them wanting the answer")) {
+          throw new Error("the Goal line does not carry the plan's own goal words");
+        }
+        const context2 = ctx.container.querySelector('#generation-goal-2 [data-testid="history-context"]');
+        if (!context2) throw new Error("the goal-less card lost its Plan context");
+        if ([...context2.querySelectorAll("dt")].some((dt) => dt.textContent === "Goal")) {
+          throw new Error("a row with no stored goal still shows a Goal line");
+        }
+      });
+    } finally {
+      global.__SMOKE_PARAMS = previousParams;
+    }
   });
 
   // History owns the kit: the attached record reads the same frozen object

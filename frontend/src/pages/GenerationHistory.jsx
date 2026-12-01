@@ -372,6 +372,42 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
     setHasPlayed(false);
   }, [downloadUrl]);
 
+  // The clip's source attaches only when the card nears the viewport
+  // (Kasra's order, Nov 30 2026): a page mounts fifty of these cards
+  // at once, and attaching every source at mount put fifty media
+  // loads into the page's first paint, so the frames took their time
+  // appearing. The poster stands in the frame from the first render;
+  // the observer below attaches the source as the card approaches —
+  // the LazyHeroVideo contract (a 400px margin, an immediate attach
+  // where no observer exists) — and a press on the frame attaches it
+  // too, so intent never waits on the observer. preload="none"
+  // stands throughout, so the file itself still loads only on Play.
+  const [videoAttached, setVideoAttached] = useState(false);
+  const frameRef = useRef(null);
+  useEffect(() => {
+    if (videoAttached || !downloadUrl || previewBroken) return undefined;
+    if (typeof IntersectionObserver === "undefined") {
+      setVideoAttached(true);
+      return undefined;
+    }
+    const frame = frameRef.current;
+    if (!frame) return undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVideoAttached(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "400px" }
+    );
+    observer.observe(frame);
+    return () => observer.disconnect();
+    // downloadUrl and previewBroken are the face's own lifecycle:
+    // when the playable frame remounts (a recovery lands, a failure
+    // clears), the observer must arm on the new frame, not the old.
+  }, [videoAttached, downloadUrl, previewBroken]);
+
   const act = async (fn, action = "finish this") => {
     setBusy(true);
     setError(null);
@@ -551,7 +587,7 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
   // slots, not of the kit's presence, so a kit-less card pairs its
   // empty panel instead of stacking it under the context at full
   // width the way the mural card did.
-  const hasContext = Boolean(row.audience || row.demo_brief || row.location);
+  const hasContext = Boolean(row.audience || row.demo_brief || row.location || row.goal);
   // A story render carries the story kit in the same slot and never
   // post copy (ADR 0242): the two kits are exclusive by the project's
   // kind, which the history row now names.
@@ -632,12 +668,22 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                  surround, no corner marks, nothing over the footage but
                  the two facts above. */
               <span
+                ref={frameRef}
                 className="history-preview-frame relative block w-full max-w-full"
                 data-testid="history-brand-frame"
+                // A press on the frame is intent to watch: attach the
+                // source so the press can play, observer or no observer.
+                onPointerDown={() => setVideoAttached(true)}
               >
                 <video
                   key={`${row.id}-${playerVersion}`}
-                  src={downloadUrl}
+                  // The source stands only once the card has neared
+                  // the viewport (or the frame was pressed): until
+                  // then the element carries its poster alone, so a
+                  // page of cards paints frames instead of fifty
+                  // media loads. Attached, preload="none" still
+                  // keeps the file itself for Play.
+                  src={videoAttached ? downloadUrl : undefined}
                   controls
                   playsInline
                   // The native controls keep play, seek, volume and
@@ -931,7 +977,7 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                   reads as the same sized panel as its neighbour instead
                   of a ragged half-height box — the same paired rhythm
                   on every card (ADR 0153). */}
-              {(row.post_kit || row.story_kit || showEmptyKit || showEmptyStoryKit || row.audience || row.demo_brief || row.location) && (
+              {(row.post_kit || row.story_kit || showEmptyKit || showEmptyStoryKit || row.audience || row.demo_brief || row.location || row.goal) && (
                 <div className={`history-record-sections grid grid-cols-1 items-stretch gap-3${sectionsPaired ? " history-record-sections-paired" : ""}`}>
                   {showEmptyStoryKit && (
                     <div
@@ -990,22 +1036,22 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
 
                   {row.post_kit && (
                     <section
-                      className="rounded-xl border border-[color:var(--hairline)] bg-secondary/20 px-3 py-1.5"
+                      className="flex flex-col rounded-xl border border-[color:var(--hairline)] bg-secondary/20 px-3 py-1.5"
                       data-testid={`history-post-copy-${row.id}`}
                     >
                       <div className="flex items-center gap-2 py-1 text-sm font-semibold text-muted-foreground">
                         <MessageSquareText aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                         <span>Post copy</span>
                       </div>
-                      <div className="border-t border-[color:var(--hairline)] py-3">
+                      <div className="flex-1 border-t border-[color:var(--hairline)] py-3">
                         <PostKitSection postKit={row.post_kit} generationId={row.id} onUpdated={(kit) => onUpdated(row.id, { post_kit: kit })} />
                       </div>
                     </section>
                   )}
 
-                  {(row.audience || row.demo_brief || row.location || row.wardrobe) && (
+                  {(row.audience || row.demo_brief || row.location || row.wardrobe || row.goal) && (
                     <section
-                      className="rounded-xl border border-[color:var(--hairline)] bg-secondary/20 px-3 py-1.5"
+                      className="flex flex-col rounded-xl border border-[color:var(--hairline)] bg-secondary/20 px-3 py-1.5"
                       data-testid="history-context"
                     >
                       <div className="flex items-center gap-2 py-1 text-sm font-semibold text-muted-foreground">
@@ -1014,15 +1060,21 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                       </div>
                       {/* The same header hairline Post copy carries, so the
                           two solid sections are structurally identical:
-                          header, rule, content (ADR 0151 addendum). */}
-                      <div className="border-t border-[color:var(--hairline)]">
+                          header, rule, content (ADR 0151 addendum). The
+                          pair fills one height (Kasra's order, Nov 30
+                          2026): the grid stretches both boxes to the
+                          row, and the content area grows to the box's
+                          foot — the ADR 0149 fill doctrine inside the
+                          box, so neither section reads shorter than
+                          its neighbour. */}
+                      <div className="flex flex-1 flex-col border-t border-[color:var(--hairline)]">
                       {/* No listen control in this box (ADR 0159): the
                           speaker that sat at its top right is removed —
                           read-aloud lives on the create page and the
                           Analytics card, not inside Plan context. The
                           fields stack, label above value, exactly as
                           Post copy's do. */}
-                      <dl className="inset-panel mb-3 mt-3 divide-y divide-[color:var(--hairline)]">
+                      <dl className="inset-panel mb-3 mt-3 flex-1 divide-y divide-[color:var(--hairline)]">
                     {row.audience && (
                       <div className="post-kit-row post-kit-row-stacked">
                         <dt className="eyebrow">Audience</dt>
@@ -1045,6 +1097,12 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                       <div className="post-kit-row post-kit-row-stacked">
                         <dt className="eyebrow">Your demo brief</dt>
                         <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90"><span className="generated-highlight">{row.demo_brief}</span></dd>
+                      </div>
+                    )}
+                    {row.goal && (
+                      <div className="post-kit-row post-kit-row-stacked" data-testid={`history-goal-${row.id}`}>
+                        <dt className="eyebrow">Goal</dt>
+                        <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">{row.goal}</dd>
                       </div>
                     )}
                       </dl>

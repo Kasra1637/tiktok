@@ -1031,6 +1031,15 @@ async def generation_history(
         entry["r2_url"] = media_signing.sign_stored_path(entry.get("r2_url"))
         entry["playback_url"] = _playback_url(row)
         entry["poster_url"] = _poster_url(row)
+        # The plan's Goal in plain language (Kasra's order, Nov 30
+        # 2026): the project's stored objective — the goal picked for
+        # the plan — read through the library's own outcome sentence
+        # for it, the same sentence the goal picker shows under the
+        # goal's name. Nothing is invented here: an objective outside
+        # the vocabulary, or none stored, carries no goal and the
+        # card's Goal line simply does not stand.
+        entry["goal"] = ai_service.OBJECTIVE_OUTCOMES.get(
+            ai_service.normalize_objective(entry.get("objective"))) or None
         entry["post_kit"] = _parse_post_kit(entry.get("post_kit"))
         # A story render's card offers its story kit, never post copy
         # (ADR 0242): the card can only tell the two apart if the row
