@@ -426,6 +426,9 @@ export default function HookRenderPanel({
   // above it — two near-identical labels for writing a line and
   // rendering a video.
   const generateLabel = generation ? "Generate another video" : "Generate the video";
+  // The busy face names the same work — "Generating video"
+  // (Kasra's order, Nov 30 2026: the wait he sat through said
+  // "Generating hook"). The Play icon stands in both faces.
 
   const isCompleted = generation?.status === "completed";
 
@@ -518,7 +521,7 @@ export default function HookRenderPanel({
       data-testid="hook-render-generate"
     >
       <Play className="h-4 w-4" />
-      {inFlight || busy ? "Generating hook" : generateLabel}
+      {inFlight || busy ? "Generating video" : generateLabel}
     </Button>
   );
 

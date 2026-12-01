@@ -3818,6 +3818,25 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                   </Button>
                 )}
               </div>
+              {/* The cover words stand in the card (Kasra's fault
+                  report, Nov 30 2026): the cover button paints the
+                  project's cover text, but the words themselves
+                  stood nowhere at this seat — he looked for them
+                  and could not find them. This line names what the
+                  button will paint, resolved exactly as the cover
+                  build resolves it (the coverText above: the kit's
+                  cover first, else the project's own). With none
+                  standing it says so plainly, because the cover
+                  then downloads as the plain sharp frame. Display
+                  only — the kit section below owns the copy. */}
+              <div data-testid="export-cover-text">
+                <div className="eyebrow">Cover text</div>
+                {coverText ? (
+                  <p key={coverText} className="generated-highlight text-base font-semibold">{coverText}</p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">No cover text — the cover downloads as the plain frame.</p>
+                )}
+              </div>
               {coverError && (
                 <Alert variant="destructive">
                   <AlertTriangle className="h-4 w-4" />

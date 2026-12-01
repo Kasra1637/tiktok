@@ -1212,3 +1212,16 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   rows and drive the delete warning, which reads used_in
   directly. Two smoke pins hold the count-only reading on both
   pages.
+- "Generating video" busy wording (Nov 30 2026, Kasra's order):
+  the HookSnap render CTA's busy face reads "Generating video"
+  — it renders the video, and the wait he sat through said
+  "Generating hook". The Play icon stands in both faces, as it
+  already did. The line-writing button's "Writing the hook"
+  busy face is a different seat and stands.
+- The cover words stand in Export Ready (Nov 30 2026, Kasra's
+  fault report): the Export ready card carries a "Cover text"
+  line under its download row naming what the cover button
+  will paint — the same resolved text the cover build uses
+  (the kit's cover first, else the project's own). With none
+  standing the line says the cover downloads as the plain
+  frame. Display only; the kit section below owns the copy.

@@ -16934,6 +16934,48 @@ async function runHookCtaChecks() {
     );
   });
 
+  await check("the HookSnap render button reads Generating video with its play icon while a render runs (Nov 30 2026)", async (ctx) => {
+    // Kasra's order (Nov 30 2026): he waited on a HookSnap
+    // generation whose button said "Generating hook" and ordered
+    // the CTA's busy text to say "Generating video" — the button
+    // renders the video, and the play icon it carries at rest
+    // stands in the busy face too.
+    let release = null;
+    const face = [{ asset_id: "a1", kind: "character_reference", label: "Founder face" }];
+    await inHookCta(
+      ctx,
+      {
+        createHookCtaProject: async () =>
+          hookRow({ id: "hook-cta-1", hook_line: HOOK, assets: face }),
+        getGenerations: async () => ({ generations: [] }),
+        generateHookCta: () =>
+          new Promise((resolve) => {
+            release = () => resolve({ ...SEGMENT, id: "gen-hook-1", status: "submitted" });
+          }),
+      },
+      "",
+      async () => {
+        const button = ctx.container.querySelector('[data-testid="hook-render-generate"]');
+        if (!button) throw new Error("the render button did not render");
+        if (!button.querySelector("svg.lucide-play")) {
+          throw new Error("the render button carries no play icon at rest");
+        }
+        await clickEl(ctx, button);
+        if (!button.textContent.includes("Generating video")) {
+          throw new Error(`the busy render button reads "${button.textContent}", expected Generating video`);
+        }
+        if (button.textContent.includes("Generating hook")) {
+          throw new Error("the busy render button still says Generating hook");
+        }
+        if (!button.querySelector("svg.lucide-play")) {
+          throw new Error("the busy render button lost its play icon");
+        }
+        await act(async () => { release(); });
+        await act(async () => {});
+      }
+    );
+  });
+
   await check("the HookSnap post kit section never renders — it is off the page entirely (Nov 28 2026)", async (ctx) => {
     // This pin used to walk the section's whole life: ADR 0353's
     // caption preview before the finish, then Kasra's same-day
@@ -27146,7 +27188,7 @@ async function runDemoCtaChecks() {
   // build seeks the finished video the card holds — in the harness
   // those seeks land on the seek timeout, so the poll below allows
   // for them.
-  const driveCoverExport = async (ctx, saveRow) => {
+  const driveCoverExport = async (ctx, saveRow, inspect) => {
     const clip = installLoadedClipStubs({ width: 1080, height: 1920 });
     const encoder = load("demoCta/exportTikTok.js");
     const originalEncode = encoder.exportTikTok;
@@ -27213,6 +27255,7 @@ async function runDemoCtaChecks() {
         if (!coverButton) {
           throw new Error("no Download cover button stands in the Export ready card");
         }
+        if (inspect) await inspect(ctx);
         // Only words painted from this click count: the preview
         // loop paints through the same recording context.
         fills.length = 0;
@@ -27277,6 +27320,85 @@ async function runDemoCtaChecks() {
       if (fills.some((t) => t.trim().length > 0)) {
         throw new Error(`words were painted on a cover that has no cover text (fillText saw: ${fills.join(" | ")})`);
       }
+    }
+  );
+
+  // The cover words stand in the card (Kasra's fault report,
+  // Nov 30 2026): Download cover painted the project's cover
+  // text, but the words themselves stood nowhere at the export
+  // seat — he looked for them and could not find them. The card
+  // now names what the button will paint, resolved exactly as
+  // the cover build resolves it, and says so plainly when no
+  // cover text stands.
+  await check("the cover text line stands in the Export ready card with the download row (Nov 30 2026)", async () => {
+    const src = fs.readFileSync(
+      path.join(__dirname, "..", "src", "demoCta", "DemoCtaEditor.jsx"),
+      "utf8"
+    );
+    const cardAt = src.indexOf('title="Export ready"');
+    if (cardAt === -1) throw new Error("no Export ready card in the editor");
+    const card = src.slice(cardAt);
+    const coverButtonAt = card.indexOf('data-testid="download-cover"');
+    const lineAt = card.indexOf('data-testid="export-cover-text"');
+    if (lineAt === -1) {
+      throw new Error("no cover text line stands in the Export ready card");
+    }
+    if (coverButtonAt === -1 || lineAt < coverButtonAt) {
+      throw new Error("the cover text line does not stand with the card's download row");
+    }
+    if (!card.slice(lineAt, lineAt + 700).includes("Cover text")) {
+      throw new Error("the cover text line does not carry its Cover text label");
+    }
+  });
+
+  await check(
+    "the Export ready card shows the cover text Download cover will paint (Nov 30 2026)",
+    async (ctx) => {
+      await driveCoverExport(
+        ctx,
+        {
+          id: "cover-line-export",
+          post_kit: {
+            caption: "That unnamed feeling fading fast, do you chase it too?",
+            hashtags: ["#alexithymia", "#emotions", "#journaling", "#mentalhealth", "#selfawareness"],
+            cover_text: "Trying to sleep, thoughts racing",
+          },
+        },
+        async () => {
+          const line = ctx.container.querySelector('[data-testid="export-cover-text"]');
+          if (!line) {
+            throw new Error("no cover text line stands in the Export ready card");
+          }
+          if (!line.textContent.includes("Cover text")) {
+            throw new Error(`the cover line carries no label: ${line.textContent}`);
+          }
+          if (!line.textContent.includes("Trying to sleep, thoughts racing")) {
+            throw new Error(`the cover line does not show the words Download cover paints: ${line.textContent}`);
+          }
+          const coverButton = ctx.container.querySelector('[data-testid="download-cover"]');
+          if (!(coverButton.compareDocumentPosition(line) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
+            throw new Error("the cover line does not stand with the download row");
+          }
+        }
+      );
+    }
+  );
+
+  await check(
+    "with no cover text standing, the Export ready card says the cover is the plain frame (Nov 30 2026)",
+    async (ctx) => {
+      await driveCoverExport(ctx, { id: "plain-line-export" }, async () => {
+        const line = ctx.container.querySelector('[data-testid="export-cover-text"]');
+        if (!line) {
+          throw new Error("no cover text line stands in the Export ready card");
+        }
+        if (!line.textContent.includes("No cover text")) {
+          throw new Error(`the cover line does not say no cover text stands: ${line.textContent}`);
+        }
+        if (!line.textContent.includes("plain frame")) {
+          throw new Error(`the cover line does not carry the plain-frame truth: ${line.textContent}`);
+        }
+      });
     }
   );
 
