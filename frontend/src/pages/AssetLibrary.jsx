@@ -286,7 +286,7 @@ function AssetRow({
               ) : null}
             </FactList>
           )}
-          <UsageHistory uses={uses} />
+          <UsageHistory uses={uses} embedded={embedded} />
         </div>
         <div className="flex shrink-0 gap-1">
           {attachable && asset.kind === "character_reference" && !attached && !slotHeldByAnother && (
@@ -496,13 +496,20 @@ function AssetSearchList({ assets, query, onQueryChange, renderRow }) {
  * wrapped to three lines and the project name out-shouted the asset it
  * described. The names still drive the delete warning (which reads `used_in`
  * directly), so nothing is lost by rendering them inline and truncating.
+ *
+ * In the presenter photo section (the embedded usage, HookSnap and Create
+ * alike) the line keeps only the count (Kasra's order, Nov 30 2026): each
+ * name is a project's whole hook line, so a photo used in dozens of
+ * projects ran off the row and was cut mid-word. The count is the fact
+ * that section needs; the names stand on the Assets page's rows, whose
+ * list has the room, and in the delete warning everywhere.
  */
-function UsageHistory({ uses }) {
+function UsageHistory({ uses, embedded = false }) {
   // No zero-state line: the absence of a "Used in" line already says unused.
   if (!uses.length) {
     return null;
   }
-  const names = uses.map((u) => u.name).filter(Boolean);
+  const names = embedded ? [] : uses.map((u) => u.name).filter(Boolean);
   return (
     <p className="mt-0.5 truncate text-sm text-muted-foreground">
       Used in {uses.length} project{uses.length === 1 ? "" : "s"}

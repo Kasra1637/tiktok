@@ -1201,3 +1201,14 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   reason, and an empty selection is refused whole. A partial
   failure keeps the failed cards standing and names the count
   and the reasons above the list.
+- Presenter usage line shortened (Nov 30 2026, Kasra's order,
+  shorten-or-remove delegated): in the presenter photo section
+  (the embedded AssetLibrary usage, HookSnap and Create alike)
+  the line under the photo's uploaded date now reads as the
+  count alone — "Used in N projects" — because each name it
+  appended is a project's whole hook line, so a much-used photo
+  ran off the row and was cut mid-word. The count is the fact
+  the section needs; the names still stand on the Assets page's
+  rows and drive the delete warning, which reads used_in
+  directly. Two smoke pins hold the count-only reading on both
+  pages.

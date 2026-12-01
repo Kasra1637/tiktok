@@ -2607,6 +2607,53 @@ async function main() {
     }
   });
 
+  await check("Create's presenter photo usage line reads as a count only, no project names (Nov 30 2026)", async (ctx) => {
+    // The same shared row as HookSnap's presenter section (see
+    // the Hook + CTA pin of the same date): the usage line under
+    // the photo's uploaded date keeps the count and drops the
+    // project names, so it can never run off the row again.
+    global.__SMOKE_PARAMS = "?project=p1";
+    try {
+      await withApi(
+        {
+          getStudioProject: async () => ({ ...BASE_PROJECT, assets: [] }),
+          updateStudioProject: async () => ({ ...BASE_PROJECT, assets: [] }),
+          createStudioProject: async () => ({ ...BASE_PROJECT, assets: [] }),
+          getAssets: async () => ({
+            assets: [
+              {
+                id: "a9", kind: "character_reference", status: "active",
+                rights_confirmed: true, label: "Founder photo",
+                media_url: "https://cdn.example/founder.jpg",
+                created_at: new Date().toISOString(),
+                used_in: [
+                  { name: "Zebra alpha hook line" },
+                  { name: "Zebra beta hook line" },
+                  { name: "Zebra gamma hook line" },
+                ],
+              },
+            ],
+          }),
+        },
+        async () => {
+          await mount(CreateVideo, {})(ctx);
+          await openTemplateStep(ctx);
+          await act(async () => {});
+          const section = ctx.container.querySelector('[data-testid="template-photo"]');
+          if (!section) throw new Error("the presenter photo section never rendered");
+          if (!section.textContent.includes("Used in 3 projects")) {
+            throw new Error("the presenter photo does not state how many projects use it");
+          }
+          if (section.textContent.includes("Zebra")) {
+            throw new Error("the usage line still names the projects in Create's presenter section");
+          }
+        }
+      );
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
   await check("Create's presenter photo stands flat and its Remove shows on the first click", async (ctx) => {
     // The scope extension (Kasra's order, Nov 28 2026 — "I need
     // it to be also on create"): the presenter photo is ONE
@@ -18471,6 +18518,48 @@ async function runHookCtaChecks() {
         await act(async () => {});
         if (!panel.textContent.includes("Attached")) {
           throw new Error("the photo does not read as Attached after re-attaching in place");
+        }
+      }
+    );
+  });
+
+  await check("the presenter photo's usage line reads as a count only, no project names (Nov 30 2026)", async (ctx) => {
+    // Kasra's live report (Nov 30 2026): under the presenter
+    // photo's uploaded date stood a line naming every project
+    // the photo is used in — each name a full hook line — so
+    // with dozens of uses it ran off the row and was cut
+    // mid-word ("37 project…"). His call, delegated: the count
+    // is the fact worth keeping in this section, so the line
+    // keeps the count and drops the names. The names are not
+    // lost — the delete warning reads used_in directly.
+    const faceAsset = {
+      id: "face-1", kind: "character_reference", status: "active",
+      rights_confirmed: true, label: "Founder face", name: "face.png",
+      brand_profile_id: "p1",
+      created_at: new Date().toISOString(),
+      used_in: [
+        { name: "Zebra alpha hook line" },
+        { name: "Zebra beta hook line" },
+        { name: "Zebra gamma hook line" },
+      ],
+    };
+    const attachedRow = [{ asset_id: "face-1", kind: "character_reference", label: "Founder face" }];
+    await inHookCta(
+      ctx,
+      {
+        getStudioProject: async () => hookRow({ id: "hook-cta-1", hook_line: HOOK, assets: attachedRow }),
+        getAssets: async () => ({ assets: [faceAsset] }),
+        getGenerations: async () => ({ generations: [] }),
+      },
+      "?project=hook-cta-1",
+      async () => {
+        const panel = ctx.container.querySelector('[data-testid="template-photo"]');
+        if (!panel) throw new Error("the presenter photo section did not render");
+        if (!panel.textContent.includes("Used in 3 projects")) {
+          throw new Error("the presenter photo does not state how many projects use it");
+        }
+        if (panel.textContent.includes("Zebra")) {
+          throw new Error("the usage line still names the projects in the presenter section");
         }
       }
     );
