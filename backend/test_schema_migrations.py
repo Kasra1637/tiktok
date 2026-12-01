@@ -354,7 +354,12 @@ class TestMigrationConvergence:
         async def main():
             import schema
 
-            assert schema.MIGRATION_STEPS[-1][0] == 16
+            # By number, not by last place: the Location pick's
+            # step 17 landed after this test was written (Nov 30
+            # 2026), and the step's own number and name are what
+            # this pin holds.
+            steps = {v: n for v, n, _fn in schema.MIGRATION_STEPS}
+            assert steps[14] == "generation wardrobe"
 
             db_path = tmp_path / "generation-wardrobe.db"
             await _apply(api, db_path)
@@ -386,8 +391,13 @@ class TestMigrationConvergence:
         async def main():
             import schema
 
-            assert schema.MIGRATION_STEPS[-1][0] == 16
-            assert schema.MIGRATION_STEPS[-1][1] == "project hook moment"
+            # By number, not by last place: the Location pick's
+            # step 17 landed after this test was written (Nov 30
+            # 2026), and the steps' own numbers and names are
+            # what this pin holds.
+            steps = {v: n for v, n, _fn in schema.MIGRATION_STEPS}
+            assert steps[15] == "project hook alternates"
+            assert steps[16] == "project hook moment"
 
             db_path = tmp_path / "project-hook-alternates.db"
             await _apply(api, db_path)

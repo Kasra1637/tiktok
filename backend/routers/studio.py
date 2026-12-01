@@ -331,6 +331,13 @@ def _public_project(row: dict, brand_name: str = "") -> dict:
     # to the first standing moment lives at generation, where the
     # profile is in hand.
     out["hook_moment"] = out.get("hook_moment") or ""
+    # The HookSnap Location pick (Nov 30 2026) reads back exactly
+    # as stored, like the moment beside it: "App chooses" is a
+    # real pick on this one toggle (Kasra's deliberate exception
+    # to the Nov 28 2026 removal), so no heal touches it — the
+    # resolution to a place lives at generation, where the
+    # profile and the picked Moment are in hand.
+    out["hook_location_pick"] = out.get("hook_location_pick") or ""
     out["hook_seconds"] = int(out.get("hook_seconds") or 0)
     out["strategy_version"] = int(out.get("strategy_version") or 0)
     # Which script the strategy was built from, and whether the script has moved
@@ -1363,6 +1370,20 @@ async def update_studio_project(
             if moment not in ai_service.profile_moment_options(profile or {}):
                 moment = ""
         updates["hook_moment"] = moment or None
+
+    if "hook_location_pick" in updates:
+        # The HookSnap Location pick (Kasra's orders, Nov 30
+        # 2026): "App chooses" or a manual place name, stored
+        # verbatim like the moment beside it — there is no
+        # membership to prove (a place is not one of the
+        # profile's recorded lines; the offered lists are the
+        # page's constraint, not a trust boundary, the direction
+        # endpoints' own rule). An empty value clears. The pick
+        # never enters the location mirror below: it is not a
+        # place edit, and the resolved place it yields is
+        # written at hook generation and rebound at submit.
+        pick = " ".join(str(updates["hook_location_pick"] or "").split()).strip()
+        updates["hook_location_pick"] = pick or None
 
     if "hook_line" in updates:
         # The HookSnap runner-ups ride the hook line's own save

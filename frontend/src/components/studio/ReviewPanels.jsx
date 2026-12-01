@@ -71,6 +71,13 @@ export function DirectionSelect({
   value,
   onPick,
   options,
+  // Per-option label overrides (HookSnap's Location, Nov 30
+  // 2026): the picked place's label carries the Moment's
+  // qualifier ("Balcony chair at night"), a composition the
+  // 25-character direction trim must not cut. Only the picked
+  // option's label is ever overridden; hosts that pass nothing
+  // render exactly as before.
+  optionLabels = null,
   placeholder,
   disabled,
   // Fresh-list generation for this field alone. When provided, the
@@ -169,10 +176,10 @@ export function DirectionSelect({
       {asSlider && options ? (
         <div data-testid={testId} data-value={value || ""}>
           <PickSlider
-            options={shown.map((option) => ({ value: option, label: directionButtonLabel(option) }))}
+            options={shown.map((option) => ({ value: option, label: optionLabels?.[option] ?? directionButtonLabel(option) }))}
             current={value || ""}
             restValue={shown[0]}
-            restLabel={value ? directionButtonLabel(value) : undefined}
+            restLabel={value ? (optionLabels?.[value] ?? directionButtonLabel(value)) : undefined}
             onChange={onPick}
             disabled={disabled}
             testId={`${testId}-slider`}
@@ -240,6 +247,48 @@ export function profileMomentOptions(profile) {
     }
   }
   return options.slice(0, 4);
+}
+
+/**
+ * The Location–Moment sync's label half (Kasra's orders, Nov 30
+ * 2026): the mirror of `moment_location_qualifier` /
+ * `qualify_location` in ai_service.py. The picked Moment's own
+ * time/situation phrase rides on the picked place's label —
+ * "Balcony chair" under "In bed at night…" reads "Balcony chair
+ * at night" — so the label the founder sees is the resolved
+ * location the render states. A moment with no clear
+ * time/situation leaves the place plain. The backend resolver
+ * computes the same composition for generation and the render;
+ * this mirror exists so the page can show it before either runs.
+ */
+const MOMENT_QUALIFIER_PATTERNS = [
+  [/\bat night\b/, "at night"],
+  [/\btonight\b/, "tonight"],
+  [/\bin the morning\b/, "in the morning"],
+  [/\bmorning\b/, "in the morning"],
+  [/\bin the evening\b/, "in the evening"],
+  [/\bevening\b/, "in the evening"],
+  [/\bafternoon\b/, "in the afternoon"],
+  [/\bat midnight\b/, "at midnight"],
+  [/\bat lunch\b/, "at lunch"],
+  [/\bafter (?:lunch|dinner|breakfast|work|school)\b/, null],
+  [/\bbefore (?:bed|sleep|work|school|lunch|dinner|breakfast)\b/, null],
+];
+export function momentLocationQualifier(moment) {
+  const text = String(moment || "").split(/\s+/).join(" ").trim().toLowerCase();
+  if (!text) return "";
+  for (const [pattern, phrase] of MOMENT_QUALIFIER_PATTERNS) {
+    const match = text.match(pattern);
+    if (match) return phrase !== null ? phrase : match[0];
+  }
+  return "";
+}
+export function qualifyLocationLabel(place, moment) {
+  const text = String(place || "").split(/\s+/).join(" ").trim();
+  if (!text) return "";
+  const qualifier = momentLocationQualifier(moment);
+  if (!qualifier || text.toLowerCase().includes(qualifier)) return text;
+  return `${text} ${qualifier}`;
 }
 
 /**

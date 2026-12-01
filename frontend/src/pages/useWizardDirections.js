@@ -20,7 +20,7 @@ import { api, getErrorMessage } from "../lib/api";
  * saved tone or voice on an existing project still rides into plan and
  * strategy generation untouched.
  */
-export function useWizardDirections({ profileId, project, angle, dispatchDraft, cameraSetup = "" }) {
+export function useWizardDirections({ profileId, project, angle, dispatchDraft, cameraSetup = "", onLocationPick = null, wardrobeLocationRef = null, locationPickRef = null }) {
   const [directionOptions, setDirectionOptions] = useState(null);
   // Whether the options read for the current profile has settled —
   // landed OR failed (ADR 0356). HookSnap's section cascade reads
@@ -135,6 +135,14 @@ export function useWizardDirections({ profileId, project, angle, dispatchDraft, 
     const next = { ...dirSel, [field]: value };
     setDirSel(next);
     if (field === "location") {
+      // HookSnap's Location pick rides its own draft field
+      // (hook_location_pick, Nov 30 2026): the host passes its
+      // own pick path, and the shared location-field dispatch
+      // below is Create's alone.
+      if (onLocationPick) {
+        onLocationPick(value);
+        return;
+      }
       dispatchDraft({ type: "edit-field", field: "location", value, omitDefault: true });
       return;
     }
@@ -158,8 +166,10 @@ export function useWizardDirections({ profileId, project, angle, dispatchDraft, 
         // Wardrobe reads the location (Kasra's order, Nov 29 2026):
         // its fresh options are grounded in the current place pick,
         // so an outdoor place never earns sleepwear. No other field
-        // sends it.
-        location: field === "wardrobe" ? dirSel.location || "" : "",
+        // sends it. HookSnap passes its RESOLVED location through
+        // the ref (Nov 30 2026): the derived or Moment-qualified
+        // place the render will show, not the raw pick.
+        location: field === "wardrobe" ? (wardrobeLocationRef?.current || dirSel.location || "") : "",
       });
       const fresh = (data?.options || []).filter(Boolean);
       if (fresh.length > 0) {
@@ -181,22 +191,35 @@ export function useWizardDirections({ profileId, project, angle, dispatchDraft, 
             // pick is never destroyed. Every other field keeps
             // the standing merge below: the current pick placed
             // first, the pick itself unmoved.
-            const standing = fresh.slice(0, 4);
+            // HookSnap's Location (the onLocationPick host) seats
+            // one fewer real option (Nov 30 2026): its slider
+            // always stands on four stops with "App chooses"
+            // first, so the takeover budget is three real options
+            // — the fresh set's head, with the old pick still
+            // holding the last real seat when the set does not
+            // carry it.
+            const seatBudget = field === "location" && onLocationPick ? 3 : 4;
+            const standing = fresh.slice(0, seatBudget);
             const merged = pick && !standing.includes(pick)
-              ? [...standing.slice(0, 3), pick]
+              ? [...standing.slice(0, seatBudget - 1), pick]
               : standing;
             return { ...previous, [field]: merged };
           }
           const merged = pick && !fresh.includes(pick) ? [pick, ...fresh] : [...fresh];
           return { ...previous, [field]: merged };
         });
-        if ((field === "location" || field === "wardrobe") && directionOptions) {
+        const appChoosesStands =
+          field === "location" && Boolean(onLocationPick) &&
+          locationPickRef?.current === "App chooses";
+        if ((field === "location" || field === "wardrobe") && directionOptions && !appChoosesStands) {
           // The pick moves to the first fresh option through
           // the manual pick's own path (pickScenePart → the
           // draft's edit-field), so it autosaves exactly as a
           // tap or drag would; the guard keeps the derivation
           // above from restoring the saved text's pick before
-          // that save lands.
+          // that save lands. HookSnap's "App chooses" is the
+          // one exception: refreshing the offered places must
+          // not turn the app's choice into a manual pick.
           pickScenePart(field)(fresh[0]);
           refreshPickRef.current = { projectId: project?.id, field, value: fresh[0] };
         }

@@ -1262,3 +1262,23 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   primes the glow/grow pair without firing it and stands bare at
   first paint, like HookSnap's sections; only a step change
   after the settle reveals.
+- Location gains "App chooses" and syncs to the Moment (Nov 30
+  2026, Kasra's orders): HookSnap's Location stands on exactly
+  four stops with "App chooses" first — a deliberate
+  Location-only exception to the App's choice removal; Create's
+  Location gets no such stop. The pick rides the project as
+  `hook_location_pick` (migration step 17), stored verbatim like
+  the Moment pick, and rests on "App chooses". Under it the
+  place derives from the picked Moment: at hook generation the
+  hook call's own place (split to its bare place) wins, with a
+  deterministic derivation over the profile's offered locations
+  as the standing fallback; at submit the frozen derived place
+  stands while its Moment stands, and a Moment change
+  re-qualifies it. A manual pick is qualified by the Moment's
+  own time/situation phrase in the scene, the stored location
+  and the slider's label alike ("Balcony chair" under a night
+  Moment reads "Balcony chair at night"); a Moment carrying no
+  such phrase leaves the place plain. A Location refresh under
+  "App chooses" refreshes the offered places without moving the
+  pick; under a manual pick the takeover stands at a
+  three-real-seat budget.

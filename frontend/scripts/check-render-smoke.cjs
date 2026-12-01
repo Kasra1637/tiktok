@@ -17595,8 +17595,12 @@ async function runHookCtaChecks() {
         // are the stops, and New options stands beside the label.
         // The Moment stops are the profile's own usage moments,
         // whole situation lines — never shortened labels.
+        // Location's four stops now lead with "App chooses"
+        // (Kasra's order, Nov 30 2026 — the Location-only
+        // exception to the App's choice removal): the sentinel
+        // plus the first three offered places, four in total.
         for (const [testId, names] of [
-          ["hook-cta-location-direction", ["Location one", "Location two", "Location three", "Location four"]],
+          ["hook-cta-location-direction", ["App chooses", "Location one", "Location two", "Location three"]],
           ["hook-cta-moment", MOMENTS],
           ["hook-cta-wardrobe", ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"]],
         ]) {
@@ -17608,6 +17612,11 @@ async function runHookCtaChecks() {
           if (JSON.stringify(stopValues) !== JSON.stringify(names)) {
             throw new Error(`the ${testId} slider's stops are ${JSON.stringify(stopValues)}, not the four standing picks (Nov 27 2026)`);
           }
+        }
+        const freshLocationGroup = card.querySelector('[data-testid="hook-cta-location-direction"]');
+        const freshLocationValue = card.querySelector('[data-testid="hook-cta-location-direction-slider-value"]');
+        if (freshLocationGroup.getAttribute("data-value") !== "App chooses" || freshLocationValue?.textContent.trim() !== "App chooses") {
+          throw new Error("a fresh HookSnap draft does not rest on App chooses");
         }
         if (!card.querySelector('[data-testid="hook-cta-location-refresh"]')) {
           throw new Error("the Location New options link is gone from beside its label");
@@ -17670,17 +17679,77 @@ async function runHookCtaChecks() {
           throw new Error("after New options Location fell back to the old pill buttons");
         }
         const freshValues = [...locGroup.querySelectorAll("button[data-value]")].map((b) => b.dataset.value);
-        if (JSON.stringify(freshValues) !== JSON.stringify(FRESH_LOCATIONS)) {
-          throw new Error(`after New options Location's stops are ${JSON.stringify(freshValues)}, not the refreshed set standing as stops`);
+        // The refreshed set stands as stops under the same
+        // four-stop rule, "App chooses" still first (Nov 30
+        // 2026): the sentinel is never a generated option, so
+        // the fresh set's first three stand beside it and the
+        // fourth waits behind the standing last-seat rule.
+        if (JSON.stringify(freshValues) !== JSON.stringify(["App chooses", ...FRESH_LOCATIONS.slice(0, 3)])) {
+          throw new Error(`after New options Location's stops are ${JSON.stringify(freshValues)}, not the refreshed set standing as stops behind App chooses`);
         }
-        await pickPairButton(ctx, "hook-cta-location-direction", "Fresh place four");
+        const refreshedLocationValue = locGroup.querySelector('[data-testid="hook-cta-location-direction-slider-value"]');
+        if (locGroup.getAttribute("data-value") !== "App chooses" || refreshedLocationValue?.textContent.trim() !== "App chooses") {
+          throw new Error("Location New options turned App chooses into a manual pick");
+        }
+        await pickPairButton(ctx, "hook-cta-location-direction", "Fresh place three");
         await act(async () => {});
         const locAfter = card.querySelector('[data-testid="hook-cta-location-direction"]');
-        if (locAfter.getAttribute("data-value") !== "Fresh place four") {
+        if (locAfter.getAttribute("data-value") !== "Fresh place three") {
           throw new Error("picking from the refreshed stops did not apply on the slider group");
         }
       }
     );
+  await check("HookSnap's manual Location pick wears the Moment's qualifier on its slider face (Nov 30 2026)", async (ctx) => {
+    // Kasra's example, verbatim: the Moment "In bed at night
+    // and can't name what I felt" over a Balcony chair pick
+    // reads "Balcony chair at night" — the label the founder
+    // sees is the resolved location the backend stores and
+    // the render states, while the pick's own value stays the
+    // bare place and the stops stay the sentinel plus the
+    // first three offered places.
+    const NIGHT_MOMENT = "In bed at night and can't name what I felt";
+    let row = blankRow({
+      id: "hook-cta-1",
+      hook_moment: NIGHT_MOMENT,
+      hook_location_pick: "Balcony chair",
+      visual_direction: "Wardrobe one",
+    });
+    await inHookCta(
+      ctx,
+      {
+        createHookCtaProject: async () => row,
+        getAppProfile: async () => ({ ...PROFILE, usage_moments: [NIGHT_MOMENT, "Waking up with a tight chest"] }),
+        updateStudioProject: async (_id, patch) => {
+          row = { ...row, ...patch };
+          return row;
+        },
+        getDirectionOptions: async () => ({
+          group: "default",
+          location: ["Balcony chair", "Location two", "Location three", "Location four"],
+          wardrobe: ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"],
+          setting: [], lighting: [], voice: [], tone: [],
+        }),
+        getGenerations: async () => ({ generations: [] }),
+      },
+      "",
+      async () => {
+        const group = ctx.container.querySelector('[data-testid="hook-cta-location-direction"]');
+        if (!group) throw new Error("the Location group did not render");
+        if (group.getAttribute("data-value") !== "Balcony chair") {
+          throw new Error(`the Location pick stands at "${group.getAttribute("data-value")}", not the stored "Balcony chair"`);
+        }
+        const stops = [...group.querySelectorAll("button[data-value]")].map((b) => b.dataset.value);
+        if (JSON.stringify(stops) !== JSON.stringify(["App chooses", "Balcony chair", "Location two", "Location three"])) {
+          throw new Error(`Location's stops are ${JSON.stringify(stops)}, not App chooses plus the first three places`);
+        }
+        const value = group.querySelector('[data-testid="hook-cta-location-direction-slider-value"]');
+        if (!value || value.textContent.trim() !== "Balcony chair at night") {
+          throw new Error(`the Location slider names "${value?.textContent.trim()}", not "Balcony chair at night"`);
+        }
+      }
+    );
+  });
+
     // Create wears the same sliders (Nov 27 2026, the unified
     // toggle spread app-wide): Camera setup, Voice, Location and
     // Wardrobe all stand as the one groove slider in its
@@ -17711,6 +17780,15 @@ async function runHookCtaChecks() {
         if (!section.querySelector('[data-testid="voice-mode-slider"]')) {
           throw new Error("Create's Voice group does not wear the unified slider");
         }
+        // Create's Location carries NO "App chooses" stop —
+        // the sentinel is HookSnap-only, the Location-only
+        // exception Kasra ordered Nov 30 2026 (Create has no
+        // Moment for a place to derive from).
+        const createLocGroup = section.querySelector('[data-testid="review-location-direction"]');
+        const createLocStops = [...createLocGroup.querySelectorAll("button[data-value]")].map((b) => b.dataset.value);
+        if (createLocStops.includes("App chooses")) {
+          throw new Error("Create's Location carries the App chooses stop — it is HookSnap-only (Nov 30 2026)");
+        }
         await pickPairButton(ctx, "camera-setup", "fixed");
         await act(async () => {});
         const camGroup = section.querySelector('[data-testid="camera-setup"]');
@@ -17733,7 +17811,14 @@ async function runHookCtaChecks() {
     // uses), and the old pick survives on the LAST stop,
     // displacing the fourth fresh option — the standing
     // last-seat rule, never a five-stop shape, so the founder's
-    // pick is one drag away and never destroyed. Wardrobe took
+    // pick is one drag away and never destroyed.
+    // Nov 30 2026 (later, Kasra's "App chooses" order): HookSnap's
+    // Location slider stands on four stops TOTAL with the
+    // "App chooses" sentinel first, so the takeover budget is
+    // three real seats — the stops read sentinel, the fresh set's
+    // first two, and the old pick on the last seat — and the pick
+    // move autosaves on the pick's own field (hook_location_pick),
+    // never the location column. Wardrobe took
     // over the same way later that day (Kasra's report: its
     // first option still showed the old outfit after a refresh)
     // — pinned at this check's end.
@@ -17779,8 +17864,8 @@ async function runHookCtaChecks() {
           throw new Error("after New options the Location control is no longer the slider");
         }
         const stops = [...locGroup.querySelectorAll("button[data-value]")].map((b) => b.dataset.value);
-        if (JSON.stringify(stops) !== JSON.stringify(["Fresh place one", "Fresh place two", "Fresh place three", "Location two"])) {
-          throw new Error(`after New options Location's stops are ${JSON.stringify(stops)}, not the fresh set with the old pick on the last seat`);
+        if (JSON.stringify(stops) !== JSON.stringify(["App chooses", "Fresh place one", "Fresh place two", "Location two"])) {
+          throw new Error(`after New options Location's stops are ${JSON.stringify(stops)}, not App chooses first, the fresh head, and the old pick on the last seat`);
         }
         if (locGroup.getAttribute("data-value") !== "Fresh place one") {
           throw new Error(`after New options the Location pick is "${locGroup.getAttribute("data-value")}", not the first fresh option`);
@@ -17790,14 +17875,16 @@ async function runHookCtaChecks() {
           throw new Error("the Location slider does not name the first fresh option under its track");
         }
         const knob = locGroup.querySelector('[data-testid="hook-cta-location-direction-slider-knob"]');
-        if (!knob || knob.getAttribute("aria-valuenow") !== "0") {
+        // The first fresh option is the SECOND stop now —
+        // "App chooses" stands first (Nov 30 2026).
+        if (!knob || knob.getAttribute("aria-valuenow") !== "1") {
           throw new Error("the Location knob does not rest on the first fresh option");
         }
         // The pick move autosaves through the pick-change path,
         // and the pick survives the autosave settling.
         await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
-        if (!patches.some((patch) => patch.location === "Fresh place one")) {
-          throw new Error(`the refresh's pick move saved ${JSON.stringify(patches)}, never location "Fresh place one"`);
+        if (!patches.some((patch) => patch.hook_location_pick === "Fresh place one")) {
+          throw new Error(`the refresh's pick move saved ${JSON.stringify(patches)}, never hook_location_pick "Fresh place one"`);
         }
         if (locGroup.getAttribute("data-value") !== "Fresh place one") {
           throw new Error("the refresh's pick did not survive the autosave settling");
@@ -17846,6 +17933,11 @@ async function runHookCtaChecks() {
     // returned, and the pick still moves to the first of them —
     // staying on the old pick is what made the refresh look
     // broken in the first place.
+    // Nov 30 2026 (later, Kasra's "App chooses" order): the
+    // slider's four-stop budget seats the sentinel first, so the
+    // fresh set stands in its returned order behind it and the
+    // fourth fresh option waits behind the budget; the pick move
+    // autosaves on hook_location_pick, the pick's own field.
     const LOCATIONS = ["Location one", "Location two", "Location three", "Location four"];
     const WARDROBES = ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"];
     const MOMENTS = ["Trying to sleep while thoughts race", "On the train home after a long shift", "At the desk, overwhelmed by the inbox", "Waking up with a tight chest"];
@@ -17883,15 +17975,15 @@ async function runHookCtaChecks() {
         await clickEl(ctx, card.querySelector('[data-testid="hook-cta-location-refresh"]'));
         await act(async () => {});
         const stops = [...locGroup.querySelectorAll("button[data-value]")].map((b) => b.dataset.value);
-        if (JSON.stringify(stops) !== JSON.stringify(FRESH_LOCATIONS)) {
-          throw new Error(`after New options Location's stops are ${JSON.stringify(stops)}, not the fresh four as returned`);
+        if (JSON.stringify(stops) !== JSON.stringify(["App chooses", ...FRESH_LOCATIONS.slice(0, 3)])) {
+          throw new Error(`after New options Location's stops are ${JSON.stringify(stops)}, not App chooses plus the fresh set's first three`);
         }
         if (locGroup.getAttribute("data-value") !== "Fresh place one") {
           throw new Error(`after New options the Location pick is "${locGroup.getAttribute("data-value")}", not the first fresh option`);
         }
         await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
-        if (!patches.some((patch) => patch.location === "Fresh place one")) {
-          throw new Error(`the refresh's pick move saved ${JSON.stringify(patches)}, never location "Fresh place one"`);
+        if (!patches.some((patch) => patch.hook_location_pick === "Fresh place one")) {
+          throw new Error(`the refresh's pick move saved ${JSON.stringify(patches)}, never hook_location_pick "Fresh place one"`);
         }
       }
     );
@@ -18051,6 +18143,256 @@ async function runHookCtaChecks() {
     }
   });
 
+  await check("HookSnap's Location rests on App chooses, and a refresh keeps it first and out of the avoid list (Nov 30 2026)", async (ctx) => {
+    // Kasra's order (Nov 30 2026): HookSnap's Location gains a
+    // first stop named exactly "App chooses" — a deliberate
+    // Location-only exception to the Nov 28 2026 App's-choice
+    // removal. It is the resting stop: a fresh project stands
+    // there, and a stored "App chooses" is a real pick that
+    // survives reads (no heal back to a place). A Location
+    // refresh keeps it first, never generates it, and never
+    // sends it in the avoid list — the offered places alone are
+    // what the refresh avoids.
+    const LOCATIONS = ["Location one", "Location two", "Location three", "Location four"];
+    const WARDROBES = ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"];
+    const MOMENTS = ["Trying to sleep while thoughts race", "On the train home after a long shift", "At the desk, overwhelmed by the inbox", "Waking up with a tight chest"];
+    const FRESH_LOCATIONS = ["Fresh place one", "Fresh place two", "Fresh place three", "Fresh place four"];
+    const refreshCalls = [];
+    const patches = [];
+    let row = blankRow({ id: "hook-cta-1" });
+    const stubs = {
+      getAppProfile: async () => ({ ...PROFILE, usage_moments: MOMENTS }),
+      updateStudioProject: async (_id, patch) => {
+        patches.push(patch);
+        row = { ...row, ...patch };
+        return row;
+      },
+      getDirectionOptions: async () => ({
+        group: "default",
+        location: LOCATIONS, wardrobe: WARDROBES,
+        setting: [], lighting: [], voice: [], tone: [],
+      }),
+      refreshDirectionOptions: async (_id, payload) => {
+        refreshCalls.push(payload);
+        return { options: FRESH_LOCATIONS };
+      },
+      getGenerations: async () => ({ generations: [] }),
+    };
+    await inHookCta(
+      ctx,
+      { ...stubs, createHookCtaProject: async () => row },
+      "",
+      async () => {
+        const card = ctx.container.querySelector('[data-testid="hook-cta-direction-card"]');
+        if (!card) throw new Error("the direction card did not render");
+        const locGroup = card.querySelector('[data-testid="hook-cta-location-direction"]');
+        if (!locGroup) throw new Error("the Location group did not render");
+        const stops = [...locGroup.querySelectorAll("button[data-value]")].map((b) => b.dataset.value);
+        if (JSON.stringify(stops) !== JSON.stringify(["App chooses", "Location one", "Location two", "Location three"])) {
+          throw new Error(`a fresh project's Location stops are ${JSON.stringify(stops)}, not App chooses first with the first three places`);
+        }
+        if (locGroup.getAttribute("data-value") !== "App chooses") {
+          throw new Error(`a fresh project's Location pick is "${locGroup.getAttribute("data-value")}", not the resting App chooses`);
+        }
+        const knob = locGroup.querySelector('[data-testid="hook-cta-location-direction-slider-knob"]');
+        if (!knob || knob.getAttribute("aria-valuenow") !== "0") {
+          throw new Error("the Location knob does not rest on App chooses, the first stop");
+        }
+        const value = locGroup.querySelector('[data-testid="hook-cta-location-direction-slider-value"]');
+        if (!value || value.textContent.trim() !== "App chooses") {
+          throw new Error("the Location slider does not name App chooses under its track on a fresh project");
+        }
+        const sentinel = locGroup.querySelector('button[data-value="App chooses"]');
+        if (!sentinel || sentinel.getAttribute("aria-pressed") !== "true") {
+          throw new Error("the App chooses stop does not stand picked on a fresh project");
+        }
+        await clickEl(ctx, card.querySelector('[data-testid="hook-cta-location-refresh"]'));
+        await act(async () => {});
+        const locationCall = refreshCalls.find((call) => call.field === "location");
+        if (!locationCall) throw new Error("the Location refresh never reached the endpoint");
+        if ((locationCall.avoid || []).includes("App chooses")) {
+          throw new Error(`the refresh's avoid list carries App chooses: ${JSON.stringify(locationCall.avoid)} — the sentinel is never a generated option and never avoided`);
+        }
+        const freshStops = [...locGroup.querySelectorAll("button[data-value]")].map((b) => b.dataset.value);
+        if (JSON.stringify(freshStops) !== JSON.stringify(["App chooses", "Fresh place one", "Fresh place two", "Fresh place three"])) {
+          throw new Error(`after New options Location's stops are ${JSON.stringify(freshStops)}, not App chooses first with the fresh head behind it`);
+        }
+        // While "App chooses" stands, the refresh renews the
+        // offered places but never converts the app's choice
+        // into a manual pick: the pick stays on the sentinel
+        // through the settling, and no save carries a location
+        // pick the founder never made.
+        await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
+        if (locGroup.getAttribute("data-value") !== "App chooses") {
+          throw new Error(`after New options the Location pick is "${locGroup.getAttribute("data-value")}" — the refresh converted App chooses into a manual pick`);
+        }
+        if (patches.some((patch) => "hook_location_pick" in patch)) {
+          throw new Error(`the refresh saved a location pick ${JSON.stringify(patches)} — App chooses must stand unsaved as a pick`);
+        }
+      }
+    );
+  });
+
+  await check("a stored App chooses stands as HookSnap's Location pick on read (Nov 30 2026)", async (ctx) => {
+    // A stored "App chooses" survives the read: it stands as
+    // the pick even over a location column that names a place —
+    // the pick field is what the toggle reads, and the sentinel
+    // is a real pick on this toggle, never healed away.
+    const LOCATIONS = ["Location one", "Location two", "Location three", "Location four"];
+    const WARDROBES = ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"];
+    const MOMENTS = ["Trying to sleep while thoughts race", "On the train home after a long shift", "At the desk, overwhelmed by the inbox", "Waking up with a tight chest"];
+    const storedRow = blankRow({ id: "hook-cta-1", hook_location_pick: "App chooses", location: "Location two" });
+    await inHookCta(
+      ctx,
+      {
+        createHookCtaProject: async () => storedRow,
+        getAppProfile: async () => ({ ...PROFILE, usage_moments: MOMENTS }),
+        getDirectionOptions: async () => ({
+          group: "default",
+          location: LOCATIONS, wardrobe: WARDROBES,
+          setting: [], lighting: [], voice: [], tone: [],
+        }),
+        getGenerations: async () => ({ generations: [] }),
+      },
+      "",
+      async () => {
+        const locGroup = ctx.container.querySelector('[data-testid="hook-cta-location-direction"]');
+        if (!locGroup) throw new Error("the Location group did not render for the stored pick");
+        if (locGroup.getAttribute("data-value") !== "App chooses") {
+          throw new Error(`a stored App chooses reads back as "${locGroup.getAttribute("data-value")}" — the sentinel was healed away`);
+        }
+        const sentinel = locGroup.querySelector('button[data-value="App chooses"]');
+        if (!sentinel || sentinel.getAttribute("aria-pressed") !== "true") {
+          throw new Error("the stored App chooses does not stand picked on its stop");
+        }
+        const value = locGroup.querySelector('[data-testid="hook-cta-location-direction-slider-value"]');
+        if (!value || value.textContent.trim() !== "App chooses") {
+          throw new Error("the Location slider does not name the stored App chooses under its track");
+        }
+      }
+    );
+  });
+
+  // Kasra's order (Nov 30 2026): a manual Location pick syncs
+  // to the picked Moment — the label carries the Moment's own
+  // time/situation qualifier (his example: the night bed
+  // moment + Balcony chair reads "Balcony chair at night"),
+  // whichever pick was made first. The stored pick stays the
+  // raw place; only the label composes. A Moment with no
+  // time/situation leaves the label plain. The two orders stand
+  // as two checks below: one mount per check, since a second
+  // mount of the same page inside one check reconciles into
+  // the first mount's draft instead of starting fresh.
+  const qualifierScenario = async (ctx, firstPick) => {
+    const LOCATIONS = ["Balcony chair", "Location two", "Location three", "Location four"];
+    const WARDROBES = ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"];
+    const PLAIN = "Waking up with a tight chest";
+    const NIGHT = "In bed at night and can't name what I felt";
+    const MOMENTS = [PLAIN, NIGHT, "At the desk, overwhelmed by the inbox", "Trying to sleep while thoughts race"];
+    const labelOf = (card) => {
+      const el = card.querySelector('[data-testid="hook-cta-location-direction-slider-value"]');
+      return el ? el.textContent.trim() : "";
+    };
+      const patches = [];
+      let row = blankRow({ id: "hook-cta-1" });
+      await inHookCta(
+        ctx,
+        {
+          createHookCtaProject: async () => row,
+          getAppProfile: async () => ({ ...PROFILE, usage_moments: MOMENTS }),
+          updateStudioProject: async (_id, patch) => {
+            patches.push(patch);
+            row = { ...row, ...patch };
+            return row;
+          },
+          getDirectionOptions: async () => ({
+            group: "default",
+            location: LOCATIONS, wardrobe: WARDROBES,
+            setting: [], lighting: [], voice: [], tone: [],
+          }),
+          getGenerations: async () => ({ generations: [] }),
+        },
+        "",
+        async () => {
+          const card = ctx.container.querySelector('[data-testid="hook-cta-direction-card"]');
+          if (!card) throw new Error("the direction card did not render");
+          if (firstPick === "moment") {
+            await pickPairButton(ctx, "hook-cta-moment", NIGHT);
+            await act(async () => {});
+            await pickPairButton(ctx, "hook-cta-location-direction", "Balcony chair");
+            await act(async () => {});
+          } else {
+            await pickPairButton(ctx, "hook-cta-location-direction", "Balcony chair");
+            await act(async () => {});
+            // The resting Moment carries no time/situation, so
+            // the label stands plain before the Moment moves.
+            if (labelOf(card) !== "Balcony chair") {
+              throw new Error(`the label reads "${labelOf(card)}" under a plain Moment, not the plain place`);
+            }
+            await pickPairButton(ctx, "hook-cta-moment", NIGHT);
+            await act(async () => {});
+          }
+          const locGroup = card.querySelector('[data-testid="hook-cta-location-direction"]');
+          if (locGroup.getAttribute("data-value") !== "Balcony chair") {
+            throw new Error(`the Location pick itself is "${locGroup.getAttribute("data-value")}", not the raw Balcony chair`);
+          }
+          if (labelOf(card) !== "Balcony chair at night") {
+            throw new Error(`the Location label reads "${labelOf(card)}", not "Balcony chair at night" (${firstPick} picked first)`);
+          }
+          await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
+          if (!patches.some((patch) => patch.hook_location_pick === "Balcony chair")) {
+            throw new Error(`the saves ${JSON.stringify(patches)} never stored the raw hook_location_pick "Balcony chair" (${firstPick} picked first)`);
+          }
+          if (patches.some((patch) => String(patch.hook_location_pick || "").includes("at night"))) {
+            throw new Error("a save stored the qualified label as the pick — the qualifier is a label composition, never stored");
+          }
+        }
+      );
+    };
+  await check("a manual Location pick's label carries the Moment's qualifier — Location picked first (Nov 30 2026)", async (ctx) => {
+    await qualifierScenario(ctx, "location");
+  });
+
+  await check("a manual Location pick's label carries the Moment's qualifier — Moment picked first (Nov 30 2026)", async (ctx) => {
+    await qualifierScenario(ctx, "moment");
+  });
+
+  await check("Create's Location carries no App chooses stop and no qualifier (Nov 30 2026)", async (ctx) => {
+    // Kasra's order (Nov 30 2026): the "App chooses" stop and
+    // the Moment sync are HookSnap-only — Create has no Moment,
+    // and its Location keeps exactly its offered stops, byte-
+    // identical in behaviour.
+    global.__SMOKE_PARAMS = "?project=p1";
+    try {
+      await withApi({
+        getStudioProject: async () => ({ ...PROJECT_WITH_STRATEGY, camera_setup: "handheld" }),
+        getDirectionOptions: async () => ({
+          group: "default",
+          location: ["Location one", "Location two", "Location three"],
+          wardrobe: ["Wardrobe one", "Wardrobe two", "Wardrobe three"],
+        }),
+        updateStudioProject: async (_id, patch) => ({ ...PROJECT_WITH_STRATEGY, ...patch }),
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await clickEl(ctx, stepPill(ctx, "Audience & template"));
+        await act(async () => {});
+        const section = ctx.container.querySelector('[data-testid="visual-audio-direction"]');
+        if (!section) throw new Error("Create's direction section is gone");
+        const group = section.querySelector('[data-testid="review-location-direction"]');
+        if (!group) throw new Error("Create's Location group did not render");
+        const stops = [...group.querySelectorAll("button[data-value]")].map((b) => b.dataset.value);
+        if (stops.includes("App chooses")) {
+          throw new Error(`Create's Location stops carry App chooses: ${JSON.stringify(stops)} — the sentinel is HookSnap-only`);
+        }
+        if (JSON.stringify(stops) !== JSON.stringify(["Location one", "Location two", "Location three"])) {
+          throw new Error(`Create's Location stops are ${JSON.stringify(stops)}, not exactly its offered places`);
+        }
+      });
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
   await check("a saved direction pick takes the slider's last seat (four standing, Nov 27 2026)", async (ctx) => {
     // The last-seat rule in slider form, at the four-standing
     // count (Kasra's order, later Nov 27 2026, superseding ADR
@@ -18058,6 +18400,10 @@ async function runHookCtaChecks() {
     // standing four stands as the slider's fourth stop, beside
     // the first three options, picked — what applies is always
     // on the slider, never hidden behind the reveal.
+    // Nov 30 2026 (later, Kasra's "App chooses" order): the
+    // sentinel holds the first seat, so the saved pick's last
+    // seat stands beside the first TWO offered places — four
+    // stops in total, as everywhere on this slider.
     const LOCATIONS = ["Location one", "Location two", "Location three", "Location four", "Location five"];
     const WARDROBES = ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"];
     await inHookCta(
@@ -18077,8 +18423,8 @@ async function runHookCtaChecks() {
         if (!group) throw new Error("the location group did not render");
         if (!group.querySelector(".pick-slider")) throw new Error("the location group carries no slider");
         const stopValues = [...group.querySelectorAll("button[data-value]")].map((b) => b.dataset.value);
-        if (JSON.stringify(stopValues) !== JSON.stringify(["Location one", "Location two", "Location three", "Location five"])) {
-          throw new Error(`the slider's stops are ${JSON.stringify(stopValues)} — the saved pick did not take the last seat beside the first three (Nov 27 2026)`);
+        if (JSON.stringify(stopValues) !== JSON.stringify(["App chooses", "Location one", "Location two", "Location five"])) {
+          throw new Error(`the slider's stops are ${JSON.stringify(stopValues)} — the saved pick did not take the last seat beside App chooses and the first two (Nov 27 2026; App chooses Nov 30 2026)`);
         }
         const picked = group.querySelector('[data-value="Location five"]');
         if (picked.getAttribute("aria-pressed") !== "true") {
@@ -20663,8 +21009,8 @@ async function runHookCtaChecks() {
         const shownValues = (group) => [...group.querySelectorAll("button[data-value]")].map((b) => b.dataset.value);
         const locGroup = ctx.container.querySelector('[data-testid="hook-cta-location-direction"]');
         const wardGroup = ctx.container.querySelector('[data-testid="hook-cta-wardrobe"]');
-        if (JSON.stringify(shownValues(locGroup)) !== JSON.stringify(LOCATIONS.slice(0, 4))) {
-          throw new Error(`Location shows ${JSON.stringify(shownValues(locGroup))} by default, not the first four (Nov 27 2026)`);
+        if (JSON.stringify(shownValues(locGroup)) !== JSON.stringify(["App chooses", ...LOCATIONS.slice(0, 3)])) {
+          throw new Error(`Location shows ${JSON.stringify(shownValues(locGroup))} by default, not App chooses plus the first three places (Nov 30 2026)`);
         }
         if (JSON.stringify(shownValues(wardGroup)) !== JSON.stringify(WARDROBES.slice(0, 4))) {
           throw new Error(`Wardrobe shows ${JSON.stringify(shownValues(wardGroup))} by default, not the first four (Nov 27 2026)`);
@@ -20681,10 +21027,10 @@ async function runHookCtaChecks() {
         if (locGroup.querySelector(".thumb-pair") || locGroup.querySelector("button.direction-btn")) {
           throw new Error("after New options Location fell back to the old pill buttons (Nov 28 2026)");
         }
-        if (JSON.stringify(shownValues(locGroup)) !== JSON.stringify(FRESH_LOCATIONS)) {
-          throw new Error(`after New options Location shows ${JSON.stringify(shownValues(locGroup))}, not the refreshed set standing as stops (Nov 27 2026, face held Nov 28 2026)`);
+        if (JSON.stringify(shownValues(locGroup)) !== JSON.stringify(["App chooses", ...FRESH_LOCATIONS.slice(0, 3)])) {
+          throw new Error(`after New options Location shows ${JSON.stringify(shownValues(locGroup))}, not App chooses plus the refreshed set's first three (Nov 30 2026)`);
         }
-        await pickPairButton(ctx, "hook-cta-location-direction", "Fresh place four");
+        await pickPairButton(ctx, "hook-cta-location-direction", "Fresh place three");
         if (!bodyCollapsed(ctx, "hook-cta-hook-card")) {
           throw new Error("the hook section opened on the place pick alone");
         }
@@ -20820,6 +21166,10 @@ await check("a saved direction pick outside the standing four takes the last sea
     // saved place sits fifth in its set, the pair shows four
     // buttons, and the pick is one of them — in the last seat,
     // lit — beside the set's first three options.
+    // Nov 30 2026 (later, Kasra's "App chooses" order): the
+    // sentinel holds the first seat on HookSnap's Location, so
+    // the first seat is "App chooses" and the set's first option
+    // stands second; the pick still takes the last seat.
     const LOCATIONS = ["Location one", "Location two", "Location three", "Location four", "Location five"];
     const WARDROBES = ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"];
     await inHookCta(
@@ -20843,7 +21193,8 @@ await check("a saved direction pick outside the standing four takes the last sea
         if (!picked) throw new Error("the saved place outside the standing four does not stand in the pair (Nov 27 2026)");
         if (picked.getAttribute("aria-pressed") !== "true") throw new Error("the saved place does not stand picked (Nov 27 2026)");
         if (shown[3] !== picked) throw new Error("the saved pick does not take the last seat (Nov 27 2026)");
-        if (shown[0].dataset.value !== "Location one") throw new Error("the first seat does not hold the set's first option (Nov 27 2026)");
+        if (shown[0].dataset.value !== "App chooses") throw new Error("the first seat does not hold App chooses (Nov 30 2026)");
+        if (shown[1].dataset.value !== "Location one") throw new Error("the second seat does not hold the set's first option (Nov 27 2026)");
       }
     );
   });

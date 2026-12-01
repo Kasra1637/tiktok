@@ -244,9 +244,13 @@ class TestMomentOptions:
 class TestMomentStorage:
     def test_the_migration_step_is_sixteen(self):
         """The column arrives by the repo's migration-step pattern:
-        step 16, after the hook alternates' step 15."""
+        step 16, after the hook alternates' step 15. (It is no
+        longer the LAST step: the Location pick's step 17 landed
+        after it, Nov 30 2026 — the step's own number and name
+        are what this pin holds.)"""
         import schema
-        assert schema.MIGRATION_STEPS[-1][0] == 16
+        steps = {version: name for version, name, _fn in schema.MIGRATION_STEPS}
+        assert steps[16] == "project hook moment"
 
     def test_a_member_moment_saves_and_reads_back(self, api):
         project, _profile = _hook_cta(api, "Moment Stores")

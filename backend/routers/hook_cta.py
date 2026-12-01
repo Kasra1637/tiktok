@@ -272,8 +272,26 @@ async def generate_hook_cta_hook(
     # location — written in this same generation — is the place,
     # exactly the fallback an untouched draft has always taken.
     # The crossed value is never what gets stored below.
-    location, wardrobe, _pair_crossed = scene_consistency.uncross_direction_pair(
-        row.get("location"), row.get("visual_direction"))
+    _crossed_location, wardrobe, _pair_crossed = (
+        scene_consistency.uncross_direction_pair(
+            row.get("location"), row.get("visual_direction")))
+    # The Location pick resolves against the picked Moment
+    # (Kasra's orders, Nov 30 2026): under "App chooses" — the
+    # resting stop, and the pick a stored row with no location
+    # pick reads as — the place derives from the Moment: the
+    # hook call's own place first (the model's judgment, written
+    # with the line and the moment in view), split to its bare
+    # place and qualified by the Moment's own time/situation
+    # phrase; a manual pick is qualified the same way. The
+    # RESOLVED location is the scene's place and the value
+    # stored below, exactly as the uncrossed place was; the
+    # uncrossed row place and the hook call's raw location
+    # remain the fallbacks for a resolution that yields nothing
+    # (a profile offering no locations at all).
+    _pick, location = ai_service.resolve_hook_location(
+        row, profile, model_location=(hook.get("location") or ""))
+    if not location:
+        location = _crossed_location
     if not location:
         location = (hook.get("location") or "").strip()
     # The Moment pick rides the scene beside the place and the
@@ -435,6 +453,17 @@ async def generate_hook_cta(
     _assert_within_single_pass_cap(
         video_providers.resolve(payload.model or None)[0], seconds)
 
+    # The Location resolves ONCE here, from the row's CURRENT
+    # pick state (Nov 30 2026): the scene rebind below takes it
+    # (refining it under "App chooses", where the frozen derived
+    # place governs), and so does the project dict handed to
+    # the submit — the shared render path reconciles the
+    # strategy's scene from the project's location column, so
+    # the resolved place must stand there too, or the
+    # reconciliation would restore the place frozen at hook
+    # generation over the rebind.
+    _pick, resolved_location = ai_service.resolve_hook_location(row, profile)
+
     strategy = _project_strategy(row)
     if strategy:
         # Rebind the current words, the same discipline the wizard's
@@ -467,7 +496,24 @@ async def generate_hook_cta(
         row_location, row_wardrobe, _pair_crossed = (
             scene_consistency.uncross_direction_pair(
                 row.get("location"), row.get("visual_direction")))
-        if row_location:
+        # The Location rebinds RESOLVED (Nov 30 2026): the row's
+        # CURRENT pick — "App chooses" or a manual place — synced
+        # to the row's CURRENT Moment, so a re-pick of either
+        # after the hook was written is the place that renders,
+        # qualified or derived as the pick demands. Under "App
+        # chooses" the place derived at hook generation stands
+        # while its Moment stands — it carries the model's
+        # judgment, which no submit can re-ask — and a Moment
+        # change re-qualifies its bare place instead. A
+        # resolution that yields nothing (no pick and no offered
+        # locations) leaves the uncrossed row place standing, as
+        # before.
+        if _pick == ai_service.APP_CHOOSES_LOCATION:
+            resolved_location = ai_service.rebind_derived_location(
+                row, profile, scene)
+        if resolved_location:
+            scene["location"] = resolved_location
+        elif row_location:
             scene["location"] = row_location
         if row_wardrobe:
             scene["wardrobe"] = row_wardrobe
@@ -485,6 +531,8 @@ async def generate_hook_cta(
 
     project = dict(row)
     project["duration_seconds"] = seconds
+    if resolved_location:
+        project["location"] = resolved_location
     generation = await _submit_generation(
         project=project,
         profile=profile,

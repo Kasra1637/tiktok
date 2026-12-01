@@ -1339,6 +1339,30 @@ async def _migration_0016_project_hook_moment(conn):
     await conn.commit()
 
 
+async def _migration_0017_project_hook_location_pick(conn):
+    """HookSnap's Location pick (Kasra's orders, Nov 30 2026):
+    the founder's raw Location choice — the "App chooses" stop
+    he restored as a Location-only exception, or a manual place
+    name — rides its own column (hook_location_pick) beside
+    hook_moment (step 16), stored verbatim. The pick needs its
+    own seat because the location column carries the RESOLVED
+    place (derived from the Moment under "App chooses", or
+    qualified by it under a manual pick), and a Moment change
+    must re-resolve from the pick the founder actually made.
+    Nullable with no default: rows from before this step, and
+    every wizard row, carry no pick, and resolution falls back
+    to the row's legacy place (or rests on "App chooses").
+    Added only when missing, so a database that already has it
+    passes through untouched."""
+    cursor = await conn.execute("PRAGMA table_info(studio_projects)")
+    cols = {row[1] for row in await cursor.fetchall()}
+    if "hook_location_pick" not in cols:
+        await conn.execute(
+            "ALTER TABLE studio_projects ADD COLUMN hook_location_pick TEXT"
+        )
+    await conn.commit()
+
+
 MIGRATION_STEPS = (
     (2, "jobs queue for post-render persistence", _migration_0002_jobs),
     (3, "whole-video verdicts with frozen bundles", _migration_0003_video_verdicts),
@@ -1355,6 +1379,7 @@ MIGRATION_STEPS = (
     (14, "generation wardrobe", _migration_0014_generation_wardrobe),
     (15, "project hook alternates", _migration_0015_project_hook_alternates),
     (16, "project hook moment", _migration_0016_project_hook_moment),
+    (17, "project hook location pick", _migration_0017_project_hook_location_pick),
 )
 
 

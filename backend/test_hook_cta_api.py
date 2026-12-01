@@ -225,7 +225,12 @@ class TestHookEndpoint:
         assert segments["middle"]["script"] == ""
         assert segments["middle"]["action"]
         # The shared strategy normalizer punctuates the scene's place.
-        assert strategy["scene"]["location"] == "A quiet bedroom in the evening."
+        # The place itself is the RESOLVED one since the
+        # Location–Moment sync (Nov 30 2026): this untouched draft
+        # rests on "App chooses", so the hook call's own place is
+        # split to its bare place ("A quiet bedroom") and qualified
+        # by the standing moment ("Winding down after work").
+        assert strategy["scene"]["location"] == "A quiet bedroom after work."
 
     def test_hook_response_carries_the_model_craft_score_of_the_hook_only(self, api, monkeypatch):
         # Kasra's order (Nov 27 2026): HookSnap shows the same Craft
@@ -1989,11 +1994,17 @@ class TestCrossedDirectionPair:
         _write_hook(api, project["id"], monkeypatch,
                     reply={"location": self.PLACE})
         row, scene = self._stored_scene(api, project["id"])
-        assert scene["location"] == self.PLACE
+        # The uncross claims stand whole (place in the place seat,
+        # outfit in the wardrobe seat, the crossed value never
+        # stored back); since the Location–Moment sync (Nov 30
+        # 2026) the place the scene and the row carry is the
+        # RESOLVED one — the hook call's place qualified by the
+        # standing moment ("Winding down after work").
+        assert scene["location"] == "Garden bench after work"
         assert scene["wardrobe"] == self.OUTFIT
         # The crossed value is never stored back: the row's location
-        # heals to the place the hook call itself named.
-        assert row["location"] == self.PLACE
+        # heals to the place the hook call itself named, resolved.
+        assert row["location"] == "Garden bench after work"
 
     def test_hook_generation_keeps_an_uncrossed_pair_as_before(self, api, monkeypatch):
         project, _ = _hook_cta(api, "Uncrossed Hook")
@@ -2004,10 +2015,13 @@ class TestCrossedDirectionPair:
                     reply={"location": "A quiet bedroom in the evening"})
         row, scene = self._stored_scene(api, project["id"])
         # The founder's saved place wins over the hook call's own, as
-        # it always has; the wardrobe seat keeps the outfit.
-        assert scene["location"] == self.PLACE
+        # it always has; the wardrobe seat keeps the outfit. Since
+        # the Location–Moment sync (Nov 30 2026) the winning place
+        # is stored and shown RESOLVED — qualified by the standing
+        # moment ("Winding down after work").
+        assert scene["location"] == "Garden bench after work"
         assert scene["wardrobe"] == self.CLEAN_OUTFIT
-        assert row["location"] == self.PLACE
+        assert row["location"] == "Garden bench after work"
 
     # -- the render: storage, prompt, History ----------------------------
 

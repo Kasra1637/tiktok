@@ -345,6 +345,15 @@ STUDIO_EDITABLE_FIELDS = STUDIO_TEXT_FIELDS + (
     # its render's scene, and never moves the words already
     # written.
     "hook_moment",
+    # The HookSnap Location pick (Kasra's orders, Nov 30 2026):
+    # the founder's raw Location choice — the "App chooses" stop
+    # or a manual place name — stored verbatim like hook_moment
+    # beside it (migration step 17). Deliberately NOT a studio
+    # text field: the RESOLVED place (derived from the Moment,
+    # or qualified by it) is what the location column and the
+    # render's scene carry, and the pick is what a Moment change
+    # re-resolves from.
+    "hook_location_pick",
     # `cover_text` is editable but deliberately NOT a studio text field:
     # it is post copy drafted with the plan (ADR 0145), not plan content,
     # so editing it writes the column without marking the plan changed
@@ -430,6 +439,10 @@ class UpdateStudioProjectRequest(BaseModel):
     # usage_moments — membership-validated in the update path like
     # the focus above; empty clears the pick.
     hook_moment: Optional[str] = None
+    # The HookSnap Location pick (Nov 30 2026): "App chooses" or
+    # a manual place name, stored verbatim in the update path
+    # like the moment above; empty clears the pick.
+    hook_location_pick: Optional[str] = None
     # The cover text (ADR 0145): post copy drafted with the plan. It is
     # editable like the plan's words, but it is not plan content — the
     # update path writes it without a version bump or a stale strategy.

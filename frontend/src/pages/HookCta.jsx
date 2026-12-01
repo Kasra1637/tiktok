@@ -18,7 +18,7 @@ import EmptyState from "../components/EmptyState";
 import { AppPicker } from "../components/AppPicker";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
-import { DirectionSelect, MomentSelect, profileMomentOptions } from "../components/studio/ReviewPanels";
+import { DirectionSelect, MomentSelect, profileMomentOptions, qualifyLocationLabel } from "../components/studio/ReviewPanels";
 import { PresenterPhotoControl } from "../components/studio/SelectionPanels";
 import HookLineEditor from "../components/studio/HookLineEditor";
 import HookRenderPanel from "../components/studio/HookRenderPanel";
@@ -199,6 +199,7 @@ function isUntouchedHookCtaDraft(project) {
     !String(project.visual_direction || "").trim() &&
     !String(project.hook_focus || "").trim() &&
     !String(project.hook_moment || "").trim() &&
+    !String(project.hook_location_pick || "").trim() &&
     (project.hook_shape || "question") === "question" &&
     (project.hook_opening || "action") === "action" &&
     (project.voice_mode || "") === "talking" &&
@@ -594,6 +595,14 @@ export default function HookCta() {
   // stored "fixed" value on an older draft changes nothing here,
   // and the submit forces handheld again on the server side.
   const dispatchDraft = useCallback((action) => dispatch(action), []);
+  // The Location pick's resolved place, for the Wardrobe
+  // refresh's grounding (Nov 30 2026): wardrobe reads the
+  // location the render will show — the derived place under
+  // "App chooses", the Moment-qualified place under a manual
+  // pick — computed below once dirSel stands, and read through
+  // the ref at refresh time.
+  const wardrobeLocationRef = useRef("");
+  const locationPickRef = useRef("App chooses");
   const {
     directionOptions,
     dirSel,
@@ -606,7 +615,62 @@ export default function HookCta() {
     angle: null,
     dispatchDraft,
     cameraSetup: "handheld",
+    onLocationPick: (value) =>
+      changePickRef.current?.("hook_location_pick", value, { omitDefault: true, fallback: "" }),
+    wardrobeLocationRef,
+    locationPickRef,
   });
+
+  // The Location pick (Kasra's orders, Nov 30 2026): HookSnap's
+  // Location toggle always shows exactly four stops, and its
+  // FIRST stop is "App chooses" — a deliberate Location-only
+  // exception to the Nov 28 2026 App's choice removal (Create's
+  // Location, which has no Moment, gets no such stop). "App
+  // chooses" is the resting stop: the stored pick wins; a legacy
+  // row's saved place (the shared hook's derivation) is its
+  // manual pick; nothing stored at all rests on "App chooses",
+  // and the backend derives the place from the picked Moment.
+  // The raw pick rides the draft as hook_location_pick through
+  // changePick, the hook picks' own autosave. The slider's stops
+  // are the sentinel plus the offered places — four standing,
+  // the sentinel always first and never a generated option (the
+  // refresh's avoid list is the offered list alone).
+  const APP_CHOOSES_LOCATION = "App chooses";
+  const storedLocationPick = editValue("hook_location_pick", "");
+  const locationPick = storedLocationPick || dirSel.location || APP_CHOOSES_LOCATION;
+  locationPickRef.current = locationPick;
+  // Exactly four stops: the sentinel plus the first three
+  // offered places. A standing manual pick the offered list no
+  // longer carries in those three (a refreshed place, after a
+  // reload returns the offered list to the standing set) holds
+  // the last seat — the refresh merge's own rule — so the pick
+  // the backend honours is the pick the slider shows.
+  const locationOptions = (() => {
+    if (!directionOptions) return undefined;
+    const stops = [APP_CHOOSES_LOCATION, ...(directionOptions.location || []).slice(0, 3)];
+    if (
+      locationPick &&
+      locationPick !== APP_CHOOSES_LOCATION &&
+      !stops.includes(locationPick)
+    ) {
+      if (stops.length > 1) stops[stops.length - 1] = locationPick;
+      else stops.push(locationPick);
+    }
+    return stops;
+  })();
+  // The label sync: a manual pick's label carries the picked
+  // Moment's qualifier, the same composition the backend
+  // resolver stores and the render states. Under "App chooses"
+  // the stop names itself — the derived place is the backend's
+  // resolution, shown by the render, not by this stop.
+  const locationOptionLabels =
+    locationPick && locationPick !== APP_CHOOSES_LOCATION
+      ? { [locationPick]: qualifyLocationLabel(locationPick, momentValue) }
+      : null;
+  wardrobeLocationRef.current =
+    locationPick === APP_CHOOSES_LOCATION
+      ? dirSel.location || ""
+      : qualifyLocationLabel(locationPick, momentValue);
 
   const refreshProject = useCallback(async () => {
     if (!project?.id) return;
@@ -721,7 +785,7 @@ export default function HookCta() {
     (asset) => Boolean(asset) && asset.kind === "character_reference"
   );
   const directionPicked =
-    Boolean(String(dirSel.location || "").trim()) &&
+    Boolean(String(locationPick || "").trim()) &&
     Boolean(String(dirSel.wardrobe || "").trim());
   const hookSectionOpen = directionPicked || hasHook;
   const renderSectionOpen = photoAttached || hookFinished;
@@ -930,9 +994,10 @@ export default function HookCta() {
                       testId="hook-cta-location-direction"
                       label="Location"
                       labelIcon={MapPin}
-                      value={dirSel.location}
-                      onPick={pickScenePart("location")}
-                      options={directionOptions?.location}
+                      value={locationPick}
+                      onPick={(value) => changePick("hook_location_pick", value, { omitDefault: true, fallback: "" })}
+                      options={locationOptions}
+                      optionLabels={locationOptionLabels}
                       placeholder="Choose a Location…"
                       refresh={directionRefreshProps("location", "hook-cta-location-refresh")}
                       asSlider

@@ -462,17 +462,22 @@ class TestThePlaceFallback:
             self, api, monkeypatch):
         """The standing fallback stands: with no direction picks
         saved, the hook generation builds its scene from the hook
-        call's own location and stores that place on the row."""
+        call's own location and stores that place on the row.
+        Since the Location–Moment sync (Nov 30 2026) the stored
+        place is the RESOLVED one: the untouched draft rests on
+        "App chooses", so the call's place is split to its bare
+        place and qualified by the standing moment ("Winding
+        down after work")."""
         project, _ = _hook_cta(api, "Angle Fallback Hook")
         _write_hook(api, project["id"], monkeypatch)
         row = _run(api._fetch_one(
             "SELECT location, strategy FROM studio_projects WHERE id = ?",
             (project["id"],)))
-        assert row["location"] == "A quiet bedroom in the evening"
+        assert row["location"] == "A quiet bedroom after work"
         strategy = row["strategy"]
         if isinstance(strategy, str):
             strategy = json.loads(strategy)
-        assert strategy["scene"]["location"] == "A quiet bedroom in the evening"
+        assert strategy["scene"]["location"] == "A quiet bedroom after work"
 
     def test_a_render_with_an_emptied_row_still_names_the_scene_place(
             self, api, monkeypatch):

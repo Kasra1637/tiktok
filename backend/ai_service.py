@@ -36,6 +36,8 @@ from template_library import (
     VIDEO_OBJECTIVES,
     normalize_category,
     normalize_objective,
+    direction_options_for_profile,
+    location_setting,
     OBJECTIVE_OUTCOMES,
     clamp_duration,
 )
@@ -4022,6 +4024,239 @@ def hook_moment_pick(project: dict, profile: dict) -> str:
         return ""
     stored = " ".join(str((project or {}).get("hook_moment") or "").split()).strip()
     return stored if stored in options else options[0]
+
+
+# ---------------------------------------------------------------------------
+# The HookSnap Location pick and its Moment sync (Kasra's orders,
+# Nov 30 2026). Location keeps exactly four stops, and a new FIRST
+# stop — "App chooses" — is a deliberate Location-only exception
+# to the Nov 28 2026 App's choice removal: no other toggle gets a
+# stop back, and Create (which has no Moment) gets none of this.
+#
+# The founder's RAW pick rides its own column (hook_location_pick,
+# migration step 17): the "App chooses" stop, or a manual place
+# name. What generation and the render consume is the RESOLVED
+# location, computed here from the pick and the picked Moment:
+#
+# - Under "App chooses" (and at rest, when no pick stands) the
+#   place DERIVES from the Moment: the moment is the context.
+#   At hook generation the derivation is the hook call's own
+#   place — the model's judgment, written with the line and the
+#   moment in view and grounded in the profile's facts. Where
+#   no model place is in hand (a rebind, a caller without a
+#   hook reply), the place is picked deterministically from
+#   the locations the app's own profile offers
+#   (template_library's direction lists for that profile) — no
+#   hardcoded places either way, so any app connected to
+#   HookForge derives from its own world.
+# - A manual pick is QUALIFIED by the Moment: the moment's own
+#   time/situation phrase is appended to the place ("Balcony
+#   chair" under "In bed at night…" becomes "Balcony chair at
+#   night"), so the label the founder sees and the scene the
+#   render states are the same words. A moment carrying no clear
+#   time/situation leaves the place plain.
+#
+# The sync is a pure function of the CURRENT pick state, so it
+# recomputes identically whichever pick changed last — the pick
+# order never matters.
+APP_CHOOSES_LOCATION = "App chooses"
+
+# The Moment's own time/situation phrases, in the order they are
+# looked for. Each phrase is stated the way it will ride on the
+# place ("… at night", "… in the morning", "… after lunch"), and
+# each is matched in the moment's own words — a qualifier is only
+# ever a phrase the moment itself carries, never an invented one.
+_MOMENT_QUALIFIER_PATTERNS = (
+    (r"\bat night\b", "at night"),
+    (r"\btonight\b", "tonight"),
+    (r"\bin the morning\b", "in the morning"),
+    (r"\bmorning\b", "in the morning"),
+    (r"\bin the evening\b", "in the evening"),
+    (r"\bevening\b", "in the evening"),
+    (r"\bafternoon\b", "in the afternoon"),
+    (r"\bat midnight\b", "at midnight"),
+    (r"\bat lunch\b", "at lunch"),
+    (r"\bafter (lunch|dinner|breakfast|work|school)\b", None),
+    (r"\bbefore (bed|sleep|work|school|lunch|dinner|breakfast)\b", None),
+)
+
+# Moment words that pull the derivation indoors or outdoors: a
+# night / in-bed moment belongs inside; a commute / walk / park
+# moment belongs outside. Stems, matched as substrings of the
+# moment's tokens, in the codebase's signal-word pattern.
+_MOMENT_INDOOR_SIGNALS = (
+    "night", "bed", "sleep", "couch", "sofa", "shower", "bath",
+    "desk", "inbox", "waking", "awake",
+)
+_MOMENT_OUTDOOR_SIGNALS = (
+    "train", "bus", "commut", "walk", "park", "run", "street",
+    "garden", "drive", "car ",
+)
+
+
+def moment_location_qualifier(moment) -> str:
+    """The picked Moment's time/situation phrase, or "".
+
+    Read out of the moment's own text — its time words, stated
+    the way they will ride on a place. A moment with no clear
+    time or situation yields "", and the location stands plain.
+    """
+    text = " ".join(str(moment or "").split()).strip().lower()
+    if not text:
+        return ""
+    for pattern, phrase in _MOMENT_QUALIFIER_PATTERNS:
+        match = re.search(pattern, text)
+        if match:
+            return phrase if phrase is not None else match.group(0)
+    return ""
+
+
+def qualify_location(place, moment) -> str:
+    """A place carrying the Moment's qualifier: "Balcony chair"
+    under a night moment reads "Balcony chair at night" (Kasra's
+    example). The qualifier is the moment's own phrase, kept
+    whole and short — the place name is never clipped to fit it.
+    A moment with no qualifier, or a place already carrying the
+    phrase, stands as it is."""
+    place = " ".join(str(place or "").split()).strip()
+    if not place:
+        return ""
+    qualifier = moment_location_qualifier(moment)
+    if not qualifier or qualifier in place.lower():
+        return place
+    return f"{place} {qualifier}"
+
+
+def derive_location_for_moment(profile: dict, moment) -> str:
+    """The place "App chooses" derives for one Moment, from the
+    app's own offered locations (the direction list its profile
+    maps to). Deterministic scoring, no model call:
+
+    - a content word the moment shares with a place (the desk in
+      "at my desk") weighs most;
+    - a night / in-bed moment pulls indoors, a commute / walk
+      moment pulls outdoors (template_library's own classifier
+      judges each offered place);
+    - ties stand in the offer's own order, so the fallback is
+      the profile's first standing location — a derivation can
+      never leave a project with no location while the profile
+      offers any.
+    """
+    options = list(
+        (direction_options_for_profile(profile or {}, paired=False)
+         or {}).get("location") or [])
+    options = [" ".join(str(o or "").split()).strip() for o in options]
+    options = [o for o in options if o]
+    if not options:
+        return ""
+    text = " ".join(str(moment or "").split()).strip().lower()
+    tokens = set(re.findall(r"[a-z][a-z'\-]*", text))
+    indoor_pull = any(signal in text for signal in _MOMENT_INDOOR_SIGNALS)
+    outdoor_pull = any(signal in text for signal in _MOMENT_OUTDOOR_SIGNALS)
+
+    def score(place: str) -> int:
+        words = {
+            t for t in re.findall(r"[a-z][a-z'\-]*", place.lower())
+            if len(t) >= 4
+        }
+        total = 3 * len(words & tokens)
+        setting = location_setting(place)
+        if indoor_pull and setting == "indoor":
+            total += 2
+        if outdoor_pull and setting == "outdoor":
+            total += 2
+        return total
+
+    best = options[0]
+    best_score = score(best)
+    for place in options[1:]:
+        place_score = score(place)
+        if place_score > best_score:
+            best, best_score = place, place_score
+    return best
+
+
+def hook_location_base(text) -> str:
+    """A location text's bare place: its time/lighting words
+    split back out (the codebase's own split), so a place that
+    already carries a time phrase — a model's scene description,
+    or a resolved value an earlier pass stored — can be
+    re-qualified against the CURRENT moment instead of stacking
+    a second time phrase on the first."""
+    place, _moved = scene_consistency.split_location(text or "")
+    return " ".join(str(place or "").split()).strip()
+
+
+def hook_location_pick(project: dict) -> str:
+    """The project's raw Location pick, as stored: "App chooses"
+    or a manual place name, "" when nothing is stored. Legacy
+    rows (and rows whose pick was never saved through the new
+    column) fall back to the place the row itself carries — the
+    uncrossed location seat, split back to its bare place — so
+    a place a founder picked before this pick existed is still
+    their manual pick."""
+    stored = " ".join(
+        str((project or {}).get("hook_location_pick") or "").split()).strip()
+    if stored:
+        return stored
+    location, _wardrobe, _changed = scene_consistency.uncross_direction_pair(
+        (project or {}).get("location"),
+        (project or {}).get("visual_direction"))
+    return hook_location_base(location)
+
+
+def resolve_hook_location(project: dict, profile: dict, model_location=""):
+    """(pick, resolved): the Location pick and the location the
+    hook generation and the render actually consume.
+
+    The pick is the founder's raw choice; an unstored pick rests
+    on "App chooses" (Kasra's order: the resting stop). Under
+    "App chooses" the resolved location derives from the picked
+    Moment: the hook call's own place when the caller hands one
+    in (the model's judgment at hook generation — written with
+    the line and the moment in view, grounded in the profile's
+    facts, so it agrees with the words it stands beside), split
+    back to its bare place; with no model place in hand, the
+    deterministic derivation from the app's own offered
+    locations. Either way the result is qualified by the
+    Moment, exactly as a manual pick is — one sync for both
+    seats. The resolved value is what is stored on the project
+    at hook generation and rebound at submit, so a Moment or
+    Location change after generation re-resolves from the
+    current picks and reaches the render.
+    """
+    moment = hook_moment_pick(project, profile)
+    pick = hook_location_pick(project)
+    if not pick or pick == APP_CHOOSES_LOCATION:
+        base = hook_location_base(model_location)
+        if not base:
+            base = derive_location_for_moment(profile, moment)
+        return APP_CHOOSES_LOCATION, qualify_location(base, moment)
+    return pick, qualify_location(pick, moment)
+
+
+def rebind_derived_location(project: dict, profile: dict, scene: dict) -> str:
+    """The submit rebind for an "App chooses" project (the
+    wardrobe/moment rebind discipline): the place derived at
+    hook generation stands while the Moment it was derived for
+    stands — it carries the model's judgment, which no submit
+    can re-ask. A Moment change re-qualifies its bare place
+    against the new Moment, so the qualification follows at
+    once; a full re-derivation waits for the next hook
+    generation. No frozen place falls back to the plain
+    resolution (the offered-list derivation), so the rebind
+    never leaves the scene placeless while the profile offers
+    any location."""
+    moment = hook_moment_pick(project, profile)
+    frozen = " ".join(str((scene or {}).get("location") or "").split()).strip()
+    frozen_moment = " ".join(
+        str((scene or {}).get("moment") or "").split()).strip()
+    if frozen and moment and frozen_moment == moment:
+        return frozen
+    if frozen:
+        return qualify_location(hook_location_base(frozen), moment)
+    _pick, resolved = resolve_hook_location(project, profile)
+    return resolved
 
 
 # The Hook + CTA hook picks (ADR 0247): the closed sets the founder
