@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { rememberCurrentAppId } from "../lib/currentApp";
 import { useTourEligibility } from "../components/onboarding/OnboardingProvider";
 import { Button } from "../components/ui/button";
@@ -26,7 +26,7 @@ import PageFrame from "../components/PageFrame";
 import { api, getErrorMessage } from "../lib/api";
 import { signalSaved } from "../lib/saveSignal";
 import { BUSY_ETA_SECONDS } from "../lib/busyEta";
-import { Sparkles, Briefcase, Save, CircleCheck as CheckCircle2, TriangleAlert as AlertTriangle, ArrowRight, Smartphone, RefreshCw, BadgeCheck, Package, Layers, Compass, Users } from "lucide-react";
+import { Sparkles, Briefcase, Save, CircleCheck as CheckCircle2, TriangleAlert as AlertTriangle, ArrowRight, Smartphone, Plus, RefreshCw, BadgeCheck, Package, Layers, Compass, Users } from "lucide-react";
 import { toast } from "sonner";
 
 const EMPTY_FORM = {
@@ -268,6 +268,8 @@ function groupForSaveError(message) {
 
 export default function BrandSetup() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const addParam = searchParams.get("add") === "1";
 
   const [websiteUrl, setWebsiteUrl] = useState("");
   const [appstoreUrl, setAppstoreUrl] = useState("");
@@ -388,10 +390,44 @@ export default function BrandSetup() {
       .finally(() => setLoadingActive(false));
   }, []);
 
+  // The Add an app door lands on this page with ?add=1 — the research
+  // flow in its new-app state. The state holds while no profile stands
+  // open in the page: the moment research returns the new draft, that
+  // draft is the open app and this is the ordinary editing seat again.
+  const addingApp = addParam && !brand;
+
+  // The new-app state itself: the research flow standing blank, with no
+  // profile open in it. Shared by the ?add=1 entry and the Add an app
+  // button, so both land on the same seat. The profiles list is left
+  // alone — the picker beside the door is the way back to an open app.
+  const enterNewApp = useCallback(() => {
+    setBrand(null);
+    setForm(EMPTY_FORM);
+    setWebsiteUrl("");
+    setAppstoreUrl("");
+    setPlayUrl("");
+    setSupportUrls("");
+    setNotes("");
+    setAnalyzeError(null);
+    setLoadingActive(false);
+  }, []);
+
   useEffect(() => {
-    loadBrand();
+    // Adding an app never loads the open profile into the page: the
+    // open profile is what the new-app state promises to leave
+    // untouched, so it is not read into this form at all.
+    if (addParam) {
+      enterNewApp();
+    } else {
+      loadBrand();
+    }
     refreshProfilesList();
-  }, [loadBrand, refreshProfilesList]);
+  }, [loadBrand, refreshProfilesList, addParam, enterNewApp]);
+
+  const handleAddApp = () => {
+    enterNewApp();
+    navigate("/brand?add=1");
+  };
 
   const handleSelectProfile = (id) => {
     if (!id) return;
@@ -415,7 +451,11 @@ export default function BrandSetup() {
    * ordinary re-research is exactly the surprise this page must not hand over.
    */
   const runResearch = async () => {
-    const forking = Boolean(brand?.id);
+    // Adding an app forks by definition — the draft researched here is
+    // a separate profile — so its toast names the fork like the
+    // open-profile run does, as long as there is another profile to
+    // leave untouched.
+    const forking = Boolean(brand?.id) || (addingApp && profiles.length > 0);
     if (!websiteUrl.trim() && !appstoreUrl.trim() && !playUrl.trim()) {
       toast.error("Enter your app's website, App Store URL, Google Play URL, or a combination.");
       return;
@@ -730,6 +770,20 @@ export default function BrandSetup() {
         description="Lock in your product facts once — every video starts from here."
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {/* The door to a second app, standing beside the picker a
+                founder switches apps with. It stands at every profile
+                count: the picker hides at one profile, which is exactly
+                the state of a founder adding their second app, so a door
+                gated like the picker would hide when it is needed. */}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleAddApp}
+              data-testid="add-app-button"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add an app
+            </Button>
             {profiles.length > 1 && (
               <AppPicker
                 profiles={profiles}
@@ -793,6 +847,23 @@ export default function BrandSetup() {
         description="Paste your website or store URLs — the draft appears below for review."
       >
           <form onSubmit={handleResearchApp} className="flex min-w-0 flex-col gap-2" data-testid="app-research-card" aria-label="Research your app">
+            {/* Which app this box belongs to, stated at the box itself.
+                The two seats were easy to confuse: the box prefilled
+                with the open app's URLs forks a separate draft on
+                submit, and nothing said which app a run belonged to.
+                In the new-app state the line is the promise the door
+                makes; on the ordinary page it names the open app as
+                this box's subject and points at the door for any other. */}
+            {addingApp && (
+              <p className="text-sm text-muted-foreground" data-testid="add-app-note">
+                The open app's profile stays exactly as it is — the new app starts as its own separate draft, ready for review below.
+              </p>
+            )}
+            {!addingApp && brand?.id && (
+              <p className="text-sm text-muted-foreground" data-testid="research-open-app-note">
+                This box researches the app that is open, and its draft is edited below — a different app is added with Add an app.
+              </p>
+            )}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <Input
                 value={websiteUrl}

@@ -22901,6 +22901,158 @@ async function runBrandSetupChecks() {
       throw new Error(`an unfinished objection should warn on the badge: ${objText}`);
     }
   });
+
+  // The Add an app door. Until now the only way to a second profile was
+  // the research box itself: submitting it forks a separate draft on the
+  // server, but nothing on the page said so, and the app picker — the
+  // switcher a founder would look beside — hides entirely at one profile,
+  // which is exactly the state of a founder adding their second app.
+  // These pin the visible door: a button in the header beside the picker
+  // that stands even at one profile, an entry that opens the research
+  // flow blank in its new-app state, the line at that seat saying the
+  // open app stays untouched, and the line on the ordinary page saying
+  // the box belongs to the app that is open.
+  await check("the Profile header carries an Add an app door even when one app hides the picker", async (ctx) => {
+    await mountWith(ctx, researched);
+    const door = ctx.container.querySelector('[data-testid="add-app-button"]');
+    if (!door) {
+      throw new Error("the Profile header has no Add an app button: a second app has no visible door");
+    }
+    if (!(door.textContent || "").includes("Add an app")) {
+      throw new Error(`the door does not read Add an app: ${JSON.stringify(door.textContent)}`);
+    }
+    // One profile is the case that matters: the picker hides, the door stands.
+    if (ctx.container.querySelector('[data-testid="app-profile-picker"]')) {
+      throw new Error("the picker shows for a single profile, which is not the state under test");
+    }
+  });
+
+  await check("Add an app opens the research flow blank and never writes the open profile", async (ctx) => {
+    const previousNavigations = global.__SMOKE_NAVIGATIONS;
+    global.__SMOKE_NAVIGATIONS = [];
+    let payload = null;
+    const writes = [];
+    const newDraft = {
+      id: "p3",
+      brand_name: "HookForge",
+      status: "draft",
+      website_url: "https://hookforge.example",
+      last_research_at: "2026-09-03T10:00:00Z",
+    };
+    try {
+      await withApi(
+        {
+          getActiveBrand: async () => researched,
+          getAppProfiles: async () => ({ profiles: [researched, handTyped] }),
+          researchAppProfile: async (p) => { payload = p; return newDraft; },
+          updateAppProfile: async (id) => { writes.push(id); return researched; },
+          createBrand: async () => { writes.push("create"); return newDraft; },
+        },
+        async () => {
+          await mount(BrandSetup, {})(ctx);
+          await act(async () => {});
+          if (!ctx.container.querySelector('[data-testid="brand-manual-card"]')) {
+            throw new Error("the open profile did not load before the door was used");
+          }
+          await clickEl(
+            ctx,
+            ctx.container.querySelector('[data-testid="add-app-button"]'),
+            "the Profile header has no Add an app button to open"
+          );
+          await act(async () => {});
+          if (!(global.__SMOKE_NAVIGATIONS || []).includes("/brand?add=1")) {
+            throw new Error(
+              `the door did not route to the research flow's new-app state: ${JSON.stringify(global.__SMOKE_NAVIGATIONS)}`
+            );
+          }
+          // The open profile leaves the page: what stands is the blank
+          // research flow, not the open app's draft wearing a new title.
+          if (ctx.container.querySelector('[data-testid="brand-manual-card"]')) {
+            throw new Error("the open profile's details still stand after Add an app");
+          }
+          const website = ctx.container.querySelector('[data-testid="website-url-input"]');
+          if (!website || website.value !== "") {
+            throw new Error("the research box is not blank for the new app");
+          }
+          await typeInto(ctx, website, "https://hookforge.example", "no website input for the new app");
+          await act(async () => {
+            ctx.container
+              .querySelector('[data-testid="app-research-card"]')
+              .dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
+          });
+          await act(async () => {});
+          if (!payload || payload.website_url !== "https://hookforge.example") {
+            throw new Error(`research was called with ${JSON.stringify(payload)}`);
+          }
+          const name = ctx.container.querySelector('[data-testid="brand-name-field"]');
+          if (!name || name.value !== "HookForge") {
+            throw new Error("the new app's draft did not land for review");
+          }
+          if (writes.length) {
+            throw new Error(`the flow wrote to a profile directly: ${JSON.stringify(writes)}`);
+          }
+        }
+      );
+    } finally {
+      global.__SMOKE_NAVIGATIONS = previousNavigations;
+    }
+  });
+
+  await check("the add-an-app research seat says the open app stays untouched", async (ctx) => {
+    const previousParams = global.__SMOKE_PARAMS;
+    global.__SMOKE_PARAMS = "add=1";
+    let activeCalls = 0;
+    try {
+      await withApi(
+        {
+          getActiveBrand: async () => { activeCalls += 1; return researched; },
+          getAppProfiles: async () => ({ profiles: [researched, handTyped] }),
+        },
+        async () => {
+          await mount(BrandSetup, {})(ctx);
+          await act(async () => {});
+          if (activeCalls !== 0) {
+            throw new Error("the new-app state loaded the open profile into the page");
+          }
+          const note = ctx.container.querySelector('[data-testid="add-app-note"]');
+          if (!note) {
+            throw new Error("the new-app seat carries no word that the open app stays untouched");
+          }
+          if (!(note.textContent || "").includes("stays exactly as it is")) {
+            throw new Error(`the untouched line reads: ${JSON.stringify(note.textContent)}`);
+          }
+          if (ctx.container.querySelector('[data-testid="research-open-app-note"]')) {
+            throw new Error("both research notes stand at once");
+          }
+          if (ctx.container.querySelector('[data-testid="brand-manual-card"]')) {
+            throw new Error("the open profile's details stand in the new-app state");
+          }
+          const website = ctx.container.querySelector('[data-testid="website-url-input"]');
+          if (!website || website.value !== "") {
+            throw new Error("the research box is not blank in the new-app state");
+          }
+        }
+      );
+    } finally {
+      if (previousParams === undefined) delete global.__SMOKE_PARAMS;
+      else global.__SMOKE_PARAMS = previousParams;
+    }
+  });
+
+  await check("the research box says it belongs to the open app", async (ctx) => {
+    await mountWith(ctx, researched);
+    const note = ctx.container.querySelector('[data-testid="research-open-app-note"]');
+    if (!note) {
+      throw new Error("the research box does not say it belongs to the open app");
+    }
+    const text = note.textContent || "";
+    if (!text.includes("the app that is open") || !text.includes("Add an app")) {
+      throw new Error(`the open-app line reads: ${JSON.stringify(text)}`);
+    }
+    if (ctx.container.querySelector('[data-testid="add-app-note"]')) {
+      throw new Error("the new-app line stands on the ordinary page");
+    }
+  });
 }
 
 /**

@@ -1293,3 +1293,13 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   context closes with a Goal line — the plan's stored objective
   read through OBJECTIVE_OUTCOMES, carried on the list payload
   as `goal`; no stored objective, no line.
+- Add an app door (Dec 1 2026, Kasra's order): the Profile
+  header carries an "Add an app" button beside the app picker,
+  standing at every profile count — the picker hides at one
+  profile, which is exactly when a second app gets added. The
+  door lands the research flow in a new-app state (?add=1):
+  blank box, the open profile never loaded into the page, and
+  a line at the box saying the open app's profile stays
+  exactly as it is. The ordinary page's box states it belongs
+  to the app that is open and points at the door. Research
+  itself is unchanged — it always did fork a separate draft.
