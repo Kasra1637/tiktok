@@ -1226,16 +1226,6 @@ export default function GenerationHistory() {
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkError, setBulkError] = useState(null);
-  // A reload can retire rows (a filter change, a finished poll), so
-  // the selection keeps only ids the loaded list still holds.
-  useEffect(() => {
-    setSelectedIds((prev) => {
-      if (!prev.size) return prev;
-      const alive = new Set(rows.map((r) => r.id));
-      const next = new Set([...prev].filter((id) => alive.has(id)));
-      return next.size === prev.size ? prev : next;
-    });
-  }, [rows]);
   const exitSelectMode = useCallback(() => {
     setSelectMode(false);
     setSelectedIds(new Set());
@@ -1288,6 +1278,14 @@ export default function GenerationHistory() {
   const profileFilter = searchParams.get("profile") || "";
   const statusFilter = searchParams.get("status") || "";
   const query = searchParams.get("q") || "";
+  // The kind filter (Kasra's order, Nov 30 2026): a plain render and
+  // its Demo + CTA export stand as two rows with the same first clip
+  // and the same hook, and read as duplicates. The URL owns it like
+  // the other filters; it applies client-side like the search, over
+  // the rows the server filters leave. "" shows every row, "render"
+  // the plain renders, "demo_cta" the exports — a row's kind is its
+  // segment_role, which the payload already carries.
+  const kindFilter = searchParams.get("kind") || "";
   // A #generation-<id> deep link names one render. Resolve it early:
   // the pager and the scroll below settle on the named card once the
   // rows land.
@@ -1386,15 +1384,33 @@ export default function GenerationHistory() {
 
   // Hook-text search is client-side: founders remember "the plumber one",
   // not its status, and the endpoint only filters by app + status.
+  // The kind filter composes into the same pass: a row is a Demo + CTA
+  // export when its segment_role says so, and a plain render otherwise.
   const visible = (() => {
+    const byKind = kindFilter
+      ? rows.filter((r) => (r.segment_role === "demo_cta" ? "demo_cta" : "render") === kindFilter)
+      : rows;
     const q = query.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter((r) =>
+    if (!q) return byKind;
+    return byKind.filter((r) =>
       [r.hook_line, r.model, r.audience, r.demo_brief].some((v) =>
         String(v || "").toLowerCase().includes(q)
       )
     );
   })();
+
+  // A reload can retire rows (a filter change, a finished poll), and
+  // a client filter can hide them, so the selection keeps only ids
+  // the filtered list still holds — the count below names that same
+  // set, so what is ticked is always what is on screen.
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (!prev.size) return prev;
+      const alive = new Set(visible.map((r) => r.id));
+      const next = new Set([...prev].filter((id) => alive.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [visible]);
 
   // One list (Kasra's order, Nov 27 2026): every render the search and
   // the server filters leave stands in a single run, whether or not it
@@ -1445,7 +1461,7 @@ export default function GenerationHistory() {
   // reset stay mounted, so focus is already somewhere sensible.
   useEffect(() => {
     setPage(1);
-  }, [profileFilter, statusFilter, query, sort, limit]);
+  }, [profileFilter, statusFilter, query, kindFilter, sort, limit]);
 
   // A #generation-<id> deep link (Analytics "View render") lands on a page
   // whose rows arrive after the fetch, so the browser's native anchor scroll
@@ -1537,16 +1553,18 @@ export default function GenerationHistory() {
             ]}
           />
           <button type="button" className="history-more-filters pill-studio tap-chip filter-control focus-ring h-8 rounded-full border border-[color:var(--hairline)] px-3 text-sm font-semibold"
-            data-active={statusFilter ? "true" : undefined}
+            data-active={statusFilter || kindFilter ? "true" : undefined}
             aria-expanded={moreFiltersOpen} aria-controls="history-secondary-filters" onClick={() => setMoreFiltersOpen((open) => !open)}>
-            More filters{statusFilter ? " (active)" : ""} <ChevronDown aria-hidden="true" className={`inline h-3.5 w-3.5 ${moreFiltersOpen ? "rotate-180" : ""}`} />
+            More filters{statusFilter || kindFilter ? " (active)" : ""} <ChevronDown aria-hidden="true" className={`inline h-3.5 w-3.5 ${moreFiltersOpen ? "rotate-180" : ""}`} />
           </button>
-          {/* The secondary group holds the status filter alone now:
-              at desktop widths the wrapper renders as contents in
-              index.css, so the status slider stands as an item of
-              this same row; below that width the wrapper keeps its
-              disclosure behaviour, opening as a full-width row of
-              its own. */}
+          {/* The secondary group holds the status slider and the
+              kind slider: at desktop widths the wrapper renders as
+              contents in index.css, so both sliders stand as items
+              of this same row; below that width the wrapper keeps
+              its disclosure behaviour, opening as a full-width row
+              of its own. The top row above keeps its three controls
+              — the kind filter is a filter pick, not a fourth seat
+              there. */}
           <div id="history-secondary-filters" className="history-secondary-filters flex-wrap items-center gap-2" data-expanded={moreFiltersOpen}>
             <label className="sr-only" htmlFor="history-status-filter">Filter by status</label>
             {/* The unified slider (Kasra's order, Nov 27 2026): the
@@ -1566,6 +1584,28 @@ export default function GenerationHistory() {
                 onChange={(value) => setFilter("status", value)}
                 testId="history-status-filter"
                 ariaLabel="Filter by status"
+              />
+            </div>
+            <label className="sr-only" htmlFor="history-kind-filter">Filter by kind</label>
+            {/* The kind slider (Kasra's order, Nov 30 2026, mock 2 —
+                filter only, no badges on the cards): its three stops
+                separate the plain renders from the Demo + CTA exports
+                that reuse the same first clip and hook, so the pair
+                no longer reads as a duplicate. The stop names are the
+                page's own nouns — the card's fallback titles are
+                "Render" and "Demo + CTA export". */}
+            <div id="history-kind-filter" data-value={kindFilter}
+              data-active={kindFilter ? "true" : undefined}>
+              <PickSlider
+                options={[
+                  { value: "", label: "All videos" },
+                  { value: "render", label: "Renders" },
+                  { value: "demo_cta", label: "Demo + CTA exports" },
+                ]}
+                current={kindFilter}
+                onChange={(value) => setFilter("kind", value)}
+                testId="history-kind-filter"
+                ariaLabel="Filter by kind"
               />
             </div>
           </div>
@@ -1744,7 +1784,7 @@ export default function GenerationHistory() {
             <div className="col-span-full flex flex-wrap items-center justify-between gap-2">
               {selectMode ? (
                 <span className="text-sm text-muted-foreground" role="status" data-testid="history-select-count">
-                  {selectedIds.size} of {rows.length} selected
+                  {selectedIds.size} of {visible.length} selected
                 </span>
               ) : visible.length > 1 ? (
                 <span className="text-sm text-muted-foreground">
@@ -1797,7 +1837,9 @@ export default function GenerationHistory() {
             <p className="col-span-full text-sm text-muted-foreground" role="status">
               {query.trim()
                 ? <>No renders match “{query.trim()}”. Clear the search to see everything.</>
-                : <>No renders match this filter. Clear the filters to see everything.</>}
+                : kindFilter === "demo_cta"
+                  ? <>No Demo + CTA exports match this filter. Clear the filters to see everything.</>
+                  : <>No renders match this filter. Clear the filters to see everything.</>}
             </p>
           )}
           {/* One run of cards (Kasra's order, Nov 27 2026): renders

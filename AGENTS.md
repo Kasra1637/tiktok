@@ -1314,3 +1314,15 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   re-asks inside the same refresh when a reply rewords a
   shown option or a sibling — a set that cannot stand clean
   fails loudly like any failed refresh.
+- History kind filter (Dec 1 2026, Kasra's order, mock 2 of
+  three — filter only, no badges): the secondary filters group
+  gains a kind slider beside the status slider (All videos /
+  Renders / Demo + CTA exports), separating the plain renders
+  from the Demo + CTA exports that reuse the same first clip
+  and hook. The kind is the row's segment_role, already on
+  the list payload; the filter is a `kind` URL param applied
+  client-side into the same visible set the search feeds, so
+  it composes with search, app, status and sort, and Select
+  mode's count and pruning follow the filtered set. More
+  filters reads active off either secondary filter. An empty
+  kind names itself in the no-rows line.

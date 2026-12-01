@@ -30898,6 +30898,291 @@ async function runDemoCtaChecks() {
     );
   });
 
+  await check("History kind filter separates plain renders from Demo + CTA exports", async (ctx) => {
+    // Kasra's order (Nov 30 2026, mock 2 of three): FILTER ONLY, no
+    // badges. A plain render and its Demo + CTA export stand in
+    // History as two rows with the same first clip and the same
+    // hook, and read as duplicates; the kind filter separates them.
+    // A row's kind is its segment_role, on the payload already:
+    // "demo_cta" is an export, anything else ("primary") a render.
+    const History = load("pages/GenerationHistory.jsx").default;
+    const stamp = new Date().toISOString();
+    const kindRow = (id, hook, role) => ({
+      ...COMPLETED,
+      id,
+      hook_line: hook,
+      segment_role: role,
+      video_url: `/api/media/videos/${id}.mp4`,
+      playback_url: `/api/media/videos/${id}.mp4?exp=1&sig=abc`,
+      brand_name: "Test App",
+      audience: "Night scrollers",
+      created_at: stamp,
+    });
+    const previousParams = global.__SMOKE_PARAMS;
+    global.__SMOKE_ROUTE_CHANGE = (to) => { global.__SMOKE_PARAMS = to.search; ctx.root.render(React.createElement(History)); };
+    try {
+      global.__SMOKE_PARAMS = "";
+      await withApi(
+        {
+          getGenerationHistory: async () => ({
+            generations: [
+              kindRow("plain-1", "The same hook twice", "primary"),
+              kindRow("export-1", "The same hook twice", "demo_cta"),
+              kindRow("plain-2", "Another render entirely", "primary"),
+            ],
+          }),
+          getAppProfiles: async () => ({ profiles: [PROFILE] }),
+        },
+        async () => {
+          await mount(History)(ctx);
+          // The control stands in the secondary group beside the
+          // status slider — the top row keeps its three controls —
+          // and wears the unified slider like the status filter.
+          const secondary = ctx.container.querySelector("#history-secondary-filters");
+          if (!secondary) throw new Error("the secondary filters group is missing");
+          const kindFilter = secondary.querySelector("#history-kind-filter");
+          if (!kindFilter) throw new Error("the kind filter does not stand in the secondary filters group");
+          if (!kindFilter.querySelector(".pick-slider")) {
+            throw new Error("the kind filter does not wear the unified slider");
+          }
+          const stops = [...kindFilter.querySelectorAll(".pick-slider-stop")];
+          const labels = stops.map((s) => s.getAttribute("aria-label"));
+          if (labels.join("|") !== "All videos|Renders|Demo + CTA exports") {
+            throw new Error(`the kind stops read ${JSON.stringify(labels)}, not All videos / Renders / Demo + CTA exports`);
+          }
+          const valueLine = () => ctx.container.querySelector('[data-testid="history-kind-filter-value"]');
+          if (!valueLine() || valueLine().textContent !== "All videos") {
+            throw new Error("the kind filter does not rest on All videos");
+          }
+          if (kindFilter.getAttribute("data-active")) {
+            throw new Error("the kind filter on All videos reads as an active filter");
+          }
+          // No badges: no card carries a kind mark of any kind.
+          for (const card of ctx.container.querySelectorAll(".history-card")) {
+            if (card.querySelector('[data-testid*="kind"], [data-kind-badge]')) {
+              throw new Error("a card carries a kind badge — the order was filter only");
+            }
+          }
+          const stands = (id) => Boolean(ctx.container.querySelector(`#generation-${id}`));
+          if (!stands("plain-1") || !stands("export-1") || !stands("plain-2")) {
+            throw new Error("All videos does not show every row");
+          }
+          await clickEl(ctx, kindFilter.querySelector('[data-value="demo_cta"]'), "no Demo + CTA exports stop");
+          if (stands("plain-1") || stands("plain-2") || !stands("export-1")) {
+            throw new Error("the exports stop does not leave only the Demo + CTA export of the duplicate pair");
+          }
+          if (valueLine().textContent !== "Demo + CTA exports") {
+            throw new Error("the kind filter does not name the exports stop once picked");
+          }
+          if (kindFilter.getAttribute("data-active") !== "true") {
+            throw new Error("a picked kind does not read as an active filter");
+          }
+          await clickEl(ctx, kindFilter.querySelector('[data-value="render"]'), "no Renders stop");
+          if (!stands("plain-1") || !stands("plain-2") || stands("export-1")) {
+            throw new Error("the renders stop does not leave only the plain renders");
+          }
+          await clickEl(ctx, kindFilter.querySelector('[data-testid="history-kind-filter-auto"]'), "no All videos stop");
+          if (!stands("plain-1") || !stands("export-1") || !stands("plain-2")) {
+            throw new Error("returning to All videos does not bring every row back");
+          }
+        }
+      );
+    } finally {
+      global.__SMOKE_ROUTE_CHANGE = null;
+      global.__SMOKE_PARAMS = previousParams;
+    }
+  });
+
+  await check("History kind filter composes with the app filter and the search", async (ctx) => {
+    const History = load("pages/GenerationHistory.jsx").default;
+    const stamp = new Date().toISOString();
+    const kindRow = (id, hook, role) => ({
+      ...COMPLETED,
+      id,
+      hook_line: hook,
+      segment_role: role,
+      video_url: `/api/media/videos/${id}.mp4`,
+      playback_url: `/api/media/videos/${id}.mp4?exp=1&sig=abc`,
+      brand_name: "Test App",
+      audience: "Night scrollers",
+      created_at: stamp,
+    });
+    const rows = [
+      kindRow("r-morning", "Morning hook about coffee", "primary"),
+      kindRow("e-morning", "Morning hook about coffee", "demo_cta"),
+      kindRow("e-evening", "Evening hook about rain", "demo_cta"),
+    ];
+    const previousParams = global.__SMOKE_PARAMS;
+    try {
+      // The app filter stays the server's: the fetch carries the
+      // profile, and the kind filter separates what comes back.
+      const calls = [];
+      global.__SMOKE_PARAMS = "profile=b1";
+      await withApi(
+        {
+          getGenerationHistory: async (args) => { calls.push(args); return { generations: rows }; },
+          getAppProfiles: async () => ({ profiles: [PROFILE] }),
+        },
+        async () => {
+          await mount(History)(ctx);
+          if (!calls.length || calls[0].brand_profile_id !== "b1") {
+            throw new Error("the app filter no longer reaches the History fetch");
+          }
+          const stands = (id) => Boolean(ctx.container.querySelector(`#generation-${id}`));
+          if (!stands("r-morning") || !stands("e-morning") || !stands("e-evening")) {
+            throw new Error("the app's rows do not all stand before the kind filter is touched");
+          }
+        }
+      );
+      // Landed with all three filters in the URL — app, kind and
+      // search: the search leaves both exports and the render, the
+      // kind filter then removes the render, and the results count
+      // names what the composed filters leave.
+      await act(async () => ctx.root.render(null));
+      global.__SMOKE_PARAMS = "profile=b1&kind=demo_cta&q=hook";
+      await withApi(
+        {
+          getGenerationHistory: async () => ({ generations: rows }),
+          getAppProfiles: async () => ({ profiles: [PROFILE] }),
+        },
+        async () => {
+          await mount(History)(ctx);
+          const stands = (id) => Boolean(ctx.container.querySelector(`#generation-${id}`));
+          if (stands("r-morning") || !stands("e-morning") || !stands("e-evening")) {
+            throw new Error("app + kind + search together do not leave only the matching exports");
+          }
+          const count = ctx.container.querySelector(".history-grid .text-sm");
+          if (!count || !count.textContent.includes("2 results")) {
+            throw new Error("the results count does not follow the composed filters");
+          }
+        }
+      );
+    } finally {
+      global.__SMOKE_PARAMS = previousParams;
+    }
+  });
+
+  await check("History kind filter carries the select counts and pruning with it", async (ctx) => {
+    const History = load("pages/GenerationHistory.jsx").default;
+    const stamp = new Date().toISOString();
+    const kindRow = (id, hook, role) => ({
+      ...COMPLETED,
+      id,
+      hook_line: hook,
+      segment_role: role,
+      video_url: `/api/media/videos/${id}.mp4`,
+      playback_url: `/api/media/videos/${id}.mp4?exp=1&sig=abc`,
+      brand_name: "Test App",
+      audience: "Night scrollers",
+      created_at: stamp,
+    });
+    const previousParams = global.__SMOKE_PARAMS;
+    global.__SMOKE_ROUTE_CHANGE = (to) => { global.__SMOKE_PARAMS = to.search; ctx.root.render(React.createElement(History)); };
+    try {
+      global.__SMOKE_PARAMS = "";
+      await withApi(
+        {
+          getGenerationHistory: async () => ({
+            generations: [
+              kindRow("sel-render", "A render to tick", "primary"),
+              kindRow("sel-render-2", "Another render standing by", "primary"),
+              kindRow("sel-export", "An export to tick", "demo_cta"),
+            ],
+          }),
+          getAppProfiles: async () => ({ profiles: [PROFILE] }),
+          bulkDeleteGenerations: async (ids) => ({ deleted: ids, failed: [], results: ids.map((id) => ({ id, deleted: true })) }),
+        },
+        async () => {
+          await mount(History)(ctx);
+          const doc = ctx.container.ownerDocument;
+          doc.querySelectorAll('[data-testid="history-bulk-delete-dialog"]').forEach((n) => n.remove());
+          await clickEl(ctx, ctx.container.querySelector('[data-testid="history-select-toggle"]'), "no Select button");
+          await clickEl(ctx, ctx.container.querySelector('[data-testid="history-select-checkbox"][data-generation-id="sel-render"]'), "no checkbox on the render");
+          await clickEl(ctx, ctx.container.querySelector('[data-testid="history-select-checkbox"][data-generation-id="sel-export"]'), "no checkbox on the export");
+          const count = () => ctx.container.querySelector('[data-testid="history-select-count"]');
+          if (!count() || !count().textContent.includes("2 of 3 selected")) {
+            throw new Error(`the count reads ${count() ? JSON.stringify(count().textContent) : "nothing"}, not 2 of 3 selected`);
+          }
+          // Filtering to renders hides the ticked export: its tick
+          // is pruned and the count names the filtered set.
+          await clickEl(ctx, ctx.container.querySelector('#history-kind-filter [data-value="render"]'), "no Renders stop");
+          if (ctx.container.querySelector("#generation-sel-export")) {
+            throw new Error("the export still stands under the renders stop");
+          }
+          if (!count() || !count().textContent.includes("1 of 2 selected")) {
+            throw new Error(`the count reads ${count() ? JSON.stringify(count().textContent) : "nothing"}, not 1 of 2 selected after filtering`);
+          }
+          await clickEl(ctx, ctx.container.querySelector('[data-testid="history-kind-filter-auto"]'), "no All videos stop");
+          if (!count() || !count().textContent.includes("1 of 3 selected")) {
+            throw new Error(`the count reads ${count() ? JSON.stringify(count().textContent) : "nothing"}, not 1 of 3 selected back on All videos — the pruned tick came back`);
+          }
+        }
+      );
+    } finally {
+      global.__SMOKE_ROUTE_CHANGE = null;
+      global.__SMOKE_PARAMS = previousParams;
+    }
+  });
+
+  await check("History kind filter names an empty kind plainly", async (ctx) => {
+    const History = load("pages/GenerationHistory.jsx").default;
+    const stamp = new Date().toISOString();
+    const kindRow = (id, hook, role) => ({
+      ...COMPLETED,
+      id,
+      hook_line: hook,
+      segment_role: role,
+      video_url: `/api/media/videos/${id}.mp4`,
+      playback_url: `/api/media/videos/${id}.mp4?exp=1&sig=abc`,
+      brand_name: "Test App",
+      audience: "Night scrollers",
+      created_at: stamp,
+    });
+    const previousParams = global.__SMOKE_PARAMS;
+    try {
+      global.__SMOKE_PARAMS = "kind=demo_cta";
+      await withApi(
+        {
+          getGenerationHistory: async () => ({ generations: [kindRow("only-render", "A lone render", "primary")] }),
+          getAppProfiles: async () => ({ profiles: [PROFILE] }),
+        },
+        async () => {
+          await mount(History)(ctx);
+          if (ctx.container.querySelector("#generation-only-render")) {
+            throw new Error("a render stands under the exports stop");
+          }
+          const text = ctx.container.textContent || "";
+          if (!text.includes("No Demo + CTA exports match this filter. Clear the filters to see everything.")) {
+            throw new Error("an empty exports kind names itself with no plain line");
+          }
+          if (text.includes("No videos yet")) {
+            throw new Error("a filtered-empty list reads as an empty History");
+          }
+        }
+      );
+      await act(async () => ctx.root.render(null));
+      global.__SMOKE_PARAMS = "kind=render";
+      await withApi(
+        {
+          getGenerationHistory: async () => ({ generations: [kindRow("only-export", "A lone export", "demo_cta")] }),
+          getAppProfiles: async () => ({ profiles: [PROFILE] }),
+        },
+        async () => {
+          await mount(History)(ctx);
+          if (ctx.container.querySelector("#generation-only-export")) {
+            throw new Error("an export stands under the renders stop");
+          }
+          const text = ctx.container.textContent || "";
+          if (!text.includes("No renders match this filter. Clear the filters to see everything.")) {
+            throw new Error("an empty renders kind names itself with no plain line");
+          }
+        }
+      );
+    } finally {
+      global.__SMOKE_PARAMS = previousParams;
+    }
+  });
+
   await check("Asset Library names a failed assets fetch and retries it", async (ctx) => {
     const AssetLibrary = load("pages/AssetLibrary.jsx").default;
     let fail = true;
