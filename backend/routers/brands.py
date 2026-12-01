@@ -62,6 +62,7 @@ from models import (
     ObjectiveTemplatesRequest,
     OpeningMessagesRequest,
     RefreshDirectionOptionsRequest,
+    RefreshOutcomesRequest,
     UpdateContentAngleRequest,
     now_iso,
 )
@@ -2365,6 +2366,20 @@ async def refresh_profile_direction_options(
         return kept
 
     avoid = list(payload.avoid or [])
+    if field == "moment":
+        # The Moment field's shown history lives on the profile
+        # itself (Nov 30 2026, the variety round): every refresh
+        # writes its standing set onto usage_moments and keeps the
+        # previously recorded moments below it, so the recorded
+        # list IS every moment ever shown for this app — the
+        # refresh avoids the whole of it, not just the standing
+        # four the page sent.
+        seen_avoid = {" ".join(str(a).split()) for a in avoid}
+        for entry in _normalize_str_list(profile.get("usage_moments")):
+            line = " ".join(str(entry or "").split()).strip()
+            if line and line not in seen_avoid:
+                seen_avoid.add(line)
+                avoid.append(line)
     options = []
     for _attempt in range(2):
         try:
@@ -2387,7 +2402,8 @@ async def refresh_profile_direction_options(
         if options:
             break
         # Nothing in this reply can be offered; ask once more without
-        # repeating it (the service caps the avoid list itself).
+        # repeating it (the service honours the avoid list whole —
+        # the full shown history rides along, uncapped).
         avoid = avoid + list(raw_options or [])
     if not options:
         raise HTTPException(status_code=502, detail="AI direction options failed. Please try again.")
@@ -2433,7 +2449,8 @@ async def refresh_profile_direction_options(
 
 @router.post("/app-profiles/{profile_id}/outcomes/refresh")
 async def refresh_profile_outcomes(
-    profile_id: str, user_id: str = Depends(get_current_user_id)
+    profile_id: str, payload: Optional[RefreshOutcomesRequest] = None,
+    user_id: str = Depends(get_current_user_id)
 ):
     """A fresh outcome layer for the profile, from its stored facts (ADR 0288).
 
@@ -2458,7 +2475,8 @@ async def refresh_profile_outcomes(
     try:
         layer = await _cfg("_log_model_call")(
             "outcome_refresh", "text", TEXT_MODEL,
-            lambda: ai_service.generate_outcome_refresh(profile),
+            lambda: ai_service.generate_outcome_refresh(
+                profile, avoid=(payload.avoid if payload else None)),
             user_id,
             brand_profile_id=profile_id,
         )

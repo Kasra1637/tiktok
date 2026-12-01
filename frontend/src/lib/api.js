@@ -316,8 +316,12 @@ export const api = {
   // call written from the profile's stored facts, saved over the old
   // outcome_statements and desired_outcomes. Returns the updated
   // profile, so the Focus pick's options are the fresh lines at once.
-  refreshProfileOutcomes: (profileId) =>
-    client.post(`/app-profiles/${profileId}/outcomes/refresh`, {}, { timeout: AI_CALL_TIMEOUT }).then((r) => r.data),
+  // The avoid list carries every outcome line shown in earlier
+  // refreshes this session (the variety round, Nov 30 2026): the
+  // fresh layer is held against that whole history, not just the
+  // layer it replaces.
+  refreshProfileOutcomes: (profileId, { avoid = [] } = {}) =>
+    client.post(`/app-profiles/${profileId}/outcomes/refresh`, { avoid }, { timeout: AI_CALL_TIMEOUT }).then((r) => r.data),
 
   // Hook templates. The standalone library is gone: the wizard picks from
   // profile-scoped recommendations. Only the read endpoints the wizard needs

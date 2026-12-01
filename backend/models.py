@@ -508,6 +508,16 @@ class RefreshDirectionOptionsRequest(BaseModel):
     current_pick: Optional[str] = None
 
 
+class RefreshOutcomesRequest(BaseModel):
+    """A fresh outcome layer for one app profile (the Result
+    refresh). `avoid` carries the outcome lines shown in earlier
+    refreshes, accumulated by the caller across the session
+    (Kasra's order, Nov 30 2026 — the variety round): the refresh
+    holds its fresh layer against that whole history, not just
+    the layer it replaces."""
+    avoid: Optional[List[str]] = None
+
+
 class GenerateStrategyRequest(BaseModel):
     """
     Optional overrides for the app-specific video strategy.

@@ -73,8 +73,30 @@ export function useWizardDirections({ profileId, project, angle, dispatchDraft, 
   // the same field clears it.
   const refreshPickRef = useRef(null);
 
+  // Every option shown for each field this session (the variety
+  // round, Nov 30 2026): the offered lists as they land and every
+  // fresh set a refresh returns, accumulated in shown order. A
+  // refresh sends the whole history as its avoid list, so an
+  // option shown two refreshes ago — long gone from the standing
+  // stops — still never comes back. The list resets with the
+  // profile; it is a session memory, not a stored one.
+  const shownHistoryRef = useRef({});
+
+  useEffect(() => {
+    if (!directionOptions) return;
+    const history = shownHistoryRef.current;
+    for (const [field, list] of Object.entries(directionOptions)) {
+      if (!Array.isArray(list)) continue;
+      const seen = history[field] || (history[field] = []);
+      for (const option of list) {
+        if (option && !seen.includes(option)) seen.push(option);
+      }
+    }
+  }, [directionOptions]);
+
   useEffect(() => {
     refreshPickRef.current = null;
+    shownHistoryRef.current = {};
     setDirSel({ location: "", lighting: "", wardrobe: "" });
   }, [profileId]);
 
@@ -158,9 +180,19 @@ export function useWizardDirections({ profileId, project, angle, dispatchDraft, 
     setRefreshingField(field);
     setRefreshError("");
     try {
+      // The avoid list is the field's whole shown history (the
+      // variety round): the accumulated record, plus the standing
+      // list merged in at send time in case a list landed in the
+      // same tick. HookSnap's "App chooses" is composed above this
+      // hook and never stands in these lists, so it never enters
+      // the avoid list.
+      const shownHistory = [
+        ...(shownHistoryRef.current[field] || []),
+        ...(directionOptions?.[field] || []),
+      ].filter((value, index, all) => value && all.indexOf(value) === index);
       const data = await api.refreshDirectionOptions(profileId, {
         field,
-        avoid: directionOptions?.[field] || [],
+        avoid: shownHistory,
         angleId: angle?.id || "",
         cameraSetup,
         // Wardrobe reads the location (Kasra's order, Nov 29 2026):
@@ -173,6 +205,14 @@ export function useWizardDirections({ profileId, project, angle, dispatchDraft, 
       });
       const fresh = (data?.options || []).filter(Boolean);
       if (fresh.length > 0) {
+        // The fresh set joins the shown history at once, so even
+        // a second refresh clicked before the merged list lands
+        // already avoids it.
+        const seen = shownHistoryRef.current[field]
+          || (shownHistoryRef.current[field] = []);
+        for (const option of fresh) {
+          if (!seen.includes(option)) seen.push(option);
+        }
         setDirectionOptions((previous) => {
           if (!previous) return previous;
           const pick = dirSel[field] || "";

@@ -17699,6 +17699,106 @@ async function runHookCtaChecks() {
         }
       }
     );
+  await check("a refresh avoids everything already shown this session — Location and Result alike (Nov 30 2026)", async (ctx) => {
+    // Kasra's variety order: New options kept handing back
+    // near-duplicates of what was already shown, because the
+    // avoid list was only the standing stops. Each refresh now
+    // sends the field's whole shown history — the offered list
+    // and every fresh set since — and Result's refresh sends
+    // every outcome line shown this session the same way. Two
+    // refreshes of each kind pin it: the second ask must carry
+    // the first fresh set alongside the original list. "App
+    // chooses" is composed above the direction lists and never
+    // enters the avoid list.
+    const LOCATIONS = ["Location one", "Location two", "Location three", "Location four"];
+    const FRESH_ONE = ["Fresh place one", "Fresh place two", "Fresh place three", "Fresh place four"];
+    const FRESH_TWO = ["Newer place one", "Newer place two", "Newer place three", "Newer place four"];
+    const INITIAL_LINES = ["Naming the feeling out loud", "Words for the blank moments"];
+    const LAYER_ONE_LINES = ["A word for the tight feeling", "Seeing your own rhythms"];
+    const profileWith = (lines) => ({
+      ...PROFILE,
+      outcome_statements: lines.map((outcome) => ({ outcome })),
+      desired_outcomes: [],
+      usage_moments: ["Trying to sleep while thoughts race"],
+    });
+    const directionCalls = [];
+    const outcomeCalls = [];
+    const locationReplies = [FRESH_ONE, FRESH_TWO];
+    const outcomeReplies = [profileWith(LAYER_ONE_LINES), profileWith(["Checking in without words", "Calmer before sleep"])];
+    let row = hookRow({ id: "hook-cta-1", hook_line: HOOK });
+    await inHookCta(
+      ctx,
+      {
+        createHookCtaProject: async () => row,
+        getAppProfile: async () => profileWith(INITIAL_LINES),
+        updateStudioProject: async (_id, patch) => {
+          row = { ...row, ...patch };
+          return row;
+        },
+        getDirectionOptions: async () => ({
+          group: "default",
+          location: LOCATIONS,
+          wardrobe: ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"],
+          setting: [], lighting: [], voice: [], tone: [],
+        }),
+        refreshDirectionOptions: async (_id, payload) => {
+          directionCalls.push(payload);
+          const seen = directionCalls.filter((c) => c.field === "location").length;
+          return { options: locationReplies[seen - 1] || FRESH_TWO };
+        },
+        refreshProfileOutcomes: async (_id, payload) => {
+          outcomeCalls.push(payload);
+          return outcomeReplies[outcomeCalls.length - 1];
+        },
+        getGenerations: async () => ({ generations: [] }),
+      },
+      "",
+      async () => {
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-cta-location-refresh"]'));
+        await act(async () => {});
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-cta-location-refresh"]'));
+        await act(async () => {});
+        const locationCalls = directionCalls.filter((c) => c.field === "location");
+        if (locationCalls.length !== 2) {
+          throw new Error(`Location was refreshed ${locationCalls.length} times, not twice`);
+        }
+        const firstAvoid = locationCalls[0].avoid || [];
+        for (const place of LOCATIONS) {
+          if (!firstAvoid.includes(place)) {
+            throw new Error(`the first Location refresh did not avoid the offered ${place}`);
+          }
+        }
+        if (firstAvoid.includes("App chooses")) {
+          throw new Error("App chooses entered the Location avoid list — it is not a generated option");
+        }
+        const secondAvoid = locationCalls[1].avoid || [];
+        for (const place of [...LOCATIONS, ...FRESH_ONE]) {
+          if (!secondAvoid.includes(place)) {
+            throw new Error(`the second Location refresh forgot ${place} — its avoid list is not the full shown history`);
+          }
+        }
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-picks-focus-refresh"]'));
+        await act(async () => {});
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-picks-focus-refresh"]'));
+        await act(async () => {});
+        if (outcomeCalls.length !== 2) {
+          throw new Error(`Result was refreshed ${outcomeCalls.length} times, not twice`);
+        }
+        const firstOutcomeAvoid = outcomeCalls[0].avoid || [];
+        for (const line of INITIAL_LINES) {
+          if (!firstOutcomeAvoid.includes(line)) {
+            throw new Error(`the first Result refresh did not avoid the shown line "${line}"`);
+          }
+        }
+        const secondOutcomeAvoid = outcomeCalls[1].avoid || [];
+        for (const line of [...INITIAL_LINES, ...LAYER_ONE_LINES]) {
+          if (!secondOutcomeAvoid.includes(line)) {
+            throw new Error(`the second Result refresh forgot "${line}" — its avoid list is not the full shown history`);
+          }
+        }
+      }
+    );
+  });
   await check("HookSnap's manual Location pick wears the Moment's qualifier on its slider face (Nov 30 2026)", async (ctx) => {
     // Kasra's example, verbatim: the Moment "In bed at night
     // and can't name what I felt" over a Balcony chair pick

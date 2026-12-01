@@ -1303,3 +1303,14 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   exactly as it is. The ordinary page's box states it belongs
   to the app that is open and points at the door. Research
   itself is unchanged — it always did fork a separate draft.
+- Refresh variety (Dec 1 2026, Kasra's order): a New options
+  refresh never re-offers what was already shown. The pages
+  accumulate each field's shown options and Result's shown
+  lines for the session and send the whole history as the
+  avoid list (Moment refreshes also union the profile's
+  recorded moments server-side; Result's current layer stays
+  allowed to stand again). The briefs require a spread across
+  kinds per field, and a deterministic near-duplicate guard
+  re-asks inside the same refresh when a reply rewords a
+  shown option or a sibling — a set that cannot stand clean
+  fails loudly like any failed refresh.

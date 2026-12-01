@@ -491,6 +491,26 @@ export default function HookCta() {
   const focusOptions = profileOutcomeLines(profileDetail);
   const focusMenuStale = profileOutcomeMenuStale(profileDetail);
 
+  // Every outcome line shown this session (the variety round,
+  // Nov 30 2026): the detail read's lines as they land and every
+  // refreshed layer's lines after them, accumulated in shown
+  // order. A Focus refresh sends the whole history as its avoid
+  // list, so a line from two refreshes ago — replaced since and
+  // gone from the profile — still never comes back. The record
+  // resets with the app; it is a session memory, not a stored
+  // one.
+  const shownOutcomeLinesRef = useRef([]);
+  useEffect(() => {
+    shownOutcomeLinesRef.current = [];
+  }, [profileId]);
+  useEffect(() => {
+    if (!profileDetail) return;
+    const seen = shownOutcomeLinesRef.current;
+    for (const line of profileOutcomeLines(profileDetail)) {
+      if (line && !seen.includes(line)) seen.push(line);
+    }
+  }, [profileDetail]);
+
   // The Focus refresh (ADR 0288): one click writes a fresh outcome
   // layer onto the profile from its stored facts and the returned
   // profile becomes the detail read, so the pick's options are the
@@ -505,7 +525,9 @@ export default function HookCta() {
     setFocusRefreshing(true);
     setFocusRefreshError("");
     try {
-      const updated = await api.refreshProfileOutcomes(profileId);
+      const updated = await api.refreshProfileOutcomes(profileId, {
+        avoid: [...shownOutcomeLinesRef.current],
+      });
       setProfileDetail(updated);
     } catch (err) {
       setFocusRefreshError(getErrorMessage(err));

@@ -2329,13 +2329,139 @@ _DIRECTION_FIELD_BRIEFS = {
 DIRECTION_REFRESH_MAX_TOKENS = 4000
 
 
+# The spread each named field's refresh must ask for (Kasra's
+# order, Nov 30 2026): four options that are four variations of
+# one kind are the redundancy he reported, so the brief names the
+# kinds to spread across. Fields without an entry keep the brief
+# they had; the angle fit and camera rules above the ask still
+# bind, and the spread sentence says so for location.
+_DIRECTION_FIELD_SPREAD = {
+    "location": (
+        "Spread the four across different kinds of place — at home, "
+        "outdoors, in a public place, in nature, in transit — as far as "
+        "this app's profile and any angle or camera rule above allow: "
+        "never four variations of one kind of place. "
+    ),
+    "wardrobe": (
+        "Spread the four across different outfit families, colours "
+        "and styles: never four variations of one outfit. "
+    ),
+    "moment": (
+        "Spread the four across different times and situations of "
+        "the day — morning, work, evening, night, alone and with "
+        "people: never four variations of one situation. "
+    ),
+}
+
+
+# The near-duplicate guard's vocabulary (Kasra's order, Nov 30
+# 2026): a refresh's reply is checked deterministically — the
+# standing pattern for this endpoint's rules (the classifiers and
+# the moment length drop are deterministic too) — against every
+# option already shown and against itself. A near-duplicate is
+# the same setting, outfit family or situation reworded: the
+# normalized text equal or contained, or the content words (the
+# grammar words below carry no setting) largely the same set.
+# Genuinely different neighbours that share a word or two —
+# "Quiet library corner" against a shown "Quiet bedroom corner
+# with a cushion on the floor" — fall under every threshold and
+# stand.
+_OPTION_STOPWORDS = frozenset({
+    "a", "an", "the", "in", "on", "at", "of", "with", "and", "or",
+    "by", "for", "to", "from", "her", "his", "their", "your", "my",
+    "its", "it", "that", "this", "one",
+})
+
+
+def _option_normalized(text) -> str:
+    return " ".join(
+        re.sub(r"[^a-z0-9 ]+", " ", str(text or "").lower()).split())
+
+
+def _option_tokens(text) -> set:
+    tokens = {
+        t for t in _option_normalized(text).split()
+        if t not in _OPTION_STOPWORDS
+    }
+    return tokens or set(_option_normalized(text).split())
+
+
+def _near_duplicate_option(candidate, other) -> bool:
+    a, b = _option_normalized(candidate), _option_normalized(other)
+    if not a or not b:
+        return False
+    if a == b or a in b or b in a:
+        return True
+    ta, tb = _option_tokens(candidate), _option_tokens(other)
+    shared = ta & tb
+    if not shared:
+        return False
+    if len(shared) >= 2 and len(shared) / min(len(ta), len(tb)) >= 0.6:
+        return True
+    return len(shared) / len(ta | tb) >= 0.5
+
+
+def _convicted_options(options, shown) -> list:
+    """The (option, what it repeats, against_shown) triples of
+    one fresh set: an option is convicted when it near-duplicates
+    a shown entry or an earlier option in its own set. The flag
+    matters to the re-ask: an offender against the shown history
+    joins the banned list, but an offender against a sibling
+    does not — the pair is one option said twice, and its twin
+    may legitimately stand in the next set."""
+    convicted = []
+    for index, option in enumerate(options):
+        match = None
+        against_shown = False
+        for entry in shown:
+            if _near_duplicate_option(option, entry):
+                match = entry
+                against_shown = True
+                break
+        if match is None:
+            for earlier in options[:index]:
+                if _near_duplicate_option(option, earlier):
+                    match = earlier
+                    break
+        if match is not None:
+            convicted.append((option, match, against_shown))
+    return convicted
+
+
+def _similar_line(candidate, other) -> bool:
+    """The outcome guard's similarity: symmetric only. A fresh
+    outcome line that CONTAINS a shorter shown line and completes
+    it is the outcome refresh doing its repair work (a stored
+    fragment restored whole), so containment never convicts here
+    — only a near-equal word set, or the same words, does."""
+    a, b = _option_normalized(candidate), _option_normalized(other)
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    ta, tb = _option_tokens(candidate), _option_tokens(other)
+    shared = ta & tb
+    if not shared:
+        return False
+    return len(shared) / len(ta | tb) >= 0.6
+
+
 async def refresh_direction_options(profile: dict, field: str, avoid: Optional[list] = None,
                                     angle: Optional[dict] = None, camera_setup: str = "",
                                     location: str = "") -> list:
     """Four fresh dropdown options for one direction field, profile-shaped.
 
-    `avoid` carries the options already shown so the model returns genuinely
-    new ones. Raises RuntimeError on an unknown field or an unusable reply.
+    `avoid` carries EVERY option already shown for the field in
+    this session, so the model returns genuinely new ones — the
+    list is honoured whole, never capped or trimmed (Kasra's
+    order, Nov 30 2026: the old twelve-entry cap let older shown
+    options come back). The reply passes a deterministic
+    near-duplicate guard against that history and against itself:
+    offenders are dropped and re-asked inside this call on a
+    bounded loop, a wholly duplicate reply raises like a wholly
+    unusable one, and exhaustion raises — a duplicate set is
+    never served. Raises RuntimeError on an unknown field or an
+    unusable reply.
 
     For a location refresh under a fixed camera the camera's indoor rule
     replaces the angle's place as the constraint (ADR 0257): the model is
@@ -2411,8 +2537,13 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
             "Sleepwear and at-home-only clothing are never offered for an outdoor or public place; "
             "activewear only where it fits the place."
         )
-    avoid_list = [str(a) for a in (avoid or []) if str(a or "").strip()][:12]
-    avoid_block = ("\n\nALREADY SHOWN (do not repeat any of these):\n" + "\n".join(f"- {a}" for a in avoid_list)) if avoid_list else ""
+    # The full shown history, deduped in the order shown — no
+    # cap, no trimming (Kasra's order, Nov 30 2026).
+    avoid_list = []
+    for entry in avoid or []:
+        text = str(entry or "").strip()
+        if text and text not in avoid_list:
+            avoid_list.append(text)
 
     place_rule = (
         "For location, name only the place itself, in two or three words — no adjectives, "
@@ -2442,34 +2573,73 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
             "Each option is one short concrete phrase a founder can picture instantly. "
             "Each option is at most 25 characters and stands complete on its own — never ending in a, an, the, with, or a describing word still waiting for what it describes. "
         )
-    prompt = (
-        f"APP PROFILE:\n{json.dumps(context, indent=2)}{angle_block}{location_block}{avoid_block}\n\n"
+    prompt_head = (
+        f"APP PROFILE:\n{json.dumps(context, indent=2)}{angle_block}{location_block}"
+    )
+    prompt_tail = (
         f"Propose exactly 4 DISTINCT options for the video's {field}: {_DIRECTION_FIELD_BRIEFS[field]}. "
         f"{option_shape}"
         f"{place_rule}"
+        f"{_DIRECTION_FIELD_SPREAD.get(field, '')}"
         "Suit them to this app's category, usage moments and outcomes — a meditation app earns quiet outdoor places, not gym floors. "
         "Never describe the presenter's face, body, age, skin, hair or build. "
         "Never state a feature, price, rating or outcome as a fact about the app. "
         "Return ONLY a JSON object of the form {\"options\": [\"option 1\", \"option 2\", \"option 3\", \"option 4\"]}."
     )
-    parsed = await _chat_json(
-        system_message=(
-            "You write dropdown options for a short-form video planner. "
-            "Concrete, plain-language, filmable. Respond with STRICT JSON only, no markdown fences."
-        ),
-        prompt=prompt,
-        context="Direction options",
-        max_tokens=DIRECTION_REFRESH_MAX_TOKENS,
-        timeout=90,
-        json_schema=_strict_object({"options": {"type": "array", "items": _str_prop(), "minItems": 4, "maxItems": 4}}),
-    )
-    options = parsed.get("options") if isinstance(parsed, dict) else None
-    if not isinstance(options, list):
-        raise RuntimeError("Direction refresh response was not a list.")
-    cleaned = [str(o).strip()[:200] for o in options if str(o or "").strip()][:4]
-    if len(cleaned) != 4:
-        raise RuntimeError("Direction refresh response contained no usable options.")
-    return cleaned
+
+    def _prompt(shown_entries, charge=""):
+        avoid_block = (
+            "\n\nALREADY SHOWN (do not repeat any of these):\n"
+            + "\n".join(f"- {a}" for a in shown_entries)
+        ) if shown_entries else ""
+        return f"{prompt_head}{avoid_block}\n\n{prompt_tail}{charge}"
+
+    # The near-duplicate guard's bounded loop (Kasra's order,
+    # Nov 30 2026): a partially convicted reply is re-asked
+    # inside this same refresh, the offenders joining the avoid
+    # list and charged by name, until a full set of four distinct
+    # options stands. A wholly convicted reply is a wholly
+    # unusable one — it raises at once, the standing class, and
+    # the endpoint's own bounded retry owns the next ask there.
+    # Exhaustion raises: a duplicate set is never served.
+    convicted_so_far = []
+    charge = ""
+    for _attempt in range(3):
+        parsed = await _chat_json(
+            system_message=(
+                "You write dropdown options for a short-form video planner. "
+                "Concrete, plain-language, filmable. Respond with STRICT JSON only, no markdown fences."
+            ),
+            prompt=_prompt(avoid_list + convicted_so_far, charge),
+            context="Direction options",
+            max_tokens=DIRECTION_REFRESH_MAX_TOKENS,
+            timeout=90,
+            json_schema=_strict_object({"options": {"type": "array", "items": _str_prop(), "minItems": 4, "maxItems": 4}}),
+        )
+        options = parsed.get("options") if isinstance(parsed, dict) else None
+        if not isinstance(options, list):
+            raise RuntimeError("Direction refresh response was not a list.")
+        cleaned = [str(o).strip()[:200] for o in options if str(o or "").strip()][:4]
+        if len(cleaned) != 4:
+            raise RuntimeError("Direction refresh response contained no usable options.")
+        convicted = _convicted_options(cleaned, avoid_list + convicted_so_far)
+        if not convicted:
+            return cleaned
+        if len(convicted) == len(cleaned):
+            raise RuntimeError("Direction refresh response contained no usable options.")
+        for option, _match, against_shown in convicted:
+            if against_shown and option not in convicted_so_far:
+                convicted_so_far.append(option)
+        charge = (
+            "\n\nNEAR-DUPLICATES WERE RETURNED: "
+            + "; ".join(
+                f"\"{option}\" repeats \"{match}\""
+                for option, match, _against in convicted)
+            + ". Write genuinely different options — different "
+            "settings, families and situations, not rewordings."
+        )
+    raise RuntimeError(
+        "Direction refresh could not produce four distinct options.")
 
 
 # Outcome refresh (ADR 0288): the Focus pick's fresh ideas. The outcome
@@ -2862,7 +3032,89 @@ async def _enforce_outcome_coverage(layer: dict, facts: dict, redraft):
         f"coverage ({last_failure}). Try again.")
 
 
-async def generate_outcome_refresh(profile: dict) -> dict:
+def _convicted_outcome_lines(layer: dict, history) -> list:
+    """The (line, what it repeats) pairs of one outcome layer
+    (Kasra's order, Nov 30 2026): a statement is convicted when
+    it near-duplicates a history line or an earlier statement;
+    a desired outcome likewise among its own list. The two lists
+    are never judged against each other — the flat list restates
+    the statements' benefits in the user's own words by design
+    (ADR 0307), so a twin across the lists is the layer's shape,
+    not a repeat."""
+    convicted = []
+
+    def _judge(lines):
+        for index, line in enumerate(lines):
+            match = None
+            for entry in history:
+                if _similar_line(line, entry):
+                    match = entry
+                    break
+            if match is None:
+                for earlier in lines[:index]:
+                    if _similar_line(line, earlier):
+                        match = earlier
+                        break
+            if match is not None:
+                convicted.append((line, match))
+
+    _judge([
+        str(s.get("outcome") or "").strip()
+        for s in (layer or {}).get("outcome_statements") or []
+        if isinstance(s, dict) and str(s.get("outcome") or "").strip()
+    ])
+    _judge([
+        str(v).strip() for v in (layer or {}).get("desired_outcomes") or []
+        if str(v or "").strip()
+    ])
+    return convicted
+
+
+async def _enforce_outcome_variety(layer: dict, history, redraft):
+    """Hold a refreshed outcome layer to the shown history
+    (Kasra's order, Nov 30 2026): no line may repeat or reword a
+    line shown in an earlier refresh, and no two lines of one
+    list may reword each other. The coverage gate's shape: a
+    convicted line is charged by name with what it repeats, the
+    rewrite is re-judged before it stands, and exhaustion raises
+    RuntimeError — the caller then fails its own way and stores
+    nothing, so a repetitive layer never replaces a standing
+    one. An empty history still judges the layer against itself.
+    """
+    convicted = _convicted_outcome_lines(layer, history)
+    if not convicted:
+        return layer
+    last_failure = ""
+    for _attempt in range(3):
+        charge = (
+            "\n\nVARIETY CORRECTION: " + " ".join(
+                f"The outcome \"{line}\" repeats \"{match}\", which "
+                f"was already shown — write a genuinely different "
+                f"outcome, a different kind of benefit, not a "
+                f"rewording."
+                for line, match in convicted)
+            + " Rewrite the whole outcome layer so no line repeats "
+            "or rewords a line already shown or another line in "
+            "the layer. Every other rule stands."
+        )
+        rewritten = await redraft(charge)
+        if rewritten is None:
+            last_failure = "the rewrite did not yield a usable outcome layer"
+            continue
+        layer = rewritten
+        convicted = _convicted_outcome_lines(layer, history)
+        if not convicted:
+            return layer
+        last_failure = "; ".join(
+            f"\"{line}\" repeats \"{match}\""
+            for line, match in convicted
+        )
+    raise RuntimeError(
+        "The outcome refresh could not produce outcomes different "
+        f"from the ones already shown ({last_failure}). Try again.")
+
+
+async def generate_outcome_refresh(profile: dict, avoid: Optional[list] = None) -> dict:
     """A fresh outcome layer for an existing profile, from its stored facts.
 
     Returns {"outcome_statements", "desired_outcomes"} normalized by the
@@ -2885,6 +3137,18 @@ async def generate_outcome_refresh(profile: dict) -> dict:
     old set. An off-coverage line is charged by name and rewritten
     inside the gate's bounded attempts; exhaustion raises, so the
     endpoint fails loudly and the old Focus set stands.
+
+    And the variety gate (Kasra's order, later Nov 30 2026 —
+    "that applies to results"): `avoid` carries the outcome lines
+    shown in EARLIER refreshes, accumulated by the caller, and
+    the fresh layer is held against them deterministically — a
+    line that repeats or rewords one is charged and rewritten
+    inside the same bounded shape, and exhaustion raises. The
+    profile's CURRENT lines are deliberately not part of that
+    bar: they ride the prompt as an instruction, as they always
+    have, and a current line standing again in the fresh layer
+    is continuity, not a repeat — the layer being replaced is
+    not "already shown" history.
     """
     profile = profile or {}
     facts = _outcome_coverage_facts(profile)
@@ -2893,6 +3157,17 @@ async def generate_outcome_refresh(profile: dict) -> dict:
         "\n\nLINES ALREADY ON THE PROFILE (write fresh ones — do not repeat any of these):\n"
         + "\n".join(f"- {line}" for line in current)
     ) if current else ""
+    current_normalized = {_option_normalized(line) for line in current}
+    history = []
+    for entry in avoid or []:
+        line = " ".join(str(entry or "").split()).strip()
+        if (line and _option_normalized(line) not in current_normalized
+                and line not in history):
+            history.append(line)
+    history_block = (
+        "\n\nLINES SHOWN IN EARLIER REFRESHES (do not repeat or reword any of these either):\n"
+        + "\n".join(f"- {line}" for line in history)
+    ) if history else ""
     coverage_block = _outcome_coverage_block(facts)
     coverage_paragraph = f"\n\n{coverage_block}" if coverage_block else ""
     system_message = (
@@ -2902,9 +3177,13 @@ async def generate_outcome_refresh(profile: dict) -> dict:
     )
     prompt = (
         f"VERIFIED APP FACTS (the profile as it stands — use ONLY these):\n"
-        f"{json.dumps(facts, indent=2)}{avoid_block}{coverage_paragraph}\n\n"
+        f"{json.dumps(facts, indent=2)}{avoid_block}{history_block}{coverage_paragraph}\n\n"
         "Write a FRESH outcome layer for this app: what its users get, in "
         "benefit phrasing a viewer would recognise from their own life. "
+        "Spread the layer across the different kinds of outcome the "
+        "facts support — what users feel, what they can do, what they "
+        "understand, how their day changes — never several lines "
+        "rewording one benefit. "
         "Rules: use ONLY functionality evidenced by the facts above; never "
         "invent ratings, download counts, or features. Do NOT report "
         "pricing, plan names or trial terms. "
@@ -2940,14 +3219,14 @@ async def generate_outcome_refresh(profile: dict) -> dict:
     if len(result["outcome_statements"]) < 3:
         raise RuntimeError("Outcome refresh response contained too few usable outcomes.")
 
-    async def _redraft(charge):
-        # The gate's rewrite seat: the same draft, with the charge
+    async def _redraft(charge, context):
+        # The gates' rewrite seat: the same draft, with the charge
         # appended. A reply that cannot yield a usable layer is a
         # failed attempt (None), never a stored layer.
         parsed = await _chat_json(
             system_message=system_message,
             prompt=prompt + charge,
-            context="Outcome refresh coverage correction",
+            context=context,
             max_tokens=OUTCOME_REFRESH_MAX_TOKENS,
             timeout=90,
             json_schema=OUTCOME_LAYER_SCHEMA,
@@ -2957,7 +3236,12 @@ async def generate_outcome_refresh(profile: dict) -> dict:
             return None
         return layer
 
-    return await _enforce_outcome_coverage(result, facts, _redraft)
+    result = await _enforce_outcome_variety(
+        result, history,
+        lambda charge: _redraft(charge, "Outcome refresh variety correction"))
+    return await _enforce_outcome_coverage(
+        result, facts,
+        lambda charge: _redraft(charge, "Outcome refresh coverage correction"))
 
 
 async def generate_content_angles(profile: dict, max_angles: int = 4,

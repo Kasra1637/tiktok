@@ -68,6 +68,7 @@ from models import (
     FeedbackRequest, TikTokLinkRequest, TikTokViewsRequest,
     GenerateStrategyRequest, OpeningMessagesRequest,
     DemoCtaUploadCompleteRequest, RefreshDirectionOptionsRequest,
+    RefreshOutcomesRequest,
     RewriteHookRequest,
     APP_PROFILE_LIST_FIELDS,
     APP_PROFILE_EDITABLE_FIELDS,
