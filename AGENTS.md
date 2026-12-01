@@ -1240,3 +1240,25 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   a column that matches its neighbour's height cannot also be
   the viewport's. No inner scroll returns; below lg the panel
   stacks as before on the frame's 52vh width token.
+- Page-load bundle (Nov 30 2026, Kasra's orders): every lazy
+  page's chunk fallback now mirrors its own page — the generic
+  three-block PageLoading is gone, and components/
+  PageSkeletons.jsx stands each page in its PageFrame column
+  (the width strings imported, not re-typed) with its masthead,
+  first sections and arrangement in the shapes the pages' own
+  data-loading skeletons already use, so chunk load and data
+  load read as one shape and nothing jumps. EditorLoading and
+  the pages' internal skeletons are untouched. Deep-link loads
+  fire together: HookSnap's and Create's project reads name
+  their project outright, so they start beside the profile list
+  instead of queueing behind it (a guard catch keeps a project
+  failure from surfacing unhandled when the list fails first;
+  the visible errors are unchanged). Create's angles read still
+  waits for the project — it reads the draft's profile and
+  camera setup — and the reads keyed on a resolved id (HookSnap's
+  drafts and profile detail, Assets' list, Analytics' scoped
+  reads) stay sequential for the same reason. The wizard's step
+  reveal is off the loading path: the step the load lands on
+  primes the glow/grow pair without firing it and stands bare at
+  first paint, like HookSnap's sections; only a step change
+  after the settle reveals.

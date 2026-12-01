@@ -324,18 +324,21 @@ export default function CreateVideo() {
   // the workflow stands around the step in view.
   const desktopPages = useDesktopWidth();
   // The unlock glow (Kasra's order, Nov 28 2026): when a step's
-  // body opens — the step changes — its section wears the reveal
-  // glow for the animation's length, the same ~900ms indigo pulse
-  // HookSnap's cards wear at an unlock. The body's own grow is
-  // pure CSS on its mount; this state is only the section's glow,
-  // keyed on the step so autosaves and pick changes never re-fire
-  // it.
+  // body opens in the flow of work — the step changes after the
+  // load has settled — its section wears the reveal glow for the
+  // animation's length, the same ~900ms indigo pulse HookSnap's
+  // cards wear at an unlock, and its body grows open in the
+  // reveal wrapper (openedStep below). Both are keyed on the step
+  // so autosaves and pick changes never re-fire them, and the
+  // primed effect beside the loading state keeps both off the
+  // load landing (Nov 30 2026).
   const [glowingStep, setGlowingStep] = useState("");
-  useEffect(() => {
-    setGlowingStep(STEPS[step]?.key || "");
-    const timer = setTimeout(() => setGlowingStep(""), 950);
-    return () => clearTimeout(timer);
-  }, [step]);
+  // The step whose body currently rides the unlock reveal's grow
+  // wrapper, driven by the primed effect beside the loading state
+  // below (the prime has to read `loading`, which is declared
+  // there): a step that opens in the flow of work grows open; the
+  // step the load lands on stands at first paint, unanimated.
+  const [openedStep, setOpenedStep] = useState("");
   const [profiles, setProfiles] = useState([]);
   // Inline approval on the profile step: which draft is mid-approval, and
   // the refusal each draft last earned, keyed by profile id so one app's
@@ -382,6 +385,29 @@ export default function CreateVideo() {
     };
   }, [project?.id]);
   const [loading, setLoading] = useState(true);
+  // The reveal prime (Nov 30 2026): the first step the settled load
+  // lands on — the URL's step, or the one the draft load advances
+  // to — is page load, not an unlock, so it primes this pair
+  // without firing either the glow or the body grow; HookSnap's
+  // sections settled the same question by arming on interaction.
+  // Only a step change after that prime reveals, exactly as the
+  // unlock reveal always has in the flow of work.
+  const stepPrimedRef = useRef(false);
+  useEffect(() => {
+    if (loading) return undefined;
+    if (!stepPrimedRef.current) {
+      stepPrimedRef.current = true;
+      return undefined;
+    }
+    const key = STEPS[step]?.key || "";
+    setGlowingStep(key);
+    setOpenedStep(key);
+    const timer = setTimeout(() => {
+      setGlowingStep("");
+      setOpenedStep("");
+    }, 950);
+    return () => clearTimeout(timer);
+  }, [step, loading]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   // A plan attempt ran and failed (or draft creation refused). While true,
@@ -591,6 +617,17 @@ export default function CreateVideo() {
   }, [loadFacets]);
   useEffect(() => {
     let cancelled = false;
+    // The deep link's project read names its project outright, so it
+    // fires beside the profile list instead of queueing behind it
+    // (Nov 30 2026); only the validation below waits for both. The
+    // angles read still waits for the project — it reads the draft's
+    // profile and camera setup. The guard catch keeps a project
+    // failure from surfacing as an unhandled rejection when the list
+    // read is the one that fails first; the await below still
+    // reports a project failure exactly as the sequential load did.
+    const requestedProjectId = projectParam;
+    const draftPromise = requestedProjectId ? api.getStudioProject(requestedProjectId) : null;
+    if (draftPromise) draftPromise.catch(() => {});
     api
       .getAppProfiles()
       .then(async (data) => {
@@ -602,10 +639,9 @@ export default function CreateVideo() {
         // handled further down. Both must agree on what counts as approved, so
         // both go through the same partition rather than repeating the filter.
         const approved = partitionProfiles(list).approved;
-        const requestedProjectId = projectParam;
         if (requestedProjectId) {
           try {
-            const draft = await api.getStudioProject(requestedProjectId);
+            const draft = await draftPromise;
             const draftProfile = approved.find((p) => p.id === draft.brand_profile_id);
             if (!draftProfile) {
               throw new Error("That draft project is unavailable or its App Profile is not approved.");
@@ -3550,18 +3586,22 @@ export default function CreateVideo() {
                 <div
                   id={`wizard-section-body-${s.key}`}
                   data-testid={`wizard-section-body-${s.key}`}
-                  className="section-reveal section-reveal-revealing"
+                  className={openedStep === s.key ? "section-reveal section-reveal-revealing" : undefined}
                 >
                   {/* The unlock reveal (Kasra's order, Nov 28
                       2026) replaces the plain wizard-section-enter
-                      rise here: the body mounts when its step
-                      opens, so the mount itself is the open — the
-                      wrapper grows the container open while this
-                      inner cell fades and rises, one reveal per
-                      open, never both motions. The divider and
-                      the step's inset ride the inner cell, so at
-                      rest the body stands exactly as before. */}
-                  <div className="section-reveal-inner border-t border-[color:var(--hairline)] pt-4">
+                      rise here: a step that opens in the flow of
+                      work rides the grow wrapper — the wrapper
+                      grows the container open while this inner
+                      cell fades and rises, one reveal per open,
+                      never both motions. The step the load lands
+                      on renders bare instead (Nov 30 2026: the
+                      reveal stays off the loading path), exactly
+                      as HookSnap's sections stand at first paint.
+                      The divider and the step's inset ride the
+                      inner cell either way, so at rest the body
+                      stands exactly as before. */}
+                  <div className={`${openedStep === s.key ? "section-reveal-inner " : ""}border-t border-[color:var(--hairline)] pt-4`}>
                     {isLocked && (
                       <div
                         data-testid={`wizard-section-locked-${s.key}`}

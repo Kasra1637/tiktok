@@ -34,6 +34,16 @@ const Analytics = lazy(() => import("./pages/Analytics"));
 // landing page must never download. Both /demo-cta routes resolve through
 // this one component, so one lazy boundary covers them.
 const DemoCtaStudio = lazy(() => import("./pages/DemoCtaStudio"));
+import {
+  DashboardLoading,
+  HistoryLoading,
+  BrandLoading,
+  ProfileDetailLoading,
+  CreateLoading,
+  HookCtaLoading,
+  AssetsLoading,
+  AnalyticsLoading,
+} from "./components/PageSkeletons";
 import { OnboardingProvider } from "./components/onboarding/OnboardingProvider";
 import { initVitals } from "./lib/vitals";
 
@@ -67,20 +77,13 @@ const editorElement = (
     <DemoCtaStudio />
   </Suspense>
 );
-// Neutral loading language for the lazy dashboard pages: the editor gets its
-// own layout-mirroring fallback above, everything else gets shimmer blocks.
-function PageLoading() {
-  return (
-    <div className="space-y-3" role="status" aria-label="Loading the page">
-      <Skeleton className="h-10 w-1/3 rounded-xl" />
-      <Skeleton className="h-40 w-full rounded-xl" />
-      <Skeleton className="h-24 w-full rounded-xl" />
-      <span className="sr-only">Loading…</span>
-    </div>
-  );
-}
-function LazyPage({ children }) {
-  return <Suspense fallback={<PageLoading />}>{children}</Suspense>;
+// Each lazy page's chunk fallback mirrors that page's own container
+// and sections (Kasra's order, Nov 30 2026): the generic three-block
+// placeholder mirrored nothing, so the page jumped when it gave way.
+// The mirrors live in components/PageSkeletons.jsx beside the
+// editor's own layout-mirroring fallback above.
+function LazyPage({ fallback, children }) {
+  return <Suspense fallback={fallback}>{children}</Suspense>;
 }
 
 function App() {
@@ -122,9 +125,9 @@ function App() {
                             "Review and approve", and the profile detail back
                             link all landing somewhere real instead of a 404. */}
                         <Route path="/app-profiles" element={<Navigate to="/brand" replace />} />
-                        <Route path="/app-profiles/:profileId" element={<LazyPage><AppProfileDetail /></LazyPage>} />
-                        <Route path="/app-profiles/:profileId/assets" element={<LazyPage><AssetLibrary /></LazyPage>} />
-                        <Route path="/assets" element={<LazyPage><AssetLibrary /></LazyPage>} />
+                        <Route path="/app-profiles/:profileId" element={<LazyPage fallback={<ProfileDetailLoading />}><AppProfileDetail /></LazyPage>} />
+                        <Route path="/app-profiles/:profileId/assets" element={<LazyPage fallback={<AssetsLoading />}><AssetLibrary /></LazyPage>} />
+                        <Route path="/assets" element={<LazyPage fallback={<AssetsLoading />}><AssetLibrary /></LazyPage>} />
                         {/* The Dashboard is back as a routing home (ADR 0208):
                             one state-aware next action, the six destinations
                             as visual cards, and the newest renders as
@@ -137,7 +140,7 @@ function App() {
                             orientation. Authenticated "/" lands here. The
                             public "/" for signed-out visitors is the landing
                             page, declared above and unaffected. */}
-                        <Route path="/dashboard" element={<LazyPage><Dashboard /></LazyPage>} />
+                        <Route path="/dashboard" element={<LazyPage fallback={<DashboardLoading />}><Dashboard /></LazyPage>} />
                         <Route path="/" element={<Navigate to="/dashboard" replace />} />
                         {/* Results and what the app learned from them. The page
                             this route used to serve reported what a render cost
@@ -146,7 +149,7 @@ function App() {
                             question: what the founder's own logged results say.
                             That data was already collected and already fed the
                             next strategy — it simply had nowhere to be read. */}
-                        <Route path="/analytics" element={<LazyPage><Analytics /></LazyPage>} />
+                        <Route path="/analytics" element={<LazyPage fallback={<AnalyticsLoading />}><Analytics /></LazyPage>} />
                         {/* The template library is gone: templates are picked
                             per App Profile inside the Create Video wizard, so
                             there is nowhere standalone left to land. Redirects
@@ -154,17 +157,17 @@ function App() {
                             the work is. */}
                         <Route path="/templates" element={<Navigate to="/create" replace />} />
                         <Route path="/templates/:templateId" element={<Navigate to="/create" replace />} />
-                        <Route path="/create" element={<LazyPage><CreateVideo /></LazyPage>} />
-                        <Route path="/hook-cta" element={<LazyPage><HookCta /></LazyPage>} />
+                        <Route path="/create" element={<LazyPage fallback={<CreateLoading />}><CreateVideo /></LazyPage>} />
+                        <Route path="/hook-cta" element={<LazyPage fallback={<HookCtaLoading />}><HookCta /></LazyPage>} />
                         {/* Native Product Demo + CTA editor. The picker lives at
                             /demo-cta and the editor at /demo-cta/:generationId,
                             so a finished render is the input and the export is
                             saved beside it in History. */}
                         <Route path="/demo-cta" element={editorElement} />
                         <Route path="/demo-cta/:generationId" element={editorElement} />
-                        <Route path="/brand" element={<LazyPage><BrandSetup /></LazyPage>} />
+                        <Route path="/brand" element={<LazyPage fallback={<BrandLoading />}><BrandSetup /></LazyPage>} />
                         {/* Generation History is the history view. */}
-                        <Route path="/history" element={<LazyPage><GenerationHistory /></LazyPage>} />
+                        <Route path="/history" element={<LazyPage fallback={<HistoryLoading />}><GenerationHistory /></LazyPage>} />
                       </Routes>
                     </PageTransition>
                   </AppShell>

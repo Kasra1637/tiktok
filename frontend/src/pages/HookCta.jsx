@@ -249,11 +249,20 @@ export default function HookCta() {
     setLoadState("loading");
     setLoadError(null);
     try {
+      // The deep link's project read does not depend on the profile
+      // list — it names its project outright — so the two reads fire
+      // together instead of the project queueing behind the list
+      // (Nov 30 2026). The guard catch keeps a project failure from
+      // surfacing as an unhandled rejection when the list read is
+      // the one that fails first; the await below still reports a
+      // project failure exactly as the sequential load did.
+      const openedPromise = requestedProjectId ? api.getStudioProject(requestedProjectId) : null;
+      if (openedPromise) openedPromise.catch(() => {});
       const data = await api.getAppProfiles();
       const list = data.profiles || [];
       setProfiles(list);
-      if (requestedProjectId) {
-        const opened = await api.getStudioProject(requestedProjectId);
+      if (openedPromise) {
+        const opened = await openedPromise;
         adoptOpenedDraft(opened);
       } else {
         const { approved } = partitionProfiles(list);

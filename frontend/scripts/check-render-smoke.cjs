@@ -6509,34 +6509,32 @@ async function main() {
   // headings. Navigation lives in the rail segments and the sticky bar
   // alone (their walking is pinned by the arrows, segment and circuit
   // checks around this one).
-  await check("the wizard section body opens with the expand reveal, not the plain rise (Nov 28 2026)", async (ctx) => {
-    // Kasra's order (Nov 28 2026, approved from a live mockup —
-    // variant B, Expand): the same unlock reveal HookSnap's
-    // sections get stands in Create too. A wizard section's body
-    // mounts when its step opens, so the body itself carries the
-    // grow wrapper in its revealing state — the container grows
-    // open while the body fades and rises inside the inner cell —
-    // in place of the plain wizard-section-enter rise it wore
-    // before (one reveal per open, never both), and the section
-    // wears the unlock glow for the moment.
+  await check("the wizard section body stands bare on the load landing, never with the plain rise (Nov 28 2026, landing Nov 30 2026)", async (ctx) => {
+    // Kasra's orders: the Expand unlock reveal (Nov 28 2026,
+    // approved from a live mockup — variant B) is the wizard's only
+    // open motion, in place of the plain wizard-section-enter rise
+    // (one reveal per open, never both). Nov 30 2026 supersedes
+    // this check's original landing premise: the reveal is an
+    // unlock motion, so the step the load lands on stands bare at
+    // first paint — no grow wrapper, no glow — exactly as
+    // HookSnap's sections do. The reveal on an in-flow open (grow
+    // wrapper, inner cell, glow) is pinned by the page-load bundle
+    // checks at the end of this suite.
     global.__SMOKE_PARAMS = "";
     await withApi({ getAppProfiles: async () => ({ profiles: [] }) }, () =>
       mount(CreateVideo, {})(ctx)
     );
     const body = ctx.container.querySelector('[data-testid="wizard-section-body-profile"]');
     if (!body) throw new Error("the active section renders no body");
-    if (!body.className.includes("section-reveal") || !body.className.includes("section-reveal-revealing")) {
-      throw new Error("the wizard section body does not carry the expand reveal treatment");
-    }
     if (body.className.includes("wizard-section-enter")) {
       throw new Error("the wizard section body still wears the plain rise — one reveal per open, not both");
     }
-    if (!body.firstElementChild || !body.firstElementChild.className.includes("section-reveal-inner")) {
-      throw new Error("the wizard section body's content does not stand in the reveal's inner cell");
+    if (body.className.includes("section-reveal-revealing")) {
+      throw new Error("the load landing grows the step body open — the reveal is on the loading path");
     }
     const section = ctx.container.querySelector('[data-testid="wizard-section-profile"]');
-    if (!section || !section.className.includes("section-reveal-glow")) {
-      throw new Error("the opened wizard section wears no unlock glow");
+    if (section && section.className.includes("section-reveal-glow")) {
+      throw new Error("the load landing wears the unlock glow");
     }
   });
 
@@ -14978,6 +14976,10 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
   console.log("");
   console.log("Checking the native Product Demo + CTA editor...");
   await runDemoCtaChecks();
+
+  console.log("");
+  console.log("Checking the page-load bundle...");
+  await runPageLoadChecks();
 }
 
 /**
@@ -33148,6 +33150,297 @@ function renderButton(ctx) {
     throw new Error(`no render control on the last step; saw ${JSON.stringify(seen)}`);
   }
   return btn;
+}
+
+/**
+ * The page-load bundle (Kasra's orders, Nov 30 2026): every lazy page's
+ * chunk fallback mirrors that page's own container and sections, so the
+ * page cannot jump when the skeleton gives way; independent reads on a
+ * page's first load fire together instead of queueing behind each other;
+ * and the section-reveal animation stays off the loading path — the
+ * wizard's step body used to grow open on the load landing itself.
+ */
+async function runPageLoadChecks() {
+  const barsWith = (root, cls) =>
+    [...root.querySelectorAll("div")].filter((d) => typeof d.className === "string" && d.className.includes(cls));
+
+  await check("the page-load bundle gives every lazy page a fallback mirroring its own structure (Nov 30 2026)", async () => {
+    const app = fs.readFileSync(path.join(SRC, "App.js"), "utf8");
+    if (/function PageLoading/.test(app)) {
+      throw new Error("App.js still carries the generic three-block PageLoading fallback");
+    }
+    if (!app.includes('from "./components/PageSkeletons"')) {
+      throw new Error("App.js does not import the per-page skeletons");
+    }
+    const pairings = [
+      ["/app-profiles/:profileId", "ProfileDetailLoading"],
+      ["/app-profiles/:profileId/assets", "AssetsLoading"],
+      ["/assets", "AssetsLoading"],
+      ["/dashboard", "DashboardLoading"],
+      ["/analytics", "AnalyticsLoading"],
+      ["/create", "CreateLoading"],
+      ["/hook-cta", "HookCtaLoading"],
+      ["/brand", "BrandLoading"],
+      ["/history", "HistoryLoading"],
+    ];
+    for (const [route, name] of pairings) {
+      const line = app.split("\n").find((l) => l.includes(`path="${route}"`));
+      if (!line) throw new Error(`App.js has no ${route} route`);
+      if (!line.includes(`fallback={<${name} />}`)) {
+        throw new Error(`the ${route} route does not fall back to ${name}`);
+      }
+    }
+    const sk = fs.readFileSync(path.join(SRC, "components", "PageSkeletons.jsx"), "utf8");
+    for (const id of ["dashboard", "hook-cta", "create", "history", "brand", "analytics", "assets", "profile-detail"]) {
+      if (!sk.includes(`page-loading-${id}`)) {
+        throw new Error(`PageSkeletons.jsx carries no page-loading-${id} fallback`);
+      }
+    }
+  });
+
+  await check("the page-load bundle's Dashboard fallback mirrors the hero and the destination grid (Nov 30 2026)", async (ctx) => {
+    const { DashboardLoading } = load("components/PageSkeletons.jsx");
+    await mount(DashboardLoading, {})(ctx);
+    const root = ctx.container.querySelector('[data-testid="page-loading-dashboard"]');
+    if (!root) throw new Error("the Dashboard fallback does not stand");
+    if (!root.className.includes("max-w-[1150px]")) {
+      throw new Error("the Dashboard fallback does not stand in the page frame's column");
+    }
+    const hero = root.querySelector(".surface");
+    if (!hero || !barsWith(hero, "h-11 w-40").length) {
+      throw new Error("the fallback's hero does not mirror the next-step card");
+    }
+    const grid = [...root.querySelectorAll("div")].find((d) => d.className.includes("lg:grid-cols-3"));
+    if (!grid) throw new Error("the fallback has no destination grid");
+    const cards = grid.querySelectorAll(".surface-compact");
+    if (cards.length !== 6) {
+      throw new Error(`the destination grid mirror holds ${cards.length} cards, not the page's six`);
+    }
+  });
+
+  await check("the page-load bundle's HookSnap fallback mirrors the page's own loading card (Nov 30 2026)", async (ctx) => {
+    const { HookCtaLoading } = load("components/PageSkeletons.jsx");
+    await mount(HookCtaLoading, {})(ctx);
+    const root = ctx.container.querySelector('[data-testid="page-loading-hook-cta"]');
+    if (!root) throw new Error("the HookSnap fallback does not stand");
+    if (!root.className.includes("max-w-[1150px]")) {
+      throw new Error("the HookSnap fallback does not stand in the page frame's column");
+    }
+    const card = root.querySelector(".surface");
+    if (!card) throw new Error("the fallback has no loading card");
+    for (const cls of ["h-4 w-1/3", "h-10 w-full", "h-24 w-full"]) {
+      if (!barsWith(card, cls).length) {
+        throw new Error(`the fallback's card is missing the page's own ${cls} loading block`);
+      }
+    }
+  });
+
+  await check("the page-load bundle's Create fallback mirrors the rail and the step card (Nov 30 2026)", async (ctx) => {
+    const { CreateLoading } = load("components/PageSkeletons.jsx");
+    await mount(CreateLoading, {})(ctx);
+    const root = ctx.container.querySelector('[data-testid="page-loading-create"]');
+    if (!root) throw new Error("the Create fallback does not stand");
+    const pills = barsWith(root, "h-7 w-24");
+    if (pills.length !== 4) {
+      throw new Error(`the fallback's rail holds ${pills.length} segment mirrors, not the wizard's four`);
+    }
+    const card = root.querySelector(".surface");
+    if (!card || barsWith(card, "h-24").length < 2) {
+      throw new Error("the fallback's step card does not mirror the studio loading card");
+    }
+  });
+
+  await check("the page-load bundle's History fallback mirrors the filter row and the render card (Nov 30 2026)", async (ctx) => {
+    const { HistoryLoading } = load("components/PageSkeletons.jsx");
+    await mount(HistoryLoading, {})(ctx);
+    const root = ctx.container.querySelector('[data-testid="page-loading-history"]');
+    if (!root) throw new Error("the History fallback does not stand");
+    if (!root.querySelector(".history-card") || !root.querySelector(".history-row-grid")) {
+      throw new Error("the fallback's card does not carry the finished card's geometry");
+    }
+    if (!barsWith(root, "aspect-[9/16]").length) {
+      throw new Error("the fallback's card has no 9:16 stage mirror");
+    }
+    const pills = barsWith(root, "h-10").filter((d) => d.className.includes("rounded-full"));
+    if (pills.length < 3) {
+      throw new Error("the fallback's filter row does not mirror the search, picker and sort pills");
+    }
+  });
+
+  await check("the page-load bundle's profile detail fallback mirrors its header and group cards (Nov 30 2026)", async (ctx) => {
+    const { ProfileDetailLoading } = load("components/PageSkeletons.jsx");
+    await mount(ProfileDetailLoading, {})(ctx);
+    const root = ctx.container.querySelector('[data-testid="page-loading-profile-detail"]');
+    if (!root) throw new Error("the profile detail fallback does not stand");
+    if (!root.className.includes("max-w-[1150px]")) {
+      throw new Error("the profile detail fallback does not stand in the page frame's column");
+    }
+    if (!barsWith(root, "h-14 w-full").length) {
+      throw new Error("the profile fallback has no group bar mirror");
+    }
+    if (barsWith(root, "h-40 w-full").length < 2) {
+      throw new Error("the profile fallback does not mirror its two group cards");
+    }
+  });
+
+  await check("the page-load bundle's Assets fallback mirrors the upload surface and the asset rows (Nov 30 2026)", async (ctx) => {
+    const { AssetsLoading } = load("components/PageSkeletons.jsx");
+    await mount(AssetsLoading, {})(ctx);
+    const root = ctx.container.querySelector('[data-testid="page-loading-assets"]');
+    if (!root) throw new Error("the Assets fallback does not stand");
+    if (!root.className.includes("max-w-[1150px]")) {
+      throw new Error("the Assets fallback does not stand in the page frame's column");
+    }
+    if (!root.querySelector(".surface")) {
+      throw new Error("the assets fallback has no upload surface");
+    }
+    if (barsWith(root, "h-20 w-full").length < 2) {
+      throw new Error("the assets fallback does not mirror the asset rows");
+    }
+  });
+
+  await check("the page-load bundle's Brand fallback mirrors the research card and the details card (Nov 30 2026)", async (ctx) => {
+    const { BrandLoading } = load("components/PageSkeletons.jsx");
+    await mount(BrandLoading, {})(ctx);
+    const root = ctx.container.querySelector('[data-testid="page-loading-brand"]');
+    if (!root) throw new Error("the Brand fallback does not stand");
+    if (!root.className.includes("max-w-[1150px]")) {
+      throw new Error("the Brand fallback does not stand in the page frame's column");
+    }
+    if (root.querySelectorAll(".surface").length < 2) {
+      throw new Error("the brand fallback does not mirror the research card and the details card");
+    }
+  });
+
+  await check("the page-load bundle's Analytics fallback mirrors the page's own skeleton card (Nov 30 2026)", async (ctx) => {
+    const { AnalyticsLoading } = load("components/PageSkeletons.jsx");
+    await mount(AnalyticsLoading, {})(ctx);
+    const root = ctx.container.querySelector('[data-testid="page-loading-analytics"]');
+    if (!root) throw new Error("the Analytics fallback does not stand");
+    if (!root.className.includes("max-w-[1150px]")) {
+      throw new Error("the Analytics fallback does not stand in the page frame's column");
+    }
+    const card = root.querySelector(".surface");
+    if (!card || !barsWith(card, "h-8 w-48").length) {
+      throw new Error("the analytics fallback does not mirror the page's own skeleton card");
+    }
+  });
+
+  await check("the page-load bundle fires HookSnap's deep-link project read beside the profile list (Nov 30 2026)", async (ctx) => {
+    const HookCta = load("pages/HookCta.jsx").default;
+    const PROFILE = { id: "p1", brand_name: "Threadly", status: "approved" };
+    const row = {
+      id: "hook-cta-9", kind: "video", surface: "hook_cta", brand_profile_id: "p1",
+      duration_seconds: 5, frame_count: 1, status: "draft", assets: [],
+      hook_line: "", script: "", strategy: {}, script_version: 0,
+      location: "", visual_direction: "", tone: null, voice_mode: "talking",
+      hook_focus: "", hook_shape: "question", hook_opening: "action",
+      updated_at: "2026-11-20T10:00:00Z",
+    };
+    let releaseProfiles;
+    let releaseProject;
+    const profilesGate = new Promise((resolve) => { releaseProfiles = resolve; });
+    const projectGate = new Promise((resolve) => { releaseProject = resolve; });
+    global.__SMOKE_PARAMS = "project=hook-cta-9";
+    try {
+      await withApi(
+        {
+          getAppProfiles: () => profilesGate.then(() => ({ profiles: [PROFILE] })),
+          getStudioProject: () => projectGate.then(() => row),
+          getHookCtaProjects: async () => ({ projects: [] }),
+          getGenerations: async () => ({ generations: [] }),
+        },
+        async () => {
+          const callsBefore = apiCalls.length;
+          await mount(HookCta, {})(ctx);
+          const calls = apiCalls.slice(callsBefore);
+          if (!calls.includes("getAppProfiles")) {
+            throw new Error("the profile list was never requested");
+          }
+          if (!calls.includes("getStudioProject")) {
+            throw new Error("the project read still waits on the profile list — the deep link loads in sequence");
+          }
+          await act(async () => { releaseProfiles(); releaseProject(); });
+          await act(async () => {});
+          await act(async () => {});
+          if (!ctx.text().includes("Threadly")) {
+            throw new Error("the page did not settle on the opened draft's app");
+          }
+        }
+      );
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
+  await check("the page-load bundle fires Create's deep-link project read beside the profile list, and the angles still wait for the project (Nov 30 2026)", async (ctx) => {
+    let releaseProfiles;
+    let releaseProject;
+    const profilesGate = new Promise((resolve) => { releaseProfiles = resolve; });
+    const projectGate = new Promise((resolve) => { releaseProject = resolve; });
+    global.__SMOKE_PARAMS = "?project=p1";
+    try {
+      await withApi(
+        {
+          getAppProfiles: () => profilesGate.then(() => ({ profiles: [PROFILE] })),
+          getStudioProject: () => projectGate.then(() => PROJECT_WITH_STRATEGY),
+        },
+        async () => {
+          const callsBefore = apiCalls.length;
+          await mount(CreateVideo, {})(ctx);
+          const calls = apiCalls.slice(callsBefore);
+          if (!calls.includes("getAppProfiles")) {
+            throw new Error("the profile list was never requested");
+          }
+          if (!calls.includes("getStudioProject")) {
+            throw new Error("the project read still waits on the profile list — the deep link loads in sequence");
+          }
+          if (calls.includes("getContentAngles")) {
+            throw new Error("the angles read fired before the project landed — it reads the draft's profile and camera setup");
+          }
+          await act(async () => { releaseProfiles(); releaseProject(); });
+          await act(async () => {});
+          await act(async () => {});
+          await act(async () => {});
+          if (!apiCalls.slice(callsBefore).includes("getContentAngles")) {
+            throw new Error("the angles read never followed the project");
+          }
+        }
+      );
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
+  await check("the page-load bundle keeps the wizard reveal off the load landing and on later step changes (Nov 30 2026)", async (ctx) => {
+    global.__SMOKE_PARAMS = "";
+    try {
+      await mount(CreateVideo, {})(ctx);
+      await act(async () => {});
+      await act(async () => {});
+      const landedBody = ctx.container.querySelector('[data-testid="wizard-section-body-angle"]');
+      if (!landedBody) throw new Error("the wizard did not land on the angle step");
+      if (landedBody.className.includes("section-reveal-revealing")) {
+        throw new Error("the load landing still grows the step body open — the reveal is on the loading path");
+      }
+      const landedSection = ctx.container.querySelector('[data-testid="wizard-section-angle"]');
+      if (landedSection && landedSection.className.includes("section-reveal-glow")) {
+        throw new Error("the load landing still wears the unlock glow");
+      }
+      await openStep(ctx, "App Profile");
+      const openedBody = ctx.container.querySelector('[data-testid="wizard-section-body-profile"]');
+      if (!openedBody) throw new Error("the profile step did not open");
+      if (!openedBody.className.includes("section-reveal-revealing")) {
+        throw new Error("a step opened in the flow of work lost its unlock reveal");
+      }
+      const openedSection = ctx.container.querySelector('[data-testid="wizard-section-profile"]');
+      if (!openedSection || !openedSection.className.includes("section-reveal-glow")) {
+        throw new Error("a step opened in the flow of work lost its unlock glow");
+      }
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
+  });
 }
 
 /** Click through to a wizard step the way a founder would, then settle. */
