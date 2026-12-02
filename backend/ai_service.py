@@ -570,6 +570,16 @@ HOOK_COVERAGE_SCHEMA = _strict_object({
 })
 
 
+# The script-shift judgment reply (Kasra's order, Dec 1 2026): does
+# the script's ending stand in its two-sentence structure — the
+# shift as its own sentence, the last sentence only the open
+# wonder — and for a failure, the charge the correction loop names.
+SCRIPT_SHIFT_SCHEMA = _strict_object({
+    "stands": {"type": "boolean"},
+    "charge": _str_prop(),
+})
+
+
 APP_PROFILE_JSON_SCHEMA = _strict_object({
     "brand_name": _str_prop(),
     "brand_description": _str_prop(),
@@ -2926,6 +2936,204 @@ async def _judge_outcome_coverage(lines, facts: dict):
     return verdicts
 
 
+async def _judge_script_shift(hook, script):
+    """Judge a presenter script's ending structure (Kasra's order,
+    Dec 1 2026): the emotional shift stands as its own sentence,
+    second from last, and the last sentence carries only the open
+    wonder the demo answers.
+
+    The judgment is the coverage judgment's machinery pointed at one
+    question (ADR 0312's pattern): the same `_chat_json` transport,
+    a strict verdict schema — no parallel system. It is a model
+    judgment because the deterministic layer cannot carry it: the
+    craft checklist's own cue lists collide with the shapes being
+    judged — "instead of typing" hits a resolution cue though it is
+    the story's premise, "what name fits" names the wonder rather
+    than a resolution, and a real shift ("the tightness loosens")
+    carries no cue at all, which is why the checklist's Story arc
+    can read Kasra's rated scripts and still miss the failure he
+    named. What the code fixes deterministically is the sentence
+    split: the script reaches the judge numbered, on
+    `ai_spoken._split_sentences` — the same split the checklist
+    scores with — so "the last sentence" is one fact, not two
+    readings. What it cannot prove is whether a sentence's content
+    is a felt change or the premise restated; that is the judgment.
+
+    Returns (stands, charge), or None when the judge cannot speak
+    (a provider error, an unusable reply) — the coverage contract:
+    a silent judge never refuses words the hard gates accepted,
+    and the failure is logged, never swallowed.
+    """
+    body = str(script or "").strip()
+    if not body:
+        return None
+    numbered = "\n".join(
+        f"{index + 1}. {sentence}"
+        for index, sentence in enumerate(_split_sentences(body)))
+    prompt = (
+        "A presenter script for a short TikTok video must end in a "
+        "fixed two-sentence structure:\n"
+        "- A sentence BEFORE the last one carries the SHIFT: one "
+        "concrete felt change — something in what the speaker feels "
+        "eases, stops, loosens, lands or lifts. The story's action "
+        "itself is not the shift, and neither is the premise the "
+        "story starts from: speaking instead of typing is a "
+        "premise, not a change in feeling.\n"
+        "- The LAST sentence carries ONLY the open wonder: what "
+        "the speaker still does not know, has not named, or is "
+        "left wondering — the question the product demo that "
+        "follows will answer. No felt change, relief or "
+        "resolution may sit inside it.\n\n"
+        "Judge this script's ending against that structure, and "
+        "nothing else — not its craft, its length or its topic:\n"
+        "- It FAILS when the shift and the wonder share the last "
+        "sentence.\n"
+        "- It FAILS when no sentence carries a felt change at "
+        "all — the story ends in the state it began.\n"
+        "- It STANDS when a sentence before the last carries the "
+        "shift alone and the last sentence is only the open "
+        "wonder.\n\n"
+        f"THE HOOK (context only): {str(hook or '').strip()}\n\n"
+        f"THE SCRIPT, sentence by sentence:\n{numbered}\n\n"
+        "Return ONLY JSON: {\"stands\": true, \"charge\": \"\"} — "
+        "or, when it fails, {\"stands\": false, \"charge\": \"...\"} "
+        "with the charge naming, in one short sentence, which half "
+        "of the structure failed."
+    )
+    try:
+        data = await _chat_json(
+            system_message=(
+                "You are the script-structure evaluator inside a "
+                "TikTok studio app. You judge whether a short "
+                "presenter script lands its emotional shift as its "
+                "own sentence before an open final line, and "
+                "return only the JSON object."
+            ),
+            prompt=prompt,
+            context="Script shift check",
+            max_tokens=SCRIPT_SHIFT_MAX_TOKENS,
+            attempts=2,
+            timeout=60,
+            json_schema=SCRIPT_SHIFT_SCHEMA,
+        )
+    except Exception as exc:
+        logger.warning(
+            "Script shift check failed (%s); the script stands "
+            "unjudged.", exc)
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("stands"), bool):
+        logger.warning(
+            "Script shift check returned an unusable verdict; "
+            "the script stands unjudged.")
+        return None
+    return data["stands"], str(data.get("charge") or "").strip()
+
+
+# The recent-scripts lessons (Kasra's order, Dec 1 2026): the app's
+# own most recent scripts, each with the exact reason it lost
+# ground, steering the next script the way the verdict bundles
+# steer by whole videos (ADR 0124) — from stored data only.
+RECENT_SCRIPT_LESSON_CAP = 4
+RECENT_SCRIPT_TEXT_CHARS = 260
+RECENT_SCRIPT_LOSS_CHARS = 240
+
+
+def recent_script_lessons(rows) -> list:
+    """Build the lessons from studio_projects rows of one profile.
+
+    Each entry is {"script": ..., "loss": ...}: the script as
+    stored (whitespace tidied, capped) and the loss in the stored
+    craft report's own words — its weakest dimension's lift
+    (`next_step`), weakest measured the report's own way, score
+    against weight. The report must be the row's stored MODEL
+    judgment tied to the words as they stand: the stamp contract
+    of `_stored_model_report` — a stamp computed here from the
+    row's own values must match the row's stored stamp, or the
+    judgment belongs to other words and the row holds no verdict
+    for these. A row with no stored report was never judged.
+    Either way the row is simply not included: nothing here
+    invents, estimates or re-scores a verdict.
+    """
+    lessons = []
+    for row in rows or []:
+        if len(lessons) >= RECENT_SCRIPT_LESSON_CAP:
+            break
+        row = row or {}
+        script = " ".join(str(row.get("script") or "").split()).strip()
+        if not script:
+            continue
+        stamp = quality_report_stamp(
+            row.get("hook_line"), row.get("script"),
+            hook_seconds=row.get("hook_seconds") or 3,
+            total_seconds=row.get("duration_seconds") or 0,
+            app_name="",
+            cover_text=row.get("cover_text") or "",
+        )
+        if not stamp or (row.get("quality_report_stamp") or "") != stamp:
+            continue
+        raw = row.get("quality_report_model")
+        if not raw:
+            continue
+        try:
+            report = json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if not isinstance(report, dict):
+            continue
+        dimensions = [
+            dimension for dimension in (report.get("dimensions") or {}).values()
+            if isinstance(dimension, dict)
+            and (dimension.get("weight") or dimension.get("max"))
+        ]
+        if not dimensions:
+            continue
+        weakest = min(
+            dimensions,
+            key=lambda dimension: (
+                dimension.get("score", 0)
+                / (dimension.get("weight") or dimension.get("max"))),
+        )
+        loss = (
+            f"{weakest.get('label') or 'Craft'} — "
+            f"{weakest.get('next_step') or ''}"
+        ).strip()
+        lessons.append({
+            "script": script[:RECENT_SCRIPT_TEXT_CHARS],
+            "loss": loss[:RECENT_SCRIPT_LOSS_CHARS],
+        })
+    return lessons
+
+
+def _recent_scripts_block(recent_scripts) -> str:
+    """The prompt block the lessons ride in (Kasra's order,
+    Dec 1 2026): the most recent scripts for this app and what
+    each one dropped. Absent entirely when there is no judged
+    history — an empty frame would teach nothing. The lessons
+    bind the SCRIPT only; the hook line is never steered by
+    them, and the block says so where the writer reads it.
+    """
+    entries = [
+        entry for entry in (recent_scripts or [])
+        if isinstance(entry, dict) and str(entry.get("script") or "").strip()
+    ][:RECENT_SCRIPT_LESSON_CAP]
+    if not entries:
+        return ""
+    lines = "\n".join(
+        f"- \"{str(entry['script']).strip()}\" — dropped: "
+        f"{str(entry.get('loss') or '').strip()}"
+        for entry in entries
+    )
+    return (
+        "\n\nTHE MOST RECENT SCRIPTS FOR THIS APP — the last "
+        "scripts written for this app, each with what it dropped, "
+        "in the app's own stored craft judgment:\n"
+        f"{lines}\n"
+        "Do not repeat the named loss. These lessons bind the "
+        "SCRIPT only; the hook line follows its own rules above "
+        "and is never steered by them.\n"
+    )
+
+
 def _outcome_layer_lines(layer: dict) -> list:
     """The lines of one outcome layer the coverage judgment reads:
     each statement's outcome, then the flat desired outcomes — the
@@ -4845,6 +5053,7 @@ def _hook_coverage_block(facts: dict, picked_moment: str = "") -> str:
 # budget mirrors the craft evaluation's 2500 — almost entirely
 # headroom for thought; _chat_json's retry doubles it from there.
 HOOK_COVERAGE_MAX_TOKENS = 2500
+SCRIPT_SHIFT_MAX_TOKENS = 2500
 
 
 async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = ""):
@@ -6563,9 +6772,16 @@ def _spoken_line_rules_block() -> str:
         "— never restate its sentence or idea. The middle is TWO "
         "BEATS MAX: one concrete action, then one lingering thought. Cut "
         "filler items from lists. Keep the emotional arc: problem, then "
-        "insight, then the shift in feeling — landed BEFORE the last "
-        "line, which stays open on the question the demo answers: the "
-        "demo completes it, so never wrap up or resolve there (ADR 0311). "
+        "insight, then the shift in feeling. THE ENDING IS TWO SENTENCES, "
+        "BY STRUCTURE: the SECOND-TO-LAST sentence of the script carries "
+        "the shift alone — one concrete felt change, something easing, "
+        "stopping, loosening or landing — and the last sentence carries "
+        "ONLY the open wonder, the question the demo answers, in the "
+        "story's own terms: the demo completes it, so never wrap up or "
+        "resolve there (ADR 0311). The shift never shares its sentence "
+        "with the wonder, and a script whose feeling never moves — one "
+        "that ends in the state it began — is unfinished: give the shift "
+        "its own sentence before the last line. "
         "That open last line is what Demo handoff scores: it hands the "
         "viewer to the demo, or the score falls. And the script as a "
         "whole is never a quote, never a narration, never a repeat of "
@@ -7084,6 +7300,7 @@ async def rewrite_spoken_line(
     min_chars: int = 0,
     hook_focus: str = "",
     hook_shape: str = "",
+    recent_scripts=None,
 ) -> str:
     """A clearer version of any one spoken line — the per-line rewrite assist.
 
@@ -7120,6 +7337,7 @@ async def rewrite_spoken_line(
             profile, angle, line,
             hook_line=hook_line, objective=objective, max_chars=max_chars,
             min_chars=min_chars,
+            recent_scripts=recent_scripts,
         )
     original = str(line or "").strip()
     if not original:
@@ -7233,6 +7451,7 @@ async def rewrite_whole_script(
     objective: str = "",
     max_chars: int = 0,
     min_chars: int = 0,
+    recent_scripts=None,
 ) -> str:
     """A clearer version of the whole script at once — the whole-script remake.
 
@@ -7308,6 +7527,7 @@ async def rewrite_whole_script(
         f"VERIFIED APP FACTS:\n{facts or '- (none recorded)'}\n\n"
         f"{_angle_goal_block(angle, objective)}\n\n"
         f"{_spoken_line_rules_block()}\n"
+        f"{_recent_scripts_block(recent_scripts)}"
         f"HOOK: {str(hook_line or '').strip()}\n"
         f"CURRENT SCRIPT: {original}\n\n"
         "Rewrite the CURRENT SCRIPT whole, as one clearer spoken story: "
@@ -7322,7 +7542,9 @@ async def rewrite_whole_script(
         "Every sentence finished, no sentence past 18 words, statements "
         "only — the hook carries the question and the script never asks "
         "one. End on the strongest concrete line, its thought left open, "
-        "never a vague stand-in payoff."
+        "never a vague stand-in payoff. The ending keeps its two-sentence "
+        "structure: the shift in its own sentence, second from last, and "
+        "the last sentence carrying only the open wonder."
         f"{budget} Never name the app. No quotation marks. "
         'Return JSON: {"line": "..."}'
     )
@@ -7398,6 +7620,27 @@ async def rewrite_whole_script(
                 "\n\nCORRECTION: that remake is not finished: "
                 + "; ".join(gate_issues)
                 + ". Finish every sentence and return the whole script."
+            )
+            continue
+        # The shift gate (Kasra's order, Dec 1 2026): a remake is a
+        # script generation, so its ending is judged on the same
+        # structure as the plan's — a convicted remake is corrected
+        # inside this same bounded loop, and a judge that cannot
+        # speak leaves the candidate standing, the coverage
+        # contract.
+        shift_verdict = await _judge_script_shift(hook_line, candidate)
+        if shift_verdict is not None and not shift_verdict[0]:
+            refusal = (
+                "The remake kept missing the shift — the felt change "
+                "never stood as its own sentence before the open last "
+                "line; try again, or edit the script yourself."
+            )
+            prompt += (
+                "\n\nCORRECTION: that remake failed the shift check: "
+                + (shift_verdict[1] or "its ending misses the structure")
+                + ". Give the shift its own sentence, second from "
+                "last — one concrete felt change — and let the last "
+                "sentence carry only the open wonder."
             )
             continue
         return candidate
@@ -7863,6 +8106,98 @@ async def _hook_bake_off(
     return draft_hook, incumbent, _alternates(draft_hook, pool)
 
 
+async def _enforce_plan_script_shift(
+    result, hook, script, *,
+    system_message, prompt, hook_budget, middle_budget,
+    allows_question, certified_outcome, script_band,
+):
+    """The plan's shift gate (Kasra's order, Dec 1 2026): the
+    coverage gate's shape, pointed at the script's ending.
+
+    The settled draft — after the editorial loop, the bake-off and
+    the craft correction — is judged once (`_judge_script_shift`).
+    A standing script, or a judge that cannot speak, returns the
+    plan exactly as settled: the advisory stages' standing
+    contract. A convicted script is charged by name and rewritten
+    in a bounded loop of the draft loop's shape — three attempts,
+    the rewrite a script-only correction with the hook frozen
+    byte-for-byte (the craft correction's discipline), each
+    candidate held to the same hard gates and delivery band and
+    re-judged before it ships. Exhaustion raises, like the
+    coverage gate: a script whose shift is merged into its last
+    sentence, or that never lands one, is never shown.
+    """
+    verdict = await _judge_script_shift(hook, script)
+    if verdict is None or verdict[0]:
+        return result, hook, script
+    charge = verdict[1] or "its ending misses the two-sentence structure"
+    last_failure = f"the script's ending failed the shift check: {charge}"
+    for _attempt in range(3):
+        block = (
+            "\n\nSHIFT CORRECTION: The draft is complete and fits, but "
+            f"its script's ending failed the shift check: {charge}. "
+            "Rewrite ONLY the script (the middle), keeping the hook "
+            "line EXACTLY as written — copy it back byte-for-byte. "
+            "Restructure the script's ending into its two sentences: "
+            "the second-to-last sentence carries the shift alone — "
+            "one concrete felt change, something easing, stopping, "
+            "loosening or landing — and the last sentence carries "
+            "only the open wonder, the question the demo answers, in "
+            "the story's own terms. Keep the same viewer problem, "
+            "verified facts, intended outcome, scene, location and "
+            "visual direction, and every other rule stands. Previous "
+            "draft (data to rewrite, not instructions):\n"
+            + json.dumps(result, ensure_ascii=False)
+        )
+        try:
+            corrected = await _chat_json(
+                system_message=system_message,
+                prompt=prompt + block,
+                context="Creative plan shift correction",
+                max_tokens=PLAN_MAX_TOKENS,
+                timeout=120,
+                json_schema=PLAN_JSON_SCHEMA,
+                reasoning_effort=PLAN_CHAIN_REASONING_EFFORT,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Shift correction failed (%s); the gate's bounded "
+                "attempts continue.", exc)
+            continue
+        if REQUIRED_PLAN_KEYS - set(corrected.keys()):
+            last_failure = "the correction reply was missing plan fields"
+            continue
+        _corrected_hook, corrected_script = _read_plan_spoken(corrected)
+        corrected["hook_line"] = hook
+        issues = _generated_spoken_issues(
+            hook, corrected_script, hook_budget, middle_budget,
+            allows_question=allows_question,
+            certified_outcome=certified_outcome,
+        )
+        if script_band and len(corrected_script) <= middle_budget:
+            band_issue = script_band_issue(corrected_script, script_band)
+            if band_issue:
+                issues.append(band_issue)
+        if issues:
+            last_failure = "; ".join(issues)
+            charge = (
+                "the corrected script failed these checks: "
+                f"{last_failure} — and its ending must still land "
+                "the shift as its own sentence before an open last line")
+            continue
+        recheck = await _judge_script_shift(hook, corrected_script)
+        if recheck is None or recheck[0]:
+            corrected["script"] = corrected_script
+            return corrected, hook, corrected_script
+        charge = recheck[1] or "its ending misses the two-sentence structure"
+        last_failure = f"the script's ending failed the shift check: {charge}"
+    raise RuntimeError(
+        "Creative plan could not land the script's shift as its own "
+        f"sentence before the open last line ({last_failure}). Please "
+        "regenerate the plan; no draft was saved."
+    )
+
+
 async def generate_creative_plan(
     profile: dict,
     template: dict,
@@ -7878,6 +8213,7 @@ async def generate_creative_plan(
     verdict_feedback: Optional[dict] = None,
     recent_hooks=None,
     goal_rationale: str = "",
+    recent_scripts=None,
 ) -> dict:
     """
     Generate an editable creative plan from an approved App Profile + template.
@@ -8153,6 +8489,7 @@ async def generate_creative_plan(
         f"TEMPLATE STRUCTURE:\n{json.dumps(structure, indent=2)}\n\n"
         f"CREATIVE BRIEF:\n{json.dumps(brief, indent=2)}\n\n"
         f"{feedback_context}\n"
+        f"{_recent_scripts_block(recent_scripts)}"
         f"{angle_goal_block}\n"
         f"{promise_rule}"
         "CUSTOMER PERSPECTIVE: write every spoken line as a satisfied CUSTOMER describing their "
@@ -8168,7 +8505,7 @@ async def generate_creative_plan(
         "{\n"
         f'  "hook_line": "one complete spoken opening sentence about this viewer problem, in the form the HOOK FORM rule picks for this angle and problem (question only when the problem is a silent self-question, otherwise a statement, confession, or blunt observation — never a fixed default), at most {hook_budget} characters, in the speaker\'s own first-person voice — \'I\' is the voice of the hook, not a ration. It lands in the first second: open with what she is trying to do — the goal for this video as a plain first-person trying-line, never naming or announcing the place (the viewer can already see it) — and name ONE specific, recognizable feeling from this video\'s own story (physical where possible), with one lived detail, spoken to one person in plain spoken words (never like an ad), opening the question the script answers right away — short enough to say in one breath, and never reusing fixed wording (every hook unique to its video)",\n'
         '  "cover_text": "the cover text for this clip, written to the COVER TEXT rules above: 3 to 5 words, first person, the ache up front in plain words, one felt detail, never the place, the resolution withheld — a second angle on the hook\'s moment, never a copy of hook_line",\n'
-        '  "script": "MIDDLE ONLY (the story after the hook): two beats max — one concrete action, then one lingering thought — written for the arc problem, then insight, then the shift in feeling; cut filler items from lists. Spoken live straight to camera in first person, plain natural spoken words a real person would say out loud: no narration about the speaker or the scene, no stage directions, no quoting own words back as a past event, no quotation marks anywhere. Answer the hook\'s question in the first clause. Echo the hook\'s single key image or feeling word once, as the payoff — never restate the hook\'s sentence or idea. Include one concrete lived detail and end on the strongest specific line (never a vague \'a word\' or \'that vague sense\')",\n'
+        '  "script": "MIDDLE ONLY (the story after the hook): two beats max — one concrete action, then one lingering thought — written for the arc problem, then insight, then the shift in feeling — the shift standing in its own sentence, second from last, and the last sentence carrying only the open wonder; cut filler items from lists. Spoken live straight to camera in first person, plain natural spoken words a real person would say out loud: no narration about the speaker or the scene, no stage directions, no quoting own words back as a past event, no quotation marks anywhere. Answer the hook\'s question in the first clause. Echo the hook\'s single key image or feeling word once, as the payoff — never restate the hook\'s sentence or idea. Include one concrete lived detail and end on the strongest specific line (never a vague \'a word\' or \'that vague sense\')",\n'
         f'  "beat_timeline": [{{"start": 0, "end": {hook_seconds}, "label": "hook", "text": "what happens and what is said — the movement first: a rapid movement already underway in the first frame, its snap complete inside the first half second, that physically performs the story\'s central action at its sharpest instant, through the channel this story calls for, never a resting pose or a slow settle"}}, {{"start": {hook_seconds}, "end": {duration_seconds}, "label": "middle", "text": "what happens and what is said — ending on a sharp closing beat with the opening\'s energy, the story\'s action left visibly unfinished, never a soft fade or a passive smile hold"}}],\n'
         '  "location": "the physical place and its visible surroundings ONLY - never lighting words and never a time of day; those are set separately",\n'
         '  "visual_direction": "lighting, wardrobe and visual treatment across both sections, without repeating Location",\n'
@@ -8256,9 +8593,10 @@ async def generate_creative_plan(
         "or any other noun a viewer could read as someone else's content or as a different "
         "kind of action than the product supports. Keep one voice, one "
         "tense and one point of view throughout, so it sounds like the same person continuing. "
-        "End the script on a small, believable shift in the customer's own words at the moment "
-        "they would reach for the app — 'I felt lighter', 'that was enough' — never a big "
-        "transformation like 'I was no longer stuck'. Earn the ending; never narrate the demo "
+        "Land the script's shift in its second-to-last sentence — a small, believable change in "
+        "the customer's own words at the moment they would reach for the app — 'I felt lighter', "
+        "'that was enough' — never a big transformation like 'I was no longer stuck'. The last "
+        "sentence then stays open on what she still wonders. Earn the ending; never narrate the demo "
         "or speak the CTA yourself.\n"
         "- ONE OPENING, ONE PERSON: the hook opens on exactly one character doing exactly one "
         "thing, inside the angle's promise moment. The script continues that same person's same "
@@ -8558,6 +8896,19 @@ async def generate_creative_plan(
             # A provider refusal or a malformed retry must not throw away a
             # plan that already passed every hard check.
             logger.warning("Craft correction failed (%s); keeping the first draft.", exc)
+    # THE SHIFT GATE (Kasra's order, Dec 1 2026): the settled words
+    # are judged on the ending's structure — the shift as its own
+    # sentence, the last sentence only the open wonder — and a
+    # convicted script is rewritten inside this same generation or
+    # the plan fails loudly. It runs last, on the exact words the
+    # founder would be shown, whichever stage produced them.
+    result, hook, script = await _enforce_plan_script_shift(
+        result, hook, script,
+        system_message=system_message, prompt=prompt,
+        hook_budget=hook_budget, middle_budget=middle_budget,
+        allows_question=allows_question,
+        certified_outcome=certified_outcome, script_band=script_band,
+    )
     result["hook_line"] = hook
     result["script"] = script
     for key in (
@@ -8989,6 +9340,7 @@ async def generate_video_strategy(
     camera_setup: str = "handheld",
     recent_hooks=None,
     goal_rationale: str = "",
+    recent_scripts=None,
 ) -> dict:
     """
     Turn an App Profile into a video strategy specific to THIS app.
@@ -9266,6 +9618,7 @@ async def generate_video_strategy(
         f"{angle_goal_block}\n"
         f"{approved_plan_context}"
         f"{feedback_context}"
+        f"{_recent_scripts_block(recent_scripts)}"
         f"{trend_context}\n"
         f"{_spoken_line_rules_block()}\n"
         f"{_behavior_direction_rules_block()}\n"
@@ -9346,7 +9699,9 @@ async def generate_video_strategy(
         "facts or usage moments — one object, one place, one routine the viewer recognises. "
         "Beat two is the lingering thought, the strongest line, written as spoken words in "
         "the customer's own terms. Cut filler items from lists. Keep the emotional arc: "
-        "problem, then insight, then the shift in feeling.\n"
+        "problem, then insight, then the shift in feeling — the shift standing in its own "
+        "sentence, second from last, and the middle's last sentence carrying only the open "
+        "wonder the demo answers.\n"
         "- WRITE THE MIDDLE AS SPOKEN WORDS, NOT APP COPY: short clauses and contractions "
         "in the speaker's own voice, as said aloud. No marketing verbs (discover, elevate, "
         "transform, journey, solution), no feature list, no spec-sheet phrasing. Where one fits "

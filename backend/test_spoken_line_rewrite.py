@@ -813,9 +813,12 @@ def test_script_rewrite_corrects_a_question_reply(monkeypatch):
     line = asyncio.run(ai_service.rewrite_spoken_line(
         {}, None, SCRIPT, "script", hook_line=HOOK, script=SCRIPT))
     assert line == REMADE_SCRIPT
-    assert len(calls) == 2
+    # Two generation calls, then the shift check on the accepted remake (its
+    # fake queue is empty, so the judge cannot speak and the script stands).
+    assert len(calls) == 3
     assert "CORRECTION" in calls[1]["prompt"]
     assert "never asks one" in calls[1]["prompt"]
+    assert calls[2]["context"] == "Script shift check"
 
 
 def test_script_rewrite_keeps_the_whole_scripts_budget(monkeypatch):
@@ -828,9 +831,12 @@ def test_script_rewrite_keeps_the_whole_scripts_budget(monkeypatch):
         {}, None, SCRIPT, "script", hook_line=HOOK, script=SCRIPT, max_chars=60))
     assert line == "My head stays loud all day. Saying it helps."
     assert len(line) <= 60
-    assert len(calls) == 2
+    # Two generation calls, then the shift check on the accepted remake (its
+    # fake queue is empty, so the judge cannot speak and the script stands).
+    assert len(calls) == 3
     assert "CORRECTION" in calls[1]["prompt"]
     assert "script's seconds hold 60" in calls[1]["prompt"]
+    assert calls[2]["context"] == "Script shift check"
 
 
 def test_script_rewrite_refuses_a_persistent_overrun(monkeypatch):
@@ -896,9 +902,12 @@ def test_script_rewrite_corrects_a_fragment_reply(monkeypatch):
     line = asyncio.run(ai_service.rewrite_spoken_line(
         {}, None, SCRIPT, "script", hook_line=HOOK, script=SCRIPT))
     assert line == REMADE_SCRIPT
-    assert len(calls) == 2
+    # Two generation calls, then the shift check on the accepted remake (its
+    # fake queue is empty, so the judge cannot speak and the script stands).
+    assert len(calls) == 3
     assert "CORRECTION" in calls[1]["prompt"]
     assert "unfinished" in calls[1]["prompt"]
+    assert calls[2]["context"] == "Script shift check"
 
 
 def test_script_rewrite_refuses_a_persistent_fragment(monkeypatch):

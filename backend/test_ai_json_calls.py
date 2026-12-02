@@ -546,15 +546,16 @@ class TestChatModelRequestShape:
         _run(ai_service.generate_content_angles({"brand_name": "B"}))
         _run(ai_service.generate_creative_plan(
             profile={"brand_name": "B"}, template={"name": "T"}))
-        assert len(rec.payloads) == 5  # +1 hook candidates call (ADR 0130), +1 script-only craft correction at the 80 bar
+        assert len(rec.payloads) == 6  # +1 hook candidates call (ADR 0130), +1 script-only craft correction at the 80 bar, +1 script shift check (Dec 1 2026)
         for payload in rec.payloads:
             assert payload["response_format"]["type"] == "json_schema"
         # The direct flows (profile research, angles) keep the pinned
-        # extra high level; the plan chain's three calls — draft, hook
-        # candidates, craft correction — run at extra high too since
-        # ADR 0297 retired the one-level-under structure (ADR 0349).
+        # extra high level; the plan chain's calls — draft, hook
+        # candidates, craft correction and the script shift check —
+        # run at extra high too since ADR 0297 retired the
+        # one-level-under structure (ADR 0349).
         assert [p["reasoning_effort"] for p in rec.payloads] == [
-            "xhigh", "xhigh", "xhigh", "xhigh", "xhigh"]
+            "xhigh", "xhigh", "xhigh", "xhigh", "xhigh", "xhigh"]
 
 
 class TestLiveAngleGoals:
@@ -1226,7 +1227,7 @@ class TestAngleGoalPromptWiring:
                          "messaging_pillars": [], "emotional_triggers": []})
 
         async def fake_chat_json(system_message, prompt, context, **kwargs):
-            captured["prompt"] = prompt
+            captured.setdefault("prompt", prompt)  # the generation call: later chain calls (the shift check) are not the writing prompt
             return plan if flow == "plan" else strategy
 
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
@@ -1560,9 +1561,10 @@ class TestCreativePlanBudget:
             f"returned empty content in production on the grown plan prompt, "
             f"so the start must clear it with headroom, not match it"
         )
-        assert src.count("max_tokens=PLAN_MAX_TOKENS") == 2, (
-            "both plan calls — the draft/editorial loop and the craft "
-            "correction — must route through PLAN_MAX_TOKENS"
+        assert src.count("max_tokens=PLAN_MAX_TOKENS") == 3, (
+            "the plan calls — the draft/editorial loop, the craft "
+            "correction and the shift correction — must route through "
+            "PLAN_MAX_TOKENS"
         )
 
     def test_plan_survives_a_reasoning_sized_budget(self, monkeypatch):
@@ -1634,8 +1636,9 @@ class TestCreativePlanBudget:
         assert result["script"] == plan["script"]
         # PLAN_MAX_TOKENS truncates, the doubled retry recovers, then the
         # hook candidates call runs at HOOK_CANDIDATES_MAX_TOKENS
-        # (ADR 0130), and the 80-bar craft correction at PLAN_MAX_TOKENS again.
-        assert [p["max_tokens"] for p in rec.payloads] == [32768, 65536, 6000, 32768]
+        # (ADR 0130), the 80-bar craft correction at PLAN_MAX_TOKENS again,
+        # and the script shift check at SCRIPT_SHIFT_MAX_TOKENS (Dec 1 2026).
+        assert [p["max_tokens"] for p in rec.payloads] == [32768, 65536, 6000, 32768, 2500]
 
 
 class TestPlanChainReasoningEffort:
@@ -1712,9 +1715,10 @@ class TestPlanChainReasoningEffort:
         assert result["hook_line"] == self.PLAN["hook_line"]
         # The same run shape the budget pin records: the truncated
         # draft, its doubled retry, the bake-off candidates call
-        # (ADR 0130) and the 80-bar craft correction (ADR 0115).
-        assert [p["max_tokens"] for p in rec.payloads] == [32768, 65536, 6000, 32768]
-        assert [p["reasoning_effort"] for p in rec.payloads] == ["xhigh"] * 4
+        # (ADR 0130), the 80-bar craft correction (ADR 0115) and
+        # the script shift check (Dec 1 2026).
+        assert [p["max_tokens"] for p in rec.payloads] == [32768, 65536, 6000, 32768, 2500]
+        assert [p["reasoning_effort"] for p in rec.payloads] == ["xhigh"] * 5
 
     def test_the_bake_off_correction_call_carries_medium(self, monkeypatch):
         """When every candidate breaks a gate, its correction is chained too."""
@@ -2832,6 +2836,14 @@ class TestStrategyBudget:
                     for i in range(4)
                 ],
             },
+            # The recent-script lessons at their caps (Kasra's
+            # order, Dec 1 2026): four judged scripts, each script
+            # and loss at the block's own truncation limits — the
+            # worst case the section can render.
+            recent_scripts=[
+                {"script": "s" * 260, "loss": "L" * 240}
+                for _ in range(4)
+            ],
         ))
 
         prompt = captured["prompt"]
@@ -3040,7 +3052,21 @@ class TestStrategyBudget:
         # populated prompt now measures 52,139, so the ceiling
         # moves by a measured 2,550 to 52,750, keeping ~610 of
         # headroom.
-        CEILING = 52_750
+        #
+        # Kasra's script-shift order (Dec 1 2026) grows it again,
+        # measured: 52,139 -> 55,041 (+2,902) for two things. The
+        # recent-scripts lessons enter as a section of their own —
+        # the app's last four judged scripts at the block's caps
+        # (260 chars of script, 240 of stored loss, ~2,320 rendered
+        # with its header) — the founder's own past words coming
+        # back as steering, the ADR 0124 trade made for scripts.
+        # And the shared block's arc text is restated as a hard
+        # two-sentence ending (~+580 across the block and this
+        # prompt's own arc line): the shift in its own sentence,
+        # second from last, the last sentence only the open
+        # wonder. The ceiling moves by a measured 2,950 to 55,700,
+        # keeping ~660 of headroom.
+        CEILING = 55_700
         assert len(prompt) <= CEILING, (
             f"fully-populated strategy prompt is {len(prompt)} chars "
             f"(~{len(prompt) // 4} tokens), over the {CEILING} ceiling. "
@@ -3410,7 +3436,7 @@ class TestGeneratedStoryRepair:
         ))
         assert result["hook_line"] == good["hook_line"]
         assert result["script"] == good["script"]
-        assert len(rec.payloads) == 4  # +1 hook candidates call (ADR 0130)
+        assert len(rec.payloads) == 5  # +1 hook candidates call (ADR 0130), +1 script shift check (Dec 1 2026)
         correction = rec.payloads[1]["messages"][1]["content"]
         assert bad["hook_line"] in correction
         assert "Rewrite" in correction
@@ -3437,7 +3463,7 @@ class TestGeneratedStoryRepair:
         ))
         assert result["hook_line"] == good["hook_line"]
         assert result["script"] == good["script"]
-        assert len(rec.payloads) == 4  # +1 hook candidates call (ADR 0130)
+        assert len(rec.payloads) == 5  # +1 hook candidates call (ADR 0130), +1 script shift check (Dec 1 2026)
 
     def test_oversized_middle_is_rewritten_without_losing_its_resolution(self, monkeypatch):
         import ai_service
@@ -3460,7 +3486,7 @@ class TestGeneratedStoryRepair:
         ))
         assert result["hook_line"] == good["hook_line"]
         assert result["script"] == good["script"]
-        assert len(rec.payloads) == 4  # +1 hook candidates call (ADR 0130)
+        assert len(rec.payloads) == 5  # +1 hook candidates call (ADR 0130), +1 script shift check (Dec 1 2026)
 
     def test_grammatical_preposition_endings_do_not_trigger_retries(self, monkeypatch):
         import ai_service
@@ -3476,7 +3502,7 @@ class TestGeneratedStoryRepair:
         ))
         assert result["hook_line"] == good["hook_line"]
         assert result["script"] == good["script"]
-        assert len(rec.payloads) == 3  # +1 hook candidates call (ADR 0130)
+        assert len(rec.payloads) == 4  # +1 hook candidates call (ADR 0130), +1 script shift check (Dec 1 2026)
 
     def test_repeated_bad_drafts_fail_without_returning_chopped_copy(self, monkeypatch):
         import ai_service
@@ -3502,7 +3528,7 @@ class TestGeneratedStoryRepair:
         ))
         assert result["hook_line"] == good["hook_line"]
         assert result["script"] == good["script"]
-        assert len(rec.payloads) == 3  # +1 hook candidates call (ADR 0130)
+        assert len(rec.payloads) == 4  # +1 hook candidates call (ADR 0130), +1 script shift check (Dec 1 2026)
         prompt = rec.payloads[0]["messages"][1]["content"]
         assert "MIDDLE ONLY" in prompt
         assert "full spoken script for BOTH" not in prompt
@@ -3678,7 +3704,7 @@ class TestScriptBand:
             hook_line=self.HOOK, max_chars=180, min_chars=140,
         ))
         assert result == self.INBAND
-        assert len(prompts) == 3
+        assert len(prompts) == 4  # +1 script shift check on the accepted remake (Dec 1 2026)
         assert "160" in prompts[0]
 
     def test_a_remake_that_stays_under_the_band_is_refused(self, monkeypatch):
@@ -3715,7 +3741,7 @@ class TestSpokenLineCraft:
         prompts = []
 
         async def capture(system_message, prompt, context, **kwargs):
-            prompts.append(prompt)
+            prompts.append((context, prompt))
             return {
                 "hook_line": "Naming what I felt never worked.",
                 "script": "One sentence each night helped me understand the pattern. I stopped guessing what the day had done to me, and the tight feeling in my chest eased.",
@@ -3730,7 +3756,12 @@ class TestSpokenLineCraft:
             duration_seconds=15,
         ))
 
-        for prompt in prompts:
+        # Every WRITING prompt in the chain carries the rules. The
+        # script shift check (Dec 1 2026) judges the settled words;
+        # it writes nothing, so it is not held to this.
+        for context, prompt in prompts:
+            if context == "Script shift check":
+                continue
             assert "SPOKEN LINE CRAFT" in prompt
             assert "OUTCOMES, NOT FEATURES" in prompt
             assert "NO PROMOTION" in prompt
@@ -3755,7 +3786,7 @@ class TestSpokenLineCraft:
             duration_seconds=15,
         ))
         assert "download" not in result["script"].lower()
-        assert len(rec.payloads) == 4  # +1 hook candidates call (ADR 0130)
+        assert len(rec.payloads) == 5  # +1 hook candidates call (ADR 0130), +1 script shift check (Dec 1 2026)
         assert "download" in rec.payloads[1]["messages"][1]["content"]
 
     def test_an_ai_sounding_draft_is_rewritten(self, monkeypatch):
@@ -3777,7 +3808,7 @@ class TestSpokenLineCraft:
             profile={"brand_name": "Journal"}, template={"name": "T", "hook_seconds": 3},
             duration_seconds=15,
         ))
-        assert len(rec.payloads) == 4  # +1 hook candidates call (ADR 0130)
+        assert len(rec.payloads) == 5  # +1 hook candidates call (ADR 0130), +1 script shift check (Dec 1 2026)
 
     def test_a_genuine_customer_draft_is_not_rewritten(self, monkeypatch):
         """The false-positive guard: these are real lines, so one call only.
@@ -3807,7 +3838,7 @@ class TestSpokenLineCraft:
         ))
         assert result["hook_line"] == good["hook_line"]
         assert result["script"] == good["script"]
-        assert len(rec.payloads) == 3  # +1 hook candidates call (ADR 0130)
+        assert len(rec.payloads) == 4  # +1 hook candidates call (ADR 0130), +1 script shift check (Dec 1 2026)
 
     def test_a_claimed_history_with_the_app_is_rewritten(self, monkeypatch):
         """The generator catching its own invented testimonial.
@@ -3835,7 +3866,7 @@ class TestSpokenLineCraft:
             duration_seconds=15,
         ))
         assert result["hook_line"] == good["hook_line"]
-        assert len(rec.payloads) == 4  # +1 hook candidates call (ADR 0130)
+        assert len(rec.payloads) == 5  # +1 hook candidates call (ADR 0130), +1 script shift check (Dec 1 2026)
         correction = rec.payloads[1]["messages"][1]["content"]
         assert "personal history" in correction
 
@@ -3859,7 +3890,7 @@ class TestSpokenLineCraft:
             duration_seconds=15,
         ))
         assert result["hook_line"] == good["hook_line"]
-        assert len(rec.payloads) == 3  # +1 hook candidates call (ADR 0130)
+        assert len(rec.payloads) == 4  # +1 hook candidates call (ADR 0130), +1 script shift check (Dec 1 2026)
 
     def test_the_character_limits_are_untouched(self):
         """Rule one of the brief, pinned as a number rather than a promise.
@@ -3908,7 +3939,7 @@ class TestSpokenLineCraft:
         captured = {}
 
         async def capture(system_message, prompt, context, **kwargs):
-            captured["prompt"] = prompt
+            captured.setdefault("prompt", prompt)  # the generation call: later chain calls (the shift check) are not the writing prompt
             return {
                 "hook_line": "Naming what I felt never worked.",
                 "script": "One sentence each night helped me understand the pattern. I stopped guessing what the day had done to me, and the tight feeling in my chest eased.",
@@ -4024,7 +4055,7 @@ class TestHookScriptContinuity:
         captured = {}
 
         async def capture(system_message, prompt, context, **kwargs):
-            captured["prompt"] = prompt
+            captured.setdefault("prompt", prompt)  # the generation call: later chain calls (the shift check) are not the writing prompt
             return {
                 "hook_line": "Naming what I felt never worked.",
                 "script": "One sentence each night helped me understand the pattern. I stopped guessing what the day had done to me, and the tight feeling in my chest eased.",
@@ -4056,7 +4087,7 @@ class TestHookScriptContinuity:
         captured = {}
 
         async def capture(system_message, prompt, context, **kwargs):
-            captured["prompt"] = prompt
+            captured.setdefault("prompt", prompt)  # the generation call: later chain calls (the shift check) are not the writing prompt
             return {
                 "hook_line": "Naming what I felt never worked.",
                 "script": "One sentence each night helped me understand the pattern. I stopped guessing what the day had done to me, and the tight feeling in my chest eased.",
@@ -4100,7 +4131,7 @@ class TestHookScriptContinuity:
         captured = {}
 
         async def capture(system_message, prompt, context, **kwargs):
-            captured["prompt"] = prompt
+            captured.setdefault("prompt", prompt)  # the generation call: later chain calls (the shift check) are not the writing prompt
             return {
                 "hook_line": "Naming what I felt never worked.",
                 "script": "One sentence each night helped me understand the pattern. I stopped guessing what the day had done to me, and the tight feeling in my chest eased.",
@@ -4147,7 +4178,7 @@ class TestHookScriptContinuity:
         captured = {}
 
         async def capture(system_message, prompt, context, **kwargs):
-            captured["prompt"] = prompt
+            captured.setdefault("prompt", prompt)  # the generation call: later chain calls (the shift check) are not the writing prompt
             return {
                 "hook_line": "Naming what I felt never worked.",
                 "script": "One sentence each night helped me understand the pattern. I stopped guessing what the day had done to me, and the tight feeling in my chest eased.",
@@ -4193,7 +4224,7 @@ class TestHookScriptContinuity:
         captured = {}
 
         async def capture(system_message, prompt, context, **kwargs):
-            captured["prompt"] = prompt
+            captured.setdefault("prompt", prompt)  # the generation call: later chain calls (the shift check) are not the writing prompt
             return {
                 "hook_line": "Naming what I felt never worked.",
                 "script": "One sentence each night helped me understand the pattern. I stopped guessing what the day had done to me, and the tight feeling in my chest eased.",
@@ -4304,7 +4335,7 @@ class TestHookScriptContinuity:
         captured = {}
 
         async def capture(system_message, prompt, context, **kwargs):
-            captured["prompt"] = prompt
+            captured.setdefault("prompt", prompt)  # the generation call: later chain calls (the shift check) are not the writing prompt
             return {
                 "hook_line": "I don't want to type anything today, not even a word.",
                 "script": "So I just talked instead. The words came out plain, "
@@ -4340,7 +4371,7 @@ class TestHookScriptContinuity:
         captured = {}
 
         async def capture(system_message, prompt, context, **kwargs):
-            captured["prompt"] = prompt
+            captured.setdefault("prompt", prompt)  # the generation call: later chain calls (the shift check) are not the writing prompt
             return {
                 "hook_line": "Naming what I felt never worked.",
                 "script": "One sentence each night helped me understand the pattern. I stopped guessing what the day had done to me, and the tight feeling in my chest eased.",
@@ -4384,7 +4415,7 @@ class TestHookScriptContinuity:
         ))
         assert result["hook_line"] == self.HOOK
         assert result["script"] == self.DANGLING_SCRIPT
-        assert len(rec.payloads) == 3  # +1 hook candidates call (ADR 0130)
+        assert len(rec.payloads) == 4  # +1 hook candidates call (ADR 0130), +1 script shift check (Dec 1 2026)
 
 
 class TestCompleteSentences:
@@ -4425,7 +4456,9 @@ class TestCompleteSentences:
         # The craft correction may run after the editorial rewrite; these
         # tests assert on the editorial prompt, not whichever call ran last.
         editorial = next((p for p in calls if "EDITORIAL CORRECTION" in p), None)
-        return out, editorial or captured["prompt"]
+        # The shift check runs after the writing calls (Dec 1 2026),
+        # so the fallback is the first call — the draft prompt itself.
+        return out, editorial or calls[0]
 
     def test_the_prompt_demands_complete_sentences(self, monkeypatch):
         _, prompt = self._generate(

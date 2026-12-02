@@ -32,8 +32,10 @@ def test_banned_word_in_direction_is_accepted(monkeypatch):
     # The banned WORDING never triggers the hard editorial retry; this draft
     # scores below the 80 bar, so exactly one script-only craft
     # correction runs (and keeps first draft, same words back). The hook
-    # candidates call (ADR 0130) runs between the draft and that correction.
-    assert len(calls) == 3, calls[2][:200] if len(calls) > 2 else calls
+    # candidates call (ADR 0130) runs between the draft and that correction,
+    # and the script shift check runs last (the fake's plan reply carries no
+    # verdict, so the judge cannot speak and the script stands).
+    assert len(calls) == 4, calls[2][:200] if len(calls) > 2 else calls
     assert "CRAFT CORRECTION" in calls[2]
     assert "focus" in result["visual_direction"].lower()
 

@@ -177,6 +177,33 @@ async def _verdict_feedback_for_profile(brand_profile_id, user_id):
     return feedback_mod.summarize_video_verdicts(parsed)
 
 
+async def _recent_judged_scripts(brand_profile_id, user_id):
+    """This profile's most recent scripts with their stored craft
+    judgments, as lessons for the next script (Kasra's order,
+    Dec 1 2026).
+
+    The recent-hooks query's shape, one seat over: the profile's
+    newest scripted projects, newest first, handed to
+    `ai_service.recent_script_lessons`, which keeps only the rows
+    whose stored model report is stamped for the words as they
+    stand — an unjudged or since-edited script is simply not a
+    lesson. A read failure yields no lessons rather than failing
+    the generation the founder asked for.
+    """
+    try:
+        rows = await _fetch_all(
+            "SELECT hook_line, script, hook_seconds, duration_seconds, "
+            "cover_text, quality_report_model, quality_report_stamp "
+            "FROM studio_projects WHERE brand_profile_id = ? AND user_id = ? "
+            "AND script IS NOT NULL AND TRIM(script) != '' "
+            "ORDER BY created_at DESC LIMIT 8",
+            (brand_profile_id, user_id),
+        )
+    except Exception:
+        return []
+    return ai_service.recent_script_lessons(rows)
+
+
 def _verdict_summary_payload(verdict_feedback) -> dict:
     """The Review evidence counts (ADR 0127), or {} when there are none.
 
@@ -2107,6 +2134,14 @@ async def suggest_line_rewrite(
     # steering picks too (ADR 0247); every other role and surface
     # passes none.
     steering = _hook_cta_steering(row) if role == "hook" else {}
+    # The script role remakes a script, so it carries the app's
+    # recent-script lessons like every script generation (Kasra's
+    # order, Dec 1 2026); the line roles are not script
+    # generations and pass none.
+    recent_scripts = []
+    if role == "script":
+        recent_scripts = await _recent_judged_scripts(
+            row.get("brand_profile_id"), user_id)
     try:
         line = await _log_model_call(
             "line_rewrite", "text", TEXT_MODEL,
@@ -2115,6 +2150,7 @@ async def suggest_line_rewrite(
                 hook_line=hook_line, script=script,
                 objective=row.get("objective") or "", max_chars=max_chars,
                 min_chars=min_chars,
+                recent_scripts=recent_scripts,
                 **steering,
             ),
             user_id, studio_project_id=project_id,
@@ -2274,6 +2310,11 @@ async def generate_plan(
         recent_hooks = [str(r.get("hook_line") or "").strip() for r in recent_rows]
     except Exception:
         recent_hooks = []
+    # The app's recent scripts and what each dropped, from their
+    # stored craft judgments: the next script's lessons (Kasra's
+    # order, Dec 1 2026).
+    recent_scripts = await _recent_judged_scripts(
+        row.get("brand_profile_id"), user_id)
     # The goal's angle-specific fit reason: the angle kind's curated reason
     # from the library. The render uses it as the goal's angle-specific job
     # line in the plan and strategy prompts.
@@ -2310,6 +2351,7 @@ async def generate_plan(
                 brand_voice=(profile.get("tone_voice") or "").strip(),
                 verdict_feedback=verdict_feedback,
                 recent_hooks=recent_hooks,
+                recent_scripts=recent_scripts,
                 goal_rationale=goal_rationale,
             ),
             user_id,
@@ -2732,6 +2774,8 @@ async def generate_project_strategy(
         recent_hooks = [str(r.get("hook_line") or "").strip() for r in recent_rows]
     except Exception:
         recent_hooks = []
+    recent_scripts = await _recent_judged_scripts(
+        row.get("brand_profile_id"), user_id)
 
     # The goal's angle-specific fit reason, for the strategy's ANGLE + GOAL rule.
     goal_rationale = ""
@@ -2754,6 +2798,7 @@ async def generate_project_strategy(
                 plan=approved_plan,
                 camera_setup=row.get("camera_setup") or "handheld",
                 recent_hooks=recent_hooks,
+                recent_scripts=recent_scripts,
                 goal_rationale=goal_rationale,
             ),
             user_id,
@@ -2984,6 +3029,8 @@ async def suggest_strategy_refresh(
         recent_hooks = [str(r.get("hook_line") or "").strip() for r in recent_rows]
     except Exception:
         recent_hooks = []
+    recent_scripts = await _recent_judged_scripts(
+        row.get("brand_profile_id"), user_id)
     goal_rationale = ""
     if angle and objective:
         goal_rationale = template_library.angle_goal_fit_reason(
@@ -3006,6 +3053,7 @@ async def suggest_strategy_refresh(
                 brand_voice=(profile.get("tone_voice") or "").strip(),
                 verdict_feedback=verdict_feedback,
                 recent_hooks=recent_hooks,
+                recent_scripts=recent_scripts,
                 goal_rationale=goal_rationale,
             ),
             user_id,

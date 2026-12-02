@@ -334,7 +334,10 @@ def test_the_plan_loop_keeps_a_first_person_hook(monkeypatch):
         )
     )
     assert result["hook_line"] == good["hook_line"]
-    assert len(calls) == 2  # draft + hook candidates call (ADR 0130)
+    # draft + hook candidates call (ADR 0130) + the script shift check on
+    # the settled plan (the fake's plan reply carries no verdict, so the
+    # judge cannot speak and the script stands).
+    assert len(calls) == 3
     assert all("EDITORIAL CORRECTION" not in c["prompt"] for c in calls)
 
 
@@ -362,7 +365,9 @@ def test_the_plan_loop_rewrites_a_question_hook(monkeypatch):
         )
     )
     assert result["hook_line"] == good["hook_line"]
-    assert len(calls) == 3  # +1 hook candidates call (ADR 0130)
+    # +1 hook candidates call (ADR 0130) +1 script shift check on the
+    # settled plan (silent judge: the script stands).
+    assert len(calls) == 4
     assert "question" in calls[1]["prompt"].lower()
 
 
@@ -416,7 +421,9 @@ def test_the_plan_loop_retries_a_hard_valid_but_craft_weak_draft(monkeypatch):
     # generic "try again".
     assert result["hook_line"] == WEAK_HOOK
     assert result["script"] == STRONG_SCRIPT
-    assert len(calls) == 3  # +1 hook candidates call (ADR 0130)
+    # +1 hook candidates call (ADR 0130) +1 script shift check on the
+    # settled plan (silent judge: the script stands).
+    assert len(calls) == 4
     assert "CRAFT CORRECTION" in calls[2]["prompt"]
     assert "Rewrite ONLY the script" in calls[2]["prompt"]
     assert "EXACTLY as written" in calls[2]["prompt"]
@@ -446,7 +453,9 @@ def test_a_craft_retry_never_refuses_the_plan(monkeypatch):
     # hard-valid draft instead of failing a plan the founder can already use.
     assert result["hook_line"] == WEAK_HOOK
     assert result["script"] == WEAK_SCRIPT
-    assert len(calls) == 3  # +1 hook candidates call (ADR 0130)
+    # +1 hook candidates call (ADR 0130) +1 script shift check on the
+    # settled plan (silent judge: the script stands).
+    assert len(calls) == 4
 
 
 def test_a_good_draft_gets_no_craft_retry(monkeypatch):
@@ -466,7 +475,9 @@ def test_a_good_draft_gets_no_craft_retry(monkeypatch):
         )
     )
     assert result["hook_line"] == STRONG_HOOK
-    assert len(calls) == 2  # draft + hook candidates call (ADR 0130); still no craft retry
+    # draft + hook candidates call (ADR 0130) + the script shift check on
+    # the settled plan; still no craft retry.
+    assert len(calls) == 3
 
 
 # Kasra's reviewed pair (Nov 12): the rules already said the script never
@@ -618,7 +629,9 @@ def test_the_plan_loop_rewrites_a_question_ending_script(monkeypatch):
         )
     )
     assert result["script"] == STRONG_SCRIPT
-    assert len(calls) == 3  # +1 hook candidates call (ADR 0130)
+    # +1 hook candidates call (ADR 0130) +1 script shift check on the
+    # settled plan (silent judge: the script stands).
+    assert len(calls) == 4
     # The correction names the defect, so the rewrite is targeted.
     assert "ends on a question" in calls[1]["prompt"]
 
@@ -1023,7 +1036,9 @@ def test_the_plan_loop_rewrites_the_nov13_pair(monkeypatch):
         )
     )
     assert result["hook_line"] == STRONG_HOOK
-    assert len(calls) == 3  # +1 hook candidates call (ADR 0130)
+    # +1 hook candidates call (ADR 0130) +1 script shift check on the
+    # settled plan (silent judge: the script stands).
+    assert len(calls) == 4
     # The correction names all three defects, so the rewrite is targeted.
     assert "article" in calls[1]["prompt"]
     assert "slider" in calls[1]["prompt"]

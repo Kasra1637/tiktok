@@ -77,7 +77,9 @@ def _capture_prompt(monkeypatch, flow):
                      "messaging_pillars": [], "emotional_triggers": []})
 
     async def fake_chat_json(system_message, prompt, context, **kwargs):
-        captured["prompt"] = prompt
+        # First call only: the plan's shift check runs after generation and
+        # its prompt must not overwrite the generation prompt under test.
+        captured.setdefault("prompt", prompt)
         return plan if flow == "plan" else strategy
 
     monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)

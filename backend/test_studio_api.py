@@ -1569,8 +1569,11 @@ class TestGeneratedPlanEditorialFlow:
         # the Review read's report is the model's, against the
         # checklist's rubric; with nothing stored it judges again,
         # fails the same way and falls back to the deterministic
-        # report the assertions above never look at).
-        assert len(rec.payloads) == 6
+        # report the assertions above never look at)
+        # + 1 script shift check on the accepted plan (the canned
+        # reply carries no verdict, so the judge cannot speak and
+        # the script stands — the coverage contract).
+        assert len(rec.payloads) == 7
 
     def test_generation_uses_project_hook_length_not_template_length(self, api, monkeypatch):
         from models import GeneratePlanRequest, UpdateStudioProjectRequest
@@ -1657,7 +1660,10 @@ class TestPlanPromptSeedsVoiceDefault:
                 return False
 
             async def post(self_inner, url, **kwargs):
-                captured["messages"] = (kwargs.get("json") or {}).get("messages")
+                # First post only: the plan's shift check posts after
+                # generation and must not overwrite the prompt under test.
+                captured.setdefault(
+                    "messages", (kwargs.get("json") or {}).get("messages"))
                 return _Resp()
 
         monkeypatch.setattr(ai_service.httpx, "AsyncClient", _AsyncClient)
@@ -1726,7 +1732,10 @@ class TestSpokenBudgetReachesThePlanPrompt:
                 return False
 
             async def post(self, url, **kwargs):
-                captured["messages"] = (kwargs.get("json") or {}).get("messages")
+                # First post only: the plan's shift check posts after
+                # generation and must not overwrite the prompt under test.
+                captured.setdefault(
+                    "messages", (kwargs.get("json") or {}).get("messages"))
                 return _Resp()
 
         monkeypatch.setattr(ai_service.httpx, "AsyncClient", _AsyncClient)
@@ -2417,8 +2426,10 @@ class TestPlanRewriteAvoidsBannedClaims:
             template={"name": "T"}, objective="ease_daily_moment", duration_seconds=20))
         # One craft retry may run for this weak pair, but it is not a wording
         # correction: the accepted claim is returned exactly as written. The
-        # hook candidates call (ADR 0130) runs before that retry.
-        assert len(calls) == 3
+        # hook candidates call (ADR 0130) runs before that retry, and the
+        # script shift check runs after it (the fake's plan reply carries no
+        # verdict, so the judge cannot speak and the script stands).
+        assert len(calls) == 4
         assert "CRAFT CORRECTION" in calls[2]
         assert "EDITORIAL CORRECTION" not in calls[2]
         assert "cures anxiety" in result["script"].lower()

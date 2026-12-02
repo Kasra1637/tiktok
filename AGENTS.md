@@ -1351,3 +1351,25 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   face-fill sentence, the hook move's manner adverbs, the
   final beat's split-second hold) — every standing pin on
   the full and condensed forms holds.
+- Script shift stands as its own sentence (Dec 1 2026, Kasra's
+  order): rated scripts kept losing ground at the emotional
+  shift — merged into the final sentence in one, absent in
+  two — so the script arc now states the ending as a hard
+  two-sentence structure everywhere it is written: the
+  second-to-last sentence carries one concrete felt change
+  alone, and the last sentence carries only the open wonder
+  the demo answers (ADR 0311/0348 stand). A model judge
+  (`_judge_script_shift`, the coverage judge's contract —
+  silent judge means the script stands) enforces it in the
+  plan generation and in the whole-script remake, each in a
+  bounded correction loop that fails loudly on exhaustion;
+  the strategy seat carries the instruction only, since
+  wording never fails a strategy draft. The deterministic
+  checklist cannot carry the rule — its resolution cues
+  collide with the judged shapes — so it contributes only
+  the sentence split the judge reads. Each script
+  generation also receives the profile's most recent judged
+  scripts with the exact loss each one dropped
+  (`recent_script_lessons`, read off the stored model craft
+  report under its stamp; unjudged or stale rows are simply
+  absent), steering the script only, never the hook line.

@@ -97,7 +97,9 @@ def test_the_plan_prompt_carries_the_new_rules(monkeypatch):
     captured = {}
 
     async def capture(system_message, prompt, context, **kwargs):
-        captured["prompt"] = prompt
+        # First call only: the plan's shift check runs after generation and
+        # its prompt must not overwrite the generation prompt under test.
+        captured.setdefault("prompt", prompt)
         return {
             "hook_line": "Naming what I felt never worked.",
             "script": "One sentence each night helped me understand the pattern. "
