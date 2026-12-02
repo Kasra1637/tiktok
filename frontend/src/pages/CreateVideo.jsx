@@ -2240,22 +2240,27 @@ export default function CreateVideo() {
                   teaching generation — the whole-video verdict in
                   History is the one feedback that steers now. */}
               </div>
-              {/* Camera setup and Voice stand side by side inside the
-                  section (ADR 0360): the reusable .section-pair lays
-                  the section's first two areas in two columns with a
-                  hairline between them on wide widths and stacks
-                  them on narrow ones. The section card itself is
-                  untouched and the pair adds no container around
-                  them — it is a layout, not a section. ADR 0362:
-                  the direction groups carry no descriptive lines
-                  at all — no subtitle under the title, no copy
-                  under the picks — and every group heading wears
-                  the one GroupLabel face, Voice's own, icon at
-                  the left.
+              {/* All five direction groups stand on one row
+                  (Dec 2 2026, Kasra's order): Camera setup, Voice,
+                  Backdrop, Location and Wardrobe — the reusable
+                  .section-trio.section-quint lays the section's
+                  five areas in five equal columns with a hairline
+                  between them on wide widths and stacks them on
+                  narrow ones. The section card itself is
+                  untouched and the row adds no container around
+                  them — it is a layout, not a section. The groups
+                  stood as two .section-pairs before (ADR 0360,
+                  ADR 0362); their picks, their wiring and their
+                  order are exactly as the pairs held them.
+                  ADR 0362: the direction groups carry no
+                  descriptive lines at all — no subtitle under the
+                  title, no copy under the picks — and every group
+                  heading wears the one GroupLabel face, Voice's
+                  own, icon at the left.
                   ADR 0363: the title's Optional chip is gone too —
                   the section explains itself, and the chip only
                   repeated what the empty picks already say. */}
-              <div className="section-pair">
+              <div className="section-trio section-quint">
               <div className="space-y-2">
                 <GroupLabel icon={Camera}>Camera setup</GroupLabel>
                 {/* The unified slider (Kasra's order, Nov 27 2026):
@@ -2314,15 +2319,15 @@ export default function CreateVideo() {
                   disabled={busy}
                 />
               </div>
-              </div>
               {/* The backdrop pick (Dec 2 2026, Kasra's order): what
                   stands behind the presenter — the scene's place, as
                   always, or the founder's own demo clip playing
                   behind her. It stands beside the Voice pick, in the
-                  pair's neighbourhood, because it is a render-time
+                  direction row, because it is a render-time
                   pick like the voice: the plan's words never move,
                   and it saves through the same draft edit. With the
-                  demo picked, its controls stand with it — which
+                  demo picked, its controls stand under the row at
+                  the section's full width — which
                   demo (picked BEFORE the render, from this app's
                   screen recordings), her size, her position, and
                   the demo's fit — because the render is made against
@@ -2330,197 +2335,199 @@ export default function CreateVideo() {
                   behind her when it lands. Wardrobe options are read
                   under the pick too: magenta-family outfits leave
                   the list while the demo stands. */}
-              <div className="space-y-3 border-t border-[color:var(--hairline)] pt-3">
-                <div className="space-y-2">
-                  <GroupLabel icon={Layers}>Backdrop</GroupLabel>
-                  <div
-                    data-testid="backdrop-mode"
-                    data-value={editValue("backdrop_mode", "place")}
-                  >
-                    <PickSlider
-                      options={[
-                        { value: "place", label: "The place behind her" },
-                        { value: "demo", label: "The demo behind her" },
-                      ]}
-                      current={editPick("backdrop_mode", "place")}
-                      restValue={editValue("backdrop_mode", "place")}
-                      onChange={(value) => {
-                        dispatchDraft({ type: "edit-field", field: "backdrop_mode", value, omitDefault: true, fallback: "place" });
-                      }}
-                      disabled={busy}
-                      testId="backdrop-mode"
-                      ariaLabel="Backdrop"
-                    />
-                  </div>
+              <div className="space-y-2">
+                <GroupLabel icon={Layers}>Backdrop</GroupLabel>
+                <div
+                  data-testid="backdrop-mode"
+                  data-value={editValue("backdrop_mode", "place")}
+                >
+                  <PickSlider
+                    options={[
+                      { value: "place", label: "The place behind her" },
+                      { value: "demo", label: "The demo behind her" },
+                    ]}
+                    current={editPick("backdrop_mode", "place")}
+                    restValue={editValue("backdrop_mode", "place")}
+                    onChange={(value) => {
+                      dispatchDraft({ type: "edit-field", field: "backdrop_mode", value, omitDefault: true, fallback: "place" });
+                    }}
+                    disabled={busy}
+                    testId="backdrop-mode"
+                    ariaLabel="Backdrop"
+                  />
                 </div>
-                {editValue("backdrop_mode", "place") === "demo" && (
-                  <>
-                    <div className="space-y-2">
-                      <GroupLabel icon={Clapperboard}>Demo clip</GroupLabel>
-                      <Button
-                        variant="secondary"
-                        className="w-full gap-1.5"
-                        onClick={() => setBackdropPickerOpen(true)}
-                        disabled={busy}
-                        data-testid="backdrop-demo-pick"
-                      >
-                        <Clapperboard className="h-3.5 w-3.5" />
-                        {backdropDemoAssetId
-                          ? (backdropDemoLabel || "Demo picked — tap to change")
-                          : "Pick the demo clip"}
-                      </Button>
-                    </div>
-                    <div className="section-pair">
-                      <div className="space-y-2">
-                        <GroupLabel>Presenter size</GroupLabel>
-                        <div
-                          data-testid="backdrop-presenter-size"
-                          data-value={editValue("backdrop_presenter_size", "medium")}
-                        >
-                          <PickSlider
-                            options={[
-                              { value: "small", label: "Small" },
-                              { value: "medium", label: "Medium" },
-                              { value: "large", label: "Large" },
-                            ]}
-                            current={editPick("backdrop_presenter_size", "medium")}
-                            restValue={editValue("backdrop_presenter_size", "medium")}
-                            onChange={(value) => {
-                              dispatchDraft({ type: "edit-field", field: "backdrop_presenter_size", value, omitDefault: true, fallback: "medium" });
-                            }}
-                            disabled={busy}
-                            testId="backdrop-presenter-size"
-                            ariaLabel="Presenter size"
-                          />
-                        </div>
-                      </div>
-                      <div className="space-y-2">
-                        <GroupLabel>Presenter position</GroupLabel>
-                        <div
-                          data-testid="backdrop-presenter-position"
-                          data-value={editValue("backdrop_presenter_position", "bottom_right")}
-                        >
-                          <PickSlider
-                            options={[
-                              { value: "bottom_right", label: "Bottom right" },
-                              { value: "bottom_left", label: "Bottom left" },
-                              { value: "full_height_right", label: "Full height right" },
-                            ]}
-                            current={editPick("backdrop_presenter_position", "bottom_right")}
-                            restValue={editValue("backdrop_presenter_position", "bottom_right")}
-                            onChange={(value) => {
-                              dispatchDraft({ type: "edit-field", field: "backdrop_presenter_position", value, omitDefault: true, fallback: "bottom_right" });
-                            }}
-                            disabled={busy}
-                            testId="backdrop-presenter-position"
-                            ariaLabel="Presenter position"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <GroupLabel>Demo fit</GroupLabel>
-                      <div
-                        data-testid="backdrop-demo-fit"
-                        data-value={editValue("backdrop_demo_fit", "fill")}
-                      >
-                        <PickSlider
-                          options={[
-                            { value: "fill", label: "Fill the frame" },
-                            { value: "phone", label: "Phone frame behind her" },
-                          ]}
-                          current={editPick("backdrop_demo_fit", "fill")}
-                          restValue={editValue("backdrop_demo_fit", "fill")}
-                          onChange={(value) => {
-                            dispatchDraft({ type: "edit-field", field: "backdrop_demo_fit", value, omitDefault: true, fallback: "fill" });
-                          }}
-                          disabled={busy}
-                          testId="backdrop-demo-fit"
-                          ariaLabel="Demo fit"
-                        />
-                      </div>
-                    </div>
-                    <BackdropDemoPicker
-                      open={backdropPickerOpen}
-                      profileId={profileId}
-                      selectedAssetId={backdropDemoAssetId}
-                      onPick={(asset) => {
-                        setBackdropDemoLabel(asset.label || asset.name || "Screen recording");
-                        dispatchDraft({ type: "edit-field", field: "backdrop_demo_asset_id", value: asset.id, omitDefault: true, fallback: "" });
-                      }}
-                      onClose={() => setBackdropPickerOpen(false)}
-                    />
-                  </>
-                )}
               </div>
-              {/* Location and Wardrobe stand side by side as a second
-                  .section-pair (ADR 0362), mirroring the pair above:
-                  each group wears the unified GroupLabel heading
-                  through DirectionSelect's labelIcon, the umbrella
+              {/* Location and Wardrobe close the row as its
+                  fourth and fifth areas: each group wears the
+                  unified GroupLabel heading through
+                  DirectionSelect's labelIcon, the umbrella
                   "Location & wardrobe" heading and the block's two
-                  descriptive sentences are gone, and the pair keeps
-                  the block's own top hairline against the pair above
-                  it. The conditional notes stay with the pick they
-                  belong to — the saved-place warnings under Location,
-                  the plan default under Wardrobe — and a refresh
-                  error still names itself below the pair. */}
-              <div className="space-y-2 border-t border-[color:var(--hairline)] pt-3">
-                <div className="section-pair">
-                <div className="space-y-2">
-                  <DirectionSelect
-                    id="review-location-direction"
-                    testId="review-location-direction"
-                    label="Location"
-                    labelIcon={MapPin}
-                    value={dirSel.location}
-                    onPick={pickScenePart("location")}
-                    options={directionOptions?.location}
-                    placeholder="Choose a Location…"
-                    disabled={busy}
-                    refresh={refreshProps("location", "review-location-refresh")}
-                    asSlider
-                  />
-                  {directionLocationIneligible && (
-                    <p className="text-sm text-muted-foreground" data-testid="direction-location-ineligible">
-                      Your saved place, &lsquo;{String(editValue("location", "")).trim()}&rsquo;, is
-                      not offered for a fixed camera. Pick an indoor location from the
-                      list — the plan is written from the pick saved here.
-                    </p>
-                  )}
-                  {savedLocationUnlisted && !directionLocationIneligible && (
-                    <p className="text-sm text-muted-foreground" data-testid="direction-location-unlisted">
-                      Your saved place, &lsquo;{String(editValue("location", "")).trim()}&rsquo;, is
-                      not in this list — it still applies. Pick a listed place to change it.
-                    </p>
-                  )}
-                </div>
-                <div className="space-y-2">
-                  <DirectionSelect
-                    id="review-wardrobe"
-                    testId="review-wardrobe"
-                    label="Wardrobe"
-                    labelIcon={Shirt}
-                    value={dirSel.wardrobe}
-                    onPick={pickScenePart("wardrobe")}
-                    options={directionOptions?.wardrobe}
-                    placeholder="Choose wardrobe…"
-                    disabled={busy}
-                    refresh={refreshProps("wardrobe", "review-wardrobe-refresh")}
-                    asSlider
-                  />
-                  {project?.visual_direction && !edits.visual_direction && (
-                    <p className="text-sm text-muted-foreground">
-                      Plan default: {sentenceCase(project.visual_direction)}
-                    </p>
-                  )}
-                </div>
-                </div>
-                {refreshError && (
-                  <p role="alert" data-testid="direction-refresh-error" className="text-sm text-red-600">
-                    {refreshError}
+                  descriptive sentences are gone (ADR 0362). The
+                  conditional notes stay with the pick they
+                  belong to — the saved-place warnings under
+                  Location, the plan default under Wardrobe — and
+                  a refresh error still names itself below the
+                  row. */}
+              <div className="space-y-2">
+                <DirectionSelect
+                  id="review-location-direction"
+                  testId="review-location-direction"
+                  label="Location"
+                  labelIcon={MapPin}
+                  value={dirSel.location}
+                  onPick={pickScenePart("location")}
+                  options={directionOptions?.location}
+                  placeholder="Choose a Location…"
+                  disabled={busy}
+                  refresh={refreshProps("location", "review-location-refresh")}
+                  asSlider
+                />
+                {directionLocationIneligible && (
+                  <p className="text-sm text-muted-foreground" data-testid="direction-location-ineligible">
+                    Your saved place, &lsquo;{String(editValue("location", "")).trim()}&rsquo;, is
+                    not offered for a fixed camera. Pick an indoor location from the
+                    list — the plan is written from the pick saved here.
+                  </p>
+                )}
+                {savedLocationUnlisted && !directionLocationIneligible && (
+                  <p className="text-sm text-muted-foreground" data-testid="direction-location-unlisted">
+                    Your saved place, &lsquo;{String(editValue("location", "")).trim()}&rsquo;, is
+                    not in this list — it still applies. Pick a listed place to change it.
                   </p>
                 )}
               </div>
+              <div className="space-y-2">
+                <DirectionSelect
+                  id="review-wardrobe"
+                  testId="review-wardrobe"
+                  label="Wardrobe"
+                  labelIcon={Shirt}
+                  value={dirSel.wardrobe}
+                  onPick={pickScenePart("wardrobe")}
+                  options={directionOptions?.wardrobe}
+                  placeholder="Choose wardrobe…"
+                  disabled={busy}
+                  refresh={refreshProps("wardrobe", "review-wardrobe-refresh")}
+                  asSlider
+                />
+                {project?.visual_direction && !edits.visual_direction && (
+                  <p className="text-sm text-muted-foreground">
+                    Plan default: {sentenceCase(project.visual_direction)}
+                  </p>
+                )}
+              </div>
+              </div>
+              {/* The demo's controls keep the section's full
+                  width under the row: they stood at full width
+                  under the Backdrop pick while the pick sat in
+                  its own block, and the one-row layout does not
+                  squeeze them into the pick's column — the same
+                  controls, the same wiring, the block's own top
+                  hairline against the row above it. */}
+              {editValue("backdrop_mode", "place") === "demo" && (
+                <div className="space-y-3 border-t border-[color:var(--hairline)] pt-3">
+                  <div className="space-y-2">
+                    <GroupLabel icon={Clapperboard}>Demo clip</GroupLabel>
+                    <Button
+                      variant="secondary"
+                      className="w-full gap-1.5"
+                      onClick={() => setBackdropPickerOpen(true)}
+                      disabled={busy}
+                      data-testid="backdrop-demo-pick"
+                    >
+                      <Clapperboard className="h-3.5 w-3.5" />
+                      {backdropDemoAssetId
+                        ? (backdropDemoLabel || "Demo picked — tap to change")
+                        : "Pick the demo clip"}
+                    </Button>
+                  </div>
+                  <div className="section-pair">
+                    <div className="space-y-2">
+                      <GroupLabel>Presenter size</GroupLabel>
+                      <div
+                        data-testid="backdrop-presenter-size"
+                        data-value={editValue("backdrop_presenter_size", "medium")}
+                      >
+                        <PickSlider
+                          options={[
+                            { value: "small", label: "Small" },
+                            { value: "medium", label: "Medium" },
+                            { value: "large", label: "Large" },
+                          ]}
+                          current={editPick("backdrop_presenter_size", "medium")}
+                          restValue={editValue("backdrop_presenter_size", "medium")}
+                          onChange={(value) => {
+                            dispatchDraft({ type: "edit-field", field: "backdrop_presenter_size", value, omitDefault: true, fallback: "medium" });
+                          }}
+                          disabled={busy}
+                          testId="backdrop-presenter-size"
+                          ariaLabel="Presenter size"
+                        />
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      <GroupLabel>Presenter position</GroupLabel>
+                      <div
+                        data-testid="backdrop-presenter-position"
+                        data-value={editValue("backdrop_presenter_position", "bottom_right")}
+                      >
+                        <PickSlider
+                          options={[
+                            { value: "bottom_right", label: "Bottom right" },
+                            { value: "bottom_left", label: "Bottom left" },
+                            { value: "full_height_right", label: "Full height right" },
+                          ]}
+                          current={editPick("backdrop_presenter_position", "bottom_right")}
+                          restValue={editValue("backdrop_presenter_position", "bottom_right")}
+                          onChange={(value) => {
+                            dispatchDraft({ type: "edit-field", field: "backdrop_presenter_position", value, omitDefault: true, fallback: "bottom_right" });
+                          }}
+                          disabled={busy}
+                          testId="backdrop-presenter-position"
+                          ariaLabel="Presenter position"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <GroupLabel>Demo fit</GroupLabel>
+                    <div
+                      data-testid="backdrop-demo-fit"
+                      data-value={editValue("backdrop_demo_fit", "fill")}
+                    >
+                      <PickSlider
+                        options={[
+                          { value: "fill", label: "Fill the frame" },
+                          { value: "phone", label: "Phone frame behind her" },
+                        ]}
+                        current={editPick("backdrop_demo_fit", "fill")}
+                        restValue={editValue("backdrop_demo_fit", "fill")}
+                        onChange={(value) => {
+                          dispatchDraft({ type: "edit-field", field: "backdrop_demo_fit", value, omitDefault: true, fallback: "fill" });
+                        }}
+                        disabled={busy}
+                        testId="backdrop-demo-fit"
+                        ariaLabel="Demo fit"
+                      />
+                    </div>
+                  </div>
+                  <BackdropDemoPicker
+                    open={backdropPickerOpen}
+                    profileId={profileId}
+                    selectedAssetId={backdropDemoAssetId}
+                    onPick={(asset) => {
+                      setBackdropDemoLabel(asset.label || asset.name || "Screen recording");
+                      dispatchDraft({ type: "edit-field", field: "backdrop_demo_asset_id", value: asset.id, omitDefault: true, fallback: "" });
+                    }}
+                    onClose={() => setBackdropPickerOpen(false)}
+                  />
+                </div>
+              )}
+              {refreshError && (
+                <p role="alert" data-testid="direction-refresh-error" className="text-sm text-red-600">
+                  {refreshError}
+                </p>
+              )}
               {/* The "What will render" preview that stood here is
                   removed whole (ADR 0367, Kasra's order folding into
                   this build): heading, Scene and Voice readouts and

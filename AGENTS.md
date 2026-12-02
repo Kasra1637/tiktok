@@ -1443,3 +1443,13 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   composite or cutout gate refuses delivery like the
   blur gate — the uncut magenta clip is never a
   fallback. HookSnap: no changes anywhere.
+- Direction row on one line (Dec 2 2026, Kasra's order):
+  Create's five direction groups — Camera setup, Voice,
+  Backdrop, Location and Wardrobe — stand in one row of
+  five equal columns (.section-trio.section-quint, the
+  trio mechanism's five-column spelling; stacked with
+  hairlines below 1024px, as the pairs stacked). The
+  picks, their wiring and their order are unchanged;
+  the Backdrop demo controls keep the section's full
+  width under the row instead of squeezing into the
+  Backdrop column. HookSnap: no changes anywhere.

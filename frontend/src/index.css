@@ -2671,6 +2671,18 @@ h1,
     .section-trio.section-quad {
         grid-template-columns: repeat(4, minmax(0, 1fr));
     }
+    /* The quint (Dec 2 2026, Kasra's order): Create's direction
+       row — Camera setup, Voice, Backdrop, Location and
+       Wardrobe — stands on one line, so the trio mechanism gains
+       a five-column spelling on the same terms as the quad: five
+       equal columns, the dividers and the symmetric padding
+       below unchanged, so each divider still stands exactly
+       between its two neighbouring groups. The trio's and the
+       quad's own columns are untouched, and Create's pairs keep
+       the pair mechanism byte for byte. */
+    .section-trio.section-quint {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
     .section-trio > :first-child {
         padding-right: 2rem;
     }
