@@ -1326,3 +1326,28 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   mode's count and pruning follow the filtered set. More
   filters reads active off either secondary filter. An empty
   kind names itself in the no-rows line.
+- Talking renders speak; two arms only (Dec 1 2026, Kasra's
+  report): a HookSnap render with Voice on "Character talks"
+  came out silent — the pick, the submit resolution and the
+  audio path all carried talking faithfully, but a talking
+  prompt's speech direction was scattered labels and one
+  clause while the silent prompt carries a headed performance
+  block, so the model performed the physical acting and
+  dropped the speech. A talking build now carries a headed
+  TALKING PERFORMANCE block at the silent block's seat in both
+  builders (every tier of the segment builder; the single-pass
+  fallback's tightest tier gives way, ADR 0327's precedent),
+  superseding the Nov 28 2026 entry's "Talking prompts are
+  otherwise byte-for-byte what they were". The same render
+  showed three hands: a hook build's prompt now also carries
+  a TWO ARMS ONLY rule beside its framing (exactly two arms;
+  at most one hand to her head, face or hair; the other arm
+  is the camera arm, low and out of frame) at the condensed
+  and tightest tiers. Create takes the shared framing, not
+  the hook framing that is the rule's seat, and does not
+  carry it. The tightest tier pays for both statements from
+  its own redundancy (the opening's voice clause, the shared
+  and fixed framings' tightest forms, the hook framing's
+  face-fill sentence, the hook move's manner adverbs, the
+  final beat's split-second hold) — every standing pin on
+  the full and condensed forms holds.

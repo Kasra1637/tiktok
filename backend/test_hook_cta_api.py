@@ -1066,6 +1066,33 @@ class TestVoiceMode:
         assert calls[0]["generate_audio"] is False
         assert "does not speak" not in calls[0]["prompt"]
 
+    def test_a_talking_hook_states_the_performance_and_two_arms(self, api, monkeypatch):
+        """The full chain for Kasra's Dec 1 2026 report: the pick
+        stands on "Character talks" and the render came out silent
+        with three hands in frame. The stored pick resolves to a
+        talking generations row, and the submitted prompt states
+        the talking performance as a headed requirement ahead of
+        the line (the silent build's Nov 28 2026 pattern, mirrored)
+        and carries the two-arms rule beside the selfie framing."""
+        from models import GenerateHookRequest, UpdateStudioProjectRequest
+        project = TestGenerateHook()._ready(api, monkeypatch, "Voice Talking States It")
+        _run(api.update_studio_project(
+            project["id"], UpdateStudioProjectRequest(voice_mode="talking"), ANON))
+        calls = _mock_submit(api, monkeypatch)
+        _silence_poster(api, monkeypatch)
+        generation = _run(api.generate_hook_cta(project["id"], GenerateHookRequest(), ANON))
+        assert generation["voice_mode"] == "talking"
+        prompt = calls[0]["prompt"]
+        assert "TALKING PERFORMANCE" in prompt
+        assert "lips moving with the words" in prompt
+        assert "never acted silently" in prompt
+        assert "TWO ARMS ONLY" in prompt
+        assert "exactly two arms" in prompt
+        assert "At most one hand" in prompt
+        assert "SILENT PERFORMANCE" not in prompt
+        assert "does not speak" not in prompt
+        assert "mouth stays closed" not in prompt
+
 
 # --------------------------------------------------------- steering picks
 

@@ -334,8 +334,28 @@ CONDENSE_BELOW = 5000
 # full floor rose 83 (4051 -> 4134), condensed rose 62
 # (2544 -> 2606). The fixed floors did not move (a fixed camera's
 # final beat is its own text) and neither did the single-pass floor.
-FULL_PROMPT_FLOOR = 4134
-CONDENSED_PROMPT_FLOOR = 2606
+#
+# Dec 1 2026 (Kasra's silent-render + three-hands reports): the
+# talking build gains its headed TALKING PERFORMANCE block (the
+# silent block's mirror, counted in these talking measurements)
+# and every selfie take gains the TWO ARMS ONLY rule at the
+# condensed tier — the tier every real render builds at, the
+# catalog's 4,090 ceiling sitting under CONDENSE_BELOW. The rule
+# stands nowhere else: the full tier's standing fixtures had 186
+# (talking) and 8 (silent) characters of headroom, and the
+# tightest tier's saturated floor stood 29 under the ceiling, so
+# a standing form at either tier would turn those edges from
+# renders into refusals (the tightest drop follows the ADR 0327
+# pattern). Measured on the empty assembly: full floor rose 195
+# (4134 -> 4329, the talking block alone), condensed rose 486
+# (2606 -> 3092). The fixed floors rose by the talking block
+# alone (3981 -> 4176, 2581 -> 2776): a fixed take carries no
+# camera-arm rule. The single-pass floor rose 195 the same way
+# (2951 -> 3146, measured below); its condensed builds count the
+# arms section through an extra at the floor, like the silent
+# section's.
+FULL_PROMPT_FLOOR = 4329
+CONDENSED_PROMPT_FLOOR = 2801
 
 # The same floors for a FIXED camera (ADR 0255). The pair above is the
 # handheld assembly's: a fixed camera swaps the handheld sentences for
@@ -347,8 +367,8 @@ CONDENSED_PROMPT_FLOOR = 2606
 # the final walk stopped short of the scale that actually fits. Measured
 # the same way, on the same empty assembly: full 3981, condensed 2581.
 # A test pins both, as it pins the pair above.
-FIXED_FULL_PROMPT_FLOOR = 3981
-FIXED_CONDENSED_PROMPT_FLOOR = 2581
+FIXED_FULL_PROMPT_FLOOR = 4176
+FIXED_CONDENSED_PROMPT_FLOOR = 2776
 
 # The same measurement for the OTHER builder, taken at the same duration (10s)
 # so the two are comparable, and identical at 8s and 15s: this builder's fixed
@@ -370,7 +390,7 @@ FIXED_CONDENSED_PROMPT_FLOOR = 2581
 # frame (no lead-in pause or silent beat before the first word) and the
 # opening sentence states the half-second snap and the sharpest instant.
 # Measured: this floor rose 123 (2835 -> 2958), then fell 7 to 2951 (ADR 0256).
-SINGLE_PASS_PROMPT_FLOOR = 2951
+SINGLE_PASS_PROMPT_FLOOR = 3146
 
 # The app's own name, in the prompt, clipped.
 #
@@ -446,24 +466,27 @@ def _hook_floor_extra(condensed: bool, with_moment: bool = False) -> int:
 
 
 def _silent_floor_extra(condensed: bool) -> int:
-    """The silent performance section's length, in the form the budget
-    selects (Nov 28 2026).
+    """The silent performance section's net length over the talking
+    section it replaces, in the form the budget selects (Nov 28 2026;
+    the swap accounting is Dec 1 2026's).
 
     The measured floor constants are taken on a talking assembly, so
-    the one passage a silent build ADDS is not inside them — yet it is
-    fixed text in exactly the floor's sense: it does not scale, and
-    the fit correction divides the variable text by the room the floor
+    they already carry the talking performance block (Dec 1 2026). A
+    silent build SWAPS that block for its own: the extra is the
+    difference, not the whole section — yet it is fixed text in
+    exactly the floor's sense: it does not scale, and the fit
+    correction divides the variable text by the room the floor
     leaves. Uncounted, the correction would divide by room this text
     already spent, and the 4,090 fit guarantee (ADR 0327) would rest
-    on the retry loop alone. The passages silence SWAPS rather than
-    adds — the opening's voice clause, the audio rule, the spoken
-    labels — are near-equal trades, absorbed by the measured
-    correction like the other fixed swaps in the ledger above. The
-    section resolves here, at call time, because it is defined below
-    this function in the module."""
+    on the retry loop alone. The passages silence swaps elsewhere —
+    the opening's voice clause, the audio rule, the spoken labels —
+    are near-equal trades, absorbed by the measured correction like
+    the other fixed swaps in the ledger above. The sections resolve
+    here, at call time, because they are defined below this function
+    in the module."""
     if condensed:
-        return len(_CONDENSED_SILENT_PERFORMANCE)
-    return len(_SILENT_PERFORMANCE)
+        return len(_CONDENSED_SILENT_PERFORMANCE) - len(_CONDENSED_TALKING_PERFORMANCE)
+    return len(_SILENT_PERFORMANCE) - len(_TALKING_PERFORMANCE)
 
 
 def _prompt_floors(strategy, condensed: bool, hook_surface: bool = False,
@@ -707,6 +730,88 @@ _TIGHTEST_SILENT_PERFORMANCE = (
     "selfie, the camera is the phone recording it."
 )
 
+# The talking performer's direction (Dec 1 2026, Kasra's report): the
+# mirror of the silent block above, and the fix for the render that
+# came out silent under a "Character talks" pick. The pick, the submit
+# resolution and the generations row all carried "talking" faithfully
+# and no silent text reached the prompt — but the talking build never
+# stated the performance itself as a requirement: its speech direction
+# was scattered labels ("The spoken hook line, delivered on camera"),
+# one mid-paragraph clause ("voice already speaking") and the audio
+# rule, while the silent build has carried this headed block, ahead of
+# the words it governs, since Nov 28 2026 — the round that proved
+# scattered direction fails live. At the tiers HeyGen's 4,090 ceiling
+# actually renders with (condensed and tighter; the full form's person
+# anchor, the one imperative carrier, never reaches that ceiling) the
+# prompt's dominant performance language is physical acting, so the
+# model delivered the physical performance and dropped the speech.
+# For heygen-video-1 the speech audio is synthesized from the prompt
+# itself — the generate_audio field is never sent (the live endpoint
+# refused it, Nov 28 2026) — so this statement IS the audio path. It
+# stands where the silent block stands, ahead of the words it
+# governs, in every form the fit can select.
+_TALKING_PERFORMANCE = (
+    "TALKING PERFORMANCE — SHE SPEAKS ALOUD: she speaks the words "
+    "aloud on camera — voice from the first frame, lips moving "
+    "with the words. Spoken, never acted silently, never mouthed "
+    "without voice."
+)
+
+_CONDENSED_TALKING_PERFORMANCE = (
+    "TALKING PERFORMANCE — SHE SPEAKS ALOUD: she speaks the words "
+    "aloud on camera, voice from the first frame, lips moving "
+    "with the words — spoken, never acted silently, never "
+    "mouthed without voice."
+)
+
+_TIGHTEST_TALKING_PERFORMANCE = (
+    "TALKING PERFORMANCE — SHE SPEAKS ALOUD: she speaks the words "
+    "aloud on camera, voice from frame one, lips moving with the "
+    "words — never acted silently."
+)
+
+# The two-arms rule for a selfie take (Dec 1 2026, Kasra's order, from
+# the same render): the frame showed three hands/arms at once — one
+# hand at her temple, a second hand on the same side of her head, and
+# the camera arm. A selfie take has exactly two arms to give: one may
+# rise to her head, face or hair, and the other is the camera arm,
+# low and out of frame, holding the phone that records the take (the
+# phone itself never an object in frame, as the standing rule has
+# it). Stated beside the framing it governs, in both voice modes —
+# the anatomy fault is voice-independent. A fixed camera has no
+# camera arm and both hands free for its handoff, so the rule
+# stands on selfie takes only.
+# The rule stands in every squeezed form of a hook build —
+# condensed and tightest, the forms real HookSnap renders
+# return at the catalog's 4,090 ceiling — in the two forms
+# below, priced into the hook build's floor where it stands
+# (build_segment_prompt's hook_extra). A pure full-form
+# assembly does not carry it: that legacy tier's standing
+# fixtures had 186 (talking) and 8 (silent) characters of
+# headroom over their fit walks, so any standing form there
+# turns those builds' last-resort tier into their every-build
+# tier. At the tightest tier the rule's room comes from the
+# tier's own trades (the tightest opening's voice clause, the
+# shared framing's tightest form — see their notes). Create's
+# builds do not carry the rule: they take the shared framing,
+# not the hook framing that is its seat, and the single-pass
+# builder assembles no framing seat at all.
+_CONDENSED_TWO_ARMS_RULE = (
+    "TWO ARMS ONLY: exactly two arms and two hands, whole clip. "
+    "At most one hand to her head, face or hair — no second hand "
+    "or arm that side. The other arm is the camera arm, low and "
+    "out of frame, holding the recording phone — never seen. No "
+    "extra, partial or background hands or arms anywhere."
+)
+
+_TIGHTEST_TWO_ARMS_RULE = (
+    "TWO ARMS ONLY: exactly two arms, two hands. At most one hand "
+    "to her head, face or hair — no second that side. The other "
+    "arm is the camera arm, low and out of frame. No extra hands "
+    "or arms anywhere."
+)
+
+
 # The audio rule's silent forms: a silent render has no presenter
 # voice for the voice-only rule to protect, so the rule states the
 # silence itself rather than contradicting the performance above.
@@ -725,8 +830,14 @@ _TIGHTEST_SILENT_AUDIO = (
 # the rest of the prompt already carries ("follow the score" is what
 # the sections are; the question is the hook's job, stated in its
 # heading) trimmed out.
+# Dec 1 2026: the speaking form's own voice clause ("voice already
+# speaking") gives way at this tier — the talking performance block
+# heads that exact rule ("voice from the first frame") in the same
+# prompt, and the clause's room is part of what lets the block
+# stand whole at this tier. The condensed and full openings keep
+# the clause; the silent form below never carried it.
 _TIGHTEST_OPENING = (
-    "Pattern interrupt: first frame already moving, voice already speaking; "
+    "Pattern interrupt: first frame already moving; "
     "1-2s: clearly visible movement, gesture or position change — no neutral "
     "pose, fade, greeting. One beat enacts this story's central action at its "
     "sharpest instant via this video's channel (hand, face, mouth, body, "
@@ -785,7 +896,32 @@ HANDHELD_SELFIE_FRAMING = (
     "handheld sway."
 )
 
+# The fixed shot's tightest form (Dec 1 2026): the amateur-
+# footage sentence gives way; the stationary frame, the indoor
+# rule, the headroom and both hands stand whole. The room is
+# part of what lets the talking block stand at this tier.
+_TIGHTEST_FIXED_FRAMING = (
+    "Fixed camera: a stationary phone on a shelf or tripod, eye-level and straight-on. "
+    "Frame the standing presenter from head to mid-thigh, full head with headroom, "
+    "both hands inside frame with room for gestures. The scene is indoors: an interior room, never "
+    "outdoors or in transit, and every action is one that fits that room."
+)
+
 SELFIE_STARTING_SHOT = HANDHELD_SELFIE_FRAMING
+
+# The shared framing's tightest form (Dec 1 2026): the distance,
+# the waist-up frame, the full head and hair and the headroom
+# stand whole; the gesture-room clause, the sway sentence and the
+# distortion sentence give way — the room is part of what lets
+# the talking performance block stand whole at this tier (see
+# _TIGHTEST_OPENING's note). Engaged only by _assemble_prompt's
+# tightest walk, only where the shared selfie shot would stand.
+_TIGHTEST_SELFIE_FRAMING = (
+    "HANDHELD SELFIE: held at arm's length, eye-level, straight-on, "
+    "about a metre away. Waist up: full head and all her hair in "
+    "frame with clear headroom above the hair. The place reads "
+    "behind her."
+)
 
 # HookSnap's opening angles (Kasra's order, Nov 29 2026): the shared
 # framing above locks every selfie render straight-on, and his live
@@ -837,7 +973,8 @@ def pick_hook_opening_angle() -> str:
     return random.choice(HOOK_OPENING_ANGLES)
 
 
-def hook_starting_shot(angle: str, condensed: bool = False) -> str:
+def hook_starting_shot(angle: str, condensed: bool = False,
+                       tightest: bool = False) -> str:
     """The HookSnap starting shot: the rolled opening angle, held a
     bit further back (Kasra's orders, Nov 29 2026).
 
@@ -870,6 +1007,23 @@ def hook_starting_shot(angle: str, condensed: bool = False) -> str:
         "clear headroom above the hair, room at the sides for "
         "gestures; never crop the hair or chin. "
     )
+    if tightest:
+        # The tightest form (Dec 1 2026) drops the face-fill
+        # sentence and the further-out phrase: the hook's camera
+        # move carries the face-fill ban in the same prompt
+        # ("never tight, never face-filling") and the metre-and-
+        # a-half distance stands in the head clause. The sharpness
+        # rule stands whole — the render fix's pins hold it at
+        # this tier. The room is part of what lets the talking
+        # block and the two-arms rule stand at this tier.
+        return (
+            "HANDHELD SELFIE: held at arm's length — about a metre "
+            "and a half away, eye-level. "
+            f"The opening: {phrase}. "
+            + frame +
+            "Sharp and in focus from the very first frame — no "
+            "soft or blurry opening, no focus ramp."
+        )
     return (
         "HANDHELD SELFIE: held at arm's length, a little further "
         "out — about a metre and a half away, eye-level. "
@@ -1095,6 +1249,30 @@ _CONDENSED_HOOK_SELFIE_CAMERA_MOVE_SILENT = (
     "the head or hair."
 )
 
+# The hook move's tightest forms (Dec 1 2026): the gesture stands
+# with its manner adverbs dropped — the framing's opening phrase
+# carries the eyes-on-lens rule ("eyes back to camera", "looking
+# straight into the lens") — and the crop ban gives way, carried
+# by the framing's frame sentence in the same prompt ("full head
+# and all her hair in frame", "never crop the head or hair").
+_TIGHTEST_HOOK_SELFIE_CAMERA_MOVE = (
+    "Open at the distance above (waist up, the place visible around "
+    "her), sharp from the first frame. At most one slight, soft "
+    "move closer, ending at a comfortable distance — never tight, "
+    "never face-filling. No pull-back, no zoom ramp, no focus "
+    "ramp. Actor gesture{gesture}."
+)
+
+_TIGHTEST_HOOK_SELFIE_CAMERA_MOVE_SILENT = (
+    "Open at the distance above (waist up, the place visible around "
+    "her), sharp from the first frame, as she acts it out. At most "
+    "one slight, soft "
+    "move closer, ending at a comfortable distance — never tight, "
+    "never face-filling. No pull-back, no zoom ramp, no focus "
+    "ramp. Actor "
+    "gesture{gesture}."
+)
+
 _CONDENSED_SELFIE_CAMERA_MOVE = (
     "Hold that straight-on selfie framing — keep the phone steady, no zoom. "
     "Simultaneous actor gesture{gesture}; "
@@ -1184,6 +1362,18 @@ _CONDENSED_SELFIE_FINAL_BEAT = (
     "{ending} No words; sharp, opening energy; no fade, no passive smile hold; split-second hold before the cut; face central."
 )
 
+# The beat's tightest form on the hook surface (Dec 1 2026): the
+# split-second hold gives way — a timing refinement — while the
+# phone guard stands whole, second free hand included (the Nov 28
+# 2026 spillover pin holds it at every tier).
+_TIGHTEST_SELFIE_FINAL_BEAT = (
+    "Final 1-2s (selfie: the camera is the phone recording "
+    "this — never an object in frame, no phone visible for the "
+    "whole clip; never reach toward, pick up, hold, raise or show one; hands hold "
+    "no phone, no second free hand): "
+    "{ending} No words; sharp, opening energy; no fade, no passive smile hold; face central."
+)
+
 
 def camera_move_section(strategy: dict, hook_seconds=None, condensed: bool = False, hook_surface: bool = False, silent: bool = False) -> str:
     """Model-only orbit and gesture, not timestamped or synced to a spoken word.
@@ -1220,9 +1410,9 @@ def camera_move_section(strategy: dict, hook_seconds=None, condensed: bool = Fal
         # restated as acting (Nov 28 2026): the camera holds the
         # distance on the moment being lived, not on a spoken line.
         if silent:
-            template = _CONDENSED_HOOK_SELFIE_CAMERA_MOVE_SILENT if condensed else _HOOK_SELFIE_CAMERA_MOVE_SILENT
+            template = _TIGHTEST_HOOK_SELFIE_CAMERA_MOVE_SILENT if _PROMPT_TIGHTEST.get() and condensed else _CONDENSED_HOOK_SELFIE_CAMERA_MOVE_SILENT if condensed else _HOOK_SELFIE_CAMERA_MOVE_SILENT
         else:
-            template = _CONDENSED_HOOK_SELFIE_CAMERA_MOVE if condensed else _HOOK_SELFIE_CAMERA_MOVE
+            template = _TIGHTEST_HOOK_SELFIE_CAMERA_MOVE if _PROMPT_TIGHTEST.get() and condensed else _CONDENSED_HOOK_SELFIE_CAMERA_MOVE if condensed else _HOOK_SELFIE_CAMERA_MOVE
         return template.format(gesture=clause)
     if (strategy or {}).get("camera_setup") == "walking":
         return (
@@ -1643,7 +1833,8 @@ def build_single_pass_prompt(
 
     condensed = budget < CONDENSE_BELOW
     # A silent build's floor counts the silent performance section, the
-    # one passage it adds (Nov 28 2026); a talking build's floor is the
+    # swap over the talking section (Nov 28 2026; swap accounting
+    # Dec 1 2026); a talking build's floor is the
     # measured constant, untouched.
     prompt_floor = SINGLE_PASS_PROMPT_FLOOR + (
         _silent_floor_extra(condensed) if silent else 0
@@ -1876,6 +2067,25 @@ def _assemble_single_pass_prompt(
             if _PROMPT_CONDENSED.get() else
             _SILENT_PERFORMANCE
         )
+    else:
+        # The same seat, the talking build's own statement (Dec 1
+        # 2026, Kasra's report): the performance stated as a
+        # requirement ahead of the script it governs, the mirror of
+        # the silent block above — see the constant's note for the
+        # trace. At this builder's tightest tier the block gives
+        # way (the first-frame release's precedent, ADR 0327): the
+        # fallback builder's tightest floor had 100 characters of
+        # headroom under a maximally saturated plan and carries no
+        # redundant text the block duplicates, so rather than shave
+        # standing fallback text the block stands at the full and
+        # condensed tiers here and at every tier of the segment
+        # builder, where production renders are built.
+        if not _PROMPT_TIGHTEST.get():
+            sections.append(
+                _CONDENSED_TALKING_PERFORMANCE
+                if _PROMPT_CONDENSED.get() else
+                _TALKING_PERFORMANCE
+            )
 
     if script:
         sections.append(
@@ -2657,11 +2867,17 @@ def build_segment_prompt(
     # the floor so the fit arithmetic prices them like the
     # passages in _hook_floor_extra.
     hook_framing = ""
+    hook_angle = ""
     hook_extra = 0
     if hook_surface and str((strategy or {}).get("camera_setup") or "handheld") != "fixed":
+        hook_angle = pick_hook_opening_angle()
         hook_framing = hook_starting_shot(
-            pick_hook_opening_angle(), condensed)
+            hook_angle, condensed)
         hook_extra += len(hook_framing) - len(SELFIE_STARTING_SHOT)
+        if condensed:
+            # The two-arms section stands in a condensed hook
+            # assembly (Dec 1 2026); price it like the framing.
+            hook_extra += len(_CONDENSED_TWO_ARMS_RULE) + 2
         hook_place = " ".join(str(
             (plan or {}).get("location")
             or (plan or {}).get("visual_direction") or ""
@@ -2796,7 +3012,9 @@ def build_segment_prompt(
             token3 = _PROMPT_PROTECT.set(False)
             token4 = _PROMPT_SCRIPT_SACRED.set(bool(script_sacred))
             token5 = _PROMPT_SILENT.set(bool(silent))
-            token_hf = _PROMPT_HOOK_FRAMING.set(hook_framing)
+            token_hf = _PROMPT_HOOK_FRAMING.set(
+                hook_starting_shot(hook_angle, condensed, tightest=True)
+                if hook_framing else hook_framing)
             try:
                 prompt = _assemble_prompt(
                     strategy, profile, template, duration, assets, plan)
@@ -2831,7 +3049,9 @@ def build_segment_prompt(
             token4 = _PROMPT_SCRIPT_SACRED.set(bool(script_sacred))
             token5 = _PROMPT_TIGHTEST.set(True)
             token6 = _PROMPT_SILENT.set(bool(silent))
-            token_hf = _PROMPT_HOOK_FRAMING.set(hook_framing)
+            token_hf = _PROMPT_HOOK_FRAMING.set(
+                hook_starting_shot(hook_angle, condensed, tightest=True)
+                if hook_framing else hook_framing)
             try:
                 prompt = _assemble_prompt(
                     strategy, profile, template, duration, assets, plan)
@@ -2978,6 +3198,22 @@ def _assemble_prompt(
             if _PROMPT_TIGHTEST.get() else
             _CONDENSED_SILENT_PERFORMANCE
             if condensed else _SILENT_PERFORMANCE
+        )
+    else:
+        # The same seat, the talking build's own statement (Dec 1
+        # 2026, Kasra's report): a render whose pick stood on
+        # "Character talks" came out silent — the pick, the
+        # resolution and the row all carried talking, but the build
+        # never stated the performance as a requirement, and at the
+        # condensed tiers the physical score is the prompt's
+        # dominant performance language. The block above is the
+        # precedent: state the performance itself, ahead of the
+        # words it governs.
+        sections.append(
+            _TIGHTEST_TALKING_PERFORMANCE
+            if _PROMPT_TIGHTEST.get() else
+            _CONDENSED_TALKING_PERFORMANCE
+            if condensed else _TALKING_PERFORMANCE
         )
 
     hook_line = _clip(strategy.get("hook_line"), 200, protect=True, sacred=True)
@@ -3255,7 +3491,25 @@ def _assemble_prompt(
                 pick_hook_opening_angle(), _PROMPT_CONDENSED.get())
         )
     else:
-        sections.append(starting_shot(strategy.get("camera_setup"), silent=silent))
+        shot = starting_shot(strategy.get("camera_setup"), silent=silent)
+        if _PROMPT_TIGHTEST.get() and shot == SELFIE_STARTING_SHOT:
+            shot = _TIGHTEST_SELFIE_FRAMING
+        elif _PROMPT_TIGHTEST.get() and shot == FIXED_STARTING_SHOT:
+            shot = _TIGHTEST_FIXED_FRAMING
+        sections.append(shot)
+    # The two-arms rule (Dec 1 2026, Kasra's order), stated beside
+    # the framing it governs: the hook surface's selfie framing is
+    # its seat — a fixed hook strategy keeps the fixed shot and
+    # has no camera arm, so the rule does not stand there, and
+    # Create's builds take the shared framing, which does not
+    # carry it.
+    if str(plan.get("surface") or "") == "hook_cta" and not fixed \
+            and (condensed or _PROMPT_TIGHTEST.get()):
+        sections.append(
+            _TIGHTEST_TWO_ARMS_RULE
+            if _PROMPT_TIGHTEST.get() else
+            _CONDENSED_TWO_ARMS_RULE
+        )
     sections.append(camera_move_section(
         strategy, hook_seconds, condensed,
         hook_surface=str(plan.get("surface") or "") == "hook_cta",
@@ -3273,7 +3527,7 @@ def _assemble_prompt(
         ending = " ".join(str(strategy.get("final_beat") or "").split()).strip()
         if not ending:
             ending = final_beat.DEFAULT_ENDING
-        template = _CONDENSED_SELFIE_FINAL_BEAT if condensed else _SELFIE_FINAL_BEAT
+        template = _TIGHTEST_SELFIE_FINAL_BEAT if _PROMPT_TIGHTEST.get() and condensed and str(plan.get("surface") or "") == "hook_cta" else _CONDENSED_SELFIE_FINAL_BEAT if condensed else _SELFIE_FINAL_BEAT
         sections.append(template.format(ending=ending))
 
     # No standalone no-text line here: _UI_RENDERING_WARNING below already
