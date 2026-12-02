@@ -23774,21 +23774,29 @@ async function runDemoCtaChecks() {
   });
 
   await check(
-    "the editor's two columns share one height, and neither column scrolls inside itself (Nov 30 2026)",
+    "the editor's columns share one start: the stage grows while editing, and the settings column stacks naturally after export (Nov 30 2026, amended Dec 1 2026)",
     async (ctx) => {
       // The scroll half stands from the Nov 28 2026 round: neither
       // column scrolls inside itself — the page scrolls. The sticky
       // half is superseded by Kasra's shared-height order (Nov 30
-      // 2026): the two columns end on the same line in both editor
-      // states, so the grid stretches both columns to the row's
-      // height (no items-start), each column is a flex column that
-      // fills that height, the preview stage grows to fill the
-      // preview column (the transport and trim close its foot),
-      // and the settings column anchors its last section — the
-      // End Card, whose tail is the Your looks block — at its own
-      // foot with mt-auto. A sticky preview column was sized to
-      // its content and stuck inside the row; a column that must
-      // match its neighbour's height cannot also be the viewport's
+      // 2026): the grid stretches both columns to the row's height
+      // (no items-start), the preview stage grows to fill the
+      // preview column (the transport and trim close its foot).
+      // That order also bottom-anchored the settings column's last
+      // section — the End Card — at the column's foot with mt-auto;
+      // Kasra amended it on Dec 1 2026 after seeing the exported
+      // editor in the Create wizard: the preview column there runs
+      // far taller (Export ready plus the post kit below it), so
+      // the anchor left a long dead stretch in the middle of the
+      // settings column. The settings column now stacks at its
+      // natural height in every state: no mt-auto on the End Card,
+      // no flex-1 forcing the column to fill the shared height,
+      // the End Card follows Story Text in plain flow, and any
+      // free height lands below the column's last section instead
+      // of above it. The editing half is untouched: the stage
+      // still grows. A sticky preview column was sized to its
+      // content and stuck inside the row; a column that must match
+      // its neighbour's height cannot also be the viewport's
       // height, so the sticky seat is gone whole. jsdom has no
       // layout engine: this pins the structure that carries the
       // rule, and the stylesheet half is pinned by the fit checks
@@ -23842,11 +23850,13 @@ async function runDemoCtaChecks() {
           if (!endCard) {
             throw new Error("no End Card section to check");
           }
-          if (!endCard.classList.contains("mt-auto")) {
+          if (endCard.classList.contains("mt-auto")) {
             throw new Error(
-              "the End Card section is not anchored at the settings column's " +
-                "foot, so when the export column runs longer the empty space " +
-                "hangs under the settings column's last block again."
+              "the End Card section is bottom-anchored again (mt-auto). " +
+                "Kasra removed the anchor on Dec 1 2026: in the exported " +
+                "editor the preview column runs far taller, and the anchor " +
+                "left a long dead stretch in the middle of the settings " +
+                "column. The section stacks in plain flow now."
             );
           }
           const settingsColumn = endCard.parentElement;
@@ -23854,11 +23864,34 @@ async function runDemoCtaChecks() {
             !settingsColumn ||
             !settingsColumn.classList.contains("flex") ||
             !settingsColumn.classList.contains("flex-col") ||
-            !settingsColumn.classList.contains("flex-1")
+            settingsColumn.classList.contains("flex-1")
           ) {
             throw new Error(
-              "the settings column is not a full-height flex column, so the " +
-                "End Card's foot anchor has no height to anchor in."
+              "the settings column is not a natural-height flex column. " +
+                "flex-1 forced it to fill the shared height solely so the " +
+                "End Card anchor had height to anchor in; with the anchor " +
+                "gone (Dec 1 2026) the column takes its own height."
+            );
+          }
+          // The Second clip section is gated on a loaded base clip, so
+          // the pin is on relative order, not on all five standing:
+          // whichever sections stand, they stand in the canonical
+          // order, and the End Card closes the column directly after
+          // Story Text.
+          const sectionIds = ["demo-cta-source", "demo-cta-second", "hook-controls", "story-controls", "cta-controls"];
+          const sectionFlow = [...settingsColumn.children]
+            .map((child) => child.dataset?.testid)
+            .filter((id) => sectionIds.includes(id));
+          const canonical = sectionIds.filter((id) => sectionFlow.includes(id));
+          if (
+            JSON.stringify(sectionFlow) !== JSON.stringify(canonical) ||
+            sectionFlow[sectionFlow.length - 1] !== "cta-controls" ||
+            sectionFlow[sectionFlow.length - 2] !== "story-controls"
+          ) {
+            throw new Error(
+              "the settings column's sections do not stand in their plain " +
+                `flow order (${sectionIds.join(" → ")}); got: ${sectionFlow.join(" → ") || "none"}. ` +
+                "The End Card follows Story Text as the last section in flow."
             );
           }
           const columns = [...grid.children];

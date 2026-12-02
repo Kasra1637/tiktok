@@ -736,16 +736,20 @@ body {
  *
  * The two columns share one height (Kasra's order, Nov 30
  * 2026): the grid stretches both columns to the row's height —
- * the taller side sets it — and each column is a flex column
- * that fills its height, so both end on the same line in both
- * editor states. While editing, the settings column is usually
- * the taller side: the preview stage (`.demo-cta-stage`) grows
- * to fill the preview column, the frame grows with it, and the
- * transport row and trim card close the column's foot. After
- * export, the Export ready card makes the preview column the
- * taller side: the settings column's last section anchors at
- * its foot (mt-auto on the End Card section), so its tail — the
- * Your looks block — ends on the same line.
+ * the taller side sets it — and the preview column is a flex
+ * column that fills its height. While editing, the settings
+ * column is usually the taller side: the preview stage
+ * (`.demo-cta-stage`) grows to fill the preview column, the
+ * frame grows with it, and the transport row and trim card
+ * close the column's foot. The settings column itself stacks
+ * at its natural height in every state (Kasra's order, Dec 1
+ * 2026): the Nov 30 round also filled the settings column and
+ * anchored its last section — the End Card — at its foot with
+ * mt-auto, but after export the Export ready card and the post
+ * kit make the preview column run far taller, and the anchor
+ * left a long dead stretch in the middle of the settings
+ * column. The fill and the anchor are gone; free height lands
+ * below the settings column's last section, not above it.
  *
  * The frame is the largest 9:16 box its seat holds, so the
  * ratio is never distorted. At the two-column breakpoint the

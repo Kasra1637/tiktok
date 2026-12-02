@@ -1373,3 +1373,17 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   (`recent_script_lessons`, read off the stored model craft
   report under its stamp; unjudged or stale rows are simply
   absent), steering the script only, never the hook line.
+- Exported settings column stacks naturally (Dec 1 2026,
+  Kasra's order): the Nov 30 2026 shared-height round filled
+  the settings column (flex-1) and bottom-anchored its last
+  section, the End Card, with mt-auto so both columns ended on
+  one line after export. In the Create wizard the exported
+  preview column runs far taller (Export ready plus the post
+  kit), so the anchor left a long dead stretch mid-column.
+  The fill and the anchor are gone: the settings column takes
+  its natural height in every state, the End Card follows
+  Story Text in plain flow, and free height lands below the
+  last section. The editing half stands untouched — the
+  preview stage still grows so transport and trim close the
+  preview column's foot. One editor component serves both
+  seats (Create wizard and HookSnap), so both take the fix.

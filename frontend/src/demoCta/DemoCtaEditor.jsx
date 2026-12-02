@@ -177,10 +177,12 @@ function fontStack(id) {
  * for any future bare section, and the toggle, the testid and
  * the content's own insets are unchanged either way.
  *
- * `className` lands on the section's card. One usage passes it:
- * the End Card section's mt-auto, which anchors that section at
- * the settings column's foot under the shared-height rule
- * (Kasra's order, Nov 30 2026).
+ * `className` lands on the section's card. No usage passes it
+ * today: its one seat was the End Card section's mt-auto foot
+ * anchor, removed with the anchor itself when the settings
+ * column went back to a natural stack (Kasra's order, Dec 1
+ * 2026). The prop stands for any future section that needs a
+ * class of its own.
  */
 function EditorSection({ title, icon, open, onToggle, testId, bare = false, className, children }) {
   const panelId = useId();
@@ -2300,14 +2302,16 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
         {/* Plain page flow — no inner scroll container (Nov 28 2026):
             the groups scroll with the page like every other page's
             content. The grid stretches both columns to one shared
-            height (Kasra's order, Nov 30 2026), and this column is
-            a flex column filling it, so when the preview column
-            runs longer its own last section anchors at its foot
-            instead of ending over empty space. */}
+            height (Kasra's order, Nov 30 2026), but this column's
+            stack takes its natural height (Kasra's order, Dec 1
+            2026): the flex-1 that filled the shared height existed
+            only to feed the End Card's foot anchor, and both are
+            gone, so the sections stack from the top and any free
+            height lands below the last one. */}
         <div
           ref={settingsRef}
           inert={recording ? true : undefined}
-          className="flex flex-1 flex-col gap-3"
+          className="flex flex-col gap-3"
         >
         {/* The file input lives outside the collapsible section content on
             purpose. The preview frame's Upload button drives it by ref from
@@ -2999,15 +3003,16 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           {storyOffsetY !== 0 && <ResetButton onClick={() => setStoryOffsetY(0)}>Reset position</ResetButton>}
         </EditorSection>
 
-        {/* mt-auto anchors this last section at the column's foot
-            (Kasra's order, Nov 30 2026): when the preview column
-            runs longer — the Export ready card stands in it — the
-            free height lands above this section instead of under
-            it, so the Your looks block at its tail ends on the
-            same line as the preview column. When this column is
-            the taller one there is no free height and the section
-            stacks as it always has. */}
-        <EditorSection title="End Card" icon={Megaphone} open={openSections.cta} onToggle={() => toggleSection("cta")} testId="cta-controls" className="mt-auto">
+        {/* This last section stacks in plain flow directly under
+            Story Text (Kasra's order, Dec 1 2026). It carried an
+            mt-auto foot anchor under the Nov 30 2026 shared-height
+            round; in the exported editor the preview column runs
+            far longer — the Export ready card and the post kit
+            stand in it — so the anchor left a long dead stretch
+            in the middle of this column. The anchor is gone: any
+            free height lands below this section, outside the
+            section flow. */}
+        <EditorSection title="End Card" icon={Megaphone} open={openSections.cta} onToggle={() => toggleSection("cta")} testId="cta-controls">
           <label className="flex items-center gap-2 text-sm text-muted-foreground">
             <Switch data-testid="cta-toggle" checked={ctaEnabled} onCheckedChange={(next) => { setCtaEnabled(next); if (next) startScopedPreview("cta"); }} />
             Show end card
