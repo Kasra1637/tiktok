@@ -359,6 +359,19 @@ STUDIO_EDITABLE_FIELDS = STUDIO_TEXT_FIELDS + (
     # so editing it writes the column without marking the plan changed
     # or the strategy stale — the spoken words never moved.
     "cover_text",
+    # The demo backdrop picks (Dec 2 2026, Kasra's order): Create's
+    # backdrop choice — "place" (the scene's place, as always) or
+    # "demo" (the founder's own demo clip composited behind the
+    # presenter) — plus which demo asset, the presenter's size and
+    # position, and the demo's fit (migration step 18). Deliberately
+    # NOT studio text fields, like voice_mode above them: the picks
+    # steer the next render only and never move the words already
+    # written; each is a closed set validated in the update path.
+    "backdrop_mode",
+    "backdrop_demo_asset_id",
+    "backdrop_presenter_size",
+    "backdrop_presenter_position",
+    "backdrop_demo_fit",
 )
 
 
@@ -426,6 +439,14 @@ class UpdateStudioProjectRequest(BaseModel):
     # The presenter voice pick (ADR 0246): "talking" or "silent",
     # validated in the update path like the hook length is.
     voice_mode: Optional[str] = None
+    # The demo backdrop picks (Dec 2 2026, Kasra's order): closed
+    # sets validated in the update path like the voice pick above;
+    # the demo asset id is a plain string (empty clears the pick).
+    backdrop_mode: Optional[str] = None
+    backdrop_demo_asset_id: Optional[str] = None
+    backdrop_presenter_size: Optional[str] = None
+    backdrop_presenter_position: Optional[str] = None
+    backdrop_demo_fit: Optional[str] = None
     # The Hook + CTA hook picks (ADR 0247): the focus is one of the
     # app profile's own outcome lines (membership-validated in the
     # update path; empty clears the pick), the shape a closed set —
@@ -506,6 +527,13 @@ class RefreshDirectionOptionsRequest(BaseModel):
     # last seat when the fresh set does not carry it — so the pick
     # survives its own refresh instead of being displaced by it.
     current_pick: Optional[str] = None
+    # The project's backdrop pick, sent on a wardrobe refresh only
+    # (Dec 2 2026, Kasra's order): with the demo backdrop standing,
+    # the render's backdrop is a saturated magenta screen, so
+    # pink/magenta-family wardrobe options are filtered out of the
+    # reply — the wardrobe would fight the screen the presenter is
+    # cut out against.
+    backdrop_mode: Optional[str] = None
 
 
 class RefreshOutcomesRequest(BaseModel):

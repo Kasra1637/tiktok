@@ -442,8 +442,11 @@ class TestRebindDerivedLocation:
 class TestLocationPickStorage:
     def test_the_migration_step_is_seventeen(self):
         import schema
-        assert schema.MIGRATION_STEPS[-1][0] == 17
-        assert schema.MIGRATION_STEPS[-1][1] == "project hook location pick"
+        # Step 17 is this round's step; it is pinned by presence,
+        # not by lastness — step 18 (the demo backdrop picks,
+        # Dec 2 2026) stands after it now.
+        steps = {step[0]: step[1] for step in schema.MIGRATION_STEPS}
+        assert steps[17] == "project hook location pick"
 
     def test_app_chooses_saves_and_reads_back(self, api):
         """The stored sentinel survives reads on HookSnap — it is

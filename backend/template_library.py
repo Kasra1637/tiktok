@@ -763,6 +763,50 @@ def wardrobe_setting(wardrobe: Optional[str]) -> Optional[str]:
     return None
 
 
+# The demo backdrop is a flat, saturated magenta screen (Dec 2 2026,
+# Kasra's order): a pink/magenta-family outfit would sit close to the
+# screen's own colour and fight the cutout measured against it. Like
+# wardrobe_setting this is a one-way classification — it names the
+# magenta family and nothing else; anything without one of its
+# signals returns None, never a guess the other way.
+_MAGENTA_WARDROBE_SIGNALS = ("magenta", "fuchsia", "pink")
+
+
+def wardrobe_colour_family(wardrobe: Optional[str]) -> Optional[str]:
+    """Classify a wardrobe option as "magenta" (pink/magenta family) or None.
+
+    "magenta" means the option's text names the pink/magenta family —
+    the class that must not stand in front of the demo backdrop's
+    magenta screen. None means the text carries no such signal (or is
+    empty); it is not a claim about the outfit's exact colour.
+    """
+    text = str(wardrobe or "").strip().lower()
+    if not text:
+        return None
+    if any(signal in text for signal in _MAGENTA_WARDROBE_SIGNALS):
+        return "magenta"
+    return None
+
+
+def drop_magenta_wardrobe(options: dict) -> dict:
+    """Drop pink/magenta-family wardrobe options from an options dict.
+
+    The demo-backdrop pairing (Dec 2 2026, Kasra's order): while the
+    demo backdrop stands, magenta-family outfits leave the wardrobe
+    list, first offer and refresh alike. A drop that would empty the
+    list leaves it whole instead — an empty dropdown is worse than
+    an unpaired one (the pair_wardrobe_with_locations guard).
+    """
+    out = dict(options or {})
+    wardrobe = out.get("wardrobe") or []
+    if not wardrobe:
+        return out
+    kept = [o for o in wardrobe if wardrobe_colour_family(o) != "magenta"]
+    if kept:
+        out["wardrobe"] = kept
+    return out
+
+
 def pair_wardrobe_with_locations(options: dict) -> dict:
     """Drop home-only wardrobe options when every location is outdoors.
 

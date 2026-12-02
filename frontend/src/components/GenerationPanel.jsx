@@ -245,7 +245,16 @@ export function GenerationPanel({ project, onGenerationChange, onProjectChange, 
   // answer to it too. Without this the founder clicks an enabled Generate into
   // a 409, which is the gate working and the UI lying about it.
   const overflowBlocked = (project?.spoken_overflow?.dropped_chars || 0) > 0;
-  const blocked = overflowBlocked;
+  // The demo backdrop with no demo picked (Dec 2 2026, Kasra's
+  // order): the demo has to be picked BEFORE the render — it is
+  // composited behind the presenter when the render lands — so
+  // Generate blocks here with the plain line below, and nothing
+  // submits. The submit refuses the same state with the same words
+  // for any caller that gets past this.
+  const backdropDemoMissing =
+    project?.backdrop_mode === "demo" &&
+    !String(project?.backdrop_demo_asset_id || "").trim();
+  const blocked = overflowBlocked || backdropDemoMissing;
   // A render follows the strategy, so one must exist and must match the plan it
   // was built from. Both checks are the same ones the server makes, so the
   // button is disabled for the real reason instead of letting the founder click
@@ -1043,6 +1052,11 @@ const handleGenerate = async () => {
       {hasUnsavedEdits && (
         <p role="status" className="text-base text-muted-foreground" data-testid="render-unsaved-edits">
           Save edits in the script plan above before rendering. The video uses the saved plan, not your unsaved text.
+        </p>
+      )}
+      {backdropDemoMissing && (
+        <p role="status" className="text-base text-muted-foreground" data-testid="render-backdrop-demo-missing">
+          Pick the demo clip that plays behind her first
         </p>
       )}
       {!models && (

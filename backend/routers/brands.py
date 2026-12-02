@@ -2262,6 +2262,7 @@ async def angle_goal_suggestions(
 @router.get("/app-profiles/{profile_id}/direction-options")
 async def profile_direction_options(
     profile_id: str, angle_id: str = "", camera_setup: str = "",
+    backdrop_mode: str = "",
     user_id: str = Depends(get_current_user_id)
 ):
     """The direction dropdowns for one App Profile.
@@ -2326,7 +2327,16 @@ async def profile_direction_options(
     # the static list instead, an angle that removed the group's
     # one indoor place left home-only clothing standing beside an
     # all-outdoor offer.
-    return template_library.pair_wardrobe_with_locations(options)
+    options = template_library.pair_wardrobe_with_locations(options)
+    if (backdrop_mode or "").strip().lower() == "demo":
+        # The demo backdrop (Dec 2 2026, Kasra's order): the render's
+        # backdrop is a saturated magenta screen, so pink/magenta-
+        # family wardrobe leaves the offer while the demo backdrop
+        # stands — the outfit would fight the screen the presenter
+        # is cut out against. Only the demo pick asks for this; with
+        # the place behind her the reply is exactly as before.
+        options = template_library.drop_magenta_wardrobe(options)
+    return options
 
 
 @router.post("/app-profiles/{profile_id}/direction-options/refresh")
@@ -2391,6 +2401,14 @@ async def refresh_profile_direction_options(
         field == "wardrobe"
         and template_library.location_setting(current_location) == "outdoor"
     )
+    # The demo backdrop (Dec 2 2026, Kasra's order): with the demo
+    # behind her, the backdrop is a saturated magenta screen, so a
+    # wardrobe refresh drops pink/magenta-family options the same
+    # deterministic way the outdoor rule drops home-only ones.
+    demo_backdrop_wardrobe = (
+        field == "wardrobe"
+        and (payload.backdrop_mode or "").strip().lower() == "demo"
+    )
 
     def _usable(raw_options):
         if field == "moment":
@@ -2420,6 +2438,11 @@ async def refresh_profile_direction_options(
             kept = [
                 o for o in kept
                 if template_library.wardrobe_setting(o) != "home"
+            ]
+        if demo_backdrop_wardrobe:
+            kept = [
+                o for o in kept
+                if template_library.wardrobe_colour_family(o) != "magenta"
             ]
         return kept
 

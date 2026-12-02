@@ -1548,6 +1548,40 @@ async def _submit_generation(
     silent = resolved_voice_mode == "silent"
     if silent:
         generate_audio = False
+    # The demo backdrop picks (Dec 2 2026, Kasra's order): resolved
+    # here like the voice pick — closed sets, healed to the standing
+    # defaults — because the render, the prompt and the persist step
+    # must all read the picks this render actually carries. The
+    # default is the place behind her: nothing below changes unless
+    # the demo pick stands. HookSnap never carries the demo backdrop
+    # (Kasra's order: Create only), so a hook_cta row resolves to
+    # the place whatever it has stored. A demo pick with no demo
+    # clip refuses HERE, before anything bills — the client blocks
+    # the same state with the same words, and this is the backstop
+    # for a caller that forgot the pick (a retry, an older client).
+    backdrop_mode = str(project.get("backdrop_mode") or "").strip().lower()
+    if backdrop_mode not in ("place", "demo"):
+        backdrop_mode = "place"
+    if (project.get("surface") or "") == "hook_cta":
+        backdrop_mode = "place"
+    backdrop_demo_asset_id = str(project.get("backdrop_demo_asset_id") or "").strip()
+    backdrop_presenter_size = str(
+        project.get("backdrop_presenter_size") or "").strip().lower()
+    if backdrop_presenter_size not in ("small", "medium", "large"):
+        backdrop_presenter_size = "medium"
+    backdrop_presenter_position = str(
+        project.get("backdrop_presenter_position") or "").strip().lower()
+    if backdrop_presenter_position not in (
+            "bottom_right", "bottom_left", "full_height_right"):
+        backdrop_presenter_position = "bottom_right"
+    backdrop_demo_fit = str(project.get("backdrop_demo_fit") or "").strip().lower()
+    if backdrop_demo_fit not in ("fill", "phone"):
+        backdrop_demo_fit = "fill"
+    if backdrop_mode == "demo" and not backdrop_demo_asset_id:
+        raise HTTPException(
+            status_code=409,
+            detail="Pick the demo clip that plays behind her first.",
+        )
     # No model guard stands here (ADR 0225): every model left on the list
     # pins the photo as its first frame, and a fixed submit renders on
     # them — the fixed prompt opens on the presenter already framed by a
@@ -1602,6 +1636,11 @@ async def _submit_generation(
     # itself is untouched: this is what this render speaks, not an edit to the
     # plan the founder approved.
     render_plan = {**project, **plan_words}
+    # The resolved backdrop pick rides the plan copy the prompt is
+    # built from (Dec 2 2026): the assembler swaps its WHERE section
+    # for the magenta statement on this word alone, and the project
+    # row's stored value is never trusted past this resolution.
+    render_plan = {**render_plan, "backdrop_mode": backdrop_mode}
 
     strategy = strategy or _project_strategy(project)
     # The strategy carries its own camera_setup, and the prompt chain
@@ -1928,8 +1967,8 @@ async def _submit_generation(
             script_version, model, model_id, requested_duration, duration, status,
             segment_role, segment_index, strategy_version, continuity, trim_to_seconds,
             attempt, prompt_used, adjustments, retryable, approved,
-            requested_at, created_at, updated_at, user_id, idempotency_key, camera_setup, location, wardrobe, final_beat, quality_report, voice_mode)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            requested_at, created_at, updated_at, user_id, idempotency_key, camera_setup, location, wardrobe, final_beat, quality_report, voice_mode, backdrop_mode, backdrop_demo_asset_id, backdrop_presenter_size, backdrop_presenter_position, backdrop_demo_fit)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (generation_id, project["id"], project.get("brand_profile_id"),
          project.get("template_id"), project.get("template_version"),
          project.get("script_version"), model_key, cap["id"],
@@ -1941,7 +1980,10 @@ async def _submit_generation(
          ((strategy or {}).get("scene") or {}).get("wardrobe") or "",
          ((strategy or {}).get("final_beat") or "") or None,
          json.dumps(frozen_quality_report) if frozen_quality_report else None,
-         resolved_voice_mode),
+         resolved_voice_mode,
+         backdrop_mode, backdrop_demo_asset_id or None,
+         backdrop_presenter_size, backdrop_presenter_position,
+         backdrop_demo_fit),
         )
     except Exception as exc:
         # The unique index refused this row, which means a concurrent request
@@ -2802,6 +2844,80 @@ _BLURRED_RENDER_ERROR = (
     "finished video. Generate again."
 )
 
+# The demo backdrop's refusals, named the same way (Dec 2 2026,
+# Kasra's order): a demo-backdrop render whose demo clip is gone, or
+# whose composite cannot run, is a FAILED generation carrying one of
+# these — never a degraded completion, and never the uncut magenta
+# clip delivered as a fallback. The cutout gate's own refusal lives
+# in overlays (CUTOUT_GATE_ERROR) beside the matte measures it
+# judges. _apply_persist_outcome treats every one of these as the
+# blur gate's refusal is treated.
+_BACKDROP_DEMO_MISSING_ERROR = (
+    "The demo clip picked to play behind her could not be found, so "
+    "this render was not delivered as a finished video. Pick the "
+    "demo again and generate once more."
+)
+_BACKDROP_COMPOSITE_ERROR = (
+    "The demo could not be placed behind her, so this render was "
+    "not delivered as a finished video. Generate again."
+)
+_DELIVERY_REFUSALS = (
+    _BLURRED_RENDER_ERROR,
+    _BACKDROP_DEMO_MISSING_ERROR,
+    _BACKDROP_COMPOSITE_ERROR,
+    overlays.CUTOUT_GATE_ERROR,
+)
+
+
+async def _composite_demo_backdrop(row: dict, user_id: str, local_path) -> tuple:
+    """Run the demo-backdrop composite for one marked generation row.
+
+    Returns (path_or_None, refusal_or_None). The demo asset resolves
+    from the row's FROZEN pick — never the project's current state,
+    which the founder may have changed since the render — and its
+    file is restored the way every asset read restores it. Every
+    failure is one of the named refusals above: the specific cause
+    is logged, the founder gets the plain line, and nothing is
+    delivered.
+    """
+    asset_id = str(row.get("backdrop_demo_asset_id") or "").strip()
+    if not asset_id:
+        return None, _BACKDROP_DEMO_MISSING_ERROR
+    asset = await _fetch_one(
+        "SELECT * FROM assets WHERE id = ? AND user_id = ?", (asset_id, user_id))
+    if not asset:
+        logger.warning(
+            f"Generation {row.get('id')}: demo backdrop asset {asset_id} "
+            "not found for this user; refusing delivery.")
+        return None, _BACKDROP_DEMO_MISSING_ERROR
+    restored = await _ensure_asset_file(asset)
+    if not restored:
+        logger.warning(
+            f"Generation {row.get('id')}: demo backdrop asset {asset_id} "
+            "has no readable file; refusing delivery.")
+        return None, _BACKDROP_DEMO_MISSING_ERROR
+    composited, warnings, stats = await overlays.composite_over_demo(
+        Path(local_path), Path(str(restored)),
+        size=str(row.get("backdrop_presenter_size") or "medium"),
+        position=str(row.get("backdrop_presenter_position") or "bottom_right"),
+        fit=str(row.get("backdrop_demo_fit") or "fill"),
+    )
+    if not composited:
+        logger.warning(
+            f"Generation {row.get('id')}: demo composite refused delivery "
+            f"({warnings[0] if warnings else 'no reason given'}).")
+        return None, _BACKDROP_COMPOSITE_ERROR
+    verdict = overlays.cutout_gate_verdict(stats)
+    if verdict:
+        logger.warning(
+            f"Generation {row.get('id')}: cutout gate refused delivery "
+            f"(stats {stats}).")
+        return None, verdict
+    logger.info(
+        f"Generation {row.get('id')}: presenter composited over the "
+        f"picked demo (stats {stats}).")
+    return composited, None
+
 # A Hook + CTA hook render's head cut (ADR 0250). The dissolve on the
 # short hook renders runs longer than HeyGen's 0.2s — Kasra's live 4s
 # hook still opened on it — so a hook-surface render takes a longer
@@ -2859,6 +2975,12 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
     local_path = pipeline.VIDEOS_DIR / f"{generation_id}.mp4"
     storage_error = None
     trim_note = ""
+    # The demo backdrop mark (Dec 2 2026, Kasra's order): frozen on
+    # the generation row at submit. Only a marked row takes the
+    # composite path below; every other row — every render before
+    # this round — runs this chain exactly as it did.
+    backdrop_marked = (row.get("backdrop_mode") or "") == "demo"
+    backdrop_error = None
 
     fresh = not await asyncio.to_thread(storage_service.is_usable_video, local_path)
     # Durable only. The provider side is deliberately NOT taken from here: a
@@ -2937,6 +3059,26 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
     # gate — network, not encode.
     head_trim_applied = False
     beat_trim_failed = False
+    if backdrop_marked and not fresh and not restored:
+        # A marked row with a standing local copy (Dec 2 2026): the
+        # copy is the finished composite when a previous persist
+        # landed it — but a persist that died after the download
+        # and before the composite left the RAW magenta render
+        # standing there instead, and the fresh-only processing
+        # below would deliver it untouched. Probe the file for the
+        # screen's own colour: still magenta means the composite
+        # never landed, so the processing block below runs as if
+        # the download were fresh — the composite cuts the standing
+        # copy itself. A finished composite's frames are the demo,
+        # not the screen, and probe clean.
+        if await asyncio.to_thread(
+                overlays.looks_like_magenta_backdrop, local_path):
+            logger.warning(
+                f"Generation {generation_id}: the standing local copy "
+                "still reads as the raw magenta render; processing it "
+                "as a fresh download so the composite runs.")
+            fresh = True
+
     if fresh and not restored:
         async with _FFMPEG_SLOT:
             # The project row, read once for the whole processing block:
@@ -3082,6 +3224,24 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
                         f"delivering the untrimmed render."
                     )
 
+            # The demo backdrop composite (Dec 2 2026, Kasra's
+            # order): a marked row's presenter is cut out of her
+            # magenta backdrop and composited over the picked demo
+            # HERE — after the head and length trims, so it works on
+            # the take the founder will actually get, at its native
+            # size, before any canvas step — and instead of the
+            # camera move and the rescale below: its output is
+            # already the final canvas, the presenter placed and
+            # sized by the frozen picks. A failure refuses the
+            # delivery outright (backdrop_error, applied beside the
+            # blur gate below): the uncut magenta clip is never
+            # delivered as a fallback.
+            if backdrop_marked:
+                composited, backdrop_error = await _composite_demo_backdrop(
+                    row, user_id, local_path)
+                if composited:
+                    local_path = composited
+
             # Apply the single centered 1.10x zoom at the clip's NATIVE
             # size, before the canvas rescale (ADR 0192). The move's geq
             # remap is per-pixel: run after the rescale, it processed the
@@ -3112,6 +3272,10 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
             want_move = (
                 move_at > 0
                 and (row.get("camera_setup") or "handheld") != "fixed"
+                # A demo-backdrop row takes no camera move: the
+                # composite below is already the final canvas, and a
+                # zoom would move the demo and the presenter together.
+                and not backdrop_marked
             )
 
             async def _apply_move(path):
@@ -3149,7 +3313,12 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
             # Soft by design. The scale resamples and adds no detail, so failing
             # here costs resolution and nothing else, and the un-rescaled clip
             # is still a watchable video.
-            rescaled, rescale_warnings = await overlays.rescale_to_canvas(local_path)
+            # A demo-backdrop row skips the rescale: the composite's
+            # output is already the 1080x1920 canvas (Dec 2 2026).
+            rescaled, rescale_warnings = (
+                (None, []) if backdrop_marked
+                else await overlays.rescale_to_canvas(local_path)
+            )
             if rescaled:
                 local_path = rescaled
             elif rescale_warnings:
@@ -3168,7 +3337,7 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
     # measured wall-to-wall blur refuses delivery; an unmeasurable
     # clip (the probe cannot run) is delivered as before.
     blurred = False
-    sharpness = await pipeline.clip_sharpness(local_path)
+    sharpness = None if backdrop_error else await pipeline.clip_sharpness(local_path)
     if sharpness is not None and sharpness < pipeline.BLUR_FLOOR:
         blurred = True
         logger.warning(
@@ -3178,10 +3347,10 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
         )
 
     stored_url = None
-    if not blurred:
+    if not blurred and not backdrop_error:
         stored_url = await asyncio.to_thread(
             storage_service.upload_video, user_id, generation_id, Path(local_path))
-    if not blurred and not stored_url:
+    if not blurred and not backdrop_error and not stored_url:
         # R2 is unconfigured or the upload failed, but the local copy
         # survived and /api/media serves it. Record that instead of
         # leaving r2_url empty, because an empty r2_url makes the
@@ -3215,6 +3384,10 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
         delivered_seconds = int(base_seconds - _MODEL_HEAD_TRIM_SECONDS[row["model"]])
     else:
         delivered_seconds = base_seconds
+    if backdrop_error:
+        # The demo backdrop's refusal stands beside the blur gate's
+        # (Dec 2 2026): a failed generation, never a completion.
+        return None, backdrop_error, delivered_seconds
     if blurred:
         return None, _BLURRED_RENDER_ERROR, delivered_seconds
     return stored_url, storage_error or trim_note, delivered_seconds
@@ -3365,15 +3538,16 @@ async def _apply_persist_outcome(generation_id: str, user_id: str, video_url: st
     URL, delivered length, the frozen post kit and the poster scheduled
     the same way.
     """
-    if not stored_url and storage_error == _BLURRED_RENDER_ERROR:
-        # A blurred render is a failed generation, not a degraded
-        # completion (ADR 0347): no post kit, no poster, and the
-        # founder's retry renders anew.
+    if not stored_url and storage_error in _DELIVERY_REFUSALS:
+        # A refused render is a failed generation, not a degraded
+        # completion (ADR 0347's blur gate; the demo backdrop's
+        # refusals stand beside it, Dec 2 2026): no post kit, no
+        # poster, and the founder's retry renders anew.
         now = now_iso()
         await _execute(
             "UPDATE generations SET status = 'failed', error = ?, "
             "retryable = 1, completed_at = ?, updated_at = ? WHERE id = ?",
-            (_BLURRED_RENDER_ERROR, now, now, generation_id),
+            (storage_error, now, now, generation_id),
         )
         return
     now = now_iso()

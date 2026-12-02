@@ -1451,6 +1451,90 @@ async function main() {
     }
   });
 
+  await check("the backdrop pick stands beside Voice and saves its demo controls", async (ctx) => {
+    // The demo backdrop (Dec 2 2026, Kasra's order): Create's Visual
+    // & audio direction carries a Backdrop slider — the place behind
+    // her (the standing default) or the demo behind her. The demo
+    // stop reveals its own controls in place: the demo picker
+    // (the app's screen recordings, picked BEFORE the render), her
+    // size, her position and the demo's fit — every one a draft
+    // edit like the voice pick beside it. A project that never
+    // touches the slider shows none of it.
+    global.__SMOKE_PARAMS = "?project=p1";
+    let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld" };
+    try {
+      await withApi({
+        getStudioProject: async () => saved,
+        updateStudioProject: async (_id, patch) => {
+          saved = { ...saved, ...patch, strategy_is_current: false };
+          return saved;
+        },
+        getAssets: async () => ({
+          assets: [
+            { id: "demo-clip-1", kind: "screen_recording", status: "active", label: "App tour recording", media_url: "" },
+            { id: "still-1", kind: "screenshot", status: "active", label: "A still", media_url: "" },
+          ],
+        }),
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await openStep(ctx, "Audience & template");
+        const backdrop = ctx.container.querySelector('[data-testid="backdrop-mode"]');
+        if (!backdrop) throw new Error("the backdrop slider is missing from the direction section");
+        if (backdrop.dataset.value !== "place") {
+          throw new Error(`a fresh project should rest on the place behind her, got ${backdrop.dataset.value}`);
+        }
+        if (ctx.container.querySelector('[data-testid="backdrop-demo-pick"]')) {
+          throw new Error("the demo controls stand while the place is picked");
+        }
+        await pickPairButton(ctx, "backdrop-mode", "demo");
+        for (const testId of ["backdrop-demo-pick", "backdrop-presenter-size", "backdrop-presenter-position", "backdrop-demo-fit"]) {
+          if (!ctx.container.querySelector(`[data-testid="${testId}"]`)) {
+            throw new Error(`the ${testId} control is missing under the demo backdrop`);
+          }
+        }
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-demo-pick"]'));
+        const doc = dom.window.document;
+        if (!doc.querySelector('[data-testid="backdrop-demo-picker"]')) {
+          throw new Error("the demo picker did not open");
+        }
+        if (doc.querySelector('[data-testid="backdrop-demo-picker-asset-still-1"]')) {
+          throw new Error("a screenshot is offered as the demo — only recordings can play behind her");
+        }
+        await clickEl(ctx, doc.querySelector('[data-testid="backdrop-demo-picker-asset-demo-clip-1"]'));
+        if (doc.querySelector('[data-testid="backdrop-demo-picker"]')) {
+          throw new Error("the demo picker stayed open after the pick");
+        }
+        await pickPairButton(ctx, "backdrop-presenter-size", "large");
+        await pickPairButton(ctx, "backdrop-presenter-position", "bottom_left");
+        await pickPairButton(ctx, "backdrop-demo-fit", "phone");
+        // The picks ride the page's autosave, about a second after
+        // the last change — the same wait the voice pick check uses.
+        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+        if (saved.backdrop_mode !== "demo") {
+          throw new Error("picking the demo backdrop did not save backdrop_mode=demo");
+        }
+        if (saved.backdrop_demo_asset_id !== "demo-clip-1") {
+          throw new Error("picking the demo did not save its asset id");
+        }
+        if (saved.backdrop_presenter_size !== "large") {
+          throw new Error("the presenter size pick did not save");
+        }
+        if (saved.backdrop_presenter_position !== "bottom_left") {
+          throw new Error("the presenter position pick did not save");
+        }
+        if (saved.backdrop_demo_fit !== "phone") {
+          throw new Error("the demo fit pick did not save");
+        }
+        await pickPairButton(ctx, "backdrop-mode", "place");
+        if (ctx.container.querySelector('[data-testid="backdrop-demo-pick"]')) {
+          throw new Error("the demo controls stay after flipping back to the place");
+        }
+      });
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
   await check("the direction section leads with the goal and ends with the Generate button", async (ctx) => {
     // Kasra's order (Nov 28 2026, approved from mock v3): the goal
     // and the direction picks feed the tailored template, so they
@@ -3792,6 +3876,46 @@ async function main() {
       }
       expectAbsent(ctx, "literal first frame", "the retired first-frame refusal copy still renders");
       if (buttonByText(ctx, /Generate the video/).disabled) throw new Error("fixed-camera render on a first-frame model is disabled");
+    });
+  });
+
+  await check("the demo backdrop with no demo picked blocks Generate with its plain line", async (ctx) => {
+    // The demo backdrop (Dec 2 2026, Kasra's order): the demo is
+    // picked BEFORE the render, so a demo-backdrop project with no
+    // demo picked cannot generate — the button disables and the
+    // plain line names the missing pick. Picking the demo unblocks
+    // it; a place project never sees the line.
+    await withApi({
+      getGenerations: async () => ({ generations: [] }),
+      getStudioVideoModels: async () => ({ default: CAPABILITY.key,
+        models: [{ ...CAPABILITY, identity_via_first_frame: true }] }),
+    }, async () => {
+      await mount(GenerationPanel, {
+        project: { ...PROJECT_WITH_STRATEGY, backdrop_mode: "demo", backdrop_demo_asset_id: "" },
+      })(ctx);
+      const line = ctx.container.querySelector('[data-testid="render-backdrop-demo-missing"]');
+      if (!line) throw new Error("the missing-demo line does not stand under Generate");
+      if (line.textContent.trim() !== "Pick the demo clip that plays behind her first") {
+        throw new Error(`the missing-demo line reads "${line.textContent.trim()}"`);
+      }
+      if (!buttonByText(ctx, /Generate/).disabled) {
+        throw new Error("Generate stays enabled with the demo backdrop on and no demo picked");
+      }
+    });
+    await withApi({
+      getGenerations: async () => ({ generations: [] }),
+      getStudioVideoModels: async () => ({ default: CAPABILITY.key,
+        models: [{ ...CAPABILITY, identity_via_first_frame: true }] }),
+    }, async () => {
+      await mount(GenerationPanel, {
+        project: { ...PROJECT_WITH_STRATEGY, backdrop_mode: "demo", backdrop_demo_asset_id: "demo-clip-1" },
+      })(ctx);
+      if (ctx.container.querySelector('[data-testid="render-backdrop-demo-missing"]')) {
+        throw new Error("the missing-demo line stands after a demo is picked");
+      }
+      if (buttonByText(ctx, /Generate/).disabled) {
+        throw new Error("Generate stays disabled after a demo is picked");
+      }
     });
   });
 

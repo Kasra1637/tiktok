@@ -195,6 +195,438 @@ async def rescale_to_canvas(video_path: Path, timeout: int = 600) -> tuple:
     return await asyncio.to_thread(rescale_to_canvas_sync, video_path, timeout)
 
 
+# ---------------------------------------------------------------------------
+# The demo backdrop composite (Dec 2 2026, Kasra's order).
+#
+# A demo-backdrop render arrives as the presenter performing in front
+# of a flat magenta screen (the prompt's magenta statement). The
+# composite cuts her out of that clip with a real alpha matte
+# (backend/matting.py, Robust Video Matting) and lays her over the
+# founder's own demo clip, which was picked BEFORE the render — the
+# demo does not exist at render time in the old flow, which is why
+# this format needed its own persist path. The output is already the
+# final 1080x1920 canvas: the caller's rescale and camera move do
+# not run on it. Her audio carries; the demo's audio is dropped.
+#
+# Nothing here soft-fails into a delivery: any failure returns None
+# and the persist step refuses the render outright — the uncut
+# magenta clip is never delivered as a fallback.
+
+# The presenter's on-canvas height per size pick, as a fraction of
+# the canvas height. Full height right is not a size: the position
+# itself sets the height to the whole canvas.
+PRESENTER_SIZE_HEIGHTS = {"small": 0.40, "medium": 0.56, "large": 0.72}
+PRESENTER_POSITIONS = ("bottom_right", "bottom_left", "full_height_right")
+PRESENTER_MARGIN = 28
+
+# The phone-frame fit's geometry: the demo stands inside a phone
+# outline centred on the canvas, over its own blurred, darkened
+# fill (the Demo + CTA editor's ground treatment, at persist scale).
+PHONE_OUTER_WIDTH = 700
+PHONE_OUTER_HEIGHT = 1452
+PHONE_SCREEN_WIDTH = 664
+PHONE_SCREEN_HEIGHT = 1416
+
+
+def presenter_box(size: str, position: str, src_w: int, src_h: int) -> tuple:
+    """(box_w, box_h, x, y) of the presenter on the canvas.
+
+    Pure geometry, so the picks can be pinned without a render: the
+    box keeps the presenter clip's own aspect; bottom positions
+    anchor to the canvas's bottom edge with a side margin; full
+    height right spans the canvas height, flush to the right edge.
+    An unknown size or position heals to the standing defaults
+    (medium, bottom right) rather than failing a finished render.
+    """
+    if position not in PRESENTER_POSITIONS:
+        position = "bottom_right"
+    if position == "full_height_right":
+        box_h = CANVAS_HEIGHT
+    else:
+        fraction = PRESENTER_SIZE_HEIGHTS.get(size, PRESENTER_SIZE_HEIGHTS["medium"])
+        box_h = int(round(CANVAS_HEIGHT * fraction))
+    box_w = int(round(box_h * (src_w / float(src_h)))) if src_h else box_h
+    box_w = max(2, min(box_w, CANVAS_WIDTH))
+    if position == "bottom_left":
+        x = PRESENTER_MARGIN
+    elif position == "full_height_right":
+        x = CANVAS_WIDTH - box_w
+    else:
+        x = CANVAS_WIDTH - box_w - PRESENTER_MARGIN
+    y = CANVAS_HEIGHT - box_h
+    return box_w, box_h, x, y
+
+
+def _magenta_strength(frame_bgr) -> "object":
+    """Per-pixel magenta strength in [0, 1] for one BGR frame.
+
+    The chroma pre-mask: pixels that ARE the backdrop (hue near
+    magenta's 300 degrees, strongly saturated and lit) approach 1;
+    skin, hair and clothing stay near 0. The composite damps the
+    matte by this — it cleans the screen's fringe out of the alpha
+    — but it never stands as the cutout on its own: the matte
+    decides, this only tidies its edge.
+    """
+    import cv2
+    import numpy as np
+
+    hsv = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2HSV).astype(np.float32)
+    hue, sat, val = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+    hue_dist = np.abs(hue - 150.0)
+    hue_dist = np.minimum(hue_dist, 180.0 - hue_dist)
+    hue_factor = np.clip(1.0 - hue_dist / 25.0, 0.0, 1.0)
+    sat_factor = np.clip((sat - 90.0) / 165.0, 0.0, 1.0)
+    val_factor = np.clip((val - 60.0) / 195.0, 0.0, 1.0)
+    return hue_factor * sat_factor * val_factor
+
+
+def _demo_canvas_command(demo: Path, output_path: Path, fit: str,
+                         duration: float, fps: float) -> list:
+    """ffmpeg argv rendering the picked demo onto the canvas alone.
+
+    "fill" runs the shared canvas fit chain — the demo fills the
+    whole frame. "phone" stands the demo inside a phone outline
+    centred on the canvas over its own blurred, darkened fill. The
+    clip loops to the presenter's length and is re-timed to her
+    frame rate so the composite loop reads the two in lockstep.
+    No audio track is written: the composite maps the presenter's
+    audio, and the demo's is dropped by design.
+    """
+    fps_text = f"{fps:.3f}"
+    if fit == "phone":
+        graph = ";".join([
+            f"[0:v]fps={fps_text},split=2[din_bg][din_scr]",
+            f"[din_bg]scale={CANVAS_WIDTH}:{CANVAS_HEIGHT}:"
+            "force_original_aspect_ratio=increase:flags=lanczos,"
+            f"crop={CANVAS_WIDTH}:{CANVAS_HEIGHT},gblur=sigma=42,"
+            "eq=brightness=-0.12:saturation=0.85[bg]",
+            f"[bg]drawbox=x={(CANVAS_WIDTH - PHONE_OUTER_WIDTH) // 2}:"
+            f"y={(CANVAS_HEIGHT - PHONE_OUTER_HEIGHT) // 2}:"
+            f"w={PHONE_OUTER_WIDTH}:h={PHONE_OUTER_HEIGHT}:color=black@1:t=fill[ph]",
+            f"[din_scr]scale={PHONE_SCREEN_WIDTH}:{PHONE_SCREEN_HEIGHT}:"
+            "force_original_aspect_ratio=increase:flags=lanczos,"
+            f"crop={PHONE_SCREEN_WIDTH}:{PHONE_SCREEN_HEIGHT}[scr]",
+            "[ph][scr]overlay=(W-w)/2:(H-h)/2[outv]",
+        ])
+    else:
+        graph = ";".join(
+            [f"[0:v]fps={fps_text}[din]"] + canvas_fit_chain("din", "outv")
+        )
+    return [
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-threads", "1",
+        "-stream_loop", "-1", "-i", str(demo),
+        "-filter_complex", graph,
+        "-map", "[outv]", "-an",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+        "-pix_fmt", "yuv420p",
+        "-t", f"{max(0.1, duration):.3f}",
+        str(output_path),
+    ]
+
+
+# The cutout delivery gate's bounds (the blur gate's pattern, ADR
+# 0347): a composite whose matte never separated the presenter from
+# her backdrop is not a finished video, and delivering it would hand
+# the founder a magenta clip wearing the demo's name. Coverage is
+# the matte's own measure — the fraction of the presenter frame the
+# matte calls person, averaged over the take; the frame's TOP
+# corners are pure backdrop in every framing this app renders (her
+# body legitimately fills the bottom corners — measured on the
+# proof render, whose bottom corners are the presenter herself), so
+# their matte must rest low: an inverted or unseparated matte
+# claims them wholesale. The bounds are wide — a real presenter in
+# a 9:16 frame stands well inside them — and exist to catch the
+# catastrophic failures (no separation at all, the whole frame
+# claimed, the matte inverted), not to grade edges; edge quality
+# is the proof's and the founder's eye.
+CUTOUT_MIN_COVERAGE = 0.04
+CUTOUT_MAX_COVERAGE = 0.93
+CUTOUT_MAX_TOP_CORNER_ALPHA = 0.25
+CUTOUT_MAX_BAD_FRAME_FRACTION = 0.10
+
+_CUTOUT_GATE_ERROR = (
+    "The presenter cutout did not come out clean, so this render was "
+    "not delivered as a finished video. Generate again — the version "
+    "with the backdrop still on it was not saved."
+)
+
+
+CUTOUT_GATE_ERROR = _CUTOUT_GATE_ERROR
+
+# The magenta-render probe's bound: a raw demo-backdrop render's
+# frames are mostly the screen itself, so their mean magenta
+# strength stands far above anything a finished composite (a real
+# demo behind her) or an ordinary render produces.
+MAGENTA_RENDER_MIN_STRENGTH = 0.30
+
+
+def looks_like_magenta_backdrop(path: Path) -> bool:
+    """Whether a clip still reads as a raw magenta-backdrop render.
+
+    The persist step's idempotency guard for marked rows: trims and
+    the composite run only on a fresh download, so a persist that
+    died after the download but before the composite would leave
+    the raw magenta file standing as the local copy, and a re-run
+    would deliver it untouched — the one outcome this format must
+    never produce. Sampling the file's frames for the screen's own
+    colour tells the re-run the truth: still magenta means the
+    composite never landed, and the row is processed as fresh. A
+    file that cannot be read reads as magenta — the composite path
+    is the safe direction for a marked row, never the delivery of
+    an unread file.
+    """
+    try:
+        import cv2
+    except ImportError:
+        return True
+    cap = cv2.VideoCapture(str(path))
+    if not cap.isOpened():
+        return True
+    strengths = []
+    try:
+        total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        picks = (
+            {int(total * f) for f in (0.1, 0.3, 0.5, 0.7, 0.9)}
+            if total > 0 else {0}
+        )
+        idx = 0
+        while len(strengths) < 5:
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                break
+            if idx in picks:
+                strengths.append(float(_magenta_strength(frame).mean()))
+            idx += 1
+    finally:
+        cap.release()
+    if not strengths:
+        return True
+    return (sum(strengths) / len(strengths)) > MAGENTA_RENDER_MIN_STRENGTH
+
+
+def cutout_gate_verdict(stats: dict) -> "str | None":
+    """The plain refusal for a failed cutout, or None when it stands.
+
+    `stats` is composite_over_demo_sync's own measure of the matte
+    it actually used — the gate judges the delivered frames, never
+    a promise about them.
+    """
+    stats = stats or {}
+    frames = int(stats.get("frames") or 0)
+    if frames <= 0:
+        return _CUTOUT_GATE_ERROR
+    coverage = float(stats.get("coverage_mean") or 0.0)
+    if not (CUTOUT_MIN_COVERAGE <= coverage <= CUTOUT_MAX_COVERAGE):
+        return _CUTOUT_GATE_ERROR
+    if float(stats.get("bad_frame_fraction") or 0.0) > CUTOUT_MAX_BAD_FRAME_FRACTION:
+        return _CUTOUT_GATE_ERROR
+    if float(stats.get("top_corner_mean") or 0.0) > CUTOUT_MAX_TOP_CORNER_ALPHA:
+        return _CUTOUT_GATE_ERROR
+    return None
+
+
+def composite_over_demo_sync(
+    presenter_path: Path,
+    demo_path: Path,
+    size: str = "medium",
+    position: str = "bottom_right",
+    fit: str = "fill",
+    timeout: int = 1800,
+) -> tuple:
+    """
+    Composite the presenter over the picked demo, in place.
+
+    Returns (path_or_None, warnings, stats). Unlike the canvas
+    resize beside it, a failure here is NOT soft: the caller refuses
+    the delivery, because the only fallback would be the uncut
+    magenta clip. `stats` carries the matte measures the cutout
+    gate judges (frames, coverage_mean, bad_frame_fraction,
+    top_corner_mean), taken from the alpha actually composited.
+
+    Written to a sibling temp file and swapped, like the rescale:
+    ffmpeg cannot read and write the same path in one pass.
+    """
+    source = Path(presenter_path)
+    demo = Path(demo_path)
+    if not source.is_file():
+        return None, ["The rendered clip is missing; the demo composite was not run."], {}
+    if not demo.is_file():
+        return None, ["The picked demo clip is missing; the demo composite was not run."], {}
+    try:
+        import cv2
+        import numpy as np
+    except ImportError as e:
+        return None, [f"OpenCV is not available for the demo composite: {e}"], {}
+    try:
+        import matting
+    except ImportError as e:
+        return None, [f"The matting module is not available: {e}"], {}
+
+    src_w, src_h = probe_video_dims(source)
+    if not src_w or not src_h:
+        return None, ["The rendered clip's size could not be read; the demo composite was not run."], {}
+    duration = probe_duration(source)
+    if duration <= 0:
+        return None, ["The rendered clip's length could not be read; the demo composite was not run."], {}
+
+    box_w, box_h, box_x, box_y = presenter_box(size, position, src_w, src_h)
+    temp = source.with_name(f".{source.stem}_demo_{uuid.uuid4().hex}{source.suffix}")
+    demo_canvas = source.with_name(f".{source.stem}_democanvas_{uuid.uuid4().hex}.mp4")
+    stats = {"frames": 0, "coverage_mean": 0.0, "bad_frame_fraction": 0.0, "top_corner_mean": 0.0}
+    try:
+        presenter_cap = cv2.VideoCapture(str(source))
+        if not presenter_cap.isOpened():
+            return None, ["The rendered clip could not be opened; the demo composite was not run."], stats
+        fps = float(presenter_cap.get(cv2.CAP_PROP_FPS) or 0.0)
+        if not (1.0 <= fps <= 120.0):
+            fps = 30.0
+
+        argv = _demo_canvas_command(demo, demo_canvas, fit, duration, fps)
+        try:
+            proc = subprocess.run(argv, capture_output=True, text=True, timeout=600)
+        except subprocess.TimeoutExpired:
+            return None, ["Preparing the demo backdrop timed out."], stats
+        except FileNotFoundError as e:
+            return None, [f"ffmpeg is not available: {e}"], stats
+        if proc.returncode != 0 or not demo_canvas.exists():
+            detail = (proc.stderr or "").strip().splitlines()
+            tail = detail[-1] if detail else "unknown error"
+            logger.warning("Demo canvas preparation failed: %s", tail)
+            return None, [f"ffmpeg failed while preparing the demo backdrop: {tail[:200]}"], stats
+
+        demo_cap = cv2.VideoCapture(str(demo_canvas))
+        if not demo_cap.isOpened():
+            return None, ["The prepared demo backdrop could not be opened."], stats
+
+        # The encode settings are build_upscale_command's own: the
+        # composite IS this render's final encode.
+        encode = [
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+            "-threads", "1",
+            "-f", "rawvideo", "-pix_fmt", "bgr24",
+            "-s", f"{CANVAS_WIDTH}x{CANVAS_HEIGHT}", "-r", f"{fps:.3f}",
+            "-i", "-",
+            "-i", str(source),
+            "-map", "0:v", "-map", "1:a?",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+            "-pix_fmt", "yuv420p", "-c:a", "aac",
+            "-movflags", "+faststart",
+            "-t", f"{duration:.3f}",
+            str(temp),
+        ]
+        writer = subprocess.Popen(
+            encode, stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+        )
+        try:
+            matter = matting.FrameMatter()
+        except matting.MattingError as e:
+            writer.kill()
+            return None, [f"The presenter cutout could not start: {e}"], stats
+
+        frames = 0
+        coverage_sum = 0.0
+        corner_sum = 0.0
+        bad_frames = 0
+        corner_h = max(1, src_h // 12)
+        corner_w = max(1, src_w // 12)
+        try:
+            while True:
+                ok_p, pframe = presenter_cap.read()
+                if not ok_p or pframe is None:
+                    break
+                ok_d, dframe = demo_cap.read()
+                if not ok_d or dframe is None:
+                    # The demo canvas is built to the presenter's
+                    # length; a short read loops it rather than
+                    # ending the presenter's take early.
+                    demo_cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                    ok_d, dframe = demo_cap.read()
+                    if not ok_d or dframe is None:
+                        break
+                try:
+                    alpha = matter.matte(pframe)
+                except matting.MattingError as e:
+                    writer.kill()
+                    return None, [f"The presenter cutout failed: {e}"], stats
+                # The chroma pre-mask tidies the screen's fringe out
+                # of the matte; the matte alone decides the cutout.
+                alpha = alpha * (1.0 - 0.75 * _magenta_strength(pframe))
+                alpha = np.clip(alpha, 0.0, 1.0)
+
+                coverage = float((alpha >= 0.5).mean())
+                corners = float(np.concatenate([
+                    alpha[:corner_h, :corner_w].ravel(),
+                    alpha[:corner_h, -corner_w:].ravel(),
+                ]).mean())
+                frames += 1
+                coverage_sum += coverage
+                corner_sum += corners
+                if coverage < 0.02 or coverage > 0.97:
+                    bad_frames += 1
+
+                pres_small = cv2.resize(
+                    pframe, (box_w, box_h), interpolation=cv2.INTER_AREA)
+                alpha_small = cv2.resize(
+                    alpha, (box_w, box_h), interpolation=cv2.INTER_LINEAR)
+                region = dframe[box_y:box_y + box_h, box_x:box_x + box_w]
+                a3 = alpha_small[:, :, None]
+                blended = (
+                    pres_small.astype(np.float32) * a3
+                    + region.astype(np.float32) * (1.0 - a3)
+                )
+                dframe[box_y:box_y + box_h, box_x:box_x + box_w] = blended.astype(np.uint8)
+                writer.stdin.write(dframe.tobytes())
+        finally:
+            presenter_cap.release()
+            demo_cap.release()
+        stats = {
+            "frames": frames,
+            "coverage_mean": (coverage_sum / frames) if frames else 0.0,
+            "bad_frame_fraction": (bad_frames / frames) if frames else 0.0,
+            "top_corner_mean": (corner_sum / frames) if frames else 0.0,
+        }
+        try:
+            writer.stdin.close()
+        except (BrokenPipeError, OSError):
+            pass
+        try:
+            writer.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            writer.kill()
+            return None, [f"The demo composite timed out after {timeout}s."], stats
+        if writer.returncode != 0 or not temp.exists():
+            tail = ""
+            try:
+                tail = (writer.stderr.read() or b"").decode("utf-8", "replace").strip().splitlines()
+                tail = tail[-1] if tail else ""
+            except Exception:
+                tail = ""
+            logger.warning("Demo composite encode failed: %s", tail)
+            return None, [f"ffmpeg failed while compositing the demo backdrop: {tail[:200]}"], stats
+        temp.replace(source)
+        return source, [], stats
+    finally:
+        temp.unlink(missing_ok=True)
+        demo_canvas.unlink(missing_ok=True)
+
+
+async def composite_over_demo(
+    presenter_path: Path,
+    demo_path: Path,
+    size: str = "medium",
+    position: str = "bottom_right",
+    fit: str = "fill",
+    timeout: int = 1800,
+) -> tuple:
+    """Async wrapper so the persist path can await this alongside its other work."""
+    return await asyncio.to_thread(
+        composite_over_demo_sync, presenter_path, demo_path,
+        size, position, fit, timeout,
+    )
+
+
 def build_camera_move_command(
     source: Path,
     output_path: Path,

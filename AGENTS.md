@@ -1423,3 +1423,23 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   field — and profiles researched earlier heal at read
   from their stored facts. Mobile, unknown, non-fixed and
   every HookSnap prompt stay byte-identical.
+- Demo backdrop for Create (Dec 2 2026, Kasra's order):
+  a Backdrop pick beside Voice — the place behind her
+  (default; everything byte-for-byte as before) or the
+  demo behind her. Demo mode renders against a flat
+  MAGENTA screen (the prompt's WHERE section is swapped
+  for the magenta statement at every tier, priced into
+  the floors; green/blue are wardrobe colours, magenta
+  is in no wardrobe list), the demo is picked BEFORE
+  the render from the app's screen recordings, and at
+  persist the presenter is cut out with Robust Video
+  Matting (`backend/matting.py`, vendored ONNX model)
+  and composited over the demo at the picked size,
+  position and fit (`overlays.composite_over_demo`).
+  Picks ride migration step 18 (project columns +
+  generations freeze at submit, closed sets in the
+  studio PATCH); wardrobe steering drops the
+  pink/magenta family while the demo stands. A failed
+  composite or cutout gate refuses delivery like the
+  blur gate — the uncut magenta clip is never a
+  fallback. HookSnap: no changes anywhere.

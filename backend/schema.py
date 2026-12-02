@@ -1364,6 +1364,46 @@ async def _migration_0017_project_hook_location_pick(conn):
     await conn.commit()
 
 
+async def _migration_0018_project_backdrop(conn):
+    """The demo backdrop picks (Dec 2 2026, Kasra's order): Create
+    gains a backdrop choice — the scene's place, as always, or the
+    founder's own demo clip playing behind the presenter. The pick
+    and its three controls (which demo asset, the presenter's size,
+    her position, the demo's fit) ride their own columns on
+    studio_projects, and the same five are frozen onto generations
+    at submit (the step-14 wardrobe pattern) so the persist step
+    can tell a demo-backdrop render from any other without trusting
+    the project's later state. backdrop_mode defaults to 'place':
+    every row from before this step, and every HookSnap row, is a
+    place render exactly as today. Added only when missing, so a
+    database that already has them passes through untouched."""
+    cursor = await conn.execute("PRAGMA table_info(studio_projects)")
+    cols = {row[1] for row in await cursor.fetchall()}
+    project_columns = (
+        ("backdrop_mode", "ALTER TABLE studio_projects ADD COLUMN backdrop_mode TEXT DEFAULT 'place'"),
+        ("backdrop_demo_asset_id", "ALTER TABLE studio_projects ADD COLUMN backdrop_demo_asset_id TEXT"),
+        ("backdrop_presenter_size", "ALTER TABLE studio_projects ADD COLUMN backdrop_presenter_size TEXT"),
+        ("backdrop_presenter_position", "ALTER TABLE studio_projects ADD COLUMN backdrop_presenter_position TEXT"),
+        ("backdrop_demo_fit", "ALTER TABLE studio_projects ADD COLUMN backdrop_demo_fit TEXT"),
+    )
+    for name, ddl in project_columns:
+        if name not in cols:
+            await conn.execute(ddl)
+    cursor = await conn.execute("PRAGMA table_info(generations)")
+    gen_cols = {row[1] for row in await cursor.fetchall()}
+    generation_columns = (
+        ("backdrop_mode", "ALTER TABLE generations ADD COLUMN backdrop_mode TEXT"),
+        ("backdrop_demo_asset_id", "ALTER TABLE generations ADD COLUMN backdrop_demo_asset_id TEXT"),
+        ("backdrop_presenter_size", "ALTER TABLE generations ADD COLUMN backdrop_presenter_size TEXT"),
+        ("backdrop_presenter_position", "ALTER TABLE generations ADD COLUMN backdrop_presenter_position TEXT"),
+        ("backdrop_demo_fit", "ALTER TABLE generations ADD COLUMN backdrop_demo_fit TEXT"),
+    )
+    for name, ddl in generation_columns:
+        if name not in gen_cols:
+            await conn.execute(ddl)
+    await conn.commit()
+
+
 MIGRATION_STEPS = (
     (2, "jobs queue for post-render persistence", _migration_0002_jobs),
     (3, "whole-video verdicts with frozen bundles", _migration_0003_video_verdicts),
@@ -1381,6 +1421,7 @@ MIGRATION_STEPS = (
     (15, "project hook alternates", _migration_0015_project_hook_alternates),
     (16, "project hook moment", _migration_0016_project_hook_moment),
     (17, "project hook location pick", _migration_0017_project_hook_location_pick),
+    (18, "project backdrop picks", _migration_0018_project_backdrop),
 )
 
 

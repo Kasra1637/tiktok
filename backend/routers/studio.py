@@ -314,6 +314,25 @@ def _public_project(row: dict, brand_name: str = "") -> dict:
     # surfaces a dead pick.
     if out["voice_mode"] in ("voiceover", "auto"):
         out["voice_mode"] = "talking"
+    # The demo backdrop picks (Dec 2 2026, Kasra's order): a row from
+    # before migration step 18, and every HookSnap row, carries no
+    # picks at all — it reads as the standing defaults, the place
+    # behind her, so no stored project surfaces a missing pick. A
+    # stored value outside a closed set heals the same way.
+    _backdrop = str(out.get("backdrop_mode") or "").strip().lower()
+    out["backdrop_mode"] = _backdrop if _backdrop in ("place", "demo") else "place"
+    _bd_size = str(out.get("backdrop_presenter_size") or "").strip().lower()
+    out["backdrop_presenter_size"] = (
+        _bd_size if _bd_size in ("small", "medium", "large") else "medium"
+    )
+    _bd_pos = str(out.get("backdrop_presenter_position") or "").strip().lower()
+    out["backdrop_presenter_position"] = (
+        _bd_pos
+        if _bd_pos in ("bottom_right", "bottom_left", "full_height_right")
+        else "bottom_right"
+    )
+    _bd_fit = str(out.get("backdrop_demo_fit") or "").strip().lower()
+    out["backdrop_demo_fit"] = _bd_fit if _bd_fit in ("fill", "phone") else "fill"
     # The hook picks (ADR 0247): a row from before migration step 11
     # has no shape at all, and a row can still carry the removed
     # "auto" — both read as the first standing pick, Question, the
@@ -1566,6 +1585,45 @@ async def update_studio_project(
                 raise HTTPException(
                     status_code=400,
                     detail="Voice is talking, or silent.",
+                )
+        elif key == "backdrop_mode":
+            # The demo backdrop pick (Dec 2 2026, Kasra's order) is a
+            # closed set like the voice pick above: the place behind
+            # her, or the demo behind her. Anything else is a value
+            # no control offers.
+            value = (value or "").strip().lower()
+            if value not in ("place", "demo"):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Backdrop is the place behind her, or the demo behind her.",
+                )
+        elif key == "backdrop_demo_asset_id":
+            # The picked demo clip's asset id: a plain string, stored
+            # stripped; an empty value clears the pick.
+            value = (value or "").strip() or None
+        elif key == "backdrop_presenter_size":
+            value = (value or "").strip().lower()
+            if value not in ("small", "medium", "large"):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Presenter size is small, medium, or large.",
+                )
+        elif key == "backdrop_presenter_position":
+            value = (value or "").strip().lower()
+            if value not in ("bottom_right", "bottom_left", "full_height_right"):
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "Presenter position is bottom right, bottom left, "
+                        "or full height right."
+                    ),
+                )
+        elif key == "backdrop_demo_fit":
+            value = (value or "").strip().lower()
+            if value not in ("fill", "phone"):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Demo fit fills the frame, or stands in a phone frame.",
                 )
         elif key == "hook_shape":
             # The hook shape pick (ADR 0247) is a closed set like the

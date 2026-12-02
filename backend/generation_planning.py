@@ -490,8 +490,29 @@ def _silent_floor_extra(condensed: bool) -> int:
     return len(_SILENT_PERFORMANCE) - len(_TALKING_PERFORMANCE)
 
 
+def _backdrop_floor_extra(condensed: bool) -> int:
+    """The magenta backdrop statement's net length over the WHERE
+    label it replaces, in the form the budget selects (Dec 2 2026,
+    Kasra's order; the _silent_floor_extra pattern).
+
+    The measured floor constants are taken on a place assembly, so
+    they already carry the WHERE section's label — but not the place
+    name after it, which is variable text the budget scales. A demo
+    build SWAPS the whole WHERE section for the magenta statement:
+    the extra is the statement's length beyond the label alone, the
+    fixed text this build adds. Uncounted, the fit correction would
+    divide by room this text already spent, and the 4,090 fit
+    guarantee would rest on the retry loop alone. The sections
+    resolve here, at call time, because they are defined below this
+    function in the module."""
+    if condensed:
+        return len(_CONDENSED_MAGENTA_BACKDROP) - len(_WHERE_LABEL)
+    return len(_MAGENTA_BACKDROP) - len(_WHERE_LABEL)
+
+
 def _prompt_floors(strategy, condensed: bool, hook_surface: bool = False,
-                   silent: bool = False, hook_extra: int = 0) -> int:
+                   silent: bool = False, hook_extra: int = 0,
+                   backdrop_demo: bool = False) -> int:
     """The measured fixed-text floor for this render's camera (ADR 0255).
 
     `hook_extra` is the hook build's own variable-length fixed text,
@@ -511,6 +532,8 @@ def _prompt_floors(strategy, condensed: bool, hook_surface: bool = False,
         floor += _hook_floor_extra(condensed, with_moment) + hook_extra
     if silent:
         floor += _silent_floor_extra(condensed)
+    if backdrop_demo:
+        floor += _backdrop_floor_extra(condensed)
     return floor
 
 
@@ -810,6 +833,58 @@ _TIGHTEST_TWO_ARMS_RULE = (
     "to her head, face or hair — no second that side. The other "
     "arm is the camera arm, low and out of frame. No extra hands "
     "or arms anywhere."
+)
+
+# The demo backdrop statement (Dec 2 2026, Kasra's order): a Create
+# project whose backdrop pick is the demo renders against one flat
+# MAGENTA screen, so the persist step can cut the presenter out of
+# the returned clip (Robust Video Matting) and composite her over
+# the founder's real demo. Magenta because it stands in no wardrobe
+# list — green is a shipped wardrobe colour (sage/dark green) and
+# blue the most repeated (navy/light blue) — and sits far from skin.
+# The statement REPLACES the assembler's WHERE section: there is no
+# place in this format, and a place statement beside it would have
+# the model build a room around the screen. It stands at every tier
+# the fit can select, priced into the floors through
+# _backdrop_floor_extra like the silent section's swap. Wardrobe
+# steering for these projects excludes the pink/magenta family (the
+# direction options' drop_magenta_wardrobe), so nothing she wears
+# sits close to the screen's own colour.
+_MAGENTA_BACKDROP = (
+    "THE BACKDROP — ONE FLAT MAGENTA SCREEN: behind her, filling "
+    "the whole background edge to edge, stands one flat, uniform, "
+    "saturated magenta screen — a plain solid colour backdrop, not "
+    "a display, showing nothing. No room, no scenery, no furniture, "
+    "no objects behind her: nothing in the background but the one "
+    "flat magenta colour, evenly lit, with no shadows, patterns, "
+    "gradients or reflections on it. She performs in front of it "
+    "exactly as directed, the magenta screen behind her for the "
+    "whole take."
+)
+
+_CONDENSED_MAGENTA_BACKDROP = (
+    "THE BACKDROP — ONE FLAT MAGENTA SCREEN: behind her, filling "
+    "the whole background edge to edge, one flat, uniform, "
+    "saturated magenta screen — a plain solid colour backdrop "
+    "showing nothing. No room, scenery, furniture or objects "
+    "behind her; no shadows, patterns or gradients on it. She "
+    "performs in front of it for the whole take."
+)
+
+_TIGHTEST_MAGENTA_BACKDROP = (
+    "THE BACKDROP — ONE FLAT MAGENTA SCREEN: one flat, uniform, "
+    "saturated magenta backdrop fills the whole background behind "
+    "her — a plain solid colour screen showing nothing, no room "
+    "or objects behind her, for the whole take."
+)
+
+# The WHERE section's fixed label in its full form, stated once for
+# the floor accounting above: a demo build swaps the section for the
+# magenta statement, and the extra is measured against this label
+# (the place name after it is variable text, priced by the budget).
+_WHERE_LABEL = (
+    "WHERE THIS HAPPENS — one place, one time, for the whole take, "
+    "and every visual detail happens here: "
 )
 
 
@@ -2899,6 +2974,15 @@ def build_segment_prompt(
     # A hook-surface render carries its own fixed passages (ADRs
     # 0250/0352); its floor counts them (see _hook_floor_extra).
     hook_surface = str((plan or {}).get("surface") or "") == "hook_cta"
+    # The demo backdrop (Dec 2 2026, Kasra's order): the plan copy
+    # carries the project's backdrop pick (the submit stamps the
+    # resolved pick onto it), and a demo build's floors price the
+    # magenta statement the assembler swaps in for the WHERE
+    # section. A place build — every build before this round —
+    # measures exactly as before.
+    backdrop_demo = (
+        str((plan or {}).get("backdrop_mode") or "place").strip().lower() == "demo"
+    )
     # This generation's opening angle, rolled ONCE here (Kasra's
     # order, Nov 29 2026): every fit attempt below assembles the
     # same framed shot from the contextvar, so one generation opens
@@ -2945,7 +3029,7 @@ def build_segment_prompt(
             ((strategy or {}).get("scene") or {}).get("moment") or ""
         ).split()).strip()
         hook_extra += max(0, min(len(hook_moment), 200) - len("{moment}"))
-    scale = _budget_scale(budget, condensed, _prompt_floors(strategy, condensed, hook_surface, silent, hook_extra))
+    scale = _budget_scale(budget, condensed, _prompt_floors(strategy, condensed, hook_surface, silent, hook_extra, backdrop_demo=backdrop_demo))
 
     # Protected values hold their full budget, so the scale is no longer a
     # reliable predictor of the assembled length and can undershoot on a very
@@ -2986,7 +3070,7 @@ def build_segment_prompt(
         # pass inside.
         if scale <= MIN_SCALE:
             break
-        fixed = _prompt_floors(strategy, condensed, hook_surface, silent, hook_extra)
+        fixed = _prompt_floors(strategy, condensed, hook_surface, silent, hook_extra, backdrop_demo=backdrop_demo)
         variable = max(1, len(prompt) - fixed)
         room = budget - fixed
         if room <= 0:
@@ -3010,7 +3094,7 @@ def build_segment_prompt(
     # ceiling becomes a guarantee rather than a hope that every value reaching
     # the prompt happens to be clipped.
     if budget and len(prompt) > budget:
-        fixed = _prompt_floors(strategy, condensed, hook_surface, silent, hook_extra)
+        fixed = _prompt_floors(strategy, condensed, hook_surface, silent, hook_extra, backdrop_demo=backdrop_demo)
         variable = max(1, len(prompt) - fixed)
         room = budget - fixed
         # Walk the scale down and MEASURE, rather than predicting one value and
@@ -3341,7 +3425,23 @@ def _assemble_prompt(
         plan.get("location") or plan.get("visual_direction"), 160,
         absolute=True
     )
-    if location:
+    # The demo backdrop (Dec 2 2026, Kasra's order): the magenta
+    # statement stands INSTEAD of the WHERE section — there is no
+    # place in this format, and the place statements below (the
+    # WHERE line, the hook surface's real-scene statements) stay
+    # out whole, so nothing has the model build a room around the
+    # screen. The statement stands at every tier, in the form the
+    # tier selects, like the performance blocks above.
+    backdrop_demo = (
+        str(plan.get("backdrop_mode") or "place").strip().lower() == "demo"
+    )
+    if backdrop_demo:
+        sections.append(
+            _TIGHTEST_MAGENTA_BACKDROP
+            if _PROMPT_TIGHTEST.get() else
+            _CONDENSED_MAGENTA_BACKDROP if condensed else _MAGENTA_BACKDROP
+        )
+    if location and not backdrop_demo:
         # The tightest tier shortens the label (ADR 0327): the scene lock
         # below carries the one-place rule in full, so the label's own
         # restatement is the redundancy that gives.

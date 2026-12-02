@@ -153,3 +153,6 @@ service.yaml
 untitled-project/
 # Binary proof artifacts stay local; the .md/.log verdicts are the record
 test_reports/*.mp4
+
+# Matting model: fetched at image build (Dockerfile), never committed (15MB binary)
+backend/models/rvm_mobilenetv3_fp32.onnx

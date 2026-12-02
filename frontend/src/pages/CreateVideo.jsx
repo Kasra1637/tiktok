@@ -3,6 +3,7 @@ import { DirectionSelect, PlanPhaseLine } from "../components/studio/ReviewPanel
 import HookLineEditor from "../components/studio/HookLineEditor";
 import VoiceModeControl from "../components/studio/VoiceModeControl";
 import { PickSlider } from "../components/studio/HookPicksControl";
+import { BackdropDemoPicker } from "../components/studio/BackdropDemoPicker";
 import CoverTextEditor from "../components/studio/CoverTextEditor";
 import ScriptRewrite from "../components/studio/ScriptRewrite";
 import AngleRegenConfirmDialog from "../components/studio/AngleRegenConfirmDialog";
@@ -64,7 +65,7 @@ import { useDesktopWidth } from "../lib/desktopWidth";
 import { readPieceSeconds } from "../lib/videoLength";
 // FileText was the "Creative plan" step's icon. That step held nothing but a
 // button and is now the top of Review, so the icon went with it.
-import { Clapperboard, TriangleAlert as AlertTriangle, Briefcase, Target, Check, Sparkles, RefreshCw, Save, CircleCheck as CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, FileText, AudioLines, ListChecks, ShieldCheck, Smartphone, X, Lock, Play, Camera, MapPin, Shirt, PenLine, Ruler } from "lucide-react";
+import { Clapperboard, TriangleAlert as AlertTriangle, Briefcase, Target, Check, Sparkles, RefreshCw, Save, CircleCheck as CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, FileText, AudioLines, ListChecks, ShieldCheck, Smartphone, X, Lock, Play, Camera, MapPin, Shirt, PenLine, Ruler, Layers } from "lucide-react";
 // toast left with AttachedPhoto, the only place on this page that raised one.
 // Detaching now happens inside the photo section, which reports its own
 // outcome.
@@ -1508,7 +1509,34 @@ export default function CreateVideo() {
     angle,
     dispatchDraft,
     cameraSetup: editValue("camera_setup", "handheld"),
+    backdropMode: editValue("backdrop_mode", "place"),
   });
+
+  // The demo backdrop's demo pick (Dec 2 2026, Kasra's order): the
+  // pop-up's open state, and the picked clip's name for the row that
+  // stands in the direction section. The pick itself rides the
+  // draft like every direction pick; the name is display only,
+  // resolved from the library when the page did not just pick it.
+  const [backdropPickerOpen, setBackdropPickerOpen] = useState(false);
+  const [backdropDemoLabel, setBackdropDemoLabel] = useState("");
+  const backdropModeValue = editValue("backdrop_mode", "place");
+  const backdropDemoAssetId = String(editValue("backdrop_demo_asset_id", "") || "").trim();
+  useEffect(() => {
+    if (backdropModeValue !== "demo" || !backdropDemoAssetId || !profileId) {
+      return undefined;
+    }
+    let cancelled = false;
+    api.getAssets(profileId)
+      .then((data) => {
+        if (cancelled) return;
+        const asset = (data.assets || []).find((entry) => entry.id === backdropDemoAssetId);
+        if (asset) setBackdropDemoLabel(asset.label || asset.name || "Screen recording");
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [backdropModeValue, backdropDemoAssetId, profileId]);
 
   // A saved place the offered list cannot show (ADRs 0220/0257): the
   // lists are loaded, a place is saved, and no offered location matches
@@ -2286,6 +2314,144 @@ export default function CreateVideo() {
                   disabled={busy}
                 />
               </div>
+              </div>
+              {/* The backdrop pick (Dec 2 2026, Kasra's order): what
+                  stands behind the presenter — the scene's place, as
+                  always, or the founder's own demo clip playing
+                  behind her. It stands beside the Voice pick, in the
+                  pair's neighbourhood, because it is a render-time
+                  pick like the voice: the plan's words never move,
+                  and it saves through the same draft edit. With the
+                  demo picked, its controls stand with it — which
+                  demo (picked BEFORE the render, from this app's
+                  screen recordings), her size, her position, and
+                  the demo's fit — because the render is made against
+                  a flat magenta screen and the demo is composited
+                  behind her when it lands. Wardrobe options are read
+                  under the pick too: magenta-family outfits leave
+                  the list while the demo stands. */}
+              <div className="space-y-3 border-t border-[color:var(--hairline)] pt-3">
+                <div className="space-y-2">
+                  <GroupLabel icon={Layers}>Backdrop</GroupLabel>
+                  <div
+                    data-testid="backdrop-mode"
+                    data-value={editValue("backdrop_mode", "place")}
+                  >
+                    <PickSlider
+                      options={[
+                        { value: "place", label: "The place behind her" },
+                        { value: "demo", label: "The demo behind her" },
+                      ]}
+                      current={editPick("backdrop_mode", "place")}
+                      restValue={editValue("backdrop_mode", "place")}
+                      onChange={(value) => {
+                        dispatchDraft({ type: "edit-field", field: "backdrop_mode", value, omitDefault: true, fallback: "place" });
+                      }}
+                      disabled={busy}
+                      testId="backdrop-mode"
+                      ariaLabel="Backdrop"
+                    />
+                  </div>
+                </div>
+                {editValue("backdrop_mode", "place") === "demo" && (
+                  <>
+                    <div className="space-y-2">
+                      <GroupLabel icon={Clapperboard}>Demo clip</GroupLabel>
+                      <Button
+                        variant="secondary"
+                        className="w-full gap-1.5"
+                        onClick={() => setBackdropPickerOpen(true)}
+                        disabled={busy}
+                        data-testid="backdrop-demo-pick"
+                      >
+                        <Clapperboard className="h-3.5 w-3.5" />
+                        {backdropDemoAssetId
+                          ? (backdropDemoLabel || "Demo picked — tap to change")
+                          : "Pick the demo clip"}
+                      </Button>
+                    </div>
+                    <div className="section-pair">
+                      <div className="space-y-2">
+                        <GroupLabel>Presenter size</GroupLabel>
+                        <div
+                          data-testid="backdrop-presenter-size"
+                          data-value={editValue("backdrop_presenter_size", "medium")}
+                        >
+                          <PickSlider
+                            options={[
+                              { value: "small", label: "Small" },
+                              { value: "medium", label: "Medium" },
+                              { value: "large", label: "Large" },
+                            ]}
+                            current={editPick("backdrop_presenter_size", "medium")}
+                            restValue={editValue("backdrop_presenter_size", "medium")}
+                            onChange={(value) => {
+                              dispatchDraft({ type: "edit-field", field: "backdrop_presenter_size", value, omitDefault: true, fallback: "medium" });
+                            }}
+                            disabled={busy}
+                            testId="backdrop-presenter-size"
+                            ariaLabel="Presenter size"
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <GroupLabel>Presenter position</GroupLabel>
+                        <div
+                          data-testid="backdrop-presenter-position"
+                          data-value={editValue("backdrop_presenter_position", "bottom_right")}
+                        >
+                          <PickSlider
+                            options={[
+                              { value: "bottom_right", label: "Bottom right" },
+                              { value: "bottom_left", label: "Bottom left" },
+                              { value: "full_height_right", label: "Full height right" },
+                            ]}
+                            current={editPick("backdrop_presenter_position", "bottom_right")}
+                            restValue={editValue("backdrop_presenter_position", "bottom_right")}
+                            onChange={(value) => {
+                              dispatchDraft({ type: "edit-field", field: "backdrop_presenter_position", value, omitDefault: true, fallback: "bottom_right" });
+                            }}
+                            disabled={busy}
+                            testId="backdrop-presenter-position"
+                            ariaLabel="Presenter position"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      <GroupLabel>Demo fit</GroupLabel>
+                      <div
+                        data-testid="backdrop-demo-fit"
+                        data-value={editValue("backdrop_demo_fit", "fill")}
+                      >
+                        <PickSlider
+                          options={[
+                            { value: "fill", label: "Fill the frame" },
+                            { value: "phone", label: "Phone frame behind her" },
+                          ]}
+                          current={editPick("backdrop_demo_fit", "fill")}
+                          restValue={editValue("backdrop_demo_fit", "fill")}
+                          onChange={(value) => {
+                            dispatchDraft({ type: "edit-field", field: "backdrop_demo_fit", value, omitDefault: true, fallback: "fill" });
+                          }}
+                          disabled={busy}
+                          testId="backdrop-demo-fit"
+                          ariaLabel="Demo fit"
+                        />
+                      </div>
+                    </div>
+                    <BackdropDemoPicker
+                      open={backdropPickerOpen}
+                      profileId={profileId}
+                      selectedAssetId={backdropDemoAssetId}
+                      onPick={(asset) => {
+                        setBackdropDemoLabel(asset.label || asset.name || "Screen recording");
+                        dispatchDraft({ type: "edit-field", field: "backdrop_demo_asset_id", value: asset.id, omitDefault: true, fallback: "" });
+                      }}
+                      onClose={() => setBackdropPickerOpen(false)}
+                    />
+                  </>
+                )}
               </div>
               {/* Location and Wardrobe stand side by side as a second
                   .section-pair (ADR 0362), mirroring the pair above:

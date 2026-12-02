@@ -50,6 +50,19 @@ RUN pip install --no-cache-dir yt-dlp
 # Copy backend source
 COPY backend/ /app/backend/
 
+# The RVM matting model (15MB binary) is never committed to git; fetch the
+# pinned official release at image build and verify its checksum, so the
+# deployed image carries it beside the backend exactly as a vendored file
+# would. A failed download or checksum fails the build, never the runtime.
+RUN python -c "\
+import hashlib, urllib.request; \
+url='https://github.com/PeterL1n/RobustVideoMatting/releases/download/v1.0.0/rvm_mobilenetv3_fp32.onnx'; \
+dest='/app/backend/models/rvm_mobilenetv3_fp32.onnx'; \
+urllib.request.urlretrieve(url, dest); \
+digest=hashlib.sha256(open(dest,'rb').read()).hexdigest(); \
+assert digest=='88d4531297118f595bf2fd60f6f566aec2e559393802d1f436c380f0cbbd2828', digest; \
+print('RVM matting model fetched and verified:', digest)"
+
 # Ensure storage directories exist (videos/frames/uploads/generated/templates/db)
 RUN mkdir -p /app/backend/storage/videos /app/backend/storage/frames \
              /app/backend/storage/uploads /app/backend/storage/generated \

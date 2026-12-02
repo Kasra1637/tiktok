@@ -20,7 +20,7 @@ import { api, getErrorMessage } from "../lib/api";
  * saved tone or voice on an existing project still rides into plan and
  * strategy generation untouched.
  */
-export function useWizardDirections({ profileId, project, angle, dispatchDraft, cameraSetup = "", onLocationPick = null, wardrobeLocationRef = null, locationPickRef = null }) {
+export function useWizardDirections({ profileId, project, angle, dispatchDraft, cameraSetup = "", backdropMode = "", onLocationPick = null, wardrobeLocationRef = null, locationPickRef = null }) {
   const [directionOptions, setDirectionOptions] = useState(null);
   // Whether the options read for the current profile has settled —
   // landed OR failed (ADR 0356). HookSnap's section cascade reads
@@ -40,7 +40,7 @@ export function useWizardDirections({ profileId, project, angle, dispatchDraft, 
     }
     setDirectionSettled(false);
     let cancelled = false;
-    api.getDirectionOptions(profileId, angleId, cameraSetup)
+    api.getDirectionOptions(profileId, angleId, cameraSetup, backdropMode)
       .then((data) => {
         if (!cancelled && directionRequestRef.current === request) {
           setDirectionOptions(data);
@@ -56,7 +56,7 @@ export function useWizardDirections({ profileId, project, angle, dispatchDraft, 
     return () => {
       cancelled = true;
     };
-  }, [profileId, angleId, cameraSetup]);
+  }, [profileId, angleId, cameraSetup, backdropMode]);
 
   const [dirSel, setDirSel] = useState({ location: "", lighting: "", wardrobe: "" });
 
@@ -202,6 +202,11 @@ export function useWizardDirections({ profileId, project, angle, dispatchDraft, 
         // the ref (Nov 30 2026): the derived or Moment-qualified
         // place the render will show, not the raw pick.
         location: field === "wardrobe" ? (wardrobeLocationRef?.current || dirSel.location || "") : "",
+        // The demo backdrop (Dec 2 2026): a wardrobe refresh under
+        // the demo pick drops magenta-family options server-side.
+        // Only Create passes a backdrop mode; HookSnap sends none
+        // and its refresh is exactly as before.
+        backdropMode: field === "wardrobe" ? backdropMode : "",
       });
       const fresh = (data?.options || []).filter(Boolean);
       if (fresh.length > 0) {
