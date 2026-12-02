@@ -25,6 +25,7 @@ from typing import Optional
 
 import angle_scene
 import final_beat
+import profile_platform
 import character_policy
 
 
@@ -1319,6 +1320,36 @@ _CONDENSED_PHONE_HANDOFF_FRAMING = (
     "excited, never glancing away, through the last frame; sharp, with the opening's energy; central 88%."
 )
 
+# The desktop closing (Kasra's order, Dec 1 2026): when the profile's
+# research extraction recorded a NON-mobile product — a desktop SaaS /
+# web app — the phone handoff is the wrong machine. Under a fixed
+# camera on the Create surface the character instead walks to a
+# computer and sits down at it, hands at the keyboard, eyes on the
+# screen, leading into the demo at the machine the product runs on.
+# Each form is no longer than the handoff form it replaces (318/375,
+# 233/262, 181/207), so the swap is paid for by construction and the
+# measured fixed floors do not move. A mobile or untellable profile
+# keeps the handoff byte-for-byte.
+_DESKTOP_CLOSING_FRAMING = (
+    "Final 1-2s: she walks to the computer and sits down at it as she finishes, "
+    "settling in facing the screen, hands coming to rest at the keyboard, eyes on "
+    "the screen, excited to start, never glancing away, through the last frame. "
+    "Sharp, with the opening's energy. No phone in her hands; head and shoulders "
+    "in central 88%."
+)
+
+_CONDENSED_DESKTOP_CLOSING_FRAMING = (
+    "Final 1-2s: she walks to the computer and sits down at it, settling in facing "
+    "the screen; hands at the keyboard, eyes on the screen, excited, never glancing "
+    "away, through the last frame; sharp, with the opening's energy; central 88%."
+)
+
+_TIGHTEST_DESKTOP_CLOSING_FRAMING = (
+    "Final 1-2s: she walks to the computer and sits at it, facing the screen, hands "
+    "at the keyboard, eyes on it, excited, never glancing away, through the last "
+    "frame; sharp; central 88%."
+)
+
 # The selfie ending: one short physical beat in the same final moment the
 # phone handoff used to occupy, physical only, no extra words or time, with a
 # split-second hold before the cut. The character can never reach toward,
@@ -1989,6 +2020,16 @@ def _assemble_single_pass_prompt(
     )
 
     fixed = str(plan.get("camera_setup") or "handheld") == "fixed"
+    # The desktop closing gate (Kasra's order, Dec 1 2026), the same
+    # gate the segment builder applies: Create surface, fixed camera,
+    # and a profile whose research extraction recorded a non-mobile
+    # product end at a computer instead of a phone.
+    desktop_closing = (
+        fixed
+        and str(plan.get("surface") or "") != "hook_cta"
+        and profile_platform.resolve_platform_kind(profile)
+        == profile_platform.DESKTOP
+    )
     if is_extension:
         # Unreachable in the shipped flow: a video is one render, so nothing
         # extends anything. Kept so an old project saved with extend_intent set
@@ -2048,6 +2089,11 @@ def _assemble_single_pass_prompt(
             f"the situation, the friction, or the reaction, then the mechanism as the resulting "
             f"benefit, then the payoff stating the outcome directly — in that order — and they end "
             + (
+                f"on the moment the presenter walks to the computer and sits down at it. This is the "
+                f"last thing in the video — the founder records their own product demo and adds their "
+                f"own call to action after it, so do not film the app being used, do not show a "
+                f"screen, and do not ask the viewer to do anything."
+                if desktop_closing else
                 f"on the moment the presenter reaches for their phone. This is the last thing in the "
                 f"video — the founder records their own product demo and adds their own call to action "
                 f"after it, so do not film the app being used, do not show a screen, and do not ask the "
@@ -3112,6 +3158,18 @@ def _assemble_prompt(
     # below carry the real durations and jobs, so this sentence would be saying
     # it a third time in shorter words.
     fixed = str(strategy.get("camera_setup") or "handheld") == "fixed"
+    # The desktop closing gate (Kasra's order, Dec 1 2026): a Create
+    # build — never HookSnap — under a fixed camera, for a profile
+    # whose research extraction recorded a non-mobile product, ends
+    # at a computer instead of a phone, in the header and the final
+    # beat alike. Every desktop form is no longer than the phone
+    # form it replaces, so the measured floors do not move.
+    desktop_closing = (
+        fixed
+        and str(plan.get("surface") or "") != "hook_cta"
+        and profile_platform.resolve_platform_kind(profile)
+        == profile_platform.DESKTOP
+    )
     if not condensed:
         sections.append(
             f"Create ONE continuous {seconds}-second vertical (9:16) promotional video for the "
@@ -3128,6 +3186,8 @@ def _assemble_prompt(
             "app being used, do NOT show a screen or interface, do NOT describe the app working "
             "while something unrelated happens on camera, and do NOT ask the viewer to download, "
             + (
+                "install or try anything. End on the moment the presenter walks to the computer."
+                if desktop_closing else
                 "install or try anything. End on the moment the presenter reaches for their phone."
                 if fixed else
                 # No "End before the last second" here: the MIDDLE heading
@@ -3141,6 +3201,9 @@ def _assemble_prompt(
             f"Create ONE continuous {seconds}-second vertical (9:16) promotional video for the "
             f"app {app_name}, in two sections. "
             + (
+                "End on the moment the presenter walks to the computer, and do not ask the viewer "
+                "to download or install anything."
+                if desktop_closing else
                 "End on the moment the presenter reaches for their phone, and do not ask the viewer "
                 "to download or install anything."
                 if fixed else
@@ -3517,12 +3580,23 @@ def _assemble_prompt(
     ))
     # The final moment: the phone handoff when both hands are free, the chosen
     # physical ending when the camera is the phone recording the take (ADR 0093).
+    # Under the desktop closing gate (computed above) the final beat
+    # is the computer closing instead: the demo she leads into runs
+    # on a computer, not a phone.
     if str(strategy.get("camera_setup") or "handheld") == "fixed":
-        sections.append(
-            _TIGHTEST_PHONE_HANDOFF_FRAMING
-            if _PROMPT_TIGHTEST.get() and condensed else
-            _CONDENSED_PHONE_HANDOFF_FRAMING if condensed else _PHONE_HANDOFF_FRAMING
-        )
+        if desktop_closing:
+            sections.append(
+                _TIGHTEST_DESKTOP_CLOSING_FRAMING
+                if _PROMPT_TIGHTEST.get() and condensed else
+                _CONDENSED_DESKTOP_CLOSING_FRAMING
+                if condensed else _DESKTOP_CLOSING_FRAMING
+            )
+        else:
+            sections.append(
+                _TIGHTEST_PHONE_HANDOFF_FRAMING
+                if _PROMPT_TIGHTEST.get() and condensed else
+                _CONDENSED_PHONE_HANDOFF_FRAMING if condensed else _PHONE_HANDOFF_FRAMING
+            )
     else:
         ending = " ".join(str(strategy.get("final_beat") or "").split()).strip()
         if not ending:

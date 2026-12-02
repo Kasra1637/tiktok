@@ -161,6 +161,7 @@ async def _apply_baseline_schema(conn, *, analysis_frame_path, normalize_analysi
             notes TEXT,
             app_category TEXT,
             platforms TEXT,
+            platform_kind TEXT,
             core_features TEXT,
             primary_use_cases TEXT,
             problems_solved TEXT,
@@ -489,7 +490,7 @@ async def _apply_baseline_schema(conn, *, analysis_frame_path, normalize_analysi
         "viewer_objections", "outcome_statements", "claims_approved", "claims_review",
         "claims_banned", "ctas", "video_themes", "status",
         "approved_at", "last_research_at", "research_sources",
-        "pending_research",
+        "pending_research", "platform_kind",
     ):
         if col not in existing_cols:
             default = " DEFAULT 'draft'" if col == "status" else ""

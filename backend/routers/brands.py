@@ -30,6 +30,7 @@ import ai_service
 import angle_policy
 import angle_scene
 import final_beat
+import profile_platform
 import template_library
 import video_providers
 import feedback as feedback_mod
@@ -329,6 +330,34 @@ def _normalize_outcome_value(value) -> list:
             continue
         kept.append(entry)
     return kept
+
+
+# The platform-kind record's fact inputs: the URLs the research read,
+# the sources that returned text, and the platforms it extracted.
+_PLATFORM_KIND_FACT_FIELDS = (
+    "website_url", "appstore_url", "play_url", "research_sources", "platforms",
+)
+
+
+async def _record_platform_kind(profile_row: dict, user_id: str) -> dict:
+    """Store the platform kind the profile's own research facts derive.
+
+    The extraction records its own conclusion (Kasra's order, Dec 1
+    2026): the kind is written by the research paths from the URLs
+    read and the facts extracted — it is not an editable field, so no
+    founder-set value can ever stand here. A write whose facts change
+    the kind re-records it; one that does not leaves the row alone.
+    Profiles researched before the record existed heal at read time
+    (profile_platform.resolve_platform_kind)."""
+    kind = profile_platform.derive_platform_kind(profile_row)
+    if (profile_row.get("platform_kind") or "") != kind:
+        await _cfg("_execute")(
+            "UPDATE brand_profiles SET platform_kind = ? "
+            "WHERE id = ? AND user_id = ?",
+            (kind, profile_row["id"], user_id),
+        )
+    profile_row["platform_kind"] = kind
+    return profile_row
 
 
 def _brand_update_parts(updates: dict) -> tuple:
@@ -1120,6 +1149,14 @@ async def create_brand(payload: BrandProfileCreateRequest, user_id: str = Depend
 
     brand_id = str(uuid.uuid4())
     created_at = now_iso()
+    # Same extraction record as the research path: derived from the
+    # URLs and platform facts the profile carries, never set by hand.
+    platform_kind = profile_platform.derive_platform_kind({
+        "website_url": website,
+        "appstore_url": _normalize_url(payload.appstore_url or ""),
+        "play_url": _normalize_url(payload.play_url or ""),
+        "platforms": payload.platforms,
+    })
     await _cfg("_execute")(
         """INSERT INTO brand_profiles
            (id, website_url, brand_name, brand_description, niche,
@@ -1130,9 +1167,9 @@ async def create_brand(payload: BrandProfileCreateRequest, user_id: str = Depend
              icp_segments, desired_outcomes, known_limitations,
              must_not_show, usage_moments, proof_moment, viewer_objections,
              outcome_statements,
-             status, version)
+             status, version, platform_kind)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                   ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (brand_id, website or None, name, payload.brand_description or "",
          payload.niche or "",
          payload.target_audience or "", payload.ideal_customer_profile or "",
@@ -1154,7 +1191,7 @@ async def create_brand(payload: BrandProfileCreateRequest, user_id: str = Depend
          payload.proof_moment or "",
           json.dumps(_normalize_objection_value(payload.viewer_objections)),
          json.dumps(_normalize_outcome_value(payload.outcome_statements)),
-         "draft", 1),
+         "draft", 1, platform_kind),
     )
     logger.info(f"Created brand profile {brand_id} ('{name}') from manual entry")
     return await _cfg("_fetch_one")("SELECT * FROM brand_profiles WHERE id = ?", (brand_id,))
@@ -1234,6 +1271,10 @@ async def update_brand(brand_id: str, payload: BrandProfileUpdateRequest, user_i
     updates = {k: v for k, v in updates.items() if k in APP_PROFILE_EDITABLE_FIELDS + ("raw_extracted_text",)}
     if not updates:
         return existing
+
+    if any(key in updates for key in _PLATFORM_KIND_FACT_FIELDS):
+        updates["platform_kind"] = profile_platform.derive_platform_kind(
+            {**existing, **updates})
 
     set_clauses, values = _brand_update_parts(updates)
     set_clauses.append("updated_at = ?")
@@ -1333,6 +1374,13 @@ async def research_app_profile(payload: AppProfileResearchRequest, user_id: str 
 
     now = now_iso()
     brand_id = str(uuid.uuid4())
+    # The extraction records its own platform conclusion from the URLs
+    # it read and the facts it extracted — never a founder-set label.
+    platform_kind = profile_platform.derive_platform_kind({
+        "website_url": website, "appstore_url": appstore, "play_url": play,
+        "research_sources": sorted(read_sources),
+        "platforms": profile.get("platforms") or [],
+    })
     combined_raw = "\n\n".join(
         f"[{label}]\n{text[:2000]}" for label, text in read_sources.items()
     )[:BRAND_URL_TEXT_MAX_CHARS]
@@ -1346,9 +1394,9 @@ async def research_app_profile(payload: AppProfileResearchRequest, user_id: str 
              icp_segments, desired_outcomes, known_limitations,
              must_not_show, usage_moments, proof_moment, viewer_objections,
              outcome_statements,
-             status, version, last_research_at, research_sources)
+             status, version, last_research_at, research_sources, platform_kind)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                   ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (brand_id, website or None, profile.get("brand_name") or "Untitled app",
 
          profile.get("brand_description") or "", profile.get("niche") or "",
@@ -1373,7 +1421,7 @@ async def research_app_profile(payload: AppProfileResearchRequest, user_id: str 
          # Only the sources that actually returned text. `combined_raw` above is
     # already built from the same set, so the recorded list and the text the
     # model saw now agree.
-    "draft", 1, now, json.dumps(sorted(read_sources))),
+    "draft", 1, now, json.dumps(sorted(read_sources)), platform_kind),
     )
     logger.info(
         "Researched app profile %s from %d of %d requested source(s)",
@@ -1457,6 +1505,13 @@ async def update_app_profile(
     if not updates:
         return existing
 
+    # A hand edit to the extraction's own facts re-derives the recorded
+    # platform kind from the merged facts — the record follows the
+    # extraction, and the kind itself is never settable by hand.
+    if any(key in updates for key in _PLATFORM_KIND_FACT_FIELDS):
+        updates["platform_kind"] = profile_platform.derive_platform_kind(
+            {**existing, **updates})
+
     set_clauses, values = _brand_update_parts(updates)
     set_clauses.append("updated_at = ?")
     values.append(now_iso())
@@ -1534,6 +1589,7 @@ async def approve_app_profile(
             approved_profile = await _cfg("_fetch_one")(
                 "SELECT * FROM brand_profiles WHERE id = ? AND user_id = ?", (profile_id, user_id)
             )
+            approved_profile = await _record_platform_kind(approved_profile, user_id)
             await _auto_generate_content_angles(approved_profile, user_id)
             return approved_profile
 
@@ -1552,6 +1608,7 @@ async def approve_app_profile(
     approved_profile = await _cfg("_fetch_one")(
         "SELECT * FROM brand_profiles WHERE id = ? AND user_id = ?", (profile_id, user_id)
     )
+    approved_profile = await _record_platform_kind(approved_profile, user_id)
     await _auto_generate_content_angles(approved_profile, user_id)
     return approved_profile
 
@@ -1621,6 +1678,7 @@ async def regenerate_everything(profile_id: str, user_id: str = Depends(get_curr
     updated_profile = await _cfg("_fetch_one")(
         "SELECT * FROM brand_profiles WHERE id = ? AND user_id = ?", (profile_id, user_id)
     )
+    updated_profile = await _record_platform_kind(updated_profile, user_id)
     await _auto_generate_content_angles(updated_profile, user_id)
 
     logger.info(f"Regenerated everything for App Profile {profile_id}")

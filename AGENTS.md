@@ -1406,3 +1406,20 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   frame choice and the cover text itself are unchanged,
   and the picks stand outside the saved looks — a look is
   the clip's styling, the cover is a download.
+- Desktop closing beat (Dec 1 2026, Kasra's order): a
+  fixed-camera Create render for a NON-mobile profile ends
+  at a computer, not a phone — she walks to it and sits
+  down, hands at the keyboard, in place of the phone
+  handoff, at all three prompt tiers, in the header's end
+  line, and in the single-pass fallback's ending clause;
+  each desktop form is no longer than the phone form it
+  replaces, so the fixed floors do not move. The kind comes from the
+  research extraction itself (`profile_platform.py`, pure):
+  store URLs / read store sources / mobile platforms are
+  mobile, desktop-only extracted platforms are desktop, a
+  bare website cannot tell and keeps the phone ending.
+  Research writes `platform_kind` (migration: baseline +
+  ALTER list) from those facts — it is not an editable
+  field — and profiles researched earlier heal at read
+  from their stored facts. Mobile, unknown, non-fixed and
+  every HookSnap prompt stay byte-identical.
