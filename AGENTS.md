@@ -1464,3 +1464,38 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   stands) inside generate_content_angles' standing
   one-correction loop — a title that survives the
   correction fails the generation loudly, never ships.
+- Direction section simplified (Dec 2 2026, Kasra's
+  orders): Camera setup stands on two stops — Walking
+  is removed; `CAMERA_SETUPS` drops it, so
+  `resolve_camera_setup` heals a stored walking pick
+  to handheld everywhere downstream, the project read
+  heals it the same way, and the PATCH refuses it like
+  any unstanding value (the walking strategy/prompt
+  machinery stands for legacy records). The Backdrop
+  pick's face is one on/off switch — off is the place
+  behind her ("place"), on the demo ("demo"); storage,
+  validation and the render/composite path are as the
+  demo-backdrop entry left them. The Presenter size,
+  Presenter position and Demo fit picks are removed
+  whole (Kasra's reversal: the founder cannot preview
+  what a pick would look like) — the submit freezes
+  and the composite resolves the built-in defaults
+  (medium / bottom_right / fill) regardless of any
+  stored value; the three fields follow the Tone
+  precedent — columns, PATCH surface and serializer
+  heals stay, accepted and stored, never read for the
+  composite. The in-section Generate tailored
+  templates button is removed; the wizard's sticky bar
+  carries the tailoring on the Audience & template
+  step under the same templates-generate testid (same
+  handler, payload and busy face; click-to-generate
+  stands) — superseding the Nov 28 2026 template-flow
+  entry's in-section placement. The quint's headings
+  carry no eyebrow bottom margin (`.section-quint
+  .eyebrow` in index.css), so the one space-y-2 rhythm
+  owns the title-to-toggle gap for all five groups.
+  The real-machinery composite test skips where the
+  RVM model file is absent (CI's bare checkout — the
+  model is fetched at image build, never committed),
+  its condition reading `matting.MODEL_PATH` itself.
+  HookSnap: no changes anywhere.

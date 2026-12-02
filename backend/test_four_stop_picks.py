@@ -199,9 +199,12 @@ class TestTheSetsCarryFourStops:
         # and Camera stand on their three real picks, and Voice
         # on its two (Kasra was told Voice drops to two and did
         # not object; no third stop is invented to fill a range).
+        # The Walking removal (Dec 2 2026, Kasra's order): Camera
+        # drops to its two real setups, handheld and fixed — no
+        # replacement stop is invented for walking either.
         assert ai_service.HOOK_SHAPE_PICKS == ("question", "statement", "command")
         assert ai_service.HOOK_OPENING_PICKS == ("action", "feeling", "reaction")
-        assert generation_planning.CAMERA_SETUPS == ("handheld", "walking", "fixed")
+        assert generation_planning.CAMERA_SETUPS == ("handheld", "fixed")
         assert server.VOICE_MODES == ("talking", "silent")
 
 
@@ -310,10 +313,20 @@ class TestCameraResolution:
 
     def test_explicit_picks_resolve_to_themselves(self):
         import generation_planning
-        for pick in ("handheld", "walking", "fixed"):
+        for pick in ("handheld", "fixed"):
             assert generation_planning.resolve_camera_setup(pick) == pick
             assert generation_planning.resolve_camera_setup(
                 pick, {"camera_setup": "fixed"}) == pick
+
+    def test_the_removed_walking_pick_heals_to_handheld(self):
+        # The Walking removal (Dec 2 2026, Kasra's order): the
+        # stop is gone from the pick, so a project still stored
+        # "walking" resolves to handheld — the first standing
+        # pick — the same flat heal the removed "auto" got.
+        import generation_planning
+        assert generation_planning.resolve_camera_setup("walking") == "handheld"
+        assert generation_planning.resolve_camera_setup(
+            "walking", {"camera_setup": "fixed"}) == "handheld"
 
     def test_normalize_strategy_accepts_walking_and_refuses_auto(self):
         import ai_strategy
@@ -341,14 +354,20 @@ class TestCameraResolution:
         fixed_schema = ai_strategy._two_section_schema(10, "fixed")
         assert "while walking" not in fixed_schema
 
-    def test_the_plan_prompt_carries_the_walking_rule(self, monkeypatch):
+    def test_the_plan_prompt_heals_the_removed_walking_pick(self, monkeypatch):
+        # The Walking removal (Dec 2 2026): a caller still
+        # carrying the removed pick gets the handheld plan —
+        # the heal resolves it before a word is written, so no
+        # walking rule stands in the prompt. (The walking
+        # machinery itself stands for legacy strategies, pinned
+        # by the starting-shot and schema tests above.)
         import ai_service
         calls = _stub_chat(monkeypatch, [_plan_reply() for _ in range(6)])
         _run(ai_service.generate_creative_plan(
             PROFILE_FACTS, {}, camera_setup="walking"))
         prompt = calls[0]["prompt"]
-        assert "WALKING:" in prompt
-        assert "walking steadily through" in prompt
+        assert "WALKING:" not in prompt
+        assert "SELFIE:" in prompt
 
     def test_the_plan_prompt_resolves_auto_before_writing(self, monkeypatch):
         import ai_service
@@ -475,19 +494,36 @@ class TestPickValidation:
         profile = _profile(api, "Four Stop Camera Saves")
         wizard = _run(api.create_studio_project(payload=CreateStudioProjectRequest(
             brand_profile_id=profile["id"]), user_id=ANON))
-        for value in ("walking", "fixed", "handheld"):
+        for value in ("fixed", "handheld"):
             out = _run(api.update_studio_project(
                 wizard["id"], UpdateStudioProjectRequest(camera_setup=value), ANON))
             assert out["camera_setup"] == value
         # The removed "auto" and any bogus value are refused in
         # words at the update path (Nov 28 2026) — the refusal
         # moved there from the request model's Literal, the same
-        # seat the other picks' refusals live in.
-        for value in ("auto", "orbit"):
+        # seat the other picks' refusals live in. The removed
+        # "walking" (Dec 2 2026) is refused the same way: it is
+        # a value no control offers any more.
+        for value in ("auto", "orbit", "walking"):
             with pytest.raises(HTTPException) as exc:
                 _run(api.update_studio_project(
                     wizard["id"], UpdateStudioProjectRequest(camera_setup=value), ANON))
             assert exc.value.status_code == 400
+
+    def test_a_stored_walking_pick_reads_as_handheld(self, api):
+        # The read heal (Dec 2 2026): a row stored with the
+        # removed walking pick before the removal — or written
+        # by an older client — reads as handheld, the first
+        # standing pick, the same heal the removed "auto" got.
+        from models import CreateStudioProjectRequest
+        profile = _profile(api, "Four Stop Camera Heal")
+        wizard = _run(api.create_studio_project(payload=CreateStudioProjectRequest(
+            brand_profile_id=profile["id"]), user_id=ANON))
+        _run(api._execute(
+            "UPDATE studio_projects SET camera_setup = 'walking' WHERE id = ?",
+            (wizard["id"],)))
+        out = _run(api.get_studio_project(wizard["id"], ANON))
+        assert out["camera_setup"] == "handheld"
 
 
 # --------------------------------------- submit: the legacy heal

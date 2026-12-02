@@ -1451,15 +1451,20 @@ async function main() {
     }
   });
 
-  await check("the backdrop pick stands beside Voice and saves its demo controls", async (ctx) => {
+  await check("the backdrop toggle stands beside Voice and saves the demo pick", async (ctx) => {
     // The demo backdrop (Dec 2 2026, Kasra's order): Create's Visual
-    // & audio direction carries a Backdrop slider — the place behind
-    // her (the standing default) or the demo behind her. The demo
-    // stop reveals its own controls in place: the demo picker
-    // (the app's screen recordings, picked BEFORE the render), her
-    // size, her position and the demo's fit — every one a draft
-    // edit like the voice pick beside it. A project that never
-    // touches the slider shows none of it.
+    // & audio direction carries a Backdrop toggle — off is the place
+    // behind her (the standing default, backdrop_mode "place"), on
+    // is the demo behind her ("demo"). The toggle replaced the
+    // two-stop slider the same day (Kasra's order): the storage,
+    // the render and the composite are exactly as the slider left
+    // them — only the control's face changed. On reveals the demo
+    // picker alone (the app's screen recordings, picked BEFORE the
+    // render): the presenter size, position and demo fit picks
+    // were removed the same day (Kasra's reversal — the founder
+    // cannot preview what a pick would look like, so the composite
+    // carries one built-in default), and they render nowhere. A
+    // project that never touches the toggle shows none of it.
     global.__SMOKE_PARAMS = "?project=p1";
     let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld" };
     try {
@@ -1469,6 +1474,12 @@ async function main() {
           saved = { ...saved, ...patch, strategy_is_current: false };
           return saved;
         },
+        // The save flight adopts the mark-ready response as the
+        // project (handleSaveEdits), so it must carry the saved
+        // row the way the real serializer does — the harness's
+        // default fixture carries no backdrop fields and would
+        // revert the pick on adoption.
+        markProjectReady: async () => saved,
         getAssets: async () => ({
           assets: [
             { id: "demo-clip-1", kind: "screen_recording", status: "active", label: "App tour recording", media_url: "" },
@@ -1479,17 +1490,28 @@ async function main() {
         await mount(CreateVideo, {})(ctx);
         await openStep(ctx, "Audience & template");
         const backdrop = ctx.container.querySelector('[data-testid="backdrop-mode"]');
-        if (!backdrop) throw new Error("the backdrop slider is missing from the direction section");
+        if (!backdrop) throw new Error("the backdrop toggle is missing from the direction section");
         if (backdrop.dataset.value !== "place") {
           throw new Error(`a fresh project should rest on the place behind her, got ${backdrop.dataset.value}`);
+        }
+        const toggle = ctx.container.querySelector('[data-testid="backdrop-mode-toggle"]');
+        if (!toggle) throw new Error("the backdrop control is not an on/off toggle");
+        if (toggle.getAttribute("aria-checked") === "true" || toggle.dataset.state === "checked") {
+          throw new Error("the backdrop toggle stands on while the place is picked");
         }
         if (ctx.container.querySelector('[data-testid="backdrop-demo-pick"]')) {
           throw new Error("the demo controls stand while the place is picked");
         }
-        await pickPairButton(ctx, "backdrop-mode", "demo");
-        for (const testId of ["backdrop-demo-pick", "backdrop-presenter-size", "backdrop-presenter-position", "backdrop-demo-fit"]) {
-          if (!ctx.container.querySelector(`[data-testid="${testId}"]`)) {
-            throw new Error(`the ${testId} control is missing under the demo backdrop`);
+        await clickEl(ctx, toggle);
+        if (backdrop.dataset.value !== "demo") {
+          throw new Error(`flipping the toggle on did not pick the demo, got ${backdrop.dataset.value}`);
+        }
+        if (!ctx.container.querySelector('[data-testid="backdrop-demo-pick"]')) {
+          throw new Error("the demo picker is missing under the demo backdrop");
+        }
+        for (const testId of ["backdrop-presenter-size", "backdrop-presenter-position", "backdrop-demo-fit"]) {
+          if (ctx.container.querySelector(`[data-testid="${testId}"]`)) {
+            throw new Error(`the removed ${testId} control still stands in Create`);
           }
         }
         await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-demo-pick"]'));
@@ -1504,30 +1526,22 @@ async function main() {
         if (doc.querySelector('[data-testid="backdrop-demo-picker"]')) {
           throw new Error("the demo picker stayed open after the pick");
         }
-        await pickPairButton(ctx, "backdrop-presenter-size", "large");
-        await pickPairButton(ctx, "backdrop-presenter-position", "bottom_left");
-        await pickPairButton(ctx, "backdrop-demo-fit", "phone");
         // The picks ride the page's autosave, about a second after
         // the last change — the same wait the voice pick check uses.
         await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
         if (saved.backdrop_mode !== "demo") {
-          throw new Error("picking the demo backdrop did not save backdrop_mode=demo");
+          throw new Error("flipping the backdrop toggle on did not save backdrop_mode=demo");
         }
         if (saved.backdrop_demo_asset_id !== "demo-clip-1") {
           throw new Error("picking the demo did not save its asset id");
         }
-        if (saved.backdrop_presenter_size !== "large") {
-          throw new Error("the presenter size pick did not save");
-        }
-        if (saved.backdrop_presenter_position !== "bottom_left") {
-          throw new Error("the presenter position pick did not save");
-        }
-        if (saved.backdrop_demo_fit !== "phone") {
-          throw new Error("the demo fit pick did not save");
-        }
-        await pickPairButton(ctx, "backdrop-mode", "place");
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-mode-toggle"]'));
         if (ctx.container.querySelector('[data-testid="backdrop-demo-pick"]')) {
           throw new Error("the demo controls stay after flipping back to the place");
+        }
+        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+        if (saved.backdrop_mode !== "place") {
+          throw new Error("flipping the backdrop toggle off did not save backdrop_mode=place");
         }
       });
     } finally {
@@ -1535,19 +1549,20 @@ async function main() {
     }
   });
 
-  await check("the direction section leads with the goal and ends with the Generate button", async (ctx) => {
+  await check("the direction section leads with the goal, and the sticky bar carries the Generate button", async (ctx) => {
     // Kasra's order (Nov 28 2026, approved from mock v3): the goal
     // and the direction picks feed the tailored template, so they
     // must be decided before it is generated — Create's Visual &
-    // audio direction section now reads in that decision order.
-    // The video goal stands at the section's top (its own group:
-    // the GroupLabel it already wears, the pick shown by its
-    // existing card control), the direction picks stand under it
-    // exactly as before, and the Generate tailored templates
-    // button stands last inside the section. Before this round
-    // the goal stood in its own panel above the section and the
-    // button stood inside that panel, above the container it
-    // depends on — the order that confused users.
+    // audio direction section reads in that decision order: the
+    // video goal stands at the section's top, and the five
+    // direction groups stand under it on their one row. The
+    // Generate tailored templates button stood last inside the
+    // section until Kasra ordered it out (Dec 2 2026): the
+    // wizard's sticky bar is the only way forward on this step
+    // now, and its button carries the tailoring — the same click,
+    // the same handler — under the templates-generate testid the
+    // in-section button used to carry. No Generate button renders
+    // inside the section any more.
     global.__SMOKE_PARAMS = "";
     try {
       await mount(CreateVideo, {})(ctx);
@@ -1559,34 +1574,36 @@ async function main() {
       if (!section.querySelector("#video-goal-label")) {
         throw new Error("the goal group lost its Video goal heading inside the section");
       }
-      const firstPair = section.querySelector(".section-pair");
-      if (!firstPair) throw new Error("the direction section lost its first section pair");
-      if (!(goal.compareDocumentPosition(firstPair) & Node.DOCUMENT_POSITION_FOLLOWING)) {
-        throw new Error("the goal does not lead the direction section — a direction pair stands above it");
+      const row = section.querySelector(".section-trio.section-quint");
+      if (!row) throw new Error("the direction section lost its five-group row");
+      if (!(goal.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+        throw new Error("the goal does not lead the direction section — the direction row stands above it");
       }
-      const cta = section.querySelector('[data-testid="templates-generate"]');
-      if (!cta) throw new Error("the Generate tailored templates button does not stand inside the direction section");
-      const pairs = section.querySelectorAll(".section-pair");
-      const lastPair = pairs[pairs.length - 1];
-      if (!(lastPair.compareDocumentPosition(cta) & Node.DOCUMENT_POSITION_FOLLOWING)) {
-        throw new Error("the Generate button is not last inside the direction section — a direction pair stands below it");
+      if (section.querySelector('[data-testid="templates-generate"]')) {
+        throw new Error("a Generate tailored templates button still stands inside the direction section");
+      }
+      const bar = ctx.container.querySelector('[data-testid="templates-generate"]');
+      if (!bar) throw new Error("the sticky bar does not carry the Generate tailored templates button on this step");
+      if (!(bar.textContent || "").includes("Generate tailored templates")) {
+        throw new Error("the sticky bar's button does not read Generate tailored templates");
       }
     } finally {
       global.__SMOKE_PARAMS = "";
     }
   });
 
-  await check("camera setup and voice stand side by side inside the direction section", async (ctx) => {
-    // ADR 0360 (Kasra's order, Nov 25 2026): inside Create's Visual
-    // & audio direction section — the section itself untouched, no
-    // new section or container card — the Camera setup area and the
-    // Voice area stand side by side as the reusable .section-pair,
-    // divided by a hairline with air around it on wide widths and
-    // stacked, hairline on top, on narrow ones. Location & wardrobe
-    // stood full width below the pair until ADR 0362 laid it as a
-    // second pair under the same pattern (pinned by its own check
-    // below); this check now counts both pairs and keeps the first
-    // pair's composition as 0360 settled it.
+  await check("the five direction groups stand on one row inside the direction section", async (ctx) => {
+    // The direction row (Dec 2 2026, Kasra's order): inside
+    // Create's Visual & audio direction section — the section
+    // itself untouched, no new section or container card — the
+    // five direction groups stand on one line as the reusable
+    // .section-trio.section-quint: Camera setup, Voice, Backdrop,
+    // Location and Wardrobe in that order, five equal columns
+    // divided by hairlines on wide widths and stacked on narrow
+    // ones. The groups stood as two .section-pairs before (ADRs
+    // 0360/0362); their picks, their wiring and their order are
+    // exactly as the pairs held them, and this check supersedes
+    // the pair-composition pin those ADRs carried here.
     global.__SMOKE_PARAMS = "?project=p1";
     let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld" };
     try {
@@ -1601,31 +1618,31 @@ async function main() {
         await clickEl(ctx, stepPill(ctx, "Audience & template"));
         const section = ctx.container.querySelector('[data-testid="visual-audio-direction"]');
         if (!section) throw new Error("the direction section is gone");
-        const pairs = section.querySelectorAll(".section-pair");
-        if (pairs.length !== 2) throw new Error("the direction section does not stand its two section pairs (ADRs 0360/0362)");
-        const cells = [...pairs[0].children];
-        if (cells.length !== 2) throw new Error(`the section pair holds ${cells.length} areas, not two`);
-        if (!cells[0].querySelector('[data-testid="camera-setup"]')) {
-          throw new Error("the pair's first area is not Camera setup");
-        }
-        if (!cells[1].querySelector('[data-testid="voice-mode-talking"]')) {
-          throw new Error("the pair's second area is not Voice");
-        }
-        if (pairs[0].querySelector('[data-testid="review-location-direction"]')) {
-          throw new Error("Location was pulled into the first pair — it stands in the second (ADR 0362)");
-        }
-        if (!section.querySelector('[data-testid="review-location-direction"]')) {
-          throw new Error("the direction section lost the Location pick");
-        }
+        const row = section.querySelector(".section-trio.section-quint");
+        if (!row) throw new Error("the direction section does not stand its five groups on one row");
+        const cells = [...row.children];
+        if (cells.length !== 5) throw new Error(`the direction row holds ${cells.length} groups, not five`);
+        const seats = [
+          ["camera-setup", "Camera setup"],
+          ["voice-mode-slider", "Voice"],
+          ["backdrop-mode", "Backdrop"],
+          ["review-location-direction", "Location"],
+          ["review-wardrobe", "Wardrobe"],
+        ];
+        seats.forEach(([testId, name], i) => {
+          if (!cells[i].querySelector(`[data-testid="${testId}"]`)) {
+            throw new Error(`the row's ${name} seat does not carry its pick — group ${i + 1} is wrong`);
+          }
+        });
         const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
-        const pairAt = css.indexOf(".section-pair");
-        if (pairAt < 0) throw new Error("index.css carries no .section-pair layout (ADR 0360)");
-        const pairCss = css.slice(pairAt, pairAt + 6000);
-        if (!pairCss.includes("grid-template-columns: repeat(2, minmax(0, 1fr))")) {
-          throw new Error("the section pair never stands two columns on a wide width (ADR 0360)");
+        const quintAt = css.indexOf(".section-trio.section-quint");
+        if (quintAt < 0) throw new Error("index.css carries no .section-quint layout (Dec 2 2026)");
+        const quintCss = css.slice(quintAt, quintAt + 1200);
+        if (!quintCss.includes("grid-template-columns: repeat(5, minmax(0, 1fr))")) {
+          throw new Error("the quint never stands five columns on a wide width (Dec 2 2026)");
         }
-        if (!pairCss.includes("border-left: 1px solid var(--hairline)")) {
-          throw new Error("the section pair's two areas are not divided by the hairline (ADR 0360)");
+        if (!css.includes("border-left: 1px solid var(--hairline)")) {
+          throw new Error("the direction row's groups are not divided by the hairline");
         }
       });
     } finally {
@@ -1686,13 +1703,17 @@ async function main() {
     // rule, applied within the row). The pair's own rules are not
     // the trio's: this pins the trio's stylesheet arithmetic the
     // same way ADR 0364's check pins the pair's, because jsdom
-    // lays nothing out — the declarations ARE the geometry.
+    // lays nothing out — the declarations ARE the geometry. (The
+    // read window below widened on Dec 2 2026: the quad and quint
+    // comment blocks lengthened the trio's desktop block past the
+    // old window, so the cell rule fell outside it though every
+    // declaration stands unchanged; the assertions are the same.)
     const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
     const trioAt = css.indexOf(".section-trio {");
     if (trioAt < 0) throw new Error("index.css carries no .section-trio layout (Nov 27 2026)");
     const mediaAt = css.indexOf("@media (min-width: 1024px)", trioAt);
     if (mediaAt < 0) throw new Error("the section trio has no desktop media block");
-    const trioDesktop = css.slice(mediaAt, mediaAt + 1800);
+    const trioDesktop = css.slice(mediaAt, mediaAt + 3400);
     if (!trioDesktop.includes("grid-template-columns: repeat(3, minmax(0, 1fr))")) {
       throw new Error("the trio's desktop columns are not three equal shares (Nov 27 2026)");
     }
@@ -1821,17 +1842,18 @@ async function main() {
         if (ctx.container.querySelector('[data-testid="voice-mode-talking"]').getAttribute("aria-pressed") !== "true") {
           throw new Error("the clicked voice pick does not stand picked");
         }
-        // The stop sets (Nov 28 2026): the camera slider carried
-        // four stops under the Nov 27 2026 four-stop rule until
-        // Kasra ordered the App's choice stop removed from every
-        // toggle — it now carries the three real setups in order.
-        // Voice carries TWO stops since the same order removed
-        // its App's choice (the Voiceover stop was already removed
-        // the night before) — Character talks / Character stays
-        // silent, both real, no replacement stop invented.
+        // The stop sets (Nov 28 2026; Dec 2 2026): the camera
+        // slider carried three stops once Kasra ordered the App's
+        // choice stop removed from every toggle, and two since he
+        // ordered Walking removed — Handheld selfie / Fixed
+        // camera, both real, no replacement stop invented. Voice
+        // carries TWO stops since the same App's choice order
+        // removed its third (the Voiceover stop was already
+        // removed the night before) — Character talks / Character
+        // stays silent, both real, no replacement stop invented.
         const cameraStops = [...camGroup.querySelectorAll(".pick-slider-stop")].map((b) => b.dataset.value);
-        if (cameraStops.join(",") !== "handheld,walking,fixed") {
-          throw new Error(`the camera slider carries ${cameraStops.join(",") || "no stops"}, not the three stops in order`);
+        if (cameraStops.join(",") !== "handheld,fixed") {
+          throw new Error(`the camera slider carries ${cameraStops.join(",") || "no stops"}, not the two stops in order`);
         }
         const voiceGroup = ctx.container.querySelector('[data-testid="voice-mode-slider"]');
         if (!voiceGroup) throw new Error("the voice slider is gone");
@@ -1848,14 +1870,17 @@ async function main() {
         if (camGroup.querySelector('[data-value="auto"]')) {
           throw new Error("the removed App's choice stop still stands on the camera slider");
         }
-        await pickPairButton(ctx, "camera-setup", "walking");
+        if (camGroup.querySelector('[data-value="walking"]')) {
+          throw new Error("the removed Walking stop still stands on the camera slider");
+        }
+        await pickPairButton(ctx, "camera-setup", "handheld");
         await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-mode-silent"]'));
         // The picks ride the page's autosave, about a second after
         // the last change — the same wait the direction save check
         // below uses.
         await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
-        if (saved.camera_setup !== "walking") {
-          throw new Error(`the walking pick never saved: ${JSON.stringify(saved.camera_setup)}`);
+        if (saved.camera_setup !== "handheld") {
+          throw new Error(`the handheld pick never saved: ${JSON.stringify(saved.camera_setup)}`);
         }
         if (saved.voice_mode !== "silent") {
           throw new Error(`the silent pick never saved: ${JSON.stringify(saved.voice_mode)}`);
@@ -1957,21 +1982,36 @@ async function main() {
     // four buttons standing in one line — the one problem was the
     // headings, which were not equal: Camera setup stood as a wide
     // bold title while Voice wore the small all-caps eyebrow with
-    // its icon. All four groups now wear Voice's face — the shared
+    // its icon. All groups now wear Voice's face — the shared
     // GroupLabel, same size, color and tone, an icon at the left, a
-    // unique icon each — Location and Wardrobe stand side by side
-    // as a second .section-pair mirroring the first, and every
-    // descriptive text line in the section is removed: the section
-    // subtitle, both camera lines, the voice note in both modes,
-    // and the two location & wardrobe sentences. What stands is the
-    // title, the two pairs, their headings, buttons and separators.
-    // ADR 0363: the title's Optional chip is removed too — Kasra's
-    // word was "What's the point of having that button there?" —
-    // so the word stands nowhere in the section. The shared
-    // controls' hideNote prop stays Create-only: HookSnap passes it
-    // never, so its voice note keeps its face (the HookSnap checks
-    // pin the note there; the last assertion here pins that half of
-    // the scoping — ADR 0364 reversed the labelIcon half).
+    // unique icon each — and every descriptive text line in the
+    // section is removed: the section subtitle, both camera lines,
+    // the voice note in both modes, and the two location & wardrobe
+    // sentences. What stands is the title, the groups, their
+    // headings, buttons and separators. ADR 0363: the title's
+    // Optional chip is removed too — Kasra's word was "What's the
+    // point of having that button there?" — so the word stands
+    // nowhere in the section. The five groups stood as two
+    // .section-pairs when this check was written; since Dec 2 2026
+    // they stand on the one .section-quint row (Camera setup,
+    // Voice, Backdrop, Location, Wardrobe), and the Backdrop group
+    // wears the same face. The shared controls' hideNote prop
+    // stays Create-only: HookSnap passes it never, so its voice
+    // note keeps its face (the HookSnap checks pin the note there;
+    // the last assertion here pins that half of the scoping — ADR
+    // 0364 reversed the labelIcon half).
+    // The title-to-toggle gap (Dec 2 2026, Kasra's screenshot: the
+    // gap varied, Backdrop against Voice): each group's heading is
+    // an .eyebrow carrying the shared 0.5rem bottom margin, and in
+    // the row's flex-column cells that margin STACKED on the
+    // space-y-2 gap for the groups whose heading and toggle are
+    // direct cell children (Camera setup, Backdrop), while the
+    // nested groups (Voice inside VoiceModeControl, Location and
+    // Wardrobe inside DirectionSelect) collapsed to the one gap.
+    // One scoped rule zeroes the eyebrow's own margin inside the
+    // quint, so the space-y-2 rhythm is the single gap owner for
+    // all five groups — pinned here as stylesheet arithmetic,
+    // because jsdom lays nothing out.
     global.__SMOKE_PARAMS = "?project=p1";
     let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld", voice_mode: "silent" };
     try {
@@ -1991,28 +2031,35 @@ async function main() {
         await clickEl(ctx, stepPill(ctx, "Audience & template"));
         const section = ctx.container.querySelector('[data-testid="visual-audio-direction"]');
         if (!section) throw new Error("the direction section is gone");
-        // The second pair mirrors the first: Location, then Wardrobe.
-        const pairs = section.querySelectorAll(".section-pair");
-        if (pairs.length !== 2) throw new Error("the direction section does not stand two section pairs (ADR 0362)");
-        const sceneCells = [...pairs[1].children];
-        if (sceneCells.length !== 2) throw new Error(`the scene pair holds ${sceneCells.length} areas, not two`);
-        if (!sceneCells[0].querySelector('[data-testid="review-location-direction"]')) {
-          throw new Error("the scene pair's first area is not Location");
+        // The five groups stand on the one row, in order.
+        const row = section.querySelector(".section-trio.section-quint");
+        if (!row) throw new Error("the direction section does not stand its five-group row (Dec 2 2026)");
+        const cells = [...row.children];
+        if (cells.length !== 5) throw new Error(`the direction row holds ${cells.length} groups, not five`);
+        if (!cells[3].querySelector('[data-testid="review-location-direction"]')) {
+          throw new Error("the row's fourth group is not Location");
         }
-        if (!sceneCells[1].querySelector('[data-testid="review-wardrobe"]')) {
-          throw new Error("the scene pair's second area is not Wardrobe");
+        if (!cells[4].querySelector('[data-testid="review-wardrobe"]')) {
+          throw new Error("the row's fifth group is not Wardrobe");
         }
-        // One heading face for all four groups: the shared eyebrow,
+        // One heading face for all five groups: the shared eyebrow,
         // an icon at its left — and the umbrella heading is gone.
         const headings = [...section.querySelectorAll(".eyebrow")];
         const byText = new Map(headings.map((el) => [el.textContent.trim(), el]));
-        for (const name of ["Camera setup", "Voice", "Location", "Wardrobe"]) {
+        for (const name of ["Camera setup", "Voice", "Backdrop", "Location", "Wardrobe"]) {
           const heading = byText.get(name);
           if (!heading) throw new Error(`the ${name} group does not wear the shared eyebrow heading`);
           if (!heading.querySelector("svg")) throw new Error(`the ${name} heading carries no icon`);
         }
         if (byText.has("Location & wardrobe")) {
           throw new Error("the umbrella Location & wardrobe heading still stands");
+        }
+        // One title-to-toggle gap for all five groups: the quint's
+        // eyebrows carry no bottom margin of their own, so the one
+        // space-y-2 rhythm owns the gap everywhere in the row.
+        const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
+        if (!/\.section-quint \.eyebrow\s*\{[^}]*margin-bottom:\s*0/.test(css)) {
+          throw new Error("the quint's headings still carry their own bottom margin — the title-to-toggle gap varies by group (Dec 2 2026)");
         }
         // Every descriptive line is out of the section, in the face
         // the untouched project renders.
@@ -3259,13 +3306,22 @@ async function main() {
     // the Generate tailored templates button is removed too —
     // display only; the click-to-generate behavior it described
     // is untouched (ADR 0367 records the override of the audit's
-    // keep classification for this line).
+    // keep classification for this line). Kasra's Dec 2 2026 order
+    // then removed the in-section button itself: the tailoring
+    // action moved to the wizard's sticky bar, which carries it
+    // under the same templates-generate testid (a testId on the
+    // bar's action, rendered by the bar's own button) — so the
+    // source pin flips: the bar registration stands, and no
+    // in-section button carries the testid any more.
     const createSrc2 = fs.readFileSync(path.join(SRC, "pages/CreateVideo.jsx"), "utf8");
     if (createSrc2.includes("Tailoring runs only when you click it")) {
       throw new Error("the tailoring helper line still stands under its button (ADR 0367, Kasra's order)");
     }
-    if (!createSrc2.includes('data-testid="templates-generate"')) {
-      throw new Error("the Generate tailored templates button itself is gone — only its helper line was ordered out (ADR 0367)");
+    if (!createSrc2.includes('testId: "templates-generate"')) {
+      throw new Error("the sticky bar lost the tailoring action — the Generate tailored templates trigger itself is gone (Dec 2 2026)");
+    }
+    if (createSrc2.includes('data-testid="templates-generate"')) {
+      throw new Error("an in-section Generate tailored templates button still stands — the sticky bar carries tailoring alone (Dec 2 2026)");
     }
     global.__SMOKE_PARAMS = "?project=p1";
     try {
@@ -4983,19 +5039,19 @@ async function main() {
         // ADR 0330: the camera setup and the direction fields are
         // pairs of black buttons — no dropdown stands among them.
         // The camera setup is the unified slider now; it stood
-        // four stops under the four-stop rule (Nov 27 2026) and
-        // stands three since the App's choice removal (Nov 28
-        // 2026); the direction fields stand their first four
-        // picks since the same rule reached them (later Nov 27
-        // 2026) — this fixture offers only two of each, so both
-        // stand here.
+        // four stops under the four-stop rule (Nov 27 2026), three
+        // since the App's choice removal (Nov 28 2026), and two
+        // since the Walking removal (Dec 2 2026); the direction
+        // fields stand their first four picks since the same rule
+        // reached them (later Nov 27 2026) — this fixture offers
+        // only two of each, so both stand here.
         for (const id of ["camera-setup", "review-location-direction", "review-wardrobe"]) {
           const control = ctx.container.querySelector(`[data-testid="${id}"]`);
           if (!control) throw new Error(`the ${id} pair is missing`);
           if (control.getAttribute("aria-haspopup") === "listbox" || control.querySelector("select")) {
             throw new Error(`${id} still renders as a dropdown`);
           }
-          const expected = id === "camera-setup" ? 3 : 2;
+          const expected = 2;
           if (control.querySelectorAll("button").length !== expected) {
             throw new Error(`${id} does not stand ${expected} options side by side`);
           }

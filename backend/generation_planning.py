@@ -1149,24 +1149,29 @@ WALKING_STARTING_SHOT_SILENT = (
 
 # The camera pick's stops (Nov 27 2026: four, including an "auto"
 # App's choice; Nov 28 2026, Kasra's App's choice removal: three —
-# the standing real picks alone). A pick is never a setup a prompt
-# may carry until resolve_camera_setup has turned it into a
-# concrete setup.
-CAMERA_SETUPS = ("handheld", "walking", "fixed")
+# the standing real picks alone; Dec 2 2026, Kasra's Walking
+# removal: two — handheld selfie and fixed camera). A pick is
+# never a setup a prompt may carry until resolve_camera_setup has
+# turned it into a concrete setup.
+CAMERA_SETUPS = ("handheld", "fixed")
 
 
 def resolve_camera_setup(pick, angle=None) -> str:
     """Resolve a stored camera pick to the concrete setup a prompt carries.
 
     A standing pick resolves to itself. Anything else — unset,
-    unknown, or the removed "auto" — heals to handheld, the first
-    standing pick. While the App's choice stop stood, "auto"
-    resolved per angle (the angle's own camera direction won);
-    that delegation died with the stop, so the angle no longer
-    steers a healed pick — the `angle` parameter stands for the
-    callers that still pass it and is deliberately unread. Fixed
-    stays exactly what it was — the indoor-only chain keys off
-    the resolved value, unchanged.
+    unknown, or a removed stop ("auto", and "walking" since
+    Dec 2 2026) — heals to handheld, the first standing pick.
+    While the App's choice stop stood, "auto" resolved per
+    angle (the angle's own camera direction won); that
+    delegation died with the stop, so the angle no longer
+    steers a healed pick — the `angle` parameter stands for
+    the callers that still pass it and is deliberately unread.
+    The walking machinery below (the starting shot, the camera
+    move) stands for legacy strategies that still carry the
+    setup in their own record; no pick resolves to it any more.
+    Fixed stays exactly what it was — the indoor-only chain
+    keys off the resolved value, unchanged.
     """
     value = str(pick or "").strip().lower()
     if value in CAMERA_SETUPS:

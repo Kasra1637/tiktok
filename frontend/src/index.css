@@ -932,6 +932,20 @@ body {
     margin-bottom: 0;
 }
 
+/* Create's direction row (Dec 2 2026, Kasra's order): the five
+   groups' headings carry no bottom margin of their own inside the
+   quint. The eyebrow's shared 0.5rem margin stacked on each
+   group's space-y-2 gap in the row's flex-column cells for the
+   groups whose heading and toggle are direct cell children
+   (Camera setup, Backdrop), while the nested groups (Voice,
+   Location, Wardrobe) collapsed to the one gap — so the
+   title-to-toggle gap varied by group. Zeroing the margin here
+   makes the space-y-2 rhythm the single gap owner for all five;
+   the eyebrow's margin stands everywhere outside the quint. */
+.section-quint .eyebrow {
+    margin-bottom: 0;
+}
+
 /* Clickable chrome is never editable: clicking a nav label, page title,
    section heading, group label or button must not drop a blinking text
    caret or start a selection there. Real copy — hook lines, scripts,

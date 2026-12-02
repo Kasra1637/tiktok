@@ -36,6 +36,7 @@ BACKEND_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(BACKEND_DIR))
 
 import generation_planning as gp
+import matting
 import overlays
 import template_library
 
@@ -45,6 +46,21 @@ FFMPEG = shutil.which("ffmpeg")
 FFPROBE = shutil.which("ffprobe")
 needs_ffmpeg = pytest.mark.skipif(
     not (FFMPEG and FFPROBE), reason="ffmpeg/ffprobe not on PATH"
+)
+# The real-machinery composite test needs the RVM model file
+# itself. The model is never committed (15MB, gitignored by
+# design — the Dockerfile fetches and checksum-verifies it at
+# image build), so a bare checkout — CI included — has no file
+# to run against, and that one test skips there instead of
+# failing (the CI-red test on 93048427 and 0634050a: 2,685 of
+# 2,686 passed, this the only failure). The condition reads
+# the production module's own MODEL_PATH — never a second
+# hard-coded path — so the skip can never drift from the file
+# the app loads; the pin inside TestCompositeEndToEnd holds
+# that. Where the model IS present the test runs in full.
+needs_matting_model = pytest.mark.skipif(
+    not matting.MODEL_PATH.exists(),
+    reason="the RVM matting model is not present in this checkout",
 )
 
 
@@ -494,7 +510,7 @@ def _mock_submit(api, monkeypatch):
 
 
 class TestSubmitBackdrop:
-    def test_a_demo_submit_freezes_the_picks_and_prompts_magenta(
+    def test_a_demo_submit_freezes_the_pick_and_prompts_magenta(
             self, api, monkeypatch):
         from models import StudioGenerationRequest, UpdateStudioProjectRequest
         calls = _mock_submit(api, monkeypatch)
@@ -517,9 +533,15 @@ class TestSubmitBackdrop:
             (project["id"],)))
         assert row["backdrop_mode"] == "demo"
         assert row["backdrop_demo_asset_id"] == "demo-asset-1"
-        assert row["backdrop_presenter_size"] == "small"
-        assert row["backdrop_presenter_position"] == "bottom_left"
-        assert row["backdrop_demo_fit"] == "phone"
+        # The size/position/fit picks were removed (Dec 2 2026,
+        # Kasra's reversal): the stored values above are accepted
+        # and stored on the project, but the render freezes the
+        # built-in defaults — a stored Large never reaches a
+        # composite, because the founder cannot preview what a
+        # pick would look like.
+        assert row["backdrop_presenter_size"] == "medium"
+        assert row["backdrop_presenter_position"] == "bottom_right"
+        assert row["backdrop_demo_fit"] == "fill"
 
     def test_a_demo_submit_with_no_demo_refuses_before_spend(
             self, api, monkeypatch):
@@ -660,9 +682,14 @@ class TestPersistBackdrop:
         assert uploads == ["marked-ok"]
         assert len(calls["composite"]) == 1
         call = calls["composite"][0]
-        assert call["size"] == "large"
-        assert call["position"] == "bottom_left"
-        assert call["fit"] == "phone"
+        # The row above carries the pre-removal picks (large /
+        # bottom_left / phone, frozen before Dec 2 2026): the
+        # composite resolves the built-in defaults regardless of
+        # any stored value, because the picks are gone and the
+        # founder cannot preview what they would look like.
+        assert call["size"] == "medium"
+        assert call["position"] == "bottom_right"
+        assert call["fit"] == "fill"
         # The composite output IS the canvas: no rescale follows it.
         assert calls["rescale"] == []
 
@@ -861,6 +888,24 @@ class TestMagentaProbe:
 
 @needs_ffmpeg
 class TestCompositeEndToEnd:
+    def test_the_model_skip_reads_the_production_model_path(self):
+        # The drift pin for the skip below: the real-machinery
+        # test's skip condition must be the existence of the
+        # production module's own model path (matting.MODEL_PATH,
+        # the file _get_session loads) — if the skip ever read a
+        # second, hard-coded path, the two could drift apart and
+        # the test would run (and fail) where the app itself has
+        # no model, or skip where it has one.
+        marks = getattr(
+            TestCompositeEndToEnd.test_the_composite_runs_on_real_machinery,
+            "pytestmark", [])
+        skipif = [mark for mark in marks if mark.name == "skipif"]
+        assert skipif, "the real-machinery test carries no model skip"
+        assert skipif[0].args[0] == (not matting.MODEL_PATH.exists())
+        assert matting.MODEL_PATH.name == "rvm_mobilenetv3_fp32.onnx"
+        assert matting.MODEL_PATH.parent.name == "models"
+
+    @needs_matting_model
     def test_the_composite_runs_on_real_machinery(self, tmp_path):
         """The real RVM matte + composite over synthetic clips: the
         presenter is a moving test pattern (no person — the matte

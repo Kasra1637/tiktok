@@ -15,6 +15,7 @@ import { useWizardAngleStep } from "../hooks/useWizardAngleStep";
 import { useWizardDirections } from "./useWizardDirections";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "../components/ui/button";
+import { Switch } from "../components/ui/switch";
 import { CONTROL_CLASS } from "../components/formControls";
 import { AppSelect } from "../components/AppSelect";
 import { Textarea } from "../components/ui/textarea";
@@ -1817,11 +1818,13 @@ export default function CreateVideo() {
         ? {
             label: "Tailoring your template", busy: true, disabled: true,
             etaSeconds: BUSY_ETA_SECONDS.templates,
+            testId: "templates-generate",
           }
         : {
             label: "Generate tailored templates",
             onClick: () => runTailoring(false),
             etaSeconds: BUSY_ETA_SECONDS.templates,
+            testId: "templates-generate",
           };
     }
   } else if (STEPS[step].key === "review") {
@@ -2188,18 +2191,20 @@ export default function CreateVideo() {
                 2026, approved from a mock): the goal and the
                 direction picks feed the tailored template, so they
                 are decided before it is generated — the section
-                opens with the goal, stands the direction picks
-                under it, and the Generate tailored templates button
-                stands last inside it. Placement only: the picks,
-                their wiring and the template payload are exactly as
-                before, and direction is still chosen before the
-                plan exists, so the plan is written already
-                respecting it. The goal stays downstream of the
-                angle: before an angle exists the picker renders
-                just its waits marker and the goal block stays
-                hidden, rather than wrapping an empty marker in a
-                panel (the stray empty box the old standalone goal
-                panel once made). */}
+                opens with the goal and stands the direction picks
+                under it. The Generate tailored templates button
+                stood last inside the section until Kasra ordered
+                it out (Dec 2 2026); the wizard's sticky bar
+                carries the tailoring click on this step now.
+                Placement only: the picks, their wiring and the
+                template payload are exactly as before, and
+                direction is still chosen before the plan exists,
+                so the plan is written already respecting it. The
+                goal stays downstream of the angle: before an angle
+                exists the picker renders just its waits marker and
+                the goal block stays hidden, rather than wrapping
+                an empty marker in a panel (the stray empty box the
+                old standalone goal panel once made). */}
             <Disclosure
               testId="visual-audio-direction"
               detailsClassName="group inset-panel space-y-3"
@@ -2265,16 +2270,18 @@ export default function CreateVideo() {
                 <GroupLabel icon={Camera}>Camera setup</GroupLabel>
                 {/* The unified slider (Kasra's order, Nov 27 2026):
                     the setups are the slider's stops — handheld
-                    selfie, walking selfie, fixed camera. A fourth
-                    stop, the app's choice (resolved per angle at
-                    generation), stood first until Kasra ordered
-                    the App's choice stop removed from every toggle
-                    (Nov 28 2026); a project still stored with it
-                    reads as handheld, its old fallback. The knob
-                    rests on the setup that will render while no
-                    pick stands (the same unpicked face the voice
-                    slider keeps), a tap or drag earning the pick
-                    through the same draft edit the buttons used. */}
+                    selfie, fixed camera. A fourth stop, the app's
+                    choice (resolved per angle at generation), stood
+                    first until Kasra ordered the App's choice stop
+                    removed from every toggle (Nov 28 2026), and a
+                    third, Walking, stood between them until he
+                    ordered it removed too (Dec 2 2026); a project
+                    still stored with either reads as handheld, its
+                    old fallback. The knob rests on the setup that
+                    will render while no pick stands (the same
+                    unpicked face the voice slider keeps), a tap or
+                    drag earning the pick through the same draft
+                    edit the buttons used. */}
                 <div
                   data-testid="camera-setup"
                   data-value={editValue("camera_setup", "handheld")}
@@ -2282,7 +2289,6 @@ export default function CreateVideo() {
                   <PickSlider
                     options={[
                       { value: "handheld", label: "Handheld selfie" },
-                      { value: "walking", label: "Walking" },
                       { value: "fixed", label: "Fixed camera" },
                     ]}
                     current={editPick("camera_setup", "handheld")}
@@ -2325,36 +2331,44 @@ export default function CreateVideo() {
                   behind her. It stands beside the Voice pick, in the
                   direction row, because it is a render-time
                   pick like the voice: the plan's words never move,
-                  and it saves through the same draft edit. With the
-                  demo picked, its controls stand under the row at
-                  the section's full width — which
+                  and it saves through the same draft edit. Its face
+                  is one on/off toggle (Kasra's order, later the same
+                  day — it stood as a two-stop slider first): off is
+                  the place behind her, on is the demo behind her,
+                  and the pick's name beside the switch says which
+                  stands. With the demo on, the demo picker stands
+                  under the row at the section's full width — which
                   demo (picked BEFORE the render, from this app's
-                  screen recordings), her size, her position, and
-                  the demo's fit — because the render is made against
-                  a flat magenta screen and the demo is composited
-                  behind her when it lands. Wardrobe options are read
-                  under the pick too: magenta-family outfits leave
-                  the list while the demo stands. */}
+                  screen recordings) — because the render is made
+                  against a flat magenta screen and the demo is
+                  composited behind her when it lands. Her size, her
+                  position and the demo's fit stood as picks beside
+                  the picker until Kasra removed them the same day:
+                  the founder cannot preview what a pick would look
+                  like, so the composite carries one built-in
+                  default. Wardrobe options are read under the pick
+                  too: magenta-family outfits leave the list while
+                  the demo stands. */}
               <div className="space-y-2">
                 <GroupLabel icon={Layers}>Backdrop</GroupLabel>
                 <div
                   data-testid="backdrop-mode"
                   data-value={editValue("backdrop_mode", "place")}
                 >
-                  <PickSlider
-                    options={[
-                      { value: "place", label: "The place behind her" },
-                      { value: "demo", label: "The demo behind her" },
-                    ]}
-                    current={editPick("backdrop_mode", "place")}
-                    restValue={editValue("backdrop_mode", "place")}
-                    onChange={(value) => {
-                      dispatchDraft({ type: "edit-field", field: "backdrop_mode", value, omitDefault: true, fallback: "place" });
-                    }}
-                    disabled={busy}
-                    testId="backdrop-mode"
-                    ariaLabel="Backdrop"
-                  />
+                  <div className="flex items-center gap-2">
+                    <Switch
+                      data-testid="backdrop-mode-toggle"
+                      checked={editValue("backdrop_mode", "place") === "demo"}
+                      onCheckedChange={(next) => {
+                        dispatchDraft({ type: "edit-field", field: "backdrop_mode", value: next ? "demo" : "place", omitDefault: true, fallback: "place" });
+                      }}
+                      disabled={busy}
+                      aria-label="Demo behind her"
+                    />
+                    <span className="text-sm">
+                      {editValue("backdrop_mode", "place") === "demo" ? "The demo behind her" : "The place behind her"}
+                    </span>
+                  </div>
                 </div>
               </div>
               {/* Location and Wardrobe close the row as its
@@ -2417,13 +2431,16 @@ export default function CreateVideo() {
                 )}
               </div>
               </div>
-              {/* The demo's controls keep the section's full
-                  width under the row: they stood at full width
+              {/* The demo picker keeps the section's full
+                  width under the row: it stood at full width
                   under the Backdrop pick while the pick sat in
                   its own block, and the one-row layout does not
-                  squeeze them into the pick's column — the same
-                  controls, the same wiring, the block's own top
-                  hairline against the row above it. */}
+                  squeeze it into the pick's column — the same
+                  picker, the same wiring, the block's own top
+                  hairline against the row above it. The size,
+                  position and fit picks that stood beside it
+                  are removed (Dec 2 2026, Kasra's reversal):
+                  the composite carries one built-in default. */}
               {editValue("backdrop_mode", "place") === "demo" && (
                 <div className="space-y-3 border-t border-[color:var(--hairline)] pt-3">
                   <div className="space-y-2">
@@ -2440,76 +2457,6 @@ export default function CreateVideo() {
                         ? (backdropDemoLabel || "Demo picked — tap to change")
                         : "Pick the demo clip"}
                     </Button>
-                  </div>
-                  <div className="section-pair">
-                    <div className="space-y-2">
-                      <GroupLabel>Presenter size</GroupLabel>
-                      <div
-                        data-testid="backdrop-presenter-size"
-                        data-value={editValue("backdrop_presenter_size", "medium")}
-                      >
-                        <PickSlider
-                          options={[
-                            { value: "small", label: "Small" },
-                            { value: "medium", label: "Medium" },
-                            { value: "large", label: "Large" },
-                          ]}
-                          current={editPick("backdrop_presenter_size", "medium")}
-                          restValue={editValue("backdrop_presenter_size", "medium")}
-                          onChange={(value) => {
-                            dispatchDraft({ type: "edit-field", field: "backdrop_presenter_size", value, omitDefault: true, fallback: "medium" });
-                          }}
-                          disabled={busy}
-                          testId="backdrop-presenter-size"
-                          ariaLabel="Presenter size"
-                        />
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <GroupLabel>Presenter position</GroupLabel>
-                      <div
-                        data-testid="backdrop-presenter-position"
-                        data-value={editValue("backdrop_presenter_position", "bottom_right")}
-                      >
-                        <PickSlider
-                          options={[
-                            { value: "bottom_right", label: "Bottom right" },
-                            { value: "bottom_left", label: "Bottom left" },
-                            { value: "full_height_right", label: "Full height right" },
-                          ]}
-                          current={editPick("backdrop_presenter_position", "bottom_right")}
-                          restValue={editValue("backdrop_presenter_position", "bottom_right")}
-                          onChange={(value) => {
-                            dispatchDraft({ type: "edit-field", field: "backdrop_presenter_position", value, omitDefault: true, fallback: "bottom_right" });
-                          }}
-                          disabled={busy}
-                          testId="backdrop-presenter-position"
-                          ariaLabel="Presenter position"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <GroupLabel>Demo fit</GroupLabel>
-                    <div
-                      data-testid="backdrop-demo-fit"
-                      data-value={editValue("backdrop_demo_fit", "fill")}
-                    >
-                      <PickSlider
-                        options={[
-                          { value: "fill", label: "Fill the frame" },
-                          { value: "phone", label: "Phone frame behind her" },
-                        ]}
-                        current={editPick("backdrop_demo_fit", "fill")}
-                        restValue={editValue("backdrop_demo_fit", "fill")}
-                        onChange={(value) => {
-                          dispatchDraft({ type: "edit-field", field: "backdrop_demo_fit", value, omitDefault: true, fallback: "fill" });
-                        }}
-                        disabled={busy}
-                        testId="backdrop-demo-fit"
-                        ariaLabel="Demo fit"
-                      />
-                    </div>
                   </div>
                   <BackdropDemoPicker
                     open={backdropPickerOpen}
@@ -2535,36 +2482,17 @@ export default function CreateVideo() {
                   the draft's saved direction — so nothing about the
                   save, the plan or the render changes with it gone. */}
               {/* Nothing starts on the goal pick — no powered generation and
-                  no ranked read: every template request waits for this click
+                  no ranked read: every template request waits for a click
                   (ADR 0098). One reflexive tap on a neighbouring goal must
-                  cost exactly nothing. The button carries the work: idle it
-                  says Generate, processing it says Tailoring your template with
-                  a looping sweep — no helper line below while it runs. It
-                  stands last inside this section (Kasra's order, Nov 28
-                  2026): the goal and the direction picks above it are
-                  what it generates from, so it is clicked only after
-                  they are set. */}
-              {angle && objective && profileId && !(recommendationsVisible && visibleRecommendations.length > 0) && (
-                <div className="space-y-2">
-                  <Button
-                    variant="accent"
-                    className="w-full gap-1.5"
-                    onClick={() => runTailoring(false)}
-                    disabled={tailoring}
-                    busy={tailoring}
-                    etaSeconds={BUSY_ETA_SECONDS.templates}
-                    data-testid="templates-generate"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" /> {tailoring ? "Tailoring your template" : "Generate tailored templates"}
-                  </Button>
-                  {/* The helper line that stood under this button,
-                      saying tailoring runs only on its click, is
-                      removed on Kasra's explicit order (ADR 0367) —
-                      display only: tailoring still runs solely from
-                      this click, and switching goals still never
-                      starts it. */}
-                </div>
-              )}
+                  cost exactly nothing. The click is the wizard's sticky
+                  bar button now (Kasra's order, Dec 2 2026): the large
+                  Generate tailored templates button that stood last
+                  inside this section is removed, and the bar carries
+                  the tailoring on this step under the same testid —
+                  the same runTailoring call, the same busy face
+                  (Tailoring your template, with its looping sweep),
+                  so tailoring still runs solely from that click, and
+                  switching goals still never starts it. */}
             </Disclosure>
 
             {/* Angle, goal, template and photo share one step now: the angle
@@ -2576,10 +2504,11 @@ export default function CreateVideo() {
                 Pick a goal above — tailored templates are one click away.
               </p>
             )}
-            {/* The flight owns the screen: the button above is the only
-                narrator while tailoring runs (its looping sweep carries the
-                wait), and the cards wait for it to settle — a half-set is not
-                a ranked set. No count line, no second spinner. */}
+            {/* The flight owns the screen: the sticky bar's button is the
+                only narrator while tailoring runs (its looping sweep
+                carries the wait), and the cards wait for it to settle — a
+                half-set is not a ranked set. No count line, no second
+                spinner. */}
             {tailorError && !tailoring && (
               <p className="text-sm text-muted-foreground">{tailorError}</p>
             )}

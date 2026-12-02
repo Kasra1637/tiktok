@@ -298,10 +298,11 @@ def _public_project(row: dict, brand_name: str = "") -> dict:
     # a missing kind through to a reader that branches on it.
     out["kind"] = out.get("kind") or "video"
     out["camera_setup"] = out.get("camera_setup") or "handheld"
-    # The camera heal (Nov 28 2026): a row still stored with the
-    # removed "auto" App's choice reads as handheld — auto's own
-    # fallback, and the first standing pick.
-    if out["camera_setup"] == "auto":
+    # The camera heals (Nov 28 2026; Dec 2 2026): a row still
+    # stored with a removed stop — the "auto" App's choice, or
+    # "walking" since Kasra removed it — reads as handheld, the
+    # removed stops' own fallback and the first standing pick.
+    if out["camera_setup"] in ("auto", "walking"):
         out["camera_setup"] = "handheld"
     # The presenter voice pick (ADR 0246): a row from before migration
     # step 10 has no value at all, and it talks — say so rather than
@@ -1650,13 +1651,13 @@ async def update_studio_project(
             # The camera pick is a closed set like the voice pick
             # above (validated here since Nov 28 2026, where the
             # request model's Literal used to refuse it): handheld
-            # selfie, walking, or fixed camera. Anything else — the
-            # removed "auto" included — is refused in words.
+            # selfie or fixed camera. Anything else — the removed
+            # "auto" and "walking" included — is refused in words.
             value = (value or "").strip().lower()
-            if value not in ("handheld", "walking", "fixed"):
+            if value not in ("handheld", "fixed"):
                 raise HTTPException(
                     status_code=400,
-                    detail="Camera setup is handheld selfie, walking, or fixed camera.",
+                    detail="Camera setup is handheld selfie, or fixed camera.",
                 )
         elif key == "hook_seconds":
             # Where the middle begins. Directorial, not a render length: the whole

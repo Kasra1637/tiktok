@@ -367,6 +367,12 @@ STUDIO_EDITABLE_FIELDS = STUDIO_TEXT_FIELDS + (
     # NOT studio text fields, like voice_mode above them: the picks
     # steer the next render only and never move the words already
     # written; each is a closed set validated in the update path.
+    # The size, position and fit picks were removed the same day
+    # (Kasra's reversal: the founder cannot preview what a pick
+    # would look like, so the composite carries one built-in
+    # default) — like the tone column above, the three fields
+    # stay accepted and stored here, and nothing reads them: the
+    # submit and the composite resolve the defaults instead.
     "backdrop_mode",
     "backdrop_demo_asset_id",
     "backdrop_presenter_size",
@@ -394,10 +400,10 @@ class CreateStudioProjectRequest(BaseModel):
     # story rows anymore, but existing rows keep the marker and History
     # reads it to show their saved story kits.
     kind: Literal["video", "story"] = "video"
-    # The camera pick's standing stops (the "auto" App's choice was
-    # removed Nov 28 2026): a fresh project rests on the first real
-    # pick, handheld.
-    camera_setup: Literal["handheld", "walking", "fixed"] = "handheld"
+    # The camera pick's standing stops (the "auto" App's choice
+    # was removed Nov 28 2026, "walking" on Dec 2 2026): a fresh
+    # project rests on the first real pick, handheld.
+    camera_setup: Literal["handheld", "fixed"] = "handheld"
     content_angle_id: Optional[str] = ""
     template_id: Optional[str] = ""
     objective: Optional[str] = ""

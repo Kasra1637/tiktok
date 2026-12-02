@@ -1549,34 +1549,31 @@ async def _submit_generation(
     if silent:
         generate_audio = False
     # The demo backdrop picks (Dec 2 2026, Kasra's order): resolved
-    # here like the voice pick — closed sets, healed to the standing
-    # defaults — because the render, the prompt and the persist step
-    # must all read the picks this render actually carries. The
-    # default is the place behind her: nothing below changes unless
-    # the demo pick stands. HookSnap never carries the demo backdrop
-    # (Kasra's order: Create only), so a hook_cta row resolves to
-    # the place whatever it has stored. A demo pick with no demo
-    # clip refuses HERE, before anything bills — the client blocks
-    # the same state with the same words, and this is the backstop
-    # for a caller that forgot the pick (a retry, an older client).
+    # here like the voice pick — the mode and the demo asset heal
+    # from the project — because the render, the prompt and the
+    # persist step must all read the pick this render actually
+    # carries. The default is the place behind her: nothing below
+    # changes unless the demo pick stands. HookSnap never carries
+    # the demo backdrop (Kasra's order: Create only), so a hook_cta
+    # row resolves to the place whatever it has stored. A demo
+    # pick with no demo clip refuses HERE, before anything bills —
+    # the client blocks the same state with the same words, and
+    # this is the backstop for a caller that forgot the pick (a
+    # retry, an older client). The size, position and fit picks
+    # were removed later the same day (Kasra's reversal: the
+    # founder cannot preview what a pick would look like), so the
+    # three freeze as the built-in defaults the composite also
+    # resolves — the stored values are accepted and stored on the
+    # project, and never read here.
     backdrop_mode = str(project.get("backdrop_mode") or "").strip().lower()
     if backdrop_mode not in ("place", "demo"):
         backdrop_mode = "place"
     if (project.get("surface") or "") == "hook_cta":
         backdrop_mode = "place"
     backdrop_demo_asset_id = str(project.get("backdrop_demo_asset_id") or "").strip()
-    backdrop_presenter_size = str(
-        project.get("backdrop_presenter_size") or "").strip().lower()
-    if backdrop_presenter_size not in ("small", "medium", "large"):
-        backdrop_presenter_size = "medium"
-    backdrop_presenter_position = str(
-        project.get("backdrop_presenter_position") or "").strip().lower()
-    if backdrop_presenter_position not in (
-            "bottom_right", "bottom_left", "full_height_right"):
-        backdrop_presenter_position = "bottom_right"
-    backdrop_demo_fit = str(project.get("backdrop_demo_fit") or "").strip().lower()
-    if backdrop_demo_fit not in ("fill", "phone"):
-        backdrop_demo_fit = "fill"
+    backdrop_presenter_size = BACKDROP_DEFAULT_SIZE
+    backdrop_presenter_position = BACKDROP_DEFAULT_POSITION
+    backdrop_demo_fit = BACKDROP_DEFAULT_FIT
     if backdrop_mode == "demo" and not backdrop_demo_asset_id:
         raise HTTPException(
             status_code=409,
@@ -2868,6 +2865,17 @@ _DELIVERY_REFUSALS = (
     overlays.CUTOUT_GATE_ERROR,
 )
 
+# The demo backdrop's built-in presentation (Dec 2 2026, Kasra's
+# reversal): the presenter size, position and demo fit picks were
+# removed — the founder cannot preview what a pick would look
+# like — so every composite carries these, the values the picks
+# healed to. The submit freezes them onto the generation row and
+# the composite resolves them again regardless of any value a
+# row stored before the removal.
+BACKDROP_DEFAULT_SIZE = "medium"
+BACKDROP_DEFAULT_POSITION = "bottom_right"
+BACKDROP_DEFAULT_FIT = "fill"
+
 
 async def _composite_demo_backdrop(row: dict, user_id: str, local_path) -> tuple:
     """Run the demo-backdrop composite for one marked generation row.
@@ -2875,10 +2883,13 @@ async def _composite_demo_backdrop(row: dict, user_id: str, local_path) -> tuple
     Returns (path_or_None, refusal_or_None). The demo asset resolves
     from the row's FROZEN pick — never the project's current state,
     which the founder may have changed since the render — and its
-    file is restored the way every asset read restores it. Every
-    failure is one of the named refusals above: the specific cause
-    is logged, the founder gets the plain line, and nothing is
-    delivered.
+    file is restored the way every asset read restores it. The
+    presentation (size, position, fit) resolves to the built-in
+    defaults above, never the row's stored values: the picks are
+    gone (Dec 2 2026), so a row frozen before the removal
+    composites exactly like a new one. Every failure is one of
+    the named refusals above: the specific cause is logged, the
+    founder gets the plain line, and nothing is delivered.
     """
     asset_id = str(row.get("backdrop_demo_asset_id") or "").strip()
     if not asset_id:
@@ -2898,9 +2909,9 @@ async def _composite_demo_backdrop(row: dict, user_id: str, local_path) -> tuple
         return None, _BACKDROP_DEMO_MISSING_ERROR
     composited, warnings, stats = await overlays.composite_over_demo(
         Path(local_path), Path(str(restored)),
-        size=str(row.get("backdrop_presenter_size") or "medium"),
-        position=str(row.get("backdrop_presenter_position") or "bottom_right"),
-        fit=str(row.get("backdrop_demo_fit") or "fill"),
+        size=BACKDROP_DEFAULT_SIZE,
+        position=BACKDROP_DEFAULT_POSITION,
+        fit=BACKDROP_DEFAULT_FIT,
     )
     if not composited:
         logger.warning(
