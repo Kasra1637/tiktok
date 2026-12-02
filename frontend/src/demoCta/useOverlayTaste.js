@@ -83,6 +83,16 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
   // feeds all three painters, so the picker lives once (Opening text) and the
   // story inherits it through the hook painter it already reuses.
   const [textStyle, setTextStyle] = useState(() => prefTextStyle(overlayScope, "textStyle", DEFAULTS.textStyle));
+  // The downloaded cover's own look (Kasra's order, Dec 1 2026): the cover
+  // download used to paint its words with whatever the hook overlay stood
+  // on — automatic, with no say of its own. These three states are the
+  // cover's standing picks, read by the cover build alone; the video's
+  // on-screen overlays never read them. Until a cover pick is stored, each
+  // one starts from the hook's standing value, so an untouched project
+  // downloads the identical cover it did before the picks existed.
+  const [coverFont, setCoverFont] = useState(() => prefFont(overlayScope, "coverFont", captionFont));
+  const [coverAccent, setCoverAccent] = useState(() => prefFor(overlayScope, "coverAccent", overlayAccent));
+  const [coverScale, setCoverScale] = useState(() => prefScale(overlayScope, "coverScale", captionScale));
   const [ctaVariants, setCtaVariants] = useState(() => prefVariants(overlayScope, "ctaVariants", CTA_COPY_VARIANTS));
   const [activeCtaVariant, setActiveCtaVariant] = useState(0);
   const [customLookPresets, setCustomLookPresets] = useState(() => prefLookPresets(overlayScope));
@@ -113,6 +123,9 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
         captionScale,
         ctaScale,
         textStyle,
+        coverFont,
+        coverAccent,
+        coverScale,
         ctaVariants,
         lookPresets: customLookPresets,
       };
@@ -125,7 +138,7 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
     } catch {
       // Nothing to do: persistence is a convenience, not the feature.
     }
-  }, [overlayAccent, captionFont, ctaFont, captionAnim, ctaAnim, captionScale, ctaScale, textStyle, ctaVariants, customLookPresets, overlayScope]);
+  }, [overlayAccent, captionFont, ctaFont, captionAnim, ctaAnim, captionScale, ctaScale, textStyle, coverFont, coverAccent, coverScale, ctaVariants, customLookPresets, overlayScope]);
 
   const surpriseCtaVariant = () => {
     if (ctaVariants.length === 0) return;
@@ -207,6 +220,9 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
     captionScale, setCaptionScale,
     ctaScale, setCtaScale,
     textStyle, setTextStyle,
+    coverFont, setCoverFont,
+    coverAccent, setCoverAccent,
+    coverScale, setCoverScale,
     ctaVariants, activeCtaVariant,
     updateCtaHeadline, surpriseCtaVariant,
     customLookPresets,

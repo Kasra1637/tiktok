@@ -775,6 +775,9 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     captionScale, setCaptionScale,
     ctaScale, setCtaScale,
     textStyle, setTextStyle,
+    coverFont, setCoverFont,
+    coverAccent, setCoverAccent,
+    coverScale, setCoverScale,
     updateCtaHeadline, surpriseCtaVariant,
     customLookPresets,
     allLookPresets,
@@ -1598,6 +1601,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     storyEnabled, storyText, storyTiming, storyOffsetY,
     ctaEnabled, ctaHeadline, ctaHandle, ctaDuration, ctaOffsetX, ctaOffsetY, ctaTimingMode,
     overlayAccent, captionFont, ctaFont, captionAnim, ctaAnim, captionScale, ctaScale, textStyle,
+    coverFont, coverAccent, coverScale,
     appendMode, appendBg, appendAnim, appendEnv, appendOverlays, transition, baseMuted, appendMuted,
     appendVideoFit, appendVideoScale, appendVideoOffsetX, appendVideoOffsetY,
     appendScale, appendHandZoom, appendHandPanX, appendHandPanY, appendMockupStretchY,
@@ -1633,6 +1637,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
       ctaOffsetX: setCtaOffsetX, ctaOffsetY: setCtaOffsetY, ctaTimingMode: setCtaTimingMode,
       overlayAccent: setOverlayAccent, captionFont: setCaptionFont, ctaFont: setCtaFont, captionAnim: setCaptionAnim, ctaAnim: setCtaAnim,
       captionScale: setCaptionScale, ctaScale: setCtaScale, textStyle: setTextStyle,
+      coverFont: setCoverFont, coverAccent: setCoverAccent, coverScale: setCoverScale,
       appendMode: setAppendMode, appendBg: setAppendBg, appendAnim: setAppendAnim, appendEnv: setAppendEnv,
       appendOverlays: setAppendOverlays, transition: setTransition, baseMuted: setBaseMuted, appendMuted: setAppendMuted,
       appendVideoFit: setAppendVideoFit, appendVideoScale: setAppendVideoScale,
@@ -2141,9 +2146,15 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   // is the plain sharp frame. The build walks the finished video
   // the Export ready card already holds — no re-export, no render,
   // no model call — and paints the words with this editor's own
-  // hook painter at its settled state, centred in the frame's
-  // lower portion, over the sharpest frame past the hook window
-  // (whose frames already carry the hook's own burned-in words).
+  // hook painter, centred in the frame's lower portion, over the
+  // sharpest frame past the hook window (whose frames already
+  // carry the hook's own burned-in words). The painted look is the
+  // cover's own standing picks (coverFont / coverAccent /
+  // coverScale, Kasra's order, Dec 1 2026): until they are first
+  // picked they stand on the hook's standing values, so an
+  // untouched project downloads the identical cover it always
+  // did; the shared textStyle treatment still applies, and the
+  // video's on-screen overlays never read the cover picks.
   const kitCoverText = String(saved?.post_kit?.cover_text || "").trim();
   const coverText = kitCoverText || projectCoverText;
   const coverHookWindowEnd = hookEnabled && hookText.trim()
@@ -2155,20 +2166,20 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     setCoverError(null);
     try {
       if (document.fonts?.load) {
-        await document.fonts.load(`100px ${fontStack(captionFont)}`).catch(() => {});
+        await document.fonts.load(`100px ${fontStack(coverFont)}`).catch(() => {});
       }
       const paintCoverText = coverText
         ? (ctx, cw, ch) => {
-            const bounds = getHookBounds(cw, ch, coverText, 0, 0, fontStack(captionFont), captionScale);
+            const bounds = getHookBounds(cw, ch, coverText, 0, 0, fontStack(coverFont), coverScale);
             drawHookOverlay(ctx, cw, ch, 2, {
               text: coverText,
               duration: 10,
-              accent: overlayAccent,
+              accent: coverAccent,
               offsetX: 0,
               offsetY: coverOffsetYForCentre(bounds, ch),
-              font: fontStack(captionFont),
+              font: fontStack(coverFont),
               anim: "punch",
-              scale: captionScale,
+              scale: coverScale,
               textStyle,
             });
           }
@@ -3869,6 +3880,50 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                 ) : (
                   <p className="text-sm text-muted-foreground">No cover text — the cover downloads as the plain frame.</p>
                 )}
+              </div>
+              {/* The cover's own look (Kasra's order, Dec 1 2026):
+                  the same selection controls the text sections
+                  offer — the font tiles, the accent swatches, the
+                  size slider and its presets — standing with the
+                  cover text line. They write the cover's standing
+                  picks alone: nothing here replays the preview,
+                  because the cover is a download, not a frame of
+                  the video, and the on-screen overlays never read
+                  these picks. */}
+              <div data-testid="export-cover-style" className="space-y-4">
+                <div className="eyebrow">Cover style</div>
+                <FontDisclosure
+                  testId="cover-fonts-disclosure"
+                  open={openDisclosure === "cover-font"}
+                  onToggle={() => toggleDisclosure("cover-font")}
+                  groupLabel="Cover font"
+                  currentLabel={(OVERLAY_FONTS.find((f) => f.id === coverFont) || {}).label}
+                >
+                  <div className="grid grid-cols-3 gap-2">
+                    {OVERLAY_FONTS.map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        data-testid={`cover-font-${f.id}`}
+                        onClick={() => setCoverFont(f.id)}
+                        aria-pressed={coverFont === f.id}
+                        className={`focus-ring flex items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${
+                          coverFont === f.id
+                            ? "border-[color:var(--indigo-35)] bg-[color:var(--indigo-6)]"
+                            : "border-[color:var(--hairline)] hover:border-[color:var(--hairline-strong)]"
+                        }`}
+                      >
+                        <span aria-hidden="true" style={{ fontFamily: f.stack }} className="text-sm">Aa</span>
+                        <span className="text-sm text-muted-foreground">{f.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </FontDisclosure>
+                <AccentPicker testPrefix="cover-accent" accent={coverAccent} onAccentChange={setCoverAccent} />
+                <div className="space-y-2">
+                  <ControlSlider label="Text size" value={coverScale} min={RANGES.overlayScale.min} max={RANGES.overlayScale.max} step={RANGES.overlayScale.step} onChange={setCoverScale} testId="cover-size-slider" format={(v) => `${Math.round(v * 100)}%`} />
+                  <ScalePresets value={coverScale} onChange={setCoverScale} testPrefix="cover-size-preset" ariaLabel="Cover size presets" />
+                </div>
               </div>
               {coverError && (
                 <Alert variant="destructive">

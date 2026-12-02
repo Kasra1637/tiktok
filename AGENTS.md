@@ -1387,3 +1387,22 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   preview stage still grows so transport and trim close the
   preview column's foot. One editor component serves both
   seats (Create wizard and HookSnap), so both take the fix.
+- Cover text controls (Dec 1 2026, Kasra's order): the
+  Download cover image's painted words carry their own
+  standing picks — coverFont, coverAccent, coverScale in
+  useOverlayTaste, beside the caption/CTA taste — set from
+  controls standing with the Cover text line in the Export
+  ready card, reusing the text sections' own components
+  (the OVERLAY_FONTS tiles, the AccentPicker swatches, the
+  overlay size slider and its presets). The picks govern
+  the downloaded cover alone: downloadCover reads them,
+  the video's on-screen overlays never do, and the shared
+  textStyle treatment still applies. Until a cover pick
+  is stored, each one starts from the hook's standing
+  value, so an untouched project downloads the identical
+  cover it did before. The picks ride both standing paths:
+  the remembered overlay taste and the edit snapshot /
+  restoreEdit setters (draft parity pins the pair). The
+  frame choice and the cover text itself are unchanged,
+  and the picks stand outside the saved looks — a look is
+  the clip's styling, the cover is a download.

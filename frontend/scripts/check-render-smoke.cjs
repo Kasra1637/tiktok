@@ -28148,6 +28148,297 @@ async function runDemoCtaChecks() {
     }
   );
 
+  // Cover style controls (Kasra's order, Dec 1 2026): the cover
+  // download already picked the frame and painted the words, but
+  // the painted look was automatic — it simply inherited the hook
+  // overlay's standing font, accent and size. The founder now
+  // picks the cover's own font, colour and size, with the same
+  // selection controls the editor's text sections offer (the
+  // OVERLAY_FONTS tiles, the ACCENT_SWATCHES picker, the overlay
+  // size slider and its presets), standing with the Cover text
+  // line in the Export ready card. The picks govern the
+  // downloaded cover only: the video's on-screen overlays keep
+  // reading the caption state, which is why the styled drive
+  // below can leave the caption on Anton and still prove the
+  // cover painted Nunito. Untouched, the cover paints exactly
+  // today's look, because the cover's standing picks start from
+  // the hook's standing ones.
+  // This drive is driveCoverExport's pattern with a recording
+  // context that also captures the font and fillStyle sets the
+  // painters make — but only on canvases that never join the
+  // document, which is the cover's own canvas; the preview stage
+  // is connected and its paints never count here.
+  const driveStyledCoverExport = async (ctx, saveRow, inspect) => {
+    global.__SMOKE_DRAFTS = new Map();
+    const clip = installLoadedClipStubs({ width: 1080, height: 1920 });
+    const encoder = load("demoCta/exportTikTok.js");
+    const originalEncode = encoder.exportTikTok;
+    const originalFetch = global.fetch;
+    const hadScroll = Object.prototype.hasOwnProperty.call(dom.window.HTMLElement.prototype, "scrollIntoView");
+    const originalScroll = dom.window.HTMLElement.prototype.scrollIntoView;
+    dom.window.HTMLElement.prototype.scrollIntoView = () => {};
+    const originalRevoke = URL.revokeObjectURL;
+    URL.revokeObjectURL = () => {};
+    const downloads = [];
+    const fills = [];
+    const fontSets = [];
+    const fillStyles = [];
+    let videoName = "";
+    let savedDraft = null;
+    let savedPrefs = null;
+    const stubGetContext = dom.window.HTMLCanvasElement.prototype.getContext;
+    dom.window.HTMLCanvasElement.prototype.getContext = function () {
+      const canvasEl = this;
+      return new Proxy({}, {
+        get: (t, prop) => {
+          if (prop === "canvas") return canvasEl;
+          if (prop === "measureText") return () => ({ width: 10 });
+          if (prop === "getImageData") {
+            return (x, y, w, h) => ({
+              data: new Uint8ClampedArray(Math.max(0, (w | 0) * (h | 0) * 4)),
+              width: w,
+              height: h,
+            });
+          }
+          if (prop === "fillText") return (text) => { fills.push(String(text)); };
+          if (typeof prop === "string" && prop.startsWith("create")) {
+            return () => ({ addColorStop() {} });
+          }
+          return () => undefined;
+        },
+        set: (t, prop, value) => {
+          if (!canvasEl.isConnected && (prop === "font" || prop === "fillStyle")) {
+            (prop === "font" ? fontSets : fillStyles).push(String(value));
+          }
+          return true;
+        },
+      });
+    };
+    const origToBlob = dom.window.HTMLCanvasElement.prototype.toBlob;
+    dom.window.HTMLCanvasElement.prototype.toBlob = function (cb) {
+      cb(new Blob(["png-bytes"], { type: "image/png" }));
+    };
+    const origAnchorClick = dom.window.HTMLAnchorElement.prototype.click;
+    dom.window.HTMLAnchorElement.prototype.click = function () {
+      downloads.push(this.getAttribute("download") || "");
+    };
+    const blob = new Blob([new Uint8Array([0, 0, 0, 8, 102, 116, 121, 112])], { type: "video/mp4" });
+    blob.slice = () => ({ arrayBuffer: async () => new Uint8Array([0, 0, 0, 8, 102, 116, 121, 112]).buffer });
+    encoder.exportTikTok = async ({ canvas }) => {
+      canvas.width = 1080;
+      canvas.height = 1920;
+      return { blob, duration: 8, audioSegments: [] };
+    };
+    global.fetch = async () => ({ ok: true, blob: async () => blob });
+    try {
+      await withApi({ saveDemoCtaExport: async () => saveRow }, async () => {
+        await clip.loadClip(ctx);
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="demo-cta-export"]'), "export current edit");
+        const probe = [...clip.createdVideos].reverse().find((v) => v.onloadeddata);
+        if (!probe) throw new Error("the MP4 validation gate was not reached");
+        await act(async () => probe.onloadeddata());
+        await clip.flush();
+        const downloadAnchor = ctx.container.querySelector("a[download]");
+        if (!downloadAnchor) throw new Error("the export never produced its download");
+        videoName = downloadAnchor.getAttribute("download") || "";
+        const coverButton = ctx.container.querySelector('[data-testid="download-cover"]');
+        if (!coverButton) {
+          throw new Error("no Download cover button stands in the Export ready card");
+        }
+        if (inspect) await inspect(ctx, clip);
+        // Only paints from this click count: the preview loop
+        // paints through the same recording context.
+        fills.length = 0;
+        fontSets.length = 0;
+        fillStyles.length = 0;
+        await clickEl(ctx, coverButton, "download the cover");
+        const deadline = Date.now() + 9000;
+        while (!downloads.some((d) => d.endsWith("-cover.png")) && Date.now() < deadline) {
+          await new Promise((r) => setTimeout(r, 50));
+          await clip.flush();
+        }
+      });
+      // The session's flush on unmount lands the draft through a
+      // promise queue; give it a short poll before reading it back.
+      const draftDeadline = Date.now() + 3000;
+      while (Date.now() < draftDeadline) {
+        savedDraft = global.__SMOKE_DRAFTS.get("anonymous:standalone") || null;
+        if (savedDraft && savedDraft.coverFont) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      try {
+        savedPrefs = JSON.parse(dom.window.localStorage.getItem("hookforge.demoCta.overlayPrefs.v1") || "null");
+      } catch { savedPrefs = null; }
+    } finally {
+      encoder.exportTikTok = originalEncode;
+      global.fetch = originalFetch;
+      if (hadScroll) dom.window.HTMLElement.prototype.scrollIntoView = originalScroll;
+      else delete dom.window.HTMLElement.prototype.scrollIntoView;
+      URL.revokeObjectURL = originalRevoke;
+      dom.window.HTMLCanvasElement.prototype.getContext = stubGetContext;
+      dom.window.HTMLCanvasElement.prototype.toBlob = origToBlob;
+      dom.window.HTMLAnchorElement.prototype.click = origAnchorClick;
+      await act(async () => ctx.root.unmount());
+      clip.restore();
+      delete global.__SMOKE_DRAFTS;
+    }
+    return { downloads, fills, fontSets, fillStyles, videoName, savedDraft, savedPrefs };
+  };
+
+  await check(
+    "the cover style controls stand with the cover text line and Download cover paints the chosen font, colour and size (Dec 1 2026)",
+    async (ctx) => {
+      const constants = load("demoCta/constants.js");
+      const { downloads, fills, fontSets, fillStyles, savedDraft, savedPrefs } = await driveStyledCoverExport(
+        ctx,
+        {
+          id: "cover-style-export",
+          post_kit: {
+            caption: "That unnamed feeling fading fast, do you chase it too?",
+            hashtags: ["#alexithymia", "#emotions", "#journaling", "#mentalhealth", "#selfawareness"],
+            cover_text: "Trying to sleep, thoughts racing",
+          },
+        },
+        async (inspectCtx, clip) => {
+          const line = inspectCtx.container.querySelector('[data-testid="export-cover-text"]');
+          const style = inspectCtx.container.querySelector('[data-testid="export-cover-style"]');
+          if (!line) throw new Error("no cover text line stands in the Export ready card");
+          if (!style) throw new Error("no cover style controls stand in the Export ready card");
+          if (!(line.compareDocumentPosition(style) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
+            throw new Error("the cover style controls do not stand with the cover text line");
+          }
+          // The same font options the text sections offer: one tile
+          // per OVERLAY_FONTS face, no more, no fewer.
+          const coverFontIds = [...style.querySelectorAll('[data-testid^="cover-font-"]')]
+            .map((b) => b.getAttribute("data-testid").slice("cover-font-".length))
+            .sort();
+          const offeredFontIds = constants.OVERLAY_FONTS.map((f) => f.id).sort();
+          if (JSON.stringify(coverFontIds) !== JSON.stringify(offeredFontIds)) {
+            throw new Error(`the cover font tiles offer ${coverFontIds.join(", ") || "none"} — the text sections offer ${offeredFontIds.join(", ")}`);
+          }
+          // The same colours: one swatch per ACCENT_SWATCHES entry.
+          const coverAccentIds = [...style.querySelectorAll('[data-testid^="cover-accent-"]')]
+            .map((b) => b.getAttribute("data-testid").slice("cover-accent-".length))
+            .sort();
+          const offeredAccentIds = constants.ACCENT_SWATCHES.map((c) => c.replace("#", "")).sort();
+          if (JSON.stringify(coverAccentIds) !== JSON.stringify(offeredAccentIds)) {
+            throw new Error(`the cover accent swatches offer ${coverAccentIds.join(", ") || "none"} — the text sections offer ${offeredAccentIds.join(", ")}`);
+          }
+          if (!style.querySelector('[data-testid="cover-size-slider"]')) {
+            throw new Error("no cover size slider stands with the cover controls");
+          }
+          for (const preset of ["s", "m", "l"]) {
+            if (!style.querySelector(`[data-testid="cover-size-preset-${preset}"]`)) {
+              throw new Error(`the cover size preset ${preset} does not stand with the cover controls`);
+            }
+          }
+          // Pick the cover's own look: Nunito, the pink swatch,
+          // the L size preset (1.15). The caption stays on Anton
+          // throughout — the download painting Nunito is what
+          // proves the cover reads its own picks, not the hook's.
+          const nunito = style.querySelector('[data-testid="cover-font-nunito"]');
+          await clickEl(inspectCtx, nunito, "pick the cover font");
+          await clip.flush();
+          if (nunito.getAttribute("aria-pressed") !== "true") {
+            throw new Error("the cover font pick did not take");
+          }
+          await clickEl(inspectCtx, style.querySelector('[data-testid="cover-accent-ff4d8d"]'), "pick the cover colour");
+          await clickEl(inspectCtx, style.querySelector('[data-testid="cover-size-preset-l"]'), "pick the cover size");
+          await clip.flush();
+        }
+      );
+      if (!downloads.some((d) => d.endsWith("-cover.png"))) {
+        throw new Error(`no cover download arrived (downloads seen: ${downloads.join(", ") || "none"})`);
+      }
+      if (!fills.some((t) => t.includes("TRYING TO SLEEP, THOUGHTS RACING"))) {
+        throw new Error(`the cover canvas was never painted with the cover text (fillText saw: ${fills.join(" | ") || "nothing"})`);
+      }
+      // 1080 * 0.108 * 1.15 rounds to 134: the chosen face at the
+      // chosen size is the font the cover painter set.
+      if (!fontSets.includes('134px "Nunito", system-ui, sans-serif')) {
+        throw new Error(`the cover never painted in the chosen font at the chosen size (fonts set: ${fontSets.join(" | ") || "none"})`);
+      }
+      if (!fillStyles.includes("#ff4d8d")) {
+        throw new Error(`the cover never painted in the chosen colour (fillStyles set: ${fillStyles.join(" | ") || "none"})`);
+      }
+      // The picks persist on both standing paths: the remembered
+      // overlay taste and the edit draft the session autosaves.
+      if (!savedPrefs || savedPrefs.global?.coverFont !== "nunito" || savedPrefs.global?.coverAccent !== "#ff4d8d" || savedPrefs.global?.coverScale !== 1.15) {
+        throw new Error(`the cover picks did not persist in the overlay taste (saved: ${JSON.stringify(savedPrefs?.global || null)})`);
+      }
+      if (!savedDraft || savedDraft.coverFont !== "nunito" || savedDraft.coverAccent !== "#ff4d8d" || savedDraft.coverScale !== 1.15) {
+        throw new Error(`the cover picks did not persist in the edit draft (saved: ${JSON.stringify(savedDraft && { coverFont: savedDraft.coverFont, coverAccent: savedDraft.coverAccent, coverScale: savedDraft.coverScale })})`);
+      }
+    }
+  );
+
+  await check(
+    "a saved draft's cover picks restore on reload (Dec 1 2026)",
+    async (ctx) => {
+      // The restore half of the draft path the styled drive above
+      // saves through: a pinned workspace's stored draft carries
+      // the cover picks back into the editor's state on load,
+      // through restoreEdit's setters — the funnel the draft
+      // parity gate pins field by field. The restored state is
+      // read back through the overlay taste it rewrites as it
+      // lands, the same write the styled drive asserted on the
+      // way out. (Undo cannot stand in for this check: a restore
+      // retires the export by design, so the Export ready card —
+      // the controls' only seat — leaves with it.)
+      const GEN = { id: "gen-cover-restore", brand_profile_id: "b1" };
+      global.__SMOKE_DRAFTS = new Map([
+        ["anonymous:gen-cover-restore", { coverFont: "nunito", coverAccent: "#ff4d8d", coverScale: 1.15 }],
+      ]);
+      dom.window.localStorage.removeItem("hookforge.demoCta.overlayPrefs.v1");
+      const Editor = load("demoCta/DemoCtaEditor.jsx").DemoCtaEditor;
+      try {
+        await mount(Editor, { generation: GEN })(ctx);
+        let prefs = null;
+        const deadline = Date.now() + 5000;
+        while (Date.now() < deadline) {
+          await act(async () => {});
+          await new Promise((r) => setTimeout(r, 50));
+          try {
+            prefs = JSON.parse(dom.window.localStorage.getItem("hookforge.demoCta.overlayPrefs.v1") || "null");
+          } catch { prefs = null; }
+          if (prefs?.global?.coverFont === "nunito" && prefs?.global?.coverAccent === "#ff4d8d" && prefs?.global?.coverScale === 1.15) break;
+        }
+        if (!prefs || prefs.global?.coverFont !== "nunito" || prefs.global?.coverAccent !== "#ff4d8d" || prefs.global?.coverScale !== 1.15) {
+          throw new Error(`the draft's cover picks did not restore (taste after load: ${JSON.stringify(prefs?.global || null)})`);
+        }
+      } finally {
+        await act(async () => ctx.root.unmount());
+        delete global.__SMOKE_DRAFTS;
+        dom.window.localStorage.removeItem("hookforge.demoCta.overlayPrefs.v1");
+      }
+    }
+  );
+
+  await check(
+    "with no cover style chosen, Download cover paints today's defaults (Dec 1 2026)",
+    async (ctx) => {
+      const { downloads, fontSets, fillStyles } = await driveStyledCoverExport(ctx, {
+        id: "cover-defaults-export",
+        post_kit: {
+          caption: "That unnamed feeling fading fast, do you chase it too?",
+          hashtags: ["#alexithymia", "#emotions", "#journaling", "#mentalhealth", "#selfawareness"],
+          cover_text: "Trying to sleep, thoughts racing",
+        },
+      });
+      if (!downloads.some((d) => d.endsWith("-cover.png"))) {
+        throw new Error(`no cover download arrived (downloads seen: ${downloads.join(", ") || "none"})`);
+      }
+      // Today's automatic look, exactly: Anton at 100% (1080 *
+      // 0.108 rounds to 117) in the standing lime accent.
+      if (!fontSets.includes('117px "Anton", "Arial Black", sans-serif')) {
+        throw new Error(`an untouched cover no longer paints in today's font at today's size (fonts set: ${fontSets.join(" | ") || "none"})`);
+      }
+      if (!fillStyles.includes("#c8ff2e")) {
+        throw new Error(`an untouched cover no longer paints in today's colour (fillStyles set: ${fillStyles.join(" | ") || "none"})`);
+      }
+    }
+  );
+
   await check(
     "the empty frame offers a real upload control",
     async (ctx) => {
