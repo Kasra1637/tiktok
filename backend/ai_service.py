@@ -56,6 +56,7 @@ from angle_policy import (
     normalize_content_angles as _normalize_content_angles,
     same_moment_angle_pairs as _same_moment_angle_pairs,
     same_outcome_goal_pairs as _same_outcome_goal_pairs,
+    stacked_time_grounding_titles as _stacked_time_grounding_titles,
 )
 
 # Pure clusters live in their own modules (split by flow); re-exported
@@ -3613,7 +3614,12 @@ async def generate_content_angles(profile: dict, max_angles: int = 4,
         "outcome_statements outcome linked to the chosen app_feature, in the viewer's own \n"
         "terms. A feature without its outcome is a demo, not a reason to care.\n"
         "- label: three to six words, no colon -- and never a bedroom-or-car staging "
-        "(no 'in the car', 'bedroom reset', or indoor equivalents).\n\n"
+        "(no 'in the car', 'bedroom reset', or indoor equivalents). The label is a "
+        "finished, grammatical phrase, spelled correctly, and carries at most ONE "
+        "time grounding: one time word at most (today, tonight, tomorrow, a weekday, "
+        "a day-part like morning or sunrise), never two stacked -- 'A Name For Today "
+        "Tonight' is the failure, two half-titles glued together; pick the one "
+        "moment the angle is about.\n\n"
         "Vary the kinds, and make them differ in ARGUMENT -- the specific reason "
         "this viewer would care. If two angles could be swapped onto the same "
         "script, they are one angle: replace one of them.\n\n"
@@ -3694,10 +3700,23 @@ async def generate_content_angles(profile: dict, max_angles: int = 4,
         # a repeat that survives it fails loudly below, because shipping
         # it would silently break the never-the-same-angle rule.
         collisions = _angle_collisions_with_prior(angles, prior_list)
+        # Stacked time groundings in a title (Kasra's order, Dec 2 2026):
+        # "A Name For Today Tonight" reached the founder because nothing
+        # checked the label's grammar. The deterministic conviction joins
+        # the same one-correction pattern; a title that survives it fails
+        # loudly below rather than shipping awkward.
+        bad_titles = _stacked_time_grounding_titles(angles)
         if (not duplicates and not moment_pairs and not collisions
+                and not bad_titles
                 and len(angles) >= original_count):
             return angles
         if attempt:
+            if bad_titles and not duplicates and not moment_pairs and not collisions:
+                raise RuntimeError(
+                    "Could not produce content angles with clean titles: "
+                    "a title kept stacking two time groundings. "
+                    "Regenerate again; the previous set has not been replaced."
+                )
             if collisions and not duplicates and not moment_pairs:
                 raise RuntimeError(
                     "Could not produce content angles that are new for this app: "
@@ -3725,6 +3744,18 @@ async def generate_content_angles(profile: dict, max_angles: int = 4,
                 f"ALREADY-OFFERED CORRECTION: {repeated}. Replace each named "
                 "new angle with a genuinely different moment and argument — "
                 "not a rewording of the offered one. "
+            )
+        if bad_titles:
+            named = "; ".join(
+                f"angle #{index} title {label!r} stacks time groundings "
+                f"({', '.join(words)})"
+                for index, label, words in bad_titles
+            )
+            correction += (
+                f"TITLE CORRECTION: {named}. A title carries at most ONE "
+                "time grounding — rewrite each named title as a finished, "
+                "grammatical phrase with a single time word or none, "
+                "keeping that angle's moment and argument. "
             )
         attempt_prompt = correction + (
             "Replace overlapping arguments and return the complete requested set. Do not merely rename labels. "

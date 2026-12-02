@@ -1453,3 +1453,14 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   the Backdrop demo controls keep the section's full
   width under the row instead of squeezing into the
   Backdrop column. HookSnap: no changes anywhere.
+- Angle titles land clean (Dec 2 2026, Kasra's order):
+  a label is a finished, grammatical phrase carrying
+  at most ONE time grounding — "A Name For Today
+  Tonight" (today + tonight) is the witnessed failure.
+  The prompt's label rule states it, and the
+  deterministic `stacked_time_grounding_titles` check
+  in angle_policy convicts two or more time words in
+  one title (whole tokens; one grounding or none
+  stands) inside generate_content_angles' standing
+  one-correction loop — a title that survives the
+  correction fails the generation loudly, never ships.

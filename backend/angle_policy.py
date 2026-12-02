@@ -18,6 +18,19 @@ def _token_set(value) -> frozenset:
     return frozenset(_fact_key(value).split())
 
 
+# Time groundings for the stacked-title check: the day references,
+# day-parts and mealtimes, and weekday names that angle titles use.
+_TIME_GROUNDING_WORDS = frozenset((
+    "today", "tonight", "tomorrow", "yesterday",
+    "morning", "mornings", "afternoon", "evening", "evenings",
+    "night", "nights", "noon", "midday", "midnight",
+    "dawn", "daybreak", "sunrise", "sunset", "dusk",
+    "breakfast", "lunch", "dinner", "bedtime", "weekend",
+    "monday", "tuesday", "wednesday", "thursday", "friday",
+    "saturday", "sunday",
+))
+
+
 def _near_feature_match(angle_tokens: frozenset, feature_tokens: frozenset) -> bool:
     """Tier-2 near match on word tokens: containment either way, or Jaccard >= 0.8."""
     if not angle_tokens or not feature_tokens:
@@ -275,6 +288,41 @@ def same_outcome_goal_pairs(goals: list) -> list:
         return len(a & b) / len(a | b) >= 0.6
     return [(i + 1, j + 1) for i, a in enumerate(goals) for j, b in enumerate(goals[:i])
             if same_outcome(a, b)]
+
+
+def stacked_time_grounding_titles(angles: list) -> list:
+    """Titles stacking two or more time groundings (Kasra's order).
+
+    An angle's label is a three-to-six-word title for ONE moment. Two
+    time groundings stacked in it — "A Name For Today Tonight" is the
+    witnessed case, today + tonight — read as two half-titles glued
+    together, because the title never settles on the one moment the
+    angle is about. The conviction is a token rule over the title's
+    words: a title is convicted when two or more of its words are time
+    groundings. Whole tokens only, never substrings — "tonight" and
+    "midnight" each contain "night" yet each is ONE grounding and
+    stands. A single grounding (tomorrow, sunrise) and no grounding
+    both stand: the rule is at most one, not exactly one.
+
+    The vocabulary is the time words angle titles themselves use:
+    day references, day-parts and mealtimes, and the weekday names —
+    the same families ai_spoken treats as light time grounding.
+    Returns (index, label, groundings) triples, 1-based, groundings
+    in the order the title carries them — the correction names titles
+    by the position the model gave them.
+
+    Deterministic and explainable by construction, like every check
+    in this module: no model calls, so any flag reproduces from the
+    title alone.
+    """
+    hits = []
+    for index, angle in enumerate(angles, start=1):
+        label = str((angle or {}).get("label") or "")
+        groundings = [token for token in _fact_key(label).split()
+                      if token in _TIME_GROUNDING_WORDS]
+        if len(groundings) >= 2:
+            hits.append((index, label, groundings))
+    return hits
 
 
 def normalize_content_angles(parsed, max_angles: int, profile: dict) -> list:
