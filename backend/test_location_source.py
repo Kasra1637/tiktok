@@ -210,19 +210,22 @@ class TestPromptCarriesTheLocation:
         )
         assert LOCATION in prompt
 
-    def test_an_angle_row_is_checked_against_the_location(self):
-        # The stored angle is the third place carrier: its opening moment must
-        # agree with the plan Location, or the render would carry two places.
+    def test_an_angle_row_no_longer_refuses_the_render(self):
+        # The stored angle used to be a third place carrier, checked
+        # against the plan Location at assembly. It carries no place
+        # now (Kasra's order, Dec 2 2026): the Location stands alone,
+        # the same stored angle builds the prompt, and the prompt
+        # names the Location's place once.
         angle = {
             "hook_promise": "A desk in a dark bedroom at midnight",
             "user_problem": "Days vanish at the desk",
         }
-        with pytest.raises(ValueError, match="stopped before it cost anything"):
-            gp.build_segment_prompt(
-                strategy=desk_strategy(), profile={}, template={}, duration=12,
-                assets=[], plan={"location": LOCATION, "hook_seconds": 3},
-                angle=angle,
-            )
+        prompt = gp.build_segment_prompt(
+            strategy=desk_strategy(), profile={}, template={}, duration=12,
+            assets=[], plan={"location": LOCATION, "hook_seconds": 3},
+            angle=angle,
+        )
+        assert LOCATION in prompt
 
     def test_a_content_angle_id_alone_never_crashes_the_prompt(self):
         # Production 2026-11-07: every render with a Location raised NameError

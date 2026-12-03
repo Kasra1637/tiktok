@@ -1499,3 +1499,27 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   model is fetched at image build, never committed),
   its condition reading `matting.MODEL_PATH` itself.
   HookSnap: no changes anywhere.
+- Angles carry no place (Dec 2 2026, Kasra's order):
+  the audience angle keeps its kind, audience, moment,
+  promise, feature, emotion and outcome, but generation
+  names no place in user_problem or hook_promise —
+  angle_policy.place_carrying_angles convicts place
+  prose (angle_scene's scene nouns as whole
+  tokens/phrases, plus ai_spoken's locative
+  construction) inside the generation's one-correction
+  loop, and a survivor fails loudly. The Location pick
+  is the only place source (ADR 0090 stands alone;
+  ADR 0084's angle-owns-place is retired): the
+  direction fit and the refresh filter judge the
+  angle's time of day only, reconcile_look drops look
+  clauses for time clashes only, the strategy prompt
+  carries no ANGLE SCENE block, a plan with no pick
+  keeps the model's own written location (empty stays
+  empty; the plan-seat fragment repair stands down),
+  the assembly angle-vs-Location refusal is gone, the
+  template card's staging line names no place, and
+  the fixed-camera display restatement (ADR 0233) is
+  retired — the angle displays as written under every
+  setup. angle_scene keeps scene_of, conflict_reason
+  and reconcile_location for the Location's own lines.
+  HookSnap: no changes anywhere.

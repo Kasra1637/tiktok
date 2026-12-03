@@ -245,13 +245,16 @@ class TestSinglePassGeneration:
 
 
 class TestAngleLocationConflict:
-    def test_the_stored_angle_is_checked_before_the_provider_call(self, api, monkeypatch):
-        """Production 2026-11-07: renders 500'd on a missing helper.
+    def test_the_stored_angle_no_longer_blocks_the_submit(self, api, monkeypatch):
+        """The angle is not a place carrier any more (Kasra's order,
+        Dec 2 2026).
 
-        The plan Location and the stored angle's opening moment are two
-        carriers of the place. The server must resolve the angle row from the
-        database and hand it to the prompt builder; the builder refusing a
-        conflict is the reason the check exists at all.
+        The plan Location and the stored angle's opening moment used to
+        be two carriers of the place, and a disagreement refused the
+        submit before the provider call. The angle carries no place
+        now — the Location pick is the only place source — so the same
+        project submits: the render is built from the Location alone
+        and the provider is reached.
         """
         calls = _mock_submit(api, monkeypatch)
         from models import StudioGenerationRequest, now_iso
@@ -272,13 +275,12 @@ class TestAngleLocationConflict:
              json.dumps(strategy), project["id"]),
         ))
 
-        with pytest.raises(HTTPException) as err:
-            _run(api.submit_project_generation(
-                project_id=project["id"], payload=StudioGenerationRequest(), user_id=ANON))
+        result = _run(api.submit_project_generation(
+            project_id=project["id"], payload=StudioGenerationRequest(), user_id=ANON))
 
-        assert err.value.status_code == 409
-        assert "stopped before it cost anything" in err.value.detail
-        assert calls == []
+        assert result["status"] == "generating"
+        assert result["openrouter_job_id"]
+        assert calls, "the submit never reached the provider"
 
 
 class TestCameraSetup:

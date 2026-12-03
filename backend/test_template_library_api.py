@@ -430,11 +430,12 @@ class TestContentAngles:
         listed = _run(api.list_content_angles(profile_id=profile["id"], user_id=ANON))
         assert made["id"] in [a["id"] for a in listed["angles"]]
 
-    def test_angle_list_restates_outdoor_places_for_a_fixed_camera(self, api):
-        # ADR 0233: the wizard reads the angle list with the project's
-        # camera setup; for a fixed camera the DISPLAYED angle restates its
-        # outdoor places indoors, while the stored angle — and every field
-        # naming no known place — stays exactly as written.
+    def test_angle_list_shows_the_angle_as_written_for_every_camera(self, api):
+        # The fixed camera's display restatement (ADR 0233) is retired
+        # (Kasra's order, Dec 2 2026): the angle carries no place for
+        # the display to restate, so the serialized angle is the angle
+        # as written under every camera setup — the stored text and
+        # the shown text are the same text.
         from models import CreateContentAngleRequest
         profile = _make_profile(api, ANON)
         made = _run(api.create_manual_content_angle(
@@ -447,24 +448,18 @@ class TestContentAngles:
             ),
             user_id=ANON,
         ))
-        fixed = _run(api.list_content_angles(
-            profile_id=profile["id"], camera_setup="fixed", user_id=ANON))
-        (shown,) = [a for a in fixed["angles"] if a["id"] == made["id"]]
-        assert shown["hook_promise"] == "Feelings by the large window finally get words"
-        assert shown["user_problem"] == "You wait in the living room and the blank page wins."
-        assert shown["label"] == "The living room queue"
-        assert shown["target_audience"] == "busy professionals"
-        # The stored angle is untouched: the plain list — and the handheld
-        # list — still read exactly as written.
-        for plain in (
+        for listing in (
             _run(api.list_content_angles(profile_id=profile["id"], user_id=ANON)),
+            _run(api.list_content_angles(
+                profile_id=profile["id"], camera_setup="fixed", user_id=ANON)),
             _run(api.list_content_angles(
                 profile_id=profile["id"], camera_setup="handheld", user_id=ANON)),
         ):
-            (stored,) = [a for a in plain["angles"] if a["id"] == made["id"]]
-            assert stored["hook_promise"] == "Feelings at the coastline finally get words"
-            assert stored["user_problem"] == "You wait at the courthouse and the blank page wins."
-            assert stored["label"] == "The courthouse queue"
+            (shown,) = [a for a in listing["angles"] if a["id"] == made["id"]]
+            assert shown["hook_promise"] == "Feelings at the coastline finally get words"
+            assert shown["user_problem"] == "You wait at the courthouse and the blank page wins."
+            assert shown["label"] == "The courthouse queue"
+            assert shown["target_audience"] == "busy professionals"
 
     def test_angles_carry_a_content_fit_scored_from_the_profile(self, api):
         # ADR 0193: the serialized angle carries the server-side content
@@ -2219,9 +2214,9 @@ class TestOfferedAngleHistory:
          "target_audience": "Busy professionals", "user_problem": "Nothing gets finished",
          "hook_promise": "Finish one thing", "app_feature": "Task timer",
          "desired_emotion": "Relief", "claims_to_respect": []},
-        {"kind": "daily_life_use_case", "label": "Bus ride focus",
-         "target_audience": "Busy professionals", "user_problem": "Late bus loses focus time",
-         "hook_promise": "One task on the bus", "app_feature": "Task timer",
+        {"kind": "daily_life_use_case", "label": "First task focus",
+         "target_audience": "Busy professionals", "user_problem": "The late start loses focus time",
+         "hook_promise": "One task before the day fills", "app_feature": "Task timer",
          "desired_emotion": "Calm", "claims_to_respect": []},
     ]
     SET_B = [
@@ -2437,18 +2432,22 @@ class TestDirectionOptionsEndpoint:
             "Home desk",
         ]
 
-    def test_handheld_with_an_outdoor_angle_still_leads_with_the_moment(self, api):
-        # The fixed-camera fallback must not disturb the handheld fit:
-        # the angle's own moment still heads the list (ADR 0084).
+    def test_handheld_with_an_outdoor_angle_offers_the_profile_list_whole(self, api):
+        # The angle's moment used to head the Location list (ADR 0084).
+        # It no longer does (Kasra's order, Dec 2 2026): the angle
+        # carries no place, so the list is the profile's own options
+        # whole and the moment is nowhere in it — the founder picks
+        # the place from the list, not from the angle.
         calm = _make_profile(api, ANON, name="Calm Moment", category="Meditation")
         angle_id = _make_direction_angle(
             api, calm["id"],
             "The person names the tight chest feeling on the park bench in the morning")
         out = _run(api.profile_direction_options(
             profile_id=calm["id"], angle_id=angle_id, camera_setup="handheld", user_id=ANON))
-        assert out["location"][0] == (
-            "The person names the tight chest feeling on the park bench in the morning")
-        assert len(out["location"]) >= 3
+        assert out["location"] == [
+            "Garden bench", "Living room", "Home balcony", "Home desk"]
+        assert "The person names the tight chest feeling on the park bench in the morning" \
+            not in out["location"]
 
     def _paired_group(self, locations):
         return {
@@ -2494,15 +2493,16 @@ class TestDirectionOptionsEndpoint:
             "Flannel pajama set", "Plain navy t-shirt",
             "Denim jacket over a tee", "Grey crewneck sweater"]
 
-    def test_first_options_pair_against_the_locations_left_by_the_angle_fit(
+    def test_first_options_pair_against_the_list_the_angle_leaves_whole(
             self, api, monkeypatch):
         # The pairing must judge the locations the founder is
-        # actually offered, not the static list behind them: this
-        # group's static list holds an indoor place, so a pairing
-        # computed on it keeps the pajamas — but the angle fit
-        # removes that place for contradicting the angle's outdoor
-        # opening, and every location left standing is outdoors.
-        # Offered beside those, the pajamas break the rule.
+        # actually offered, not the static list behind them. The
+        # angle used to narrow that list first (its fit removed the
+        # indoor place for contradicting its outdoor opening, and the
+        # pajamas fell with it); the angle carries no place now, so
+        # the offered list is the group's whole list, the indoor
+        # place stands in it, and the pajamas are legitimate beside
+        # it — the pairing reads the offered list and keeps them.
         import template_library as tl
         group = self._paired_group(["Garden bench", "Living room",
                                     "Park table", "Beach path"])
@@ -2516,11 +2516,10 @@ class TestDirectionOptionsEndpoint:
         out = _run(api.profile_direction_options(
             profile_id=calm["id"], angle_id=angle_id,
             camera_setup="handheld", user_id=ANON))
-        assert "Living room" not in out["location"]
-        assert "Flannel pajama set" not in out["wardrobe"]
+        assert "Living room" in out["location"]
         assert out["wardrobe"] == [
-            "Plain navy t-shirt", "Denim jacket over a tee",
-            "Grey crewneck sweater"]
+            "Flannel pajama set", "Plain navy t-shirt",
+            "Denim jacket over a tee", "Grey crewneck sweater"]
 
 
 class TestDirectionRefresh:
@@ -2673,23 +2672,26 @@ class TestDirectionRefresh:
 
     def test_refresh_retries_once_when_every_first_option_conflicts(self, api, monkeypatch):
         # The other way "New options" died silently: the model's whole
-        # first reply conflicts with the angle's scene (all indoor
-        # against an outdoor opening), the endpoint filtered it to
-        # nothing and returned a 200 with an empty list, and the page
-        # treated the empty success as "nothing to do". One bounded
-        # retry — the rejected options joining the avoid list — is the
-        # house pattern for generation paths; the founder must end up
-        # with usable options, not silence.
+        # first reply conflicts with the angle's scene (every option at
+        # a clashing time of day — the one conflict the angle still
+        # owns), the endpoint filtered it to nothing and returned a 200
+        # with an empty list, and the page treated the empty success as
+        # "nothing to do". One bounded retry — the rejected options
+        # joining the avoid list — is the house pattern for generation
+        # paths; the founder must end up with usable options, not
+        # silence. (The conflict used to be place — all indoor against
+        # an outdoor opening; the angle carries no place now, so place
+        # alone no longer empties a reply.)
         import ai_service
         from models import RefreshDirectionOptionsRequest
 
         prompts = []
         replies = [
             {"options": [
-                "Calm living room with a plant beside the chair",
-                "Tidy desk with a notebook",
-                "Quiet library corner, tall shelves",
-                "Bedside table with a soft lamp",
+                "Morning market aisle",
+                "Midday plaza",
+                "Sunrise pier",
+                "Breakfast counter",
             ]},
             {"options": [
                 "Quiet garden bench",
@@ -2707,7 +2709,7 @@ class TestDirectionRefresh:
         profile = _make_profile(api, ANON, name="Retry Refresh", category="Meditation")
         angle_id = _make_direction_angle(
             api, profile["id"],
-            "The person names the tight chest feeling on the park bench in the morning")
+            "The person names the tight chest feeling on the park bench at night")
         out = _run(api.refresh_profile_direction_options(
             profile_id=profile["id"],
             payload=RefreshDirectionOptionsRequest(field="location", angle_id=angle_id),
@@ -2720,7 +2722,7 @@ class TestDirectionRefresh:
         ]
         assert len(prompts) == 2
         # The retry told the model what was already rejected.
-        assert "Calm living room with a plant beside the chair" in prompts[1]
+        assert "Morning market aisle" in prompts[1]
 
     def test_refresh_fails_loudly_when_no_reply_survives(self, api, monkeypatch):
         # When even the bounded retry yields nothing usable, the answer
@@ -2734,17 +2736,17 @@ class TestDirectionRefresh:
         async def fake_chat_json(system_message, prompt, context, **kwargs):
             calls.append(prompt)
             return {"options": [
-                "Calm living room with a plant beside the chair",
-                "Tidy desk with a notebook",
-                "Quiet library corner, tall shelves",
-                "Bedside table with a soft lamp",
+                "Morning market aisle",
+                "Midday plaza",
+                "Sunrise pier",
+                "Breakfast counter",
             ]}
 
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
         profile = _make_profile(api, ANON, name="Hopeless Refresh", category="Meditation")
         angle_id = _make_direction_angle(
             api, profile["id"],
-            "The person names the tight chest feeling on the park bench in the morning")
+            "The person names the tight chest feeling on the park bench at night")
         with pytest.raises(HTTPException) as err:
             _run(api.refresh_profile_direction_options(
                 profile_id=profile["id"],

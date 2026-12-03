@@ -816,7 +816,7 @@ class TestAngleFeedbackPromptWiring:
             return [{**self.ANGLE, "user_problem": problem, "hook_promise": hook} for problem, hook in [
                 ("Paper rota disappears", "Where is the rota?"),
                 ("Timer setup takes too long", "Start before tea cools"),
-                ("Late bus loses focus time", "One task on the bus"),
+                ("The late start loses focus time", "One task before the day fills"),
                 ("Forgot the grocery note", "Remember dinner at checkout"),
                 ("Meetings eat the morning", "Protect the first hour"),
                 ("Inbox buries urgent work", "Which task comes first?"),
@@ -896,11 +896,11 @@ class TestAngleDiversity:
         import ai_service
         calls = []
         first = {**TestAngleFeedbackPromptWiring.ANGLE,
-                 "user_problem": "At the kitchen table after dinner, the unsent message sits open and the words will not come",
-                 "hook_promise": "The character pauses at the kitchen table and says the unsent message out loud"}
+                 "user_problem": "After dinner, the unsent message sits open and the words will not come",
+                 "hook_promise": "The character pauses and says the unsent message out loud"}
         second = {**first, "kind": "objection_handling",
-                  "user_problem": "The words will not come for the unsent message sitting open at the kitchen table after dinner",
-                  "hook_promise": "Saying the unsent message out loud, the character pauses by the kitchen table"}
+                  "user_problem": "The words will not come for the unsent message sitting open after dinner",
+                  "hook_promise": "Saying the unsent message out loud, the character pauses"}
         other = {**first, "kind": "objection_handling", "user_problem": "Paper notes vanish before handover", "hook_promise": "Where did the shift note go?"}
         async def fake_chat_json(**kwargs):
             calls.append(kwargs["prompt"])
@@ -915,11 +915,11 @@ class TestAngleDiversity:
         import ai_service
         calls = []
         first = {**TestAngleFeedbackPromptWiring.ANGLE,
-                 "user_problem": "At the kitchen table after dinner, the unsent message sits open and the words will not come",
-                 "hook_promise": "The character pauses at the kitchen table and says the unsent message out loud"}
+                 "user_problem": "After dinner, the unsent message sits open and the words will not come",
+                 "hook_promise": "The character pauses and says the unsent message out loud"}
         second = {**first, "kind": "objection_handling",
-                  "user_problem": "The words will not come for the unsent message sitting open at the kitchen table after dinner",
-                  "hook_promise": "Saying the unsent message out loud, the character pauses by the kitchen table"}
+                  "user_problem": "The words will not come for the unsent message sitting open after dinner",
+                  "hook_promise": "Saying the unsent message out loud, the character pauses"}
         async def fake_chat_json(**kwargs):
             calls.append(kwargs["prompt"])
             return [first, second]
@@ -940,6 +940,145 @@ class TestAngleDiversity:
         assert result[0]["viewer_outcome"] == "Start before the kettle boils"
 
 
+class TestAnglePlaceConviction:
+    """Angles carry no place (Kasra's order, Dec 2 2026).
+
+    The Location pick is the only place source in Create, so a generated
+    angle whose problem or promise stages its moment somewhere is
+    convicted deterministically (angle_policy.place_carrying_angles)
+    inside the same one-correction loop as the diversity judges: the
+    correction names the convicted place wording, and a survivor fails
+    the generation loudly rather than shipping.
+    """
+    CLEAN = {
+        "kind": "problem_solution", "label": "First task focus",
+        "target_audience": "Busy professionals",
+        "user_problem": "The late start loses the morning focus time",
+        "hook_promise": "One task before the day fills",
+        "app_feature": "Task timer", "desired_emotion": "Relief",
+        "claims_to_respect": [],
+    }
+    STAGED = {
+        "kind": "daily_life_use_case", "label": "One line first",
+        "target_audience": "Busy professionals",
+        "user_problem": "She stops at the kitchen door, phone out, and "
+                       "writes one line before the kettle boils",
+        "hook_promise": "One line before the kettle boils",
+        "app_feature": "Task timer", "desired_emotion": "Relief",
+        "claims_to_respect": [],
+    }
+
+    def _sequence(self, monkeypatch, replies):
+        import ai_service
+        calls = []
+
+        async def fake_chat_json(**kwargs):
+            calls.append(kwargs["prompt"])
+            return replies[len(calls) - 1]
+
+        monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
+        return calls
+
+    def test_a_place_carrying_set_is_convicted_and_replaced(self, monkeypatch):
+        import ai_service
+        calls = self._sequence(monkeypatch, [
+            [dict(self.STAGED), dict(self.CLEAN)],
+            [dict(self.CLEAN), {**self.CLEAN, "kind": "common_mistake",
+                                "label": "Inbox first",
+                                "user_problem": "Inbox buries urgent work",
+                                "hook_promise": "Which task comes first?"}],
+        ])
+        result = _run(ai_service.generate_content_angles(
+            {"brand_name": "Taskly"}, max_angles=2))
+        assert len(calls) == 2
+        assert "PLACE CORRECTION" in calls[1]
+        # The correction names the convicted place wording itself.
+        assert "kitchen" in calls[1]
+        assert [a["label"] for a in result] == ["First task focus", "Inbox first"]
+
+    def test_a_persistent_place_fails_loudly(self, monkeypatch):
+        import ai_service
+        calls = self._sequence(monkeypatch, [
+            [dict(self.STAGED)], [dict(self.STAGED)],
+        ])
+        with pytest.raises(RuntimeError, match="no place"):
+            _run(ai_service.generate_content_angles(
+                {"brand_name": "Taskly"}, max_angles=1))
+        assert len(calls) == 2
+
+    def test_a_place_free_set_passes_in_one_call(self, monkeypatch):
+        import ai_service
+        calls = self._sequence(monkeypatch, [[dict(self.CLEAN)]])
+        result = _run(ai_service.generate_content_angles(
+            {"brand_name": "Taskly"}, max_angles=1))
+        assert len(calls) == 1
+        assert result[0]["label"] == "First task focus"
+
+
+class TestPlanLocationSource:
+    """The plan's Location comes from the pick or the plan itself — never
+    the angle (Kasra's order, Dec 2 2026).
+
+    With a pick, the pick overwrites the model's written location exactly
+    as before. With no pick, the model's own written location stands;
+    the angle's moment used to fill an empty one, and that fallback is
+    gone — an unwritten location stays empty.
+    """
+    ANGLE = {
+        "kind": "problem_solution", "label": "Outside after a call",
+        "target_audience": "Busy professionals",
+        "user_problem": "Calls eat the first work block",
+        "hook_promise": "A person steps outside an office building after a call",
+        "app_feature": "Task timer", "desired_emotion": "Relief",
+        "claims_to_respect": [],
+    }
+    PLAN = {
+        "hook_line": "Naming the feeling never worked.",
+        "script": ("The suggestions helped me find the words for what I was feeling. "
+                   "I understood myself better after writing the entry, and my "
+                   "chest felt lighter."),
+        "beat_timeline": [
+            {"start": 0, "end": 3, "label": "hook",
+             "text": "Naming the feeling never worked."},
+            {"start": 3, "end": 15, "label": "middle", "text": "script"},
+        ],
+        "visual_direction": "Soft even light, plain charcoal t-shirt.",
+        "demo_brief": "Record the timer afterwards.",
+        "voice_direction": "Conversational.",
+        "sound_direction": "Voice only.",
+        "claims_used": [],
+    }
+
+    def test_no_pick_keeps_the_models_written_location(self, monkeypatch):
+        import ai_service
+        plan = {**self.PLAN, "location": "A garden bench by the pond"}
+        _patch_client(monkeypatch, [_completion(json.dumps(plan))])
+        result = _run(ai_service.generate_creative_plan(
+            profile={}, template={"hook_seconds": 3}, angle=dict(self.ANGLE),
+            duration_seconds=15,
+        ))
+        assert result["location"] == "A garden bench by the pond"
+
+    def test_no_pick_and_no_written_location_stays_empty(self, monkeypatch):
+        import ai_service
+        _patch_client(monkeypatch, [_completion(json.dumps(self.PLAN))])
+        result = _run(ai_service.generate_creative_plan(
+            profile={}, template={"hook_seconds": 3}, angle=dict(self.ANGLE),
+            duration_seconds=15,
+        ))
+        assert result["location"] == ""
+
+    def test_a_pick_overwrites_exactly_as_before(self, monkeypatch):
+        import ai_service
+        plan = {**self.PLAN, "location": "A garden bench by the pond"}
+        _patch_client(monkeypatch, [_completion(json.dumps(plan))])
+        result = _run(ai_service.generate_creative_plan(
+            profile={}, template={"hook_seconds": 3}, angle=dict(self.ANGLE),
+            duration_seconds=15, location="A quiet studio corner",
+        ))
+        assert result["location"] == "A quiet studio corner"
+
+
 class TestAngleUniquenessAcrossGenerations:
     """ADR 0132: a profile is never offered the same angle twice.
 
@@ -951,9 +1090,9 @@ class TestAngleUniquenessAcrossGenerations:
     repeat an old angle.
     """
     BASE = TestAngleFeedbackPromptWiring.ANGLE
-    FRESH_1 = {**BASE, "kind": "daily_life_use_case", "label": "Bus ride focus",
-               "user_problem": "Late bus loses focus time",
-               "hook_promise": "One task on the bus"}
+    FRESH_1 = {**BASE, "kind": "daily_life_use_case", "label": "First task focus",
+               "user_problem": "The late start loses focus time",
+               "hook_promise": "One task before the day fills"}
     FRESH_2 = {**BASE, "kind": "common_mistake", "label": "Inbox first",
                "user_problem": "Inbox buries urgent work",
                "hook_promise": "Which task comes first?"}
@@ -980,7 +1119,7 @@ class TestAngleUniquenessAcrossGenerations:
             prior_angles=[dict(self.BASE)]))
         assert len(calls) == 2
         assert "already" in calls[1].lower()
-        assert [a["label"] for a in result] == ["Bus ride focus", "Inbox first"]
+        assert [a["label"] for a in result] == ["First task focus", "Inbox first"]
 
     def test_a_persistent_repeat_fails_loudly(self, monkeypatch):
         import ai_service
@@ -1009,7 +1148,7 @@ class TestAngleUniquenessAcrossGenerations:
         result = _run(ai_service.generate_content_angles(
             {"brand_name": "Taskly"}, max_angles=2, prior_angles=prior))
         assert len(calls) == 2
-        assert [a["label"] for a in result] == ["Bus ride focus", "Inbox first"]
+        assert [a["label"] for a in result] == ["First task focus", "Inbox first"]
 
     def test_the_second_generation_repairs_away_from_the_first(self, monkeypatch):
         # The disjointness contract end to end: generation two is handed
@@ -1098,7 +1237,7 @@ class TestAnglePromptGrounding:
     ANGLE = {
         "kind": "problem_solution", "label": "Log the shift",
         "target_audience": "Shift workers", "user_problem": "Timesheets go missing",
-        "hook_promise": "One tap at the door", "app_feature": "Shift log",
+        "hook_promise": "One tap as the shift ends", "app_feature": "Shift log",
         "desired_emotion": "Relief", "claims_to_respect": [],
     }
 

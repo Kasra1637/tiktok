@@ -148,12 +148,16 @@ class TestOpeningShape:
         )
         assert development == "The video names the cost of guessing."
 
-    def test_a_middle_that_moves_the_video_is_not_used(self):
-        # A middle that relocates the story is a second opening in disguise:
-        # the card keeps the opening alone rather than showing both.
-        template = _template("Name it", "ignored", "Then the person lies in bed at eleven at night.")
+    def test_a_middle_that_moves_the_video_to_another_time_is_not_used(self):
+        # A middle set at a different time of day is a second opening
+        # in disguise: the card keeps the opening alone rather than
+        # showing both. A middle that merely moves the video to
+        # another PLACE no longer drops — where the video happens is
+        # the Location pick's business, never the angle's (Kasra's
+        # order, Dec 2 2026).
+        template = _template("Name it", "ignored", "Then the person tries again at sunrise.")
         assert angle_scene.opening_development(ANGLE, template) == ""
-        assert "lies in bed" not in angle_scene.opening_shape(ANGLE, template)
+        assert "sunrise" not in angle_scene.opening_shape(ANGLE, template)
 
     def test_a_template_never_states_its_own_opening_over_the_promise(self):
         shape = angle_scene.opening_shape(
@@ -281,10 +285,16 @@ class TestOpeningShape:
 
 
 class TestOpeningStaging:
-    def test_staging_names_place_and_time_and_the_photo(self):
+    def test_staging_names_only_where_the_look_comes_from(self):
+        # The staging line used to state the angle's place and time
+        # ("Outdoors at night. ..."). The angle carries no place now
+        # and the line stages the opening nowhere: where the video
+        # happens is the founder's Location pick, and the card's line
+        # says only where the person on screen comes from.
         staging = angle_scene.opening_staging(ANGLE)
-        assert "Outdoors at night" in staging
-        assert "photo you upload" in staging
+        assert staging == "The character's look comes from the photo you upload."
+        assert "Outdoors" not in staging
+        assert "night" not in staging
 
     def test_staging_says_only_where_the_look_comes_from_with_no_place(self):
         staging = angle_scene.opening_staging({"hook_promise": "A hand reaches for the phone."})
@@ -293,26 +303,14 @@ class TestOpeningStaging:
     def test_no_promise_means_no_staging_line(self):
         assert angle_scene.opening_staging({}) == ""
 
-    def test_fixed_camera_stages_an_outdoor_angle_indoors(self):
-        # ADR 0224: the card the founder reads before the plan exists follows
-        # the same indoor rule the plan will (ADR 0219) — an outdoor moment
-        # under a fixed camera reads as its indoor staging, at the same time
-        # of day, instead of promising an outdoor opening.
-        staging = angle_scene.opening_staging(ANGLE, camera_setup="fixed")
-        assert "Indoors at night" in staging
-        assert "Outdoors" not in staging
-        assert "photo you upload" in staging
-
-    def test_handheld_staging_is_the_angle_as_written(self):
-        staging = angle_scene.opening_staging(ANGLE, camera_setup="handheld")
-        assert "Outdoors at night" in staging
-
-    def test_fixed_camera_leaves_an_indoor_angle_untouched(self):
+    def test_an_indoor_reading_angle_gets_the_same_staging_line(self):
+        # ADR 0224's indoor restaging under a fixed camera is retired
+        # with the angle's place: no setup shapes the line any more
+        # (the scorer-level pin is in TestRecommendationPayload), and
+        # an indoor-reading angle reads exactly the same as any other.
         staging = angle_scene.opening_staging(
-            {"hook_promise": "A person sits at the kitchen table at night and says it out loud."},
-            camera_setup="fixed",
-        )
-        assert "Indoors at night" in staging
+            {"hook_promise": "A person sits at the kitchen table at night and says it out loud."})
+        assert staging == "The character's look comes from the photo you upload."
 
 
 class TestRecommendationPayload:
@@ -324,16 +322,18 @@ class TestRecommendationPayload:
         assert result["relevance"]["passes"] is True
         assert "woman" not in result["angle_scene"]["moment"]
 
-    def test_the_scorer_threads_the_fixed_camera_to_the_card(self):
-        # ADR 0224: the setup the founder picked reaches the scored card, so
-        # its staging line is the indoor staging under a fixed camera and
-        # the angle's own wording under handheld.
+    def test_the_scorer_no_longer_threads_the_camera_to_the_card(self):
+        # The setup used to restate the card's staging line indoors
+        # under a fixed camera (ADR 0224). The angle carries no place
+        # now, so the card's staging is the same under every setup and
+        # names no place at all.
         profile = {"id": "p1", "brand_name": "Vocolens", "app_category": "Health"}
         fixed = score_template_for_angle(
             ON_TOPIC, profile, ANGLE, "address_user_problem", camera_setup="fixed")
-        assert "Indoors at night" in fixed["angle_scene"]["staging"]
         handheld = score_template_for_angle(ON_TOPIC, profile, ANGLE, "address_user_problem")
-        assert "Outdoors at night" in handheld["angle_scene"]["staging"]
+        assert fixed["angle_scene"]["staging"] == handheld["angle_scene"]["staging"]
+        assert "Indoors" not in fixed["angle_scene"]["staging"]
+        assert "Outdoors" not in fixed["angle_scene"]["staging"]
 
     def test_an_off_topic_card_says_why_on_the_card(self):
         # A tailored row for THIS profile that opens elsewhere is the failure

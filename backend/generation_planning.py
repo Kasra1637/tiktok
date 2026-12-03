@@ -2871,9 +2871,11 @@ def build_segment_prompt(
             server sets this for heygen-video-1, whose 4,090 ceiling tripped the
             withdrawal on ordinary strategies and ate the founder's own words.
         angle: the stored content-angle row for this project, when the caller
-            has it. It carries the opening moment the plan Location must agree
-            with. The server resolves it from the database and passes it here;
-            this module stays pure. Absent means there is no row to compare.
+            has it. The server resolves it from the database and passes it here;
+            this module stays pure. It is no longer compared against the
+            plan Location (Kasra's order, Dec 2 2026): the angle carries
+            no place, so there is nothing to refuse — the pick-vs-strategy
+            overwrite below is the one place reconciliation left.
         silent: the render's resolved voice mode (Nov 28 2026, Kasra's
             report). The submit path resolves the Voice pick to talking
             or silent and hands the answer here; a silent build restates
@@ -2896,38 +2898,12 @@ def build_segment_prompt(
     # — a pasted template Venue — the lock would carry both places and the
     # model would pick the pasted one. Overwrite the strategy's place
     # fields with the plan's Location so the lock states the place once.
-    # The angle's own scene is the third carrier: its hook_promise names
-    # the opening moment, and scene_location_guidance repeats it as
-    # "ANGLE SCENE (outranks everything below)". When the founder edits
-    # the Location, the angle rows themselves do not change, so a
-    # Location garden-path-vs-sidewalk divergence would otherwise reach
-    # the model as two places. Check the stored angle row against the
-    # plan Location here and refuse when they contradict, rather than
-    # rendering a two-place prompt.
+    # The angle is not a third carrier any more: it carries no place
+    # (Kasra's order, Dec 2 2026), so no angle-vs-Location refusal stands
+    # here — the Location the founder picked is the only place checked,
+    # and it is checked against the strategy alone.
     plan_location = (plan.get("location") if isinstance(plan, dict) else "") or ""
     plan_location = " ".join(str(plan_location).split()).strip()
-    if plan_location and isinstance(strategy, dict):
-        from angle_scene import angle_scene as _angle_scene_fn
-        from angle_scene import conflict_reason as _conflict_fn
-        angle = angle or (plan.get("angle") if isinstance(plan, dict) else None)
-        # Legacy strategy rows carry the angle itself. Current callers pass
-        # the stored row explicitly, because this module is pure and cannot
-        # read the database. Missing both means there is no angle to compare
-        # with the Location — not a reason to crash an otherwise ready render.
-        if angle is None and isinstance(strategy.get("content_angle"), dict):
-            angle = strategy.get("content_angle")
-        if isinstance(angle, dict) and angle.get("hook_promise"):
-            reason = _conflict_fn(plan_location, _angle_scene_fn(angle))
-            if reason:
-                raise ValueError(
-                    f"This render was stopped before it cost anything: the Location "
-                    f"is \u201c{plan_location}\u201d, but the selected angle opens "
-                    f"\u201c{str(angle.get('hook_promise') or '')[:90]}\u201d, "
-                    f"which {reason}. The angle's opening moment and the Location "
-                    "must name the same place. Pick a different angle, or edit "
-                    "the Location back to the angle's moment, then generate again. "
-                    "Nothing has been charged."
-                )
     if plan_location and isinstance(strategy, dict):
         scene = strategy.get("scene")
         if isinstance(scene, dict):

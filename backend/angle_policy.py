@@ -290,6 +290,126 @@ def same_outcome_goal_pairs(goals: list) -> list:
             if same_outcome(a, b)]
 
 
+# Place vocabulary for the no-place conviction (Kasra's order,
+# Dec 2 2026): the angle carries no place — the founder's Location pick
+# is the only place source — so a problem or promise that stages its
+# moment somewhere is convicted deterministically, the way stacked
+# titles are. The words are the codebase's own bounded lists, not a new
+# classifier:
+#
+# - _PLACE_TOKENS / _PLACE_PHRASES: the place nouns angle_scene's scene
+#   lists treat as a place on their own (a kitchen, a bedroom, a park),
+#   minus the ones ordinary prose uses figuratively (a "window" of
+#   time, the job "market", a software "platform", "bridge" the gap,
+#   the "path" forward) — those convict only inside a locative phrase.
+# - _LOCATIVE_PLACE_RE: ai_spoken's locative construction — a locative
+#   preposition plus a place noun ("on the bus", "at the office",
+#   "at home") — over ai_spoken's own noun list. A bare noun outside
+#   the construction carries no charge there, and none here: "the home
+#   screen" is the app's interface, not a place the video happens.
+_PLACE_TOKENS = frozenset((
+    "indoors", "outdoors", "outside", "kitchen", "bedroom", "bed",
+    "couch", "sofa", "desk", "armchair", "bookshelf", "lamp", "candle",
+    "bathroom", "hallway", "office", "cubicle", "gym", "apartment",
+    "dorm", "classroom", "library", "shower", "street", "sidewalk",
+    "pavement", "park", "trail", "garden", "balcony", "beach",
+    "rooftop", "crosswalk", "courtyard", "plaza", "porch", "stoop",
+    "cafe", "café", "hilltop", "campus", "driveway", "backyard",
+    "waterfront", "coastline", "coast", "courthouse",
+))
+_PLACE_PHRASES = (
+    ("living", "room"), ("dining", "room"), ("waiting", "room"),
+    ("home", "office"), ("parking", "lot"), ("bus", "stop"),
+    ("open", "air"), ("back", "step"), ("back", "steps"),
+    ("front", "step"), ("front", "steps"),
+)
+_LOCATIVE_PLACE_NOUNS = (
+    "living room", "dining room", "waiting room", "home office",
+    "car", "home", "house", "apartment", "flat", "dorm", "kitchen",
+    "desk", "office", "couch", "sofa", "bed", "bedroom", "bathroom",
+    "shower", "street", "train", "bus", "park", "gym", "store", "shop",
+    "cafe", "restaurant", "diner", "bar", "work", "school", "library",
+    "classroom", "porch", "driveway", "garage", "yard", "backyard",
+    "garden", "sidewalk", "elevator", "lobby", "hall", "hallway",
+    "stairs", "parking", "table", "counter", "window", "door",
+    "doorway", "closet", "basement", "attic", "balcony", "patio",
+    "deck", "playground", "field", "beach", "pool", "lake", "river",
+    "trail", "woods", "forest", "city", "town", "farm", "room",
+    "harbour", "harbor", "seafront", "promenade", "boardwalk",
+    "waterfront", "riverside", "lakeside", "pier", "coast", "shore",
+    "cliff", "hillside", "mountain", "valley", "island", "village",
+    "downtown", "neighborhood", "neighbourhood", "suburb", "station",
+    "airport", "market", "bakery", "clinic", "hospital", "church",
+    "museum", "cinema", "stadium", "campus", "bridge", "platform",
+    "step",
+)
+_LOCATIVE_PLACE_RE = re.compile(
+    r"\b(?:at|on|in|by|near|beside|outside|inside|along|across|around|past|into)"
+    r"\s+(?:(?:the|a|an|her|his|their|my|your|our)\s+)?"
+    r"(?:" + "|".join(re.escape(noun) for noun in _LOCATIVE_PLACE_NOUNS) + r")"
+    r"(?:\s+(?:walk|table|stop|room|lot|path|front|side|station|shop|road|street))?",
+    re.IGNORECASE,
+)
+
+
+def place_carrying_angles(angles: list) -> list:
+    """Angles whose problem or promise stages the moment in a place.
+
+    Kasra's order (Dec 2 2026): the angle carries no place — the
+    founder's Location pick is the single source for where the video
+    happens — so user_problem and hook_promise name the moment (a time,
+    an object, a repeated task, a cost) and stage it nowhere. A field
+    is convicted when it carries place in either of the codebase's two
+    standing readings: a place noun angle_scene's scene lists treat as
+    a place on its own (whole tokens and phrases only, never
+    substrings — "desktop" is not "desk"), or a locative phrase in
+    ai_spoken's construction (a locative preposition plus a place
+    noun — "on the bus", "at the office"). A bare noun outside the
+    construction carries no charge: "the home screen" is the app's
+    interface, not a place.
+
+    Returns (index, label, wordings) triples, 1-based, wordings the
+    convicted place text as written, in the order the fields carry
+    them — the correction names the wording, not just the angle.
+
+    Deterministic and explainable by construction, like every check
+    in this module: no model calls, so any flag reproduces from the
+    two texts alone.
+    """
+    hits = []
+    for index, angle in enumerate(angles, start=1):
+        wordings = []
+        for field in ("user_problem", "hook_promise"):
+            text = str((angle or {}).get(field) or "")
+            if not text:
+                continue
+            found = []  # (start, wording)
+            locative_spans = []
+            for match in _LOCATIVE_PLACE_RE.finditer(text):
+                locative_spans.append((match.start(), match.end()))
+                found.append((match.start(), match.group(0)))
+
+            def _inside_locative(start):
+                return any(s <= start < e for s, e in locative_spans)
+
+            tokens = [(m.group(0), m.start())
+                      for m in re.finditer(r"\w+", text.casefold())]
+            for pos, (token, start) in enumerate(tokens):
+                if token in _PLACE_TOKENS and not _inside_locative(start):
+                    found.append((start, token))
+                for phrase in _PLACE_PHRASES:
+                    size = len(phrase)
+                    if tuple(t for t, _ in tokens[pos:pos + size]) == phrase \
+                            and not _inside_locative(start):
+                        found.append((start, " ".join(phrase)))
+            for _start, wording in sorted(found):
+                if wording not in wordings:
+                    wordings.append(wording)
+        if wordings:
+            hits.append((index, str((angle or {}).get("label") or ""), wordings))
+    return hits
+
+
 def stacked_time_grounding_titles(angles: list) -> list:
     """Titles stacking two or more time groundings (Kasra's order).
 

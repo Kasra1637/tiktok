@@ -552,12 +552,13 @@ def _serialize_angle_row(row: dict, evidence: Optional[dict] = None,
     ones the profile gives nothing to stand on (no named alternative, no
     recorded objection) instead of letting them lead the row.
 
-    `camera_setup` shapes the DISPLAY only (ADR 0233): for a fixed camera,
-    an outdoor angle's known place phrases restate as their indoor
-    versions in the serialized fields, because the fixed camera stages
-    every angle indoors (ADR 0219). The stored row is never rewritten,
-    the content fit is still scored from the angle as written, and the
-    default (no setup) returns the angle exactly as stored.
+    `camera_setup` shaped the DISPLAY only (ADR 0233): for a fixed
+    camera, an outdoor angle's known place phrases restated as their
+    indoor versions in the serialized fields. That restatement is
+    retired (Kasra's order, Dec 2 2026): the angle carries no place,
+    so there is nothing to restate and the serialized angle is the
+    angle as written under every setup. The parameter stands for the
+    callers that pass it; the stored row is never rewritten either way.
     """
     # Stored angles written before screen-interaction stripping still
     # promise unfilmable scroll/chart openings. The serialized row is the
@@ -610,12 +611,6 @@ def _serialize_angle_row(row: dict, evidence: Optional[dict] = None,
         "evidence": evidence or {"wins": 0, "flops": 0, "adoptions": 0,
                                    "posted": 0, "views": 0},
     }
-    # ADR 0233: the fixed camera's display restatement overlays the
-    # serialized fields — computed from the display copy above (the
-    # stripped promise the picker shows), never from or into the row.
-    _restated = angle_scene.indoor_restatement(serialized, camera_setup)
-    if _restated:
-        serialized.update(_restated)
     return serialized
 
 
@@ -893,9 +888,10 @@ async def _serialize_profile_angles(profile_id: str, user_id: str,
     order), evidence (verdict chips vanished), and objective_evidence
     (goal chips vanished) until the next reload.
 
-    `camera_setup` is the wizard's display shaping only (ADR 0233): it is
-    threaded into each row's serialization, where a fixed camera restates
-    an outdoor angle's places indoors. It never reaches generation.
+    `camera_setup` was the wizard's display shaping only (ADR 0233): it
+    is still threaded into each row's serialization, where it shapes
+    nothing since the angle's place restatement retired (Kasra's order,
+    Dec 2 2026). It never reaches generation.
     """
     _require_configured()
     rows = await _cfg("_fetch_all")(
@@ -1734,11 +1730,12 @@ async def list_content_angles(profile_id: str, camera_setup: str = "",
     """
     This app's angles, each carrying its kind's own verdict tally.
 
-    `camera_setup` is display shaping for the wizard (ADR 0233): with the
-    project's saved setup passed in, a fixed camera's list restates an
-    outdoor angle's places indoors in the serialized fields. The stored
-    angles are never rewritten, and a caller that passes nothing — the
-    profile page — reads the angles exactly as written.
+    `camera_setup` was display shaping for the wizard (ADR 0233): a
+    fixed camera's list used to restate an outdoor angle's places
+    indoors in the serialized fields. The restatement is retired
+    (Kasra's order, Dec 2 2026) — the angle carries no place — so
+    every caller reads the angles exactly as written, and the stored
+    angles were never rewritten either way.
 
     The tally is the same aggregate the generation prompt already reads
     (`_angle_feedback_for_profile`), so the founder picks from angles scored
@@ -2280,14 +2277,13 @@ async def profile_direction_options(
     are offered for it — outdoor and unclassifiable alike are withheld,
     because unknown is never permission. Handheld offers every location.
 
-    Under a fixed camera the camera's indoor rule replaces the angle's
-    place as the constraint on this one list (ADR 0257): the angle fit
-    removes every indoor option for contradicting an outdoor opening,
-    and the indoor filter then removes the outdoor moment the fit kept,
-    which left the dropdown empty in exactly the state where a founder
-    goes back to change the place. When the two filters compose to
-    nothing, the list falls back to the group's own indoor places,
-    still held to the angle's time of day.
+    Under a fixed camera the camera's indoor rule is the only place
+    constraint on this list (ADR 0219): the angle fit removes nothing
+    for place — the angle carries none — so the two filters can no
+    longer compose to nothing the way they could when the angle owned
+    a place (ADR 0257). When the indoor filter still empties the list,
+    it falls back to the group's own indoor places, still held to the
+    angle's time of day.
     """
     _require_configured()
     profile = await _cfg("_fetch_one")(
@@ -2304,8 +2300,9 @@ async def profile_direction_options(
             "SELECT * FROM content_angles WHERE id = ? AND brand_profile_id = ? AND user_id = ?",
             (angle_id.strip(), profile_id, user_id),
         )
-    # The angle owns where and when the video happens (ADR 0084), so no option
-    # that contradicts its opening moment is ever offered.
+    # The angle owns when the video happens, never where (Kasra's
+    # order, Dec 2 2026): no option is offered or removed for the
+    # angle's place — the fit drops only options at a clashing time.
     options = angle_scene.fit_direction_options(options, angle)
     if (camera_setup or "").strip().lower() == "fixed":
         locations = [
@@ -2317,7 +2314,7 @@ async def profile_direction_options(
             locations = [
                 option for option in static_locations
                 if template_library.location_setting(option) == "indoor"
-                and not angle_scene.conflict_reason(option, {**scene, "place": ""})
+                and not angle_scene.conflict_reason(option, scene)
             ]
         options = {**options, "location": locations}
     # The wardrobe pairing runs LAST (Nov 30 2026): wardrobe reads
@@ -2363,15 +2360,16 @@ async def refresh_profile_direction_options(
     is written onto the profile as the recorded usage moments
     (the outcome refresh's shape), so a refreshed pick can save.
 
-    The filters can empty a whole reply — every option indoors against
-    an outdoor opening, or every option at a clashing time — and an
+    The filters can empty a whole reply — every option indoors under a
+    fixed camera, or every option at a clashing time — and an
     empty success is a dead button on the page (ADR 0257). So a reply
     that filters to nothing earns ONE bounded retry with the rejected
     options added to the avoid list, and if that also yields nothing
     the endpoint fails with the standard sentence instead of returning
-    an empty list. Under a fixed camera the location filter holds the
-    angle's time but not its place: the camera's indoor rule is the
-    place constraint there, in the prompt and in the filter alike.
+    an empty list. The location filter holds the angle's time only —
+    the angle carries no place — and under a fixed camera the camera's
+    indoor rule is the place constraint, in the prompt and in the
+    filter alike.
     """
     _require_configured()
     _require_ai_configured()
@@ -2391,7 +2389,10 @@ async def refresh_profile_direction_options(
         )
     camera_fixed = field == "location" and (payload.camera_setup or "").strip().lower() == "fixed"
     scene = angle_scene.angle_scene(angle)
-    filter_scene = {**scene, "place": ""} if camera_fixed else scene
+    # The filter judges the angle's time of day only, for every camera:
+    # the angle carries no place, and under a fixed camera the indoor
+    # rule below is the place constraint.
+    filter_scene = scene
     # Wardrobe reads the location (Nov 29 2026, Kasra's order): the
     # founder's current pick grounds the prompt, and for an outdoor
     # pick the deterministic half of the rule filters home-only
@@ -2414,8 +2415,8 @@ async def refresh_profile_direction_options(
         if field == "moment":
             # The Moment pick's refresh (Nov 30 2026): a moment is
             # a situation, not a place — the angle-conflict filter
-            # below judges place and time words against the angle's
-            # scene, and a situation that names when it happens
+            # below judges time words against the angle's scene, and
+            # a situation that names when it happens
             # ("at midnight", "on the train home") is the pick
             # working, not a conflict. No place filter applies.
             # Its one deterministic bar is length (Kasra's order,
@@ -2712,9 +2713,10 @@ async def recommend_templates(
 
     `camera_setup` carries the setup saved on the founder's project draft,
     the way the direction-options read takes the picked setup (ADR 0220).
-    It shapes one display line: under a fixed camera, each card's staging
-    line states the indoor staging the plan will use, never the angle's
-    outdoor wording (ADR 0224).
+    It used to shape one display line — under a fixed camera, each card's
+    staging line stated the indoor staging (ADR 0224) — but the angle
+    carries no place now, so the staging line names no place for the
+    setup to shape; the parameter stands, shaping nothing.
 
     The picker shows exactly three rows (ADR 0096): the scored top three,
     backfilled from the longest list available when fewer than three are

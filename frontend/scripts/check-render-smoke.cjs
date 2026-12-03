@@ -10289,7 +10289,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     if (!shape.textContent.includes(TEMPLATE.opening_structure)) {
       throw new Error("the card shape does not carry the template opening structure");
     }
-    // The angle owns the final setting (ADR 0084), so the card states the
+    // The Location pick owns the final setting, so the card states the
     // angle's own moment instead of a disclaimer about it.
     if (shape.textContent.includes("Final setting comes from your angle")) {
       throw new Error("the card still carries the old setting disclaimer");
@@ -10359,7 +10359,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     // card has to carry what it sends and none of the template's own opening.
     global.__SMOKE_PARAMS = "";
     const SHAPE = "The person on a back step at night types the word tired, deletes it, and says out loud that is not it either.";
-    const STAGING = "Outdoors at night. The character's look comes from the photo you upload.";
+    const STAGING = "The character's look comes from the photo you upload.";
     const DEVELOPMENT = "the person names the gap between the feeling and the word for it";
     await withApi(
       {
@@ -10407,7 +10407,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     }
     const moment = ctx.container.querySelector('[data-testid="template-angle-moment"]');
     if (!moment || !moment.textContent.includes(STAGING)) {
-      throw new Error("the in-your-video line does not say where the opening happens");
+      throw new Error("the in-your-video line does not carry the staging line the server sent");
     }
     if (moment.textContent.includes(TEMPLATE.opening_structure)) {
       throw new Error("the in-your-video line carries a second opening");

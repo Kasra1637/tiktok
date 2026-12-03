@@ -46,8 +46,8 @@ def _set_with_labels(labels):
     bodies = [
         ("Paper rota disappears before the shift swap", "Where is the rota?"),
         ("Timer setup eats the first work block", "Start before tea cools"),
-        ("Late bus loses the morning focus time", "One task on the bus"),
-        ("Grocery note forgotten at the shop door", "Remember dinner at checkout"),
+        ("The late start loses the morning focus time", "One task before the day fills"),
+        ("The grocery note is forgotten again", "Remember the list before the till"),
     ]
     kinds = ["problem_solution", "objection_handling", "daily_life_use_case", "common_mistake"]
     return [_angle(label, problem, hook, kind)

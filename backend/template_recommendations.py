@@ -284,9 +284,11 @@ def score_template_for_angle(
     them — which is still a structural claim about the video, not a promise
     about what it will earn. No performance claims, ever.
 
-    `camera_setup` never scores: it shapes the card's staging line only,
-    so a fixed camera's card states the indoor staging the plan will use
-    (ADRs 0219, 0224).
+    `camera_setup` never scores and no longer shapes the card either:
+    it used to restate the staging line indoors for a fixed camera
+    (ADR 0224), but the angle carries no place now, so the staging line
+    has no place for the setup to shape. The parameter stands for the
+    callers that pass it.
     """
     score = 0.0
     weighted = []  # (weight, reason), sorted by weight at the end
@@ -524,12 +526,14 @@ def score_template_for_angle(
         score -= 2.0
         limitations.insert(0, relevance["reason"])
 
-    # A template whose own staging contradicts where and when the angle opens
-    # stays listed but ranks lower, with the reason first (ADR 0084). The
-    # card's shape and development come from the approved hook line and
-    # middle when a plan exists, so they never promise words the video never
-    # speaks (ADR 0108).
-    scene_fit = angle_scene.template_angle_fit(template, angle, hook_line=hook_line, middle=middle, camera_setup=camera_setup)
+    # A template whose own staging contradicts when the angle opens
+    # stays listed but ranks lower, with the reason first. Its place is
+    # never judged — where the video happens is the Location pick's,
+    # not the angle's (Kasra's order, Dec 2 2026). The card's shape and
+    # development come from the approved hook line and middle when a
+    # plan exists, so they never promise words the video never speaks
+    # (ADR 0108).
+    scene_fit = angle_scene.template_angle_fit(template, angle, hook_line=hook_line, middle=middle)
     if scene_fit["structure"]:
         score -= 3.0
         limitations.insert(0, scene_fit["structure"])

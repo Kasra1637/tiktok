@@ -54,6 +54,7 @@ from angle_policy import (
     angle_grounding as _angle_grounding,
     duplicate_angle_pairs as _duplicate_angle_pairs,
     normalize_content_angles as _normalize_content_angles,
+    place_carrying_angles as _place_carrying_angles,
     same_moment_angle_pairs as _same_moment_angle_pairs,
     same_outcome_goal_pairs as _same_outcome_goal_pairs,
     stacked_time_grounding_titles as _stacked_time_grounding_titles,
@@ -2526,10 +2527,12 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
             )
         else:
             fit_sentence = (
-                "\nThe hook_promise is the video's opening moment and fixes where and when it happens: "
-                "every option must fit that exact place and time of day. Never offer a place, light or "
-                "time that contradicts it (no living room or lamp light when it opens outside, no night "
-                "when it opens in the morning)."
+                "\nThe hook_promise is the video's opening moment and fixes when it happens: "
+                "every option must fit its time of day. Never offer a light or time that "
+                "contradicts it (no evening glow when it opens in the morning, no night "
+                "when it opens at noon). The moment names no place — the founder's "
+                "Location pick is the only place source — so no option is ruled out "
+                "for its place."
             )
         angle_block = (
             "\n\nSELECTED ANGLE (suit the options to it):\n"
@@ -3477,6 +3480,13 @@ async def generate_content_angles(profile: dict, max_angles: int = 4,
         viewer_objections supply the argument, must_not_show bounds what may be
         depicted. proof_moment is withheld on purpose (see the context comment),
         because the product demo is filmed separately by the founder.
+      - No place anywhere in the angle (Kasra's order, Dec 2 2026):
+        user_problem and hook_promise name the moment — a time, an object,
+        a repeated task, a cost — and stage it nowhere, because the
+        founder's Location pick is the single source for where the video
+        happens. angle_policy.place_carrying_angles convicts a reply that
+        stages the moment somewhere, inside the same one-correction loop
+        as the diversity judges below.
 
     Args:
         profile: an App Profile row (brand_profiles) with fields already
@@ -3581,7 +3591,7 @@ async def generate_content_angles(profile: dict, max_angles: int = 4,
         "the profile does not list. Return ONLY valid JSON.\n\n"
         "WRITE LIKE THIS, NOT LIKE THAT:\n"
         '- Weak: "Struggling to stay productive? Our app makes it effortless."\n'
-        '- Strong: "She stops at the kitchen door, phone out, and writes one line '
+        '- Strong: "The person stops, pen down, and writes one line '
         'before the kettle boils."\n'
         "A strong angle names a MOMENT from usage_moments, a thing the viewer does "
         "today that fails, or an objection from viewer_objections. A weak one names "
@@ -3590,8 +3600,10 @@ async def generate_content_angles(profile: dict, max_angles: int = 4,
         "moment, and every user_problem must name the moment it uses.\n\n"
         "For each angle:\n"
         "- target_audience: one functional segment per angle -- spread angles across icp_segments so a multi-condition app is represented, not every angle on the first segment.\n"
-        "- user_problem: the concrete moment or cost -- a time, place, object or "
-        "repeated task. When usage_moments is empty, take the situation from "
+        "- user_problem: the concrete moment or cost -- a time, object or "
+        "repeated task. Never a place: the moment happens wherever the "
+        "founder's Location pick puts it, so name no place and stage it "
+        "nowhere. When usage_moments is empty, take the situation from "
         "problems_solved.\n"
         "- hook_promise: something a camera can SEE in the first three seconds, or a "
         "line someone would actually say out loud — ONE character doing ONE thing. Never "
@@ -3604,10 +3616,11 @@ async def generate_content_angles(profile: dict, max_angles: int = 4,
         "is filmed before the setup is picked, and in a selfie the phone IS the camera, "
         "so no second phone can be held. The lean, the grip, the exhale and the glance "
         "are EXAMPLES of what a clip can show, not a fixed shot: pick a fresh physical "
-        "moment for this angle instead of copying one. Never stage it in a bedroom or car interior "
-        "unless the app is used there — the model's lazy indoor defaults are what make "
-        "every video look the same; stage it where usage_moments happen, preferably "
-        "outdoors and mid-activity.\n"
+        "moment for this angle instead of copying one. Never stage it in a place at "
+        "all — no room, street, vehicle or venue, named or implied: the founder's "
+        "Location pick is the only place this video happens, and the promise must "
+        "read true in any of them. Name the moment — the time, the object in hand, "
+        "the repeated task, the cost — and leave where it happens to the pick.\n"
         "- app_feature: the one feature above that answers this problem.\n"
         "- desired_emotion: one word or a short phrase.\n"
         "- viewer_outcome: what changes for the viewer because of that feature - the \n"
@@ -3706,8 +3719,15 @@ async def generate_content_angles(profile: dict, max_angles: int = 4,
         # the same one-correction pattern; a title that survives it fails
         # loudly below rather than shipping awkward.
         bad_titles = _stacked_time_grounding_titles(angles)
+        # Place in the angle's prose (Kasra's order, Dec 2 2026): the
+        # angle carries no place — the founder's Location pick is the
+        # only place source — so a problem or promise that stages its
+        # moment somewhere is convicted by the same pattern, the
+        # correction naming the convicted wording; a survivor fails
+        # loudly below rather than shipping a second place source.
+        place_hits = _place_carrying_angles(angles)
         if (not duplicates and not moment_pairs and not collisions
-                and not bad_titles
+                and not bad_titles and not place_hits
                 and len(angles) >= original_count):
             return angles
         if attempt:
@@ -3715,6 +3735,12 @@ async def generate_content_angles(profile: dict, max_angles: int = 4,
                 raise RuntimeError(
                     "Could not produce content angles with clean titles: "
                     "a title kept stacking two time groundings. "
+                    "Regenerate again; the previous set has not been replaced."
+                )
+            if place_hits and not duplicates and not moment_pairs and not collisions:
+                raise RuntimeError(
+                    "Could not produce content angles that carry no place: "
+                    "an angle kept naming a place in its problem or promise. "
                     "Regenerate again; the previous set has not been replaced."
                 )
             if collisions and not duplicates and not moment_pairs:
@@ -3756,6 +3782,20 @@ async def generate_content_angles(profile: dict, max_angles: int = 4,
                 "time grounding — rewrite each named title as a finished, "
                 "grammatical phrase with a single time word or none, "
                 "keeping that angle's moment and argument. "
+            )
+        if place_hits:
+            named = "; ".join(
+                f"angle #{index} ({label!r}) names a place in its problem "
+                f"or promise: {', '.join(repr(w) for w in wordings)}"
+                for index, label, wordings in place_hits
+            )
+            correction += (
+                f"PLACE CORRECTION: {named}. An angle carries no place — "
+                "the founder's Location pick is the only place this video "
+                "happens. Rewrite each named angle's user_problem and "
+                "hook_promise with the place wording removed, keeping the "
+                "moment, the object and the argument: name the time, the "
+                "task and the cost, and stage it nowhere. "
             )
         attempt_prompt = correction + (
             "Replace overlapping arguments and return the complete requested set. Do not merely rename labels. "
@@ -7075,32 +7115,23 @@ def scene_location_guidance(angle: Optional[dict] = None) -> str:
     Location in verified facts); the new lines set the register — active,
     specific, dramatic — with vivid worked examples, because the model copies
     the style of whatever examples it sees.
+
+    The angle steers none of this (Kasra's order, Dec 2 2026): the ANGLE
+    SCENE block that pinned the strategy's scene, lighting and hook_action
+    to the angle's moment is gone, and with it the ANGLE PLACE rule that
+    invented a place for a vague angle. The angle carries no place; the
+    strategy's place is the approved plan's Location (the founder's pick),
+    which the strategy arrival already writes over scene.location. The
+    `angle` parameter stands for the callers that pass it; it changes
+    nothing here.
     """
-    moment = _angle_scene_moment(angle)
-    lead = (
-        f"- ANGLE SCENE (outranks everything below): the video opens on the selected angle's "
-        f"moment - {moment}. scene.location (the place, visible surroundings, time of day and "
-        "situational context), the lighting and hook_action must happen exactly there and then, and the "
-        "middle stays in that same place. A template example, usage_moments or a look location "
-        "never moves it indoors, outdoors or to another time of day.\n"
-        if moment else ""
-    )
-    if _angle_scene_policy.scene_is_unclear(angle):
-        lead += _ANGLE_PLACE_RULE + "\n"
-    return lead + (
+    return (
         "- scene.location must come from usage_moments — the only evidence of when and where "
         "it is used. Never a kitchen, desk or routine; empty stays unspecified, never invented. "
         "Stage it where the promise lives (a hilltop path "
         "at sunrise, a night market, a coastal trail — not a bedroom, almost never a car); "
         "prefer walking outdoors over sitting indoors.\n"
     )
-
-
-_ANGLE_PLACE_RULE = (
-    "- ANGLE PLACE: the angle's moment names no place, so name ONE concrete place where "
-    "this moment really happens for this viewer, state it in scene.location, and keep the "
-    "whole video there. Never leave the place vague."
-)
 
 HOOK_REWRITE_JSON_SCHEMA = _strict_object({"hook_line": {"type": "string"}})
 
@@ -7679,12 +7710,13 @@ async def rewrite_whole_script(
 
 
 def _angle_scene_moment(angle: Optional[dict]) -> str:
-    """The angle's opening moment, with any place and time of day it names spelled out."""
-    scene = _angle_scene_policy.angle_scene(angle)
-    if not scene["moment"]:
-        return ""
-    where = ["outdoors" if scene["place"] == "outdoor" else "indoors"] if scene["place"] else []
-    return scene["moment"] + (f" ({', '.join(where)})" if where else "")
+    """The angle's opening moment, exactly as its promise states it.
+
+    It used to carry the moment's place spelled out ("(outdoors)"). The
+    angle carries no place now — the founder's Location pick is the
+    only place source — so the moment stands bare.
+    """
+    return _angle_scene_policy.angle_moment(angle)
 
 
 def _angle_goal_block(angle: Optional[dict], objective: str, audience: str = "", goal_rationale: str = "") -> str:
@@ -7723,15 +7755,15 @@ def _angle_goal_block(angle: Optional[dict], objective: str, audience: str = "",
     if _text("hook_promise"):
         lines.append(f"- PROMISE: the hook opens on this promise: {_text('hook_promise')}.")
         lines.append(
-            f"- PLACE + TIME: the whole video happens in this opening moment: {_angle_scene_moment(angle)}. "
-            "The script and every visual line stay there; no template example, usage "
-            "moment or look direction moves it to another place or time of day (no bed, night or "
-            "living room unless the moment says so). The hook happens there too, but it "
+            f"- TIME: the whole video happens in this opening moment: {_angle_scene_moment(angle)}. "
+            "The script and every visual line stay in that moment and its time of day; no template "
+            "example, usage moment or look direction moves it to another time of day (no night or "
+            "morning unless the moment says so). Where it happens is the plan's Location — the "
+            "founder's pick, the only place source; the angle names no place, so never take one "
+            "from it. The hook happens in that moment too, but it "
             "does not announce the place \u2014 the viewer can already see it; the hook opens "
             "with the goal (SPOKEN LINE CRAFT below)."
         )
-        if _angle_scene_policy.scene_is_unclear(angle):
-            lines.append(_ANGLE_PLACE_RULE)
     if _text("app_feature"):
         lines.append(f"- SOLUTION: the middle resolves the problem through {_text('app_feature')}, as a change in the viewer's life, never a feature list.")
     if _text("viewer_outcome"):
@@ -8501,13 +8533,13 @@ async def generate_creative_plan(
         "- FIXED CAMERA: this plan's location must be INDOORS — inside a home, "
         "an office, a bedroom, an interior space like those — never outdoors "
         "and never in transit (no bench, park, street, terrace, balcony, "
-        "rooftop or airplane). If the brief or the angle's moment sits "
-        "outdoors, stage the same moment at the nearest indoor setting that "
+        "rooftop or airplane). If the brief names an outdoor place, stage "
+        "the same moment at the nearest indoor setting that "
         "keeps it intact: only the setting moves inside — the story and the "
         "spoken words do not change. THE ACTION MUST FIT THE ROOM: every "
         "action the beat timeline stages must be one that can happen in "
         "that room — no swimming, running or flying indoors. When the "
-        "angle's moment carries an outdoor activity, stage its "
+        "moment carries an outdoor activity, stage its "
         "indoor-plausible equivalent that keeps the feeling (a walk along "
         "the coastline becomes pacing by a large window or through an "
         "atrium); in a bedroom, only bedroom-plausible actions. The spoken "
@@ -8950,14 +8982,15 @@ async def generate_creative_plan(
         )
     if (location or "").strip():
         result["location"] = character_policy.neutralize((location or "").strip()[:1200])
-    elif not result.get("location"):
-        result["location"] = character_policy.neutralize(_angle_scene_moment(angle)[:1200])
-    # A continuation fragment ("with grass and trees behind") is never a
-    # place. Prepend the angle moment's own anchor rather than store the
-    # tail of someone else's sentence.
-    result["location"] = scene_consistency.repair_location_fragment(
-        result.get("location"), _angle_scene_moment(angle)
-    )
+    # No pick: the plan's own written location stands exactly as the
+    # model wrote it under the schema above. The angle's moment used to
+    # fill an empty location here, and the fragment repair below it
+    # re-anchored a continuation fragment ("with grass and trees
+    # behind") to that moment; both are gone with the angle's place
+    # (Kasra's order, Dec 2 2026) — the pick is the only place source,
+    # so an unwritten location stays empty rather than borrowing the
+    # moment's text, and a fragment the model wrote is repaired at the
+    # strategy arrival against the strategy's own prose, not here.
     # demo_brief is deliberately not neutralized: it is the one field addressed
     # to the founder ("record your demo like this"), not a line about the person
     # on screen, so "the founder" is the right word there.
@@ -9897,8 +9930,8 @@ async def generate_video_strategy(
             "inside a room, so scene.location must be an interior — inside a "
             "home, an office, a bedroom, an interior space like those — never "
             "outdoors and never in transit: no bench, no park, no street, no "
-            "terrace, no balcony, no rooftop, no airplane. If the angle's "
-            "moment or the usage moment sits outdoors, stage the same moment "
+            "terrace, no balcony, no rooftop, no airplane. If the usage "
+            "moment sits outdoors, stage the same moment "
             "at the nearest indoor setting that keeps the moment and every "
             "spoken word intact. Only the setting moves inside; the words "
             "never change. THE ACTION MUST FIT THE ROOM: the hook_action and "
@@ -10035,8 +10068,7 @@ async def generate_video_strategy(
         if _objects:
             _gen_repairs.append("Location")
         place = scene_consistency.repair_location_fragment(
-            place, str(((angle or {}).get("hook_promise") or ""))
-            + " " + str(strategy.get("hook_promise") or "")
+            place, str(strategy.get("hook_promise") or "")
             + " " + str(strategy.get("hook_concept") or "")
         )
         strategy["scene"]["location"] = _clean_strategy_text(place, 300)
