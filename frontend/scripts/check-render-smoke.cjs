@@ -1545,6 +1545,27 @@ async function main() {
         if (!doc.querySelector('[data-testid="backdrop-demo-picker"]')) {
           throw new Error("the demo picker did not open");
         }
+        // The picker's own wording names the character, never
+        // "her" (Dec 3 2026, Kasra's order): the visible heading
+        // and the dialog's accessible name both read "Pick the
+        // demo behind the character", the guidance line and the
+        // tiles' names follow, and the old wording stands
+        // nowhere in the picker.
+        const picker = doc.querySelector('[data-testid="backdrop-demo-picker"]');
+        if (!picker.textContent.includes("Pick the demo behind the character")) {
+          throw new Error("the demo picker's heading does not name the character");
+        }
+        if (picker.textContent.includes("behind her")) {
+          throw new Error("the demo picker still carries 'behind her' wording");
+        }
+        const pickerDialog = picker.querySelector('[role="dialog"]');
+        if (!pickerDialog || pickerDialog.getAttribute("aria-label") !== "Pick the demo behind the character") {
+          throw new Error("the demo picker's accessible name does not match its heading");
+        }
+        const demoTile = doc.querySelector('[data-testid="backdrop-demo-picker-asset-demo-clip-1"]');
+        if (!demoTile || demoTile.getAttribute("aria-label") !== "Play App tour recording behind the character") {
+          throw new Error("the demo picker's tiles do not name the character");
+        }
         if (doc.querySelector('[data-testid="backdrop-demo-picker-asset-still-1"]')) {
           throw new Error("a screenshot is offered as the demo — only recordings can play behind her");
         }

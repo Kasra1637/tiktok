@@ -70,7 +70,7 @@ export function BackdropDemoPicker({ open, profileId, selectedAssetId = "", onPi
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Pick the demo behind her"
+        aria-label="Pick the demo behind the character"
         className="relative flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[color:var(--hairline)] bg-card shadow-lg"
       >
         {showSkeleton ? (
@@ -90,7 +90,7 @@ export function BackdropDemoPicker({ open, profileId, selectedAssetId = "", onPi
         ) : (
           <>
             <div className="flex items-center justify-between gap-2 border-b border-[color:var(--hairline)] row-pad">
-              <span className="min-w-0 truncate text-sm font-semibold">Pick the demo behind her</span>
+              <span className="min-w-0 truncate text-sm font-semibold">Pick the demo behind the character</span>
               <button
                 type="button"
                 aria-label="Close demo picker"
@@ -103,7 +103,7 @@ export function BackdropDemoPicker({ open, profileId, selectedAssetId = "", onPi
             </div>
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto row-pad">
               <p className="text-sm text-muted-foreground">
-                Pick the one screen recording that plays behind her for the whole video.
+                Pick the one screen recording that plays behind the character for the whole video.
               </p>
               {!profileId ? (
                 <p className="text-base text-muted-foreground" role="status">
@@ -130,7 +130,7 @@ export function BackdropDemoPicker({ open, profileId, selectedAssetId = "", onPi
                         key={asset.id}
                         type="button"
                         aria-pressed={selected}
-                        aria-label={`Play ${name} behind her`}
+                        aria-label={`Play ${name} behind the character`}
                         title={name}
                         data-testid={`backdrop-demo-picker-asset-${asset.id}`}
                         data-selected={selected ? "true" : undefined}

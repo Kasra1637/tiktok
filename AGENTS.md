@@ -1618,3 +1618,9 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   name now follows the state shown, matching the
   on state's "App demo behind the character".
   Display wording only; stored values untouched.
+- Backdrop demo picker names the character (Dec 3
+  2026, Kasra's order): the picker's heading and
+  dialog name read "Pick the demo behind the
+  character", and its guidance line and tile names
+  follow — "behind the character", never "her".
+  Wording only; the picker's behaviour stands.
