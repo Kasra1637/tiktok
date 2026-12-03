@@ -10296,7 +10296,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     }
   });
 
-  await check("a template card is written to the selected angle's moment", async (ctx) => {
+  await check("a template card hides a conflicting example and names a misfit plainly", async (ctx) => {
     global.__SMOKE_PARAMS = "";
     const MOMENT = "A person steps outside an office building after a call";
     const MISFIT = "Doesn't fit this angle: its opening is set indoors, but your angle opens outdoors.";
@@ -10340,9 +10340,15 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     if (text.includes("Lies in bed at eleven at night")) {
       throw new Error("an example that contradicts the angle is still shown on the card");
     }
-    const moments = ctx.container.querySelectorAll('[data-testid="template-angle-moment"]');
-    if (moments.length !== 1 || !moments[0].textContent.includes(MOMENT)) {
-      throw new Error("the fitting card does not say where the angle stages it");
+    // The card prints no "In your video" line any more (Kasra's order,
+    // Dec 2 2026): the angle's moment is not restated on the card, the
+    // removed line's testid stands nowhere, and the moment text itself
+    // appears only inside the misfit warning's own wording.
+    if (ctx.container.querySelector('[data-testid="template-angle-moment"]')) {
+      throw new Error("the card still prints the removed in-your-video line");
+    }
+    if (text.includes("In your video")) {
+      throw new Error("the card still carries the in-your-video line");
     }
     const misfit = ctx.container.querySelector('[data-testid="template-angle-misfit"]');
     if (misfit && !misfit.textContent.includes(MISFIT)) {
@@ -10350,13 +10356,16 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     }
   });
 
-  await check("a card's shape and in-your-video lines describe one opening from the promise", async (ctx) => {
+  await check("a card's shape and develops lines describe one opening from the promise", async (ctx) => {
     // The failure this closes: a card's Shape described the template's own
     // staging ("the founder says journaling is not homework") while the line
     // under it described a different opening (the angle's promise). Two
     // openings on one card, and a named kind of person on top. The server now
-    // builds both lines from the First 3 Seconds Promise (ADR 0089), so the
+    // builds the shape from the First 3 Seconds Promise (ADR 0089), so the
     // card has to carry what it sends and none of the template's own opening.
+    // The fixture still sends a staging value: the "In your video" line that
+    // carried it is removed whole (Kasra's order, Dec 2 2026), so a payload
+    // that still holds the value must not resurrect the line.
     global.__SMOKE_PARAMS = "";
     const SHAPE = "The person on a back step at night types the word tired, deletes it, and says out loud that is not it either.";
     const STAGING = "The character's look comes from the photo you upload.";
@@ -10405,16 +10414,18 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     if (!/Develops as/.test(develops.textContent)) {
       throw new Error("the development line is not labelled as the development");
     }
-    const moment = ctx.container.querySelector('[data-testid="template-angle-moment"]');
-    if (!moment || !moment.textContent.includes(STAGING)) {
-      throw new Error("the in-your-video line does not carry the staging line the server sent");
+    if (ctx.container.querySelector('[data-testid="template-angle-moment"]')) {
+      throw new Error("the card still prints the removed in-your-video line");
     }
-    if (moment.textContent.includes(TEMPLATE.opening_structure)) {
-      throw new Error("the in-your-video line carries a second opening");
+    if (ctx.text().includes(STAGING)) {
+      throw new Error("the card still prints the staging sentence the line carried");
+    }
+    if (ctx.text().includes("In your video")) {
+      throw new Error("the card still carries the in-your-video line");
     }
   });
 
-  await check("a card with no reasons still carries its verdict block, empty", async (ctx) => {
+  await check("a card with no reasons carries no why-it-fits heading over its empty block", async (ctx) => {
     global.__SMOKE_PARAMS = "";
     await withApi(
       {
@@ -10444,12 +10455,17 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
       }
     );
     const text = ctx.text();
-    // ADR 0309 supersedes the old "an empty heading is worse than no heading"
-    // rule for this card: the skeleton is fixed, so the WHY IT FITS block
-    // stands on every card — but with no reasons it carries no verdict, no
-    // reason text and no detail list; the block is present and empty.
-    if (!text.includes("Why it fits")) {
-      throw new Error("the verdict block is missing from the card's skeleton");
+    // ADR 0309's fixed skeleton still stands — the verdict SLOT is on
+    // every card — but Kasra's order (Dec 2 2026) supersedes the heading
+    // half of that round: a WHY IT FITS heading over an empty body must
+    // never print. The server guarantees a verdict on every visible
+    // card; this fixture is the floor beneath that guarantee, so with
+    // no reasons, no detail, no limits and no evidence, the block is
+    // present and empty and the heading does not print. (The goal
+    // cards' "Why this goal fits" is a different surface; this card's
+    // heading is "Why it fits".)
+    if (text.includes("Why it fits")) {
+      throw new Error("a card with no fit body still prints the why-it-fits heading");
     }
     if (ctx.container.querySelector('[data-testid="template-fit-verdict"]')) {
       throw new Error("a card with no reasons shows a verdict");
@@ -11341,6 +11357,14 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
         if (!line.textContent.includes("2 wins") || !line.textContent.includes("1 flop")) {
           throw new Error(`the goal line does not read as counts: ${line.textContent}`);
         }
+        // Dec 2 2026 (Kasra's order): the card's fit content stands open —
+        // the card itself carries no details/summary toggle, nothing waits
+        // on a click. (The picker rides inside the direction section's own
+        // disclosure on this step; the pin is scoped to the card.)
+        const card = ctx.container.querySelector('[data-testid="recommended-goal-address_user_problem"]');
+        if (!card || card.querySelector("details") || card.querySelector("summary")) {
+          throw new Error("the goal card still tucks its fit content behind a toggle");
+        }
         const order = [...ctx.container.querySelectorAll('[data-testid^="recommended-goal-"]')]
           .map((el) => el.getAttribute("data-testid").replace("recommended-goal-", ""));
         const expected = ANGLE_GOALS.problem_solution.slice(0, 3);
@@ -11370,6 +11394,13 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
         if (!line) throw new Error("the goal card shows no angle-kind count");
         if (!line.textContent.includes("2 moved forward")) {
           throw new Error(`proceeding to build is invisible on the goal card: ${line.textContent}`);
+        }
+        // Standing open like every fit line (Dec 2 2026): the card itself
+        // carries no toggle. (Scoped to the card — the picker rides inside
+        // the direction section's own disclosure on this step.)
+        const card = line.closest('[data-testid^="recommended-goal-"]');
+        if (!card || card.querySelector("details") || card.querySelector("summary")) {
+          throw new Error("the goal card still tucks its fit content behind a toggle");
         }
         // The badge is a live fit_score when present, absent otherwise.
         // Momentum is commitment, not a score — it moves the count line,
@@ -11456,6 +11487,12 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
           await passGoalGate(ctx);
           const objLine = ctx.container.querySelector('[data-testid="goal-objective-evidence-address_user_problem"]');
           if (!objLine) throw new Error("the goal card shows no objective-level count");
+          // Standing open like every fit line (Dec 2 2026): the card itself
+          // carries no toggle (scoped to the card, as above).
+          const objCard = objLine.closest('[data-testid^="recommended-goal-"]');
+          if (!objCard || objCard.querySelector("details") || objCard.querySelector("summary")) {
+            throw new Error("the goal card still tucks its fit content behind a toggle");
+          }
           if (!objLine.textContent.includes("3 wins") || !objLine.textContent.includes("1 flop")) {
             throw new Error(`objective line does not read as counts: ${objLine.textContent}`);
           }
@@ -11500,6 +11537,12 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
           await passGoalGate(ctx);
           const verdictLine = ctx.container.querySelector('[data-testid="goal-verdict-evidence-address_user_problem"]');
           if (!verdictLine) throw new Error("the goal card shows no whole-video verdict count");
+          // Standing open like every fit line (Dec 2 2026): the card itself
+          // carries no toggle (scoped to the card, as above).
+          const verdictCard = verdictLine.closest('[data-testid^="recommended-goal-"]');
+          if (!verdictCard || verdictCard.querySelector("details") || verdictCard.querySelector("summary")) {
+            throw new Error("the goal card still tucks its fit content behind a toggle");
+          }
           if (!verdictLine.textContent.includes("5 wins") || !verdictLine.textContent.includes("2 flops")) {
             throw new Error(`verdict line does not read as counts: ${verdictLine.textContent}`);
           }
@@ -11539,6 +11582,12 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
           await passGoalGate(ctx);
           const pairLine = ctx.container.querySelector('[data-testid="goal-pair-evidence-address_user_problem"]');
           if (!pairLine) throw new Error("the goal card shows no pairing count");
+          // Standing open like every fit line (Dec 2 2026): the card itself
+          // carries no toggle (scoped to the card, as above).
+          const pairCard = pairLine.closest('[data-testid^="recommended-goal-"]');
+          if (!pairCard || pairCard.querySelector("details") || pairCard.querySelector("summary")) {
+            throw new Error("the goal card still tucks its fit content behind a toggle");
+          }
           if (!pairLine.textContent.includes("4 wins") || !pairLine.textContent.includes("for this pairing")) {
             throw new Error(`pairing line does not read as counts: ${pairLine.textContent}`);
           }
@@ -11863,6 +11912,13 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
           const picker = ctx.container.querySelector('[data-testid="angle-goal-picker"]');
           if (!picker.textContent.includes("Fits this angle's correction")) {
             throw new Error("live why_it_fits copy is not rendered");
+          }
+          // Dec 2 2026 (Kasra's order): the fit reason stands open on the
+          // card as its own line — no details/summary toggle wraps it.
+          const fitLine = picker.querySelector('[data-testid="goal-fit-educate_viewers"]');
+          if (!fitLine) throw new Error("the live fit reason renders no standing line");
+          if (picker.querySelector('[data-testid^="recommended-goal-"] details') || picker.querySelector('[data-testid^="recommended-goal-"] summary')) {
+            throw new Error("a goal card still tucks its fit content behind a toggle");
           }
           if (!picker.textContent.includes("Leaves them with one thing they got wrong")) {
             throw new Error("live description copy is not rendered");

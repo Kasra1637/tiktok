@@ -2363,10 +2363,10 @@ export default function CreateVideo() {
                         dispatchDraft({ type: "edit-field", field: "backdrop_mode", value: next ? "demo" : "place", omitDefault: true, fallback: "place" });
                       }}
                       disabled={busy}
-                      aria-label="Demo behind her"
+                      aria-label="App demo behind the character"
                     />
                     <span className="text-sm">
-                      {editValue("backdrop_mode", "place") === "demo" ? "The demo behind her" : "The place behind her"}
+                      {editValue("backdrop_mode", "place") === "demo" ? "App demo behind the character" : "The place behind her"}
                     </span>
                   </div>
                 </div>

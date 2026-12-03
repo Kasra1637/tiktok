@@ -458,6 +458,50 @@ def place_carrying_titles(angles: list) -> list:
     return hits
 
 
+def _sentence_case_word(word: str, *, first: bool) -> str:
+    """One word of a title, cased for its seat in a sentence-case line."""
+    letters = [i for i, ch in enumerate(word) if ch.isalpha()]
+    if not letters:
+        return word
+    start, end = letters[0], letters[-1]
+    core = word[start:end + 1]
+    lowered = core.lower()
+    if len(core) >= 2 and core.isupper():
+        cased = core  # an all-caps acronym (ADHD) stands as written
+    elif lowered == "i" or lowered.startswith(("i'", "i\u2019")):
+        cased = "I" + lowered[1:]  # the word I, and I'm / I've / I'll
+    elif first:
+        cased = lowered[:1].upper() + lowered[1:]
+    else:
+        cased = lowered
+    return word[:start] + cased + word[end + 1:]
+
+
+def sentence_case_title(label) -> str:
+    """An angle title in sentence case (Kasra's order, Dec 2 2026).
+
+    Kasra's screenshot offered "Voice Entry When Typing Fails" and
+    "Where The Feeling Lives" — Title Case, every word capitalized.
+    His ruling: only the first letter of the line is capitalized, so
+    the title reads as a sentence: "Voice entry when typing fails",
+    "Where the feeling lives". Nothing in the code cased titles
+    before — the model wrote the case and the label rule never named
+    one — so the guarantee is mechanical, applied to every parsed
+    label in normalize_content_angles: the first word is capitalized,
+    every later word is lowercased, except the word "I" (and its
+    contractions), which keeps its capital anywhere in the line, and
+    an all-caps acronym of two or more letters (ADHD), which stands
+    as written. A title already in sentence case stands unchanged.
+    """
+    text = " ".join(str(label or "").split()).strip()
+    if not text:
+        return ""
+    return " ".join(
+        _sentence_case_word(word, first=(index == 0))
+        for index, word in enumerate(text.split(" "))
+    )
+
+
 def stacked_time_grounding_titles(angles: list) -> list:
     """Titles stacking two or more time groundings (Kasra's order).
 
@@ -513,6 +557,13 @@ def normalize_content_angles(parsed, max_angles: int, profile: dict) -> list:
             value = str(item.get(field) or "").strip()
             if field != "app_feature":
                 value = character_policy.neutralize(value)
+            if field == "label":
+                # Sentence case, guaranteed mechanically (Kasra's
+                # order, Dec 2 2026): the model writes Title Case and
+                # the prompt rule alone cannot hold the line, so every
+                # parsed label is normalized here — the one seat every
+                # generated angle passes through.
+                value = sentence_case_title(value)
             # A generated clip never shows app content in any setup, so a
             # screen-interaction clause ("scrolls a weekly chart") is not
             # a filmable opening moment. Strip it here so it is never

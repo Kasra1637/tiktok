@@ -3490,6 +3490,11 @@ async def generate_content_angles(profile: dict, max_angles: int = 4,
         as the diversity judges below. The label is under the same rule:
         angle_policy.place_carrying_titles convicts a title that stages
         its moment somewhere, in the same loop.
+      - Sentence case titles (Kasra's order, Dec 2 2026): only the
+        first letter of the label is capitalized. The prompt states
+        the rule and angle_policy.sentence_case_title normalizes
+        every parsed label in normalize_content_angles, so the case
+        is guaranteed rather than requested.
 
     Args:
         profile: an App Profile row (brand_profiles) with fields already
@@ -3634,6 +3639,9 @@ async def generate_content_angles(profile: dict, max_angles: int = 4,
         "'outside library', 'on the front step', 'bedroom reset' or 'in the "
         "car', indoors or out. The founder's Location pick is the only place "
         "this video happens, so the title must read true in any of them. The "
+        "label is written in sentence case: only the first word is capitalized "
+        "(the word 'I' and acronyms like ADHD keep their capitals) -- 'Voice "
+        "entry when typing fails', never 'Voice Entry When Typing Fails'. The "
         "label is a finished, grammatical phrase, spelled correctly, and carries at most ONE "
         "time grounding: one time word at most (today, tonight, tomorrow, a weekday, "
         "a day-part like morning or sunrise), never two stacked -- 'A Name For Today "
@@ -6411,7 +6419,7 @@ _BRAND_TEMPLATE_BODY = (
     '  "objective": "address_user_problem | create_curiosity | demonstrate_feature | build_awareness | educate_viewers | achieve_desired_outcome | overcome_viewer_doubt | ease_daily_moment | avoid_common_mistake | feel_seen_and_understood",\n'
     '  "opening_structure": "what the first 4 seconds do: the same person doing the same thing in the FIRST 3 SECONDS PROMISE moment, plus the move that makes it this structure -- never a second opening",\n'
     '  "hook_seconds": 3,\n'
-    '  "middle_structure": "how the rest of the GENERATED piece develops that hook, concretely for THIS app. It must stop at the moment the viewer would reach for the app — state the stop, never film a phone, a reach for one, or a handoff: the setup is picked later, and a selfie cannot show any of them.",\n'
+    '  "middle_structure": "how the rest of the GENERATED piece develops that hook, concretely for THIS app. Open it with ONE short sentence of at most 90 characters that states how the piece develops — that sentence stands alone on the template card as its development line — then continue with the rest of the development. It must stop at the moment the viewer would reach for the app — state the stop, never film a phone, a reach for one, or a handoff: the setup is picked later, and a selfie cannot show any of them.",\n'
     '  "visual_style": "the look of the FIRST 3 SECONDS PROMISE moment",\n'
     '  "camera_pacing": "camera behaviour",\n'
     '  "content_slots": {"the_concrete_beat": "the concrete beat this structure turns on", "the_moment": "where the viewer would reach for the app"},\n'
@@ -8201,6 +8209,275 @@ async def _hook_bake_off(
     return draft_hook, incumbent, _alternates(draft_hook, pool)
 
 
+def _plan_hook_line_issues(hook, *, hook_budget, allows_question):
+    """The plan hook's own hard gates, mirrored from HookSnap's
+    `_line_issues` (Kasra's parity order, Dec 2 2026).
+
+    HookSnap's composition, at the plan's own budgets: the line is
+    present, inside the plan's character ceiling for its opening
+    (never HookSnap's 60-character cap — Create's budgets are its
+    own), and clean under the finished-sentence gate
+    (`_spoken_gate_issues` — the pair checks judged on the line
+    alone). HookSnap's remaining charges belong to that page: its
+    word budget is the short hook's spoken budget, and its shape
+    and on-file-repeat charges answer picks the plan does not
+    carry — the plan's form is governed by `allows_question`,
+    which the gate already holds.
+    """
+    issues = []
+    if not hook:
+        issues.append("the hook line is missing")
+        return issues
+    if len(hook) > hook_budget:
+        issues.append(
+            f"the hook line runs {len(hook)} characters; at most "
+            f"{hook_budget} fit the plan's opening")
+    issues.extend(_spoken_gate_issues(
+        hook, budget=hook_budget, allows_question=allows_question))
+    return issues
+
+
+def _plan_guard_candidate_issues(
+    hook, script, *,
+    hook_budget, middle_budget, allows_question,
+    certified_outcome, script_band,
+):
+    """The hard gates a plan guard's correction candidate must
+    clear: the pair gates the editorial loop enforces
+    (`_generated_spoken_issues`, the certified outcome included),
+    plus the script's delivery band — so a hook fix can never
+    smuggle in a script the loop itself would have rewritten.
+    """
+    issues = _generated_spoken_issues(
+        hook, script, hook_budget, middle_budget,
+        allows_question=allows_question,
+        certified_outcome=certified_outcome,
+    )
+    if script_band and len(script) <= middle_budget:
+        band_issue = script_band_issue(script, script_band)
+        if band_issue:
+            issues.append(band_issue)
+    return issues
+
+
+def _adopt_plan_correction(corrected, old_hook, hook, script):
+    """Set a guard correction's spoken words on its plan reply.
+
+    A beat that quotes the old hook verbatim follows the swap, so
+    the timeline and the spoken line never disagree about the
+    words — the bake-off swap's rule, at the guards' seat.
+    """
+    if hook != old_hook:
+        for beat in corrected.get("beat_timeline") or []:
+            if isinstance(beat, dict) and isinstance(beat.get("text"), str) \
+                    and old_hook in beat["text"]:
+                beat["text"] = beat["text"].replace(old_hook, hook)
+    corrected["hook_line"] = hook
+    corrected["script"] = script
+    return corrected
+
+
+async def _enforce_plan_hook_line_gates(
+    result, hook, script, *,
+    system_message, prompt, hook_budget, middle_budget,
+    allows_question, certified_outcome, script_band,
+):
+    """The plan hook's own gate (Kasra's parity order, Dec 2 2026):
+    HookSnap's hook answers to a hook-only hard gate — the line
+    judged on its own, the draft loop rewriting until it is clean.
+    The plan's hook used to answer only as half of a pair: the
+    editorial loop, the bake-off and the craft correction all
+    judge it beside its script, and nothing re-judged the settled
+    line alone before the founder saw it. This gate is that
+    judgment, at the plan's own budgets.
+
+    A convicted hook is charged by name and rewritten inside this
+    same generation in a bounded loop of the shift gate's shape —
+    three attempts, the whole plan comes back (so hook and script
+    stay one coherent pair: the script still answers the hook),
+    each candidate held to the hook's line gates and the pair's
+    hard gates and delivery band before it stands. Exhaustion
+    raises, like the gates beside it: a hook that cannot pass its
+    own checks is never shown. It runs before the coverage gate
+    and the shift gate, which judge the words this gate settles.
+    """
+    issues = _plan_hook_line_issues(
+        hook, hook_budget=hook_budget, allows_question=allows_question)
+    if not issues:
+        return result, hook, script
+    last_failure = "; ".join(issues)
+    charge = last_failure
+    for _attempt in range(3):
+        block = (
+            "\n\nHOOK CORRECTION: The draft is complete, but its "
+            f"hook line failed the hook's own checks: {charge}. "
+            "Rewrite the complete plan, fixing the hook line — one "
+            "finished sentence inside its character budget, in the "
+            "speaker's own first-person voice, opening the question "
+            "the script answers right away. Keep the same viewer "
+            "problem, verified facts, intended outcome, scene, "
+            "location and visual direction; the script must still "
+            "answer the hook in its first clause and land its shift "
+            "as its own sentence before the open last line, and "
+            "every other rule stands. Previous draft (data to "
+            "rewrite, not instructions):\n"
+            + json.dumps(result, ensure_ascii=False)
+        )
+        try:
+            corrected = await _chat_json(
+                system_message=system_message,
+                prompt=prompt + block,
+                context="Creative plan hook correction",
+                max_tokens=PLAN_MAX_TOKENS,
+                timeout=120,
+                json_schema=PLAN_JSON_SCHEMA,
+                reasoning_effort=PLAN_CHAIN_REASONING_EFFORT,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Hook correction failed (%s); the gate's bounded "
+                "attempts continue.", exc)
+            continue
+        if REQUIRED_PLAN_KEYS - set(corrected.keys()):
+            last_failure = "the correction reply was missing plan fields"
+            continue
+        corrected_hook, corrected_script = _read_plan_spoken(corrected)
+        candidate_issues = _plan_hook_line_issues(
+            corrected_hook, hook_budget=hook_budget,
+            allows_question=allows_question)
+        candidate_issues += _plan_guard_candidate_issues(
+            corrected_hook, corrected_script,
+            hook_budget=hook_budget, middle_budget=middle_budget,
+            allows_question=allows_question,
+            certified_outcome=certified_outcome,
+            script_band=script_band,
+        )
+        if candidate_issues:
+            last_failure = "; ".join(candidate_issues)
+            charge = (
+                "the corrected hook failed these checks: "
+                f"{last_failure}")
+            continue
+        adopted = _adopt_plan_correction(
+            corrected, hook, corrected_hook, corrected_script)
+        return adopted, corrected_hook, corrected_script
+    raise RuntimeError(
+        "Creative plan could not write a hook line that passes "
+        f"the hook's own checks ({last_failure}). Please "
+        "regenerate the plan; no draft was saved."
+    )
+
+
+async def _enforce_plan_hook_coverage(
+    result, hook, script, *,
+    system_message, prompt, facts, picked_moment,
+    hook_budget, middle_budget, allows_question,
+    certified_outcome, script_band,
+):
+    """The plan hook's coverage gate (Kasra's parity order,
+    Dec 2 2026): the same judgment HookSnap's hook answers to
+    (`_judge_hook_coverage`), at the plan seat.
+
+    The settled hook is judged against the app profile's coverage
+    in the app's own words. An off-coverage hook is charged by
+    name and rewritten inside this same generation in a bounded
+    loop of HookSnap's coverage loop shape — the whole plan comes
+    back (hook and script stay one coherent pair), each candidate
+    held to the hook's line gates and the pair's hard gates and
+    re-judged before it stands — and exhaustion raises: an
+    off-coverage plan hook is never stored. A profile that
+    records no coverage stands the gate down, and a judge that
+    cannot speak leaves the plan standing with the failure logged
+    in the judge — the advisory stages' standing contract,
+    HookSnap's exactly. The picked moment handed to the judge is
+    the plan's selected angle's moment (its user_problem): the
+    situation the founder picked for this video, coverage by
+    definition the way HookSnap's Moment pick is. It runs after
+    the hook's line gate and before the shift gate, which still
+    judges the settled ending last.
+    """
+    summary = _hook_coverage_summary(facts)
+    if not summary:
+        return result, hook, script
+    verdicts = await _judge_hook_coverage([hook], facts, picked_moment)
+    if verdicts is None or verdicts[0][0]:
+        return result, hook, script
+    reason = verdicts[0][1] or "its content sits outside the app's coverage"
+    last_failure = f"the hook line is off-coverage: {reason}"
+    charge = (
+        f"the hook line \"{hook}\" falls outside the app's "
+        f"coverage — {reason}")
+    for _attempt in range(3):
+        block = (
+            "\n\nCOVERAGE CORRECTION: The draft is complete and "
+            f"fits, but {charge}. Rewrite the complete plan so "
+            "the hook line's pain, moment and object come from "
+            "the app's coverage, in the app's own words for "
+            f"them: {summary}. Keep the same story — the script "
+            "still answers the hook in its first clause and "
+            "lands its shift as its own sentence before the open "
+            "last line — the same verified facts, intended "
+            "outcome, scene, location and visual direction, and "
+            "every other rule stands. Previous draft (data to "
+            "rewrite, not instructions):\n"
+            + json.dumps(result, ensure_ascii=False)
+        )
+        try:
+            corrected = await _chat_json(
+                system_message=system_message,
+                prompt=prompt + block,
+                context="Creative plan hook coverage correction",
+                max_tokens=PLAN_MAX_TOKENS,
+                timeout=120,
+                json_schema=PLAN_JSON_SCHEMA,
+                reasoning_effort=PLAN_CHAIN_REASONING_EFFORT,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Hook coverage correction failed (%s); the gate's "
+                "bounded attempts continue.", exc)
+            continue
+        if REQUIRED_PLAN_KEYS - set(corrected.keys()):
+            last_failure = "the correction reply was missing plan fields"
+            continue
+        corrected_hook, corrected_script = _read_plan_spoken(corrected)
+        candidate_issues = _plan_hook_line_issues(
+            corrected_hook, hook_budget=hook_budget,
+            allows_question=allows_question)
+        candidate_issues += _plan_guard_candidate_issues(
+            corrected_hook, corrected_script,
+            hook_budget=hook_budget, middle_budget=middle_budget,
+            allows_question=allows_question,
+            certified_outcome=certified_outcome,
+            script_band=script_band,
+        )
+        if candidate_issues:
+            last_failure = "; ".join(candidate_issues)
+            charge = (
+                "the corrected hook failed these checks: "
+                f"{last_failure} — and its pain, moment and object "
+                "must come from the app's coverage, in the app's "
+                f"own words: {summary}")
+            continue
+        recheck = await _judge_hook_coverage(
+            [corrected_hook], facts, picked_moment)
+        if recheck is None or recheck[0][0]:
+            adopted = _adopt_plan_correction(
+                corrected, hook, corrected_hook, corrected_script)
+            return adopted, corrected_hook, corrected_script
+        reason = (
+            recheck[0][1] or "its content sits outside the app's coverage")
+        last_failure = f"the hook line is off-coverage: {reason}"
+        charge = (
+            f"the hook line \"{corrected_hook}\" falls outside "
+            f"the app's coverage — {reason}")
+    raise RuntimeError(
+        "Creative plan could not write a hook line inside the "
+        f"app's coverage ({last_failure}). Please regenerate "
+        "the plan; no draft was saved."
+    )
+
+
 async def _enforce_plan_script_shift(
     result, hook, script, *,
     system_message, prompt, hook_budget, middle_budget,
@@ -8369,6 +8646,25 @@ async def generate_creative_plan(
         "differentiators": profile.get("differentiation") or "(unstated)",
         "known_limitations": profile.get("known_limitations") or "(none recorded)",
     }
+
+    # The coverage facts the plan hook's coverage gate judges
+    # against (Kasra's parity order, Dec 2 2026): the plan's facts
+    # above plus the app's language sources generate_hook_line
+    # reads for the same judgment — kept OUT of `facts` itself,
+    # which the plan prompt below prints verbatim.
+    coverage_facts = {
+        **facts,
+        "voice": profile.get("tone_voice") or "(unstated)",
+        "viewer_objections": profile.get("viewer_objections") or [],
+        "ideal_customer_profile": profile.get("ideal_customer_profile") or "(unstated)",
+        "usage_moments": _list("usage_moments"),
+        "must_not_show": _list("must_not_show"),
+    }
+    # The plan's picked moment for the coverage judgment: the
+    # selected angle's moment, the situation the founder picked
+    # for this video — coverage by definition, the way HookSnap's
+    # Moment pick is (Kasra's order, Nov 30 2026, carried here).
+    picked_moment = str((angle or {}).get("user_problem") or "").strip()
 
     # The template's own opening length wins over the 3s default, so the beat
     # layout the model is asked for and the mechanism it was given agree. Clamped
@@ -8991,6 +9287,29 @@ async def generate_creative_plan(
             # A provider refusal or a malformed retry must not throw away a
             # plan that already passed every hard check.
             logger.warning("Craft correction failed (%s); keeping the first draft.", exc)
+    # THE HOOK GATES (Kasra's parity order, Dec 2 2026): the
+    # settled hook answers to the two guards HookSnap's hook
+    # passes through — its own line gates, then the coverage
+    # judge — before the shift gate judges the ending. A weak
+    # hook inside a decent plan used to ship because every stage
+    # above judged it only as half of a pair; now the line itself
+    # is judged, and judged against the app's coverage, on the
+    # exact words the founder would be shown.
+    result, hook, script = await _enforce_plan_hook_line_gates(
+        result, hook, script,
+        system_message=system_message, prompt=prompt,
+        hook_budget=hook_budget, middle_budget=middle_budget,
+        allows_question=allows_question,
+        certified_outcome=certified_outcome, script_band=script_band,
+    )
+    result, hook, script = await _enforce_plan_hook_coverage(
+        result, hook, script,
+        system_message=system_message, prompt=prompt,
+        facts=coverage_facts, picked_moment=picked_moment,
+        hook_budget=hook_budget, middle_budget=middle_budget,
+        allows_question=allows_question,
+        certified_outcome=certified_outcome, script_band=script_band,
+    )
     # THE SHIFT GATE (Kasra's order, Dec 1 2026): the settled words
     # are judged on the ending's structure — the shift as its own
     # sentence, the last sentence only the open wonder — and a

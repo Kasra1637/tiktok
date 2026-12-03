@@ -194,10 +194,13 @@ def _capitalise(text: str) -> str:
 
 # Card lines, not paragraphs: the shape is the opening alone and the
 # development is one beat, because a founder comparing six cards reads one line
-# of each. They are bounded by construction — the shape is one hook or
-# promise line, the development is the middle's first sentence — and they are
-# printed whole: a character cut left founders reading a sentence that stopped
-# mid-thought behind an ellipsis, so no card line is ever clipped here.
+# of each. The shape is printed whole: a character cut left founders reading
+# a sentence that stopped mid-thought behind an ellipsis, so it is never
+# clipped here. The development carries one bound of its own (Kasra's
+# order, Dec 2 2026 — "shorter, always"): at most
+# _DEVELOPMENT_MAX_CHARS characters, held by _bound_development closing
+# the sentence at a clause boundary inside the bound — a complete,
+# shorter line, never an ellipsis clip.
 
 
 def _first_sentence(text: str) -> str:
@@ -339,6 +342,55 @@ def opening_shape(angle: Optional[dict], template: Optional[dict] = None, hook_l
     return promise.rstrip(".") + "."
 
 
+# The "Develops as" bound (Kasra's order, Dec 2 2026): one short line,
+# at most this many characters — the scale of the card's other lines
+# (the outcome and verdict lines run about this long; the witnessed
+# development ran to two long sentences and trailed off the card).
+_DEVELOPMENT_MAX_CHARS = 90
+_CLAUSE_BREAKS = (", ", "; ", " \u2014 ", " and ", " but ", " or ", " so ")
+_DEVELOPMENT_MIN_KEPT = 45
+_DEVELOPMENT_TRAILING_GLUE = (
+    "the", "a", "an", "and", "or", "but", "so", "of", "to", "in", "on",
+    "for", "with", "without", "before", "after", "at", "by", "from",
+    "as", "it", "its", "their",
+)
+
+
+def _bound_development(sentence: str) -> str:
+    """The development sentence held to the card's bound, closed whole.
+
+    A sentence inside the bound stands exactly as written. A longer one
+    is closed at the last clause boundary inside the bound — the kept
+    words are the sentence's own, in their order, ended with a period —
+    so the line is shorter without ever stopping mid-thought behind an
+    ellipsis. With no clause boundary far enough in, the fall is to the
+    last whole word inside the bound, with any dangling glue word
+    (a trailing "the", "and", "of"…) dropped before the period.
+    """
+    text = str(sentence or "").strip()
+    if len(text) <= _DEVELOPMENT_MAX_CHARS:
+        return text
+    head = text[:_DEVELOPMENT_MAX_CHARS]
+    cut = -1
+    for sep in _CLAUSE_BREAKS:
+        idx = head.rfind(sep)
+        if idx > cut:
+            cut = idx
+    if cut >= _DEVELOPMENT_MIN_KEPT:
+        kept = head[:cut].rstrip(" ,;:\u2014-")
+    else:
+        kept = head[:_DEVELOPMENT_MAX_CHARS - 1].rsplit(" ", 1)[0].rstrip(" ,;:\u2014-")
+        words = kept.split(" ")
+        while words and words[-1].strip(".,;:").lower() in _DEVELOPMENT_TRAILING_GLUE:
+            words.pop()
+        kept = " ".join(words)
+    if not kept:
+        return text
+    if kept[-1] not in ".!?":
+        kept += "."
+    return kept
+
+
 def opening_development(angle: Optional[dict], template: Optional[dict] = None, hook_line=None, middle=None) -> str:
     """How THIS template develops that one opening, or "" when it cannot.
 
@@ -351,32 +403,22 @@ def opening_development(angle: Optional[dict], template: Optional[dict] = None, 
     video does next, never the template's generic middle about a different
     video. The plan is the truth here, so the time conflict drop that
     guards template middles does not apply to the founder's own words.
+
+    Either way the line is held to the card's bound
+    (_DEVELOPMENT_MAX_CHARS, Kasra's order, Dec 2 2026): the generation
+    instruction asks for a short first sentence, and _bound_development
+    is the deterministic backstop at this seat, so every card built —
+    from a fresh template or a stored one — carries a short line.
     """
     middle_text = " ".join(str(middle or "").split()).strip()
     if middle_text:
         first = _first_sentence(middle_text)
         if not first:
             return ""
-        return _as_sentence(first, rewrite_meta_subject=False)
+        return _bound_development(_as_sentence(first, rewrite_meta_subject=False))
     if not angle_moment(angle):
         return ""
-    return _development_beat(template or {}, video_scene(angle))
-
-
-def opening_staging(angle: Optional[dict]) -> str:
-    """The card's second line: where the character comes from.
-
-    It used to state where and when the opening happens, read from the
-    angle's moment (ADR 0084, with ADR 0224's indoor restaging under a
-    fixed camera). The angle carries no place now — the founder's
-    Location pick is the only place source — so the line stages the
-    opening nowhere: it says only that the person on screen is the
-    founder's uploaded photo. Never a described face or a named kind
-    of person (ADR 0089).
-    """
-    if not angle_moment(angle):
-        return ""
-    return "The character's look comes from the photo you upload."
+    return _bound_development(_development_beat(template or {}, video_scene(angle)))
 
 
 def fit_direction_options(options: dict, angle: Optional[dict]) -> dict:
@@ -639,14 +681,16 @@ def template_angle_fit(template: dict, angle: Optional[dict], hook_line=None, mi
     `structure` is the plain reason the template's fixed shape contradicts
     the angle (it is ranked lower and labelled); `example_conflicts` means
     only its sample wording does, so the card shows the angle's moment
-    instead. `shape` and `staging` are the two lines the card prints: one
-    opening built from the promise (or the approved hook line, when a plan
-    exists), and where the character comes from; `development` is what
-    this template does next (the approved middle, when a plan exists),
-    printed as its own line (ADRs 0089, 0108). The fit is judged against
-    the angle's time of day only — the angle carries no place, so a
-    template is never ranked down for where its opening happens; that
-    is the Location pick's business.
+    instead. `shape` is the one opening line the card prints, built from
+    the promise (or the approved hook line, when a plan exists);
+    `development` is what this template does next (the approved middle,
+    when a plan exists), printed as its own line (ADRs 0089, 0108). The
+    card carries no "In your video" staging line any more (Kasra's
+    order, Dec 2 2026): the line that said where the character's look
+    comes from is removed whole, and no staging value is produced for
+    the card. The fit is judged against the angle's time of day only —
+    the angle carries no place, so a template is never ranked down for
+    where its opening happens; that is the Location pick's business.
     """
     scene = angle_scene(angle)
     structural = " ".join(
@@ -657,7 +701,6 @@ def template_angle_fit(template: dict, angle: Optional[dict], hook_line=None, mi
     return {
         "moment": scene["moment"],
         "shape": opening_shape(angle, template, hook_line=hook_line, middle=middle),
-        "staging": opening_staging(angle),
         "development": opening_development(angle, template, hook_line=hook_line, middle=middle),
         "structure": (
             f"Doesn't fit this angle: its opening {reason}, but your angle opens {_where(scene)}."

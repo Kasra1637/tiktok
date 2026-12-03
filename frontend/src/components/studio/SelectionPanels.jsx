@@ -69,7 +69,6 @@ export function RecommendationCard({ r, selected, onSelect, index = 0 }) {
   // staging contradicts it is ranked lower server-side and says so here, in
   // plain view rather than tucked into the disclosure.
   const scene = r.angle_scene && typeof r.angle_scene === "object" ? r.angle_scene : {};
-  const moment = typeof scene.moment === "string" ? scene.moment.trim() : "";
   const misfit = scene.fits === false
     ? (Array.isArray(r.limitations) ? r.limitations : []).find((l) => String(l).startsWith("Doesn't fit this angle")) || ""
     : "";
@@ -95,10 +94,9 @@ export function RecommendationCard({ r, selected, onSelect, index = 0 }) {
       ? sentenceCase(r.template.outcome.trim())
       : "";
   // The opening the founder will see (ADR 0089). It is built from the angle's
-  // First 3 Seconds Promise server-side, so this line and the "In your video"
-  // line below it describe ONE opening rather than two. A response without the
-  // server-composed shape (an older stub) falls back to the template's own
-  // opening structure, as before.
+  // First 3 Seconds Promise server-side, so the card describes ONE opening
+  // rather than two. A response without the server-composed shape (an older
+  // stub) falls back to the template's own opening structure, as before.
   const shapeLine =
     typeof scene.shape === "string" && scene.shape.trim()
       ? scene.shape.trim()
@@ -108,13 +106,6 @@ export function RecommendationCard({ r, selected, onSelect, index = 0 }) {
       ? sentenceCase(r.template.opening_structure.trim())
       : ""
   );
-  // Where and when that one opening happens, and that the person on screen is
-  // the founder's own uploaded photo — never a described face or a named kind
-  // of person. Falls back to the bare moment when the server did not send it.
-  const staging =
-    typeof scene.staging === "string" && scene.staging.trim()
-      ? scene.staging.trim()
-      : "";
   // What THIS template does next, as its own line: the shape is the promise,
   // so the template's development can never read as a second opening.
   const development =
@@ -220,23 +211,27 @@ export function RecommendationCard({ r, selected, onSelect, index = 0 }) {
           {misfit}
         </p>
       ) : (
+        // The "In your video" line stood here — the staging sentence
+        // ("The character's look comes from the photo you upload.").
+        // Removed whole (Kasra's order, Dec 2 2026): the slot holds
+        // its line empty, and only the misfit warning above ever
+        // prints in this slot now.
         <p
           className="mt-1 min-h-5 text-sm text-foreground/80"
           data-slot="moment"
-          {...(moment ? { "data-testid": "template-angle-moment" } : {})}
-        >
-          {moment && (
-            <>
-              <span className="text-muted-foreground">In your video: </span>
-              {staging || moment}
-            </>
-          )}
-        </p>
+        />
       )}
       {/* The verdict block anchors to the foot of the card (mt-auto), so the
-          WHY IT FITS lines up across the row however the middle slots ran. */}
+          WHY IT FITS lines up across the row however the middle slots ran.
+          The heading prints only over a body (Kasra's order, Dec 2 2026):
+          the server now guarantees a verdict on every visible card, but
+          a card that somehow carries no verdict, no detail, no limits
+          and no verdict evidence renders the slot empty rather than a
+          heading over nothing. */}
       <div className="mt-auto space-y-2 pt-2" data-slot="verdict">
-        <p className="eyebrow">Why it fits</p>
+        {(verdict || detail.length > 0 || limits.length > 0 || formatVerdicts(r.verdict_evidence)) && (
+          <p className="eyebrow">Why it fits</p>
+        )}
         {/* The verdict: the strongest match, in body weight with the same
             tick the step pills use for "positive", so it reads as the reason
             rather than one of several. */}
@@ -924,9 +919,9 @@ export function AngleGoalPicker({
               )}
               {/* One descriptive line stays visible: the outcome when there is
                   one, otherwise the fit reason. The fit reason behind an
-                  outcome, plus both verdict counts, tuck into a disclosure so
-                  six cards scan instead of shouting. Every testid stays in the
-                  DOM either way. */}
+                  outcome, plus every verdict count, stands open under it —
+                  no disclosure, no toggle (Dec 2 2026, Kasra's order): the
+                  card's whole case is on the card, nothing waits on a click. */}
               {!shownOutcomes?.[goal] && shownFitReasons?.[goal] && (
                 <span
                   data-testid={`goal-fit-${goal}`}
@@ -940,66 +935,61 @@ export function AngleGoalPicker({
                 formatVerdicts(objectiveEvidence?.[goal]) ||
                 formatVerdicts(pairEvidence?.[`${angle?.kind}‖${goal}`]) ||
                 formatVerdicts(verdictObjectiveEvidence?.[goal])) && (
-                <details className="mt-1">
-                  <summary className="cursor-pointer text-sm text-muted-foreground">
-                    Why this goal fits
-                  </summary>
-                  <div className="mt-1 space-y-1">
-                    {shownOutcomes?.[goal] && shownFitReasons?.[goal] && (
-                      <span
-                        data-testid={`goal-fit-${goal}`}
-                        className="block text-sm leading-relaxed text-muted-foreground"
-                      >
-                        {sentenceCase(shownFitReasons[goal])}
-                      </span>
-                    )}
-                    {/* Founder verdicts for the selected angle's KIND, carried on the
-                        angle row too. Shown only as counts so one verdict never reads
-                        as a verdict on the goal itself; the six stay in fetched order. */}
-                    {formatVerdicts(angle?.evidence) && (
-                      <span
-                        data-testid={`goal-angle-evidence-${goal}`}
-                        className="block text-sm leading-relaxed text-muted-foreground"
-                      >
-                        {formatVerdicts(angle.evidence)} at this angle kind
-                      </span>
-                    )}
-                    {/* Objective-level tally: wins/flops per GOAL, shared across kinds.
-                        Same counts, same styling, different axis — the goal picker is
-                        the surface where the objective axis answers "what wins here". */}
-                    {formatVerdicts(objectiveEvidence?.[goal]) && (
-                      <span
-                        data-testid={`goal-objective-evidence-${goal}`}
-                        className="block text-sm leading-relaxed text-muted-foreground"
-                      >
-                        {formatVerdicts(objectiveEvidence[goal])} for this goal
-                      </span>
-                    )}
-                    {/* Intersection tally: this KIND for this GOAL. The most
-                        specific evidence on the card — a proven pairing names
-                        what neither axis alone can. Same counts, same styling. */}
-                    {formatVerdicts(pairEvidence?.[`${angle?.kind}‖${goal}`]) && (
-                      <span
-                        data-testid={`goal-pair-evidence-${goal}`}
-                        className="block text-sm leading-relaxed text-muted-foreground"
-                      >
-                        {formatVerdicts(pairEvidence[`${angle.kind}‖${goal}`])} for this pairing
-                      </span>
-                    )}
-                    {/* Whole-video verdicts for this GOAL (ADR 0124): the founder's
-                        up/down calls on finished videos, tallied by the goal each
-                        video was made for. Same counts, same styling — the live
-                        signal beside the record axes above. */}
-                    {formatVerdicts(verdictObjectiveEvidence?.[goal]) && (
-                      <span
-                        data-testid={`goal-verdict-evidence-${goal}`}
-                        className="block text-sm leading-relaxed text-muted-foreground"
-                      >
-                        {formatVerdicts(verdictObjectiveEvidence[goal])} at this goal
-                      </span>
-                    )}
-                  </div>
-                </details>
+                <div className="mt-1 space-y-1">
+                  {shownOutcomes?.[goal] && shownFitReasons?.[goal] && (
+                    <span
+                      data-testid={`goal-fit-${goal}`}
+                      className="block text-sm leading-relaxed text-muted-foreground"
+                    >
+                      {sentenceCase(shownFitReasons[goal])}
+                    </span>
+                  )}
+                  {/* Founder verdicts for the selected angle's KIND, carried on the
+                      angle row too. Shown only as counts so one verdict never reads
+                      as a verdict on the goal itself; the six stay in fetched order. */}
+                  {formatVerdicts(angle?.evidence) && (
+                    <span
+                      data-testid={`goal-angle-evidence-${goal}`}
+                      className="block text-sm leading-relaxed text-muted-foreground"
+                    >
+                      {formatVerdicts(angle.evidence)} at this angle kind
+                    </span>
+                  )}
+                  {/* Objective-level tally: wins/flops per GOAL, shared across kinds.
+                      Same counts, same styling, different axis — the goal picker is
+                      the surface where the objective axis answers "what wins here". */}
+                  {formatVerdicts(objectiveEvidence?.[goal]) && (
+                    <span
+                      data-testid={`goal-objective-evidence-${goal}`}
+                      className="block text-sm leading-relaxed text-muted-foreground"
+                    >
+                      {formatVerdicts(objectiveEvidence[goal])} for this goal
+                    </span>
+                  )}
+                  {/* Intersection tally: this KIND for this GOAL. The most
+                      specific evidence on the card — a proven pairing names
+                      what neither axis alone can. Same counts, same styling. */}
+                  {formatVerdicts(pairEvidence?.[`${angle?.kind}‖${goal}`]) && (
+                    <span
+                      data-testid={`goal-pair-evidence-${goal}`}
+                      className="block text-sm leading-relaxed text-muted-foreground"
+                    >
+                      {formatVerdicts(pairEvidence[`${angle.kind}‖${goal}`])} for this pairing
+                    </span>
+                  )}
+                  {/* Whole-video verdicts for this GOAL (ADR 0124): the founder's
+                      up/down calls on finished videos, tallied by the goal each
+                      video was made for. Same counts, same styling — the live
+                      signal beside the record axes above. */}
+                  {formatVerdicts(verdictObjectiveEvidence?.[goal]) && (
+                    <span
+                      data-testid={`goal-verdict-evidence-${goal}`}
+                      className="block text-sm leading-relaxed text-muted-foreground"
+                    >
+                      {formatVerdicts(verdictObjectiveEvidence[goal])} at this goal
+                    </span>
+                  )}
+                </div>
               )}
               {index === 0 && <span className="sr-only">Best fit suggestion. </span>}
             </button>

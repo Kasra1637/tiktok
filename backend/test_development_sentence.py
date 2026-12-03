@@ -13,6 +13,12 @@ label was meant to carry the sentence. The founder reads the
 value as a sentence, so the value now IS one: subject kept (a
 meta subject — "The middle" — becomes the video it describes),
 capital start, terminal period.
+
+Dec 2 2026: Kasra ordered the line shorter, always — one short
+line of at most 90 characters. The sentence-ness above stands; a
+sentence longer than the bound is closed at a clause or word
+boundary inside it, in its own words, never clipped with an
+ellipsis (angle_scene._bound_development).
 """
 import sys
 from pathlib import Path
@@ -71,6 +77,10 @@ PLAIN_ANGLE = _angle(
 
 class TestDevelopsAsIsASentence:
     def test_the_orchard_gate_screenshot_shape(self):
+        # The Nov 17 screenshot sentence ran 168 characters; under the
+        # Dec 2 2026 bound it closes at the last word boundary inside
+        # 90 characters — still a complete sentence in its own words,
+        # subject kept, terminal period, no ellipsis.
         development = angle_scene.opening_development(
             ORCHARD_ANGLE,
             _template(
@@ -82,12 +92,15 @@ class TestDevelopsAsIsASentence:
         )
         assert development == (
             "The video develops the interruption by contrasting the slow "
-            "typing habit with speaking through racing thoughts at the "
-            "orchard gate, and it educates the viewer about naming "
-            "feelings out loud."
+            "typing habit with speaking."
         )
+        assert len(development) <= 90
 
     def test_the_bus_stop_screenshot_shape(self):
+        # 97 characters as written — just over the bound, so it closes
+        # at the last word boundary inside it rather than printing
+        # whole (the print-whole rule was superseded for this line by
+        # Kasra's Dec 2 2026 "shorter, always" order).
         development = angle_scene.opening_development(
             BUS_STOP_ANGLE,
             _template(
@@ -97,8 +110,9 @@ class TestDevelopsAsIsASentence:
         )
         assert development == (
             "The video keeps the person at the bus stop in the same "
-            "held position while the traffic passes."
+            "held position while the traffic."
         )
+        assert len(development) <= 90
 
     def test_a_meta_subject_becomes_the_video(self):
         # "The middle names the cost" names the writing, not the video;

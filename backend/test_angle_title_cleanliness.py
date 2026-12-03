@@ -123,8 +123,13 @@ class TestAngleTitleEnforcement:
         result = _run(ai_service.generate_content_angles({"brand_name": "Taskly"}))
         assert len(calls) == 2
         assert "TITLE CORRECTION" in calls[1]
-        assert "A Name For Today Tonight" in calls[1]
-        assert [a["label"] for a in result] == [a["label"] for a in good]
+        # Labels are sentence-case normalized at the parse seat (Kasra's
+        # order, Dec 2 2026), so the correction names the convicted title
+        # in its standing case; the conviction itself is case-insensitive.
+        assert "A name for today tonight" in calls[1]
+        assert [a["label"] for a in result] == [
+            "A name for tonight", "Rota vanishes at swap",
+            "Timer setup eats focus", "The forgotten grocery note"]
 
     def test_a_persistent_conviction_fails_loudly(self, monkeypatch):
         import ai_service
@@ -144,7 +149,12 @@ class TestAngleTitleEnforcement:
         calls = self._sequence(monkeypatch, [clean])
         result = _run(ai_service.generate_content_angles({"brand_name": "Taskly"}))
         assert len(calls) == 1
-        assert [a["label"] for a in result] == [a["label"] for a in clean]
+        # Untouched in words, count and order — the only change is the
+        # standing case: labels return sentence-cased (Kasra's order,
+        # Dec 2 2026), never Title Case.
+        assert [a["label"] for a in result] == [
+            "Sixty seconds before sunrise walk", "My correction teaches tomorrow labels",
+            "Where tension lands mid walk", "A name for tonight"]
 
     def test_the_prompt_carries_the_one_time_grounding_rule(self, monkeypatch):
         import ai_service
@@ -157,3 +167,78 @@ class TestAngleTitleEnforcement:
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
         _run(ai_service.generate_content_angles({"brand_name": "Taskly"}, max_angles=1))
         assert "at most ONE time grounding" in captured["prompt"]
+
+
+class TestSentenceCaseTitles:
+    """Angle titles are sentence case (Kasra's order, Dec 2 2026).
+
+    Kasra's screenshot offered "Voice Entry When Typing Fails", "A Name
+    From My Own Words", "Where The Feeling Lives" and "Correcting A
+    Label That Misses" — Title Case, every word capitalized. His ruling:
+    only the first letter of the line is capitalized. The model writes
+    the case (no transform existed), so the prompt states the rule and
+    angle_policy.sentence_case_title normalizes every parsed label at
+    the normalization seat — guaranteed, not prompt-only. The word "I"
+    keeps its capital anywhere in the line, and an all-caps acronym
+    (ADHD) stands as written.
+    """
+
+    def test_kasras_witnessed_titles_convert_exactly(self):
+        import angle_policy
+        cases = {
+            "Voice Entry When Typing Fails": "Voice entry when typing fails",
+            "A Name From My Own Words": "A name from my own words",
+            "Where The Feeling Lives": "Where the feeling lives",
+            "Correcting A Label That Misses": "Correcting a label that misses",
+        }
+        for raw, expected in cases.items():
+            assert angle_policy.sentence_case_title(raw) == expected
+
+    def test_the_word_i_keeps_its_capital(self):
+        import angle_policy
+        assert angle_policy.sentence_case_title(
+            "Words I Keep Losing At Night") == "Words I keep losing at night"
+        assert angle_policy.sentence_case_title(
+            "When I'm Typing Too Fast") == "When I'm typing too fast"
+
+    def test_acronyms_stand_as_written(self):
+        import angle_policy
+        assert angle_policy.sentence_case_title(
+            "Naming ADHD Fog At Night") == "Naming ADHD fog at night"
+        assert angle_policy.sentence_case_title(
+            "ADHD Mornings Feel Loud") == "ADHD mornings feel loud"
+
+    def test_a_sentence_case_title_stands_unchanged(self):
+        import angle_policy
+        assert angle_policy.sentence_case_title(
+            "Where the feeling lives") == "Where the feeling lives"
+        assert angle_policy.sentence_case_title("") == ""
+
+    def test_a_generated_set_comes_back_sentence_cased_in_one_call(self, monkeypatch):
+        import ai_service
+        calls = []
+
+        async def fake_chat_json(**kwargs):
+            calls.append(kwargs["prompt"])
+            return _set_with_labels([
+                "Voice Entry When Typing Fails", "A Name From My Own Words",
+                "Where The Feeling Lives", "Correcting A Label That Misses"])
+
+        monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
+        result = _run(ai_service.generate_content_angles({"brand_name": "Vocolens"}))
+        assert len(calls) == 1
+        assert [a["label"] for a in result] == [
+            "Voice entry when typing fails", "A name from my own words",
+            "Where the feeling lives", "Correcting a label that misses"]
+
+    def test_the_prompt_carries_the_sentence_case_rule(self, monkeypatch):
+        import ai_service
+        captured = {}
+
+        async def fake_chat_json(system_message, prompt, context, **kwargs):
+            captured["prompt"] = prompt
+            return [dict(BASE)]
+
+        monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
+        _run(ai_service.generate_content_angles({"brand_name": "Taskly"}, max_angles=1))
+        assert "sentence case" in captured["prompt"]

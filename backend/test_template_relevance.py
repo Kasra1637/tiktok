@@ -196,11 +196,14 @@ class TestOpeningShape:
         assert development == "On the porch step, I stopped waiting and just talked, messy and out of order."
         assert "pick up the phone" not in development
 
-    def test_a_long_development_beat_is_never_cut_mid_thought(self):
-        # Regression: the card clipped the beat at 150 characters with an
-        # ellipsis, so a founder comparing templates read a sentence that
-        # stopped mid-thought ("…and that speaking the…"). The beat is one
-        # sentence by construction, so the card prints it whole.
+    def test_a_long_development_beat_is_closed_short_at_a_clause_boundary(self):
+        # The old rule printed the beat whole (it had replaced a
+        # 150-character ellipsis clip). Kasra's order (Dec 2 2026)
+        # supersedes it for this line: "Develops as" is shorter,
+        # always — one short line of at most 90 characters. The bound
+        # is held without reviving the clip: the sentence is closed at
+        # a clause boundary inside the bound, in its own words, with a
+        # real final word and no ellipsis.
         development = angle_scene.opening_development(
             ANGLE,
             _template(
@@ -211,18 +214,17 @@ class TestOpeningShape:
                 "out loud is what finally settles it.",
             ),
         )
-        assert len(development) > 150
+        assert len(development) <= 90
         assert "\u2026" not in development
         assert development == (
             "The person keeps typing and deleting the same first word, "
-            "noticing that a tight jaw, a shallow breath and a restless "
-            "hand all arrive together again, and that saying the feeling "
-            "out loud is what finally settles it."
+            "noticing that a tight jaw."
         )
 
-    def test_a_long_approved_middle_is_never_cut_mid_thought(self):
-        # The approved plan's middle takes the same card line, so it is held
-        # to the same rule: whole first sentence, real final word.
+    def test_a_long_approved_middle_is_closed_short_the_same_way(self):
+        # The approved plan's middle takes the same card line, so it is
+        # held to the same bound: its first sentence, closed at a
+        # clause boundary inside 90 characters.
         development = angle_scene.opening_development(
             ANGLE,
             _template("Name it", "ignored"),
@@ -233,9 +235,31 @@ class TestOpeningShape:
                 "loud is what finally settles both of them."
             ),
         )
-        assert len(development) > 150
+        assert len(development) <= 90
         assert "\u2026" not in development
-        assert development.endswith("what finally settles both of them.")
+        assert development == "The person continues along the same tree lined path."
+
+    def test_the_witnessed_two_sentence_development_comes_back_one_short_line(self):
+        # Kasra's screenshot (Dec 2 2026): the card's Develops as ran
+        # "The video develops the friction of feeling a sensation
+        # without a word for it and the urge to notice where it lives
+        # before it builds up, and it." — two long sentences' worth of
+        # line trailing off the card. The card now carries one short
+        # line, closed whole.
+        development = angle_scene.opening_development(
+            ANGLE,
+            _template(
+                "Name it", "ignored",
+                "The video develops the friction of feeling a sensation "
+                "without a word for it and the urge to notice where it "
+                "lives before it builds up, and it.",
+            ),
+        )
+        assert development == (
+            "The video develops the friction of feeling a sensation "
+            "without a word for it."
+        )
+        assert len(development) <= 90
 
     def test_a_long_shape_is_never_cut_mid_thought(self):
         # The shape clipped at 220 characters the same way. An approved hook
@@ -284,33 +308,17 @@ class TestOpeningShape:
         assert "chart" not in angles[0]["hook_promise"].lower()
 
 
-class TestOpeningStaging:
-    def test_staging_names_only_where_the_look_comes_from(self):
-        # The staging line used to state the angle's place and time
-        # ("Outdoors at night. ..."). The angle carries no place now
-        # and the line stages the opening nowhere: where the video
-        # happens is the founder's Location pick, and the card's line
-        # says only where the person on screen comes from.
-        staging = angle_scene.opening_staging(ANGLE)
-        assert staging == "The character's look comes from the photo you upload."
-        assert "Outdoors" not in staging
-        assert "night" not in staging
-
-    def test_staging_says_only_where_the_look_comes_from_with_no_place(self):
-        staging = angle_scene.opening_staging({"hook_promise": "A hand reaches for the phone."})
-        assert "photo you upload" in staging
-
-    def test_no_promise_means_no_staging_line(self):
-        assert angle_scene.opening_staging({}) == ""
-
-    def test_an_indoor_reading_angle_gets_the_same_staging_line(self):
-        # ADR 0224's indoor restaging under a fixed camera is retired
-        # with the angle's place: no setup shapes the line any more
-        # (the scorer-level pin is in TestRecommendationPayload), and
-        # an indoor-reading angle reads exactly the same as any other.
-        staging = angle_scene.opening_staging(
-            {"hook_promise": "A person sits at the kitchen table at night and says it out loud."})
-        assert staging == "The character's look comes from the photo you upload."
+class TestNoStagingLine:
+    def test_the_card_payload_carries_no_staging_value(self):
+        # Kasra's order (Dec 2 2026): the template card's "In your
+        # video" line — "The character's look comes from the photo you
+        # upload." — is removed whole, and the staging value that
+        # existed only for that line is no longer produced at all:
+        # opening_staging is gone and neither the fit dict nor the
+        # scored payload carries a staging key.
+        assert not hasattr(angle_scene, "opening_staging")
+        fit = angle_scene.template_angle_fit(ON_TOPIC, ANGLE)
+        assert "staging" not in fit
 
 
 class TestRecommendationPayload:
@@ -318,22 +326,22 @@ class TestRecommendationPayload:
         profile = {"id": "p1", "brand_name": "Vocolens", "app_category": "Health"}
         result = score_template_for_angle(ON_TOPIC, profile, ANGLE, "address_user_problem")
         assert result["angle_scene"]["shape"].startswith("The person on the back step")
-        assert "photo you upload" in result["angle_scene"]["staging"]
+        assert "staging" not in result["angle_scene"]
         assert result["relevance"]["passes"] is True
         assert "woman" not in result["angle_scene"]["moment"]
 
     def test_the_scorer_no_longer_threads_the_camera_to_the_card(self):
         # The setup used to restate the card's staging line indoors
         # under a fixed camera (ADR 0224). The angle carries no place
-        # now, so the card's staging is the same under every setup and
-        # names no place at all.
+        # now and the staging line itself is removed (Dec 2 2026), so
+        # the card's scene payload is the same under every setup and
+        # carries no staging at all.
         profile = {"id": "p1", "brand_name": "Vocolens", "app_category": "Health"}
         fixed = score_template_for_angle(
             ON_TOPIC, profile, ANGLE, "address_user_problem", camera_setup="fixed")
         handheld = score_template_for_angle(ON_TOPIC, profile, ANGLE, "address_user_problem")
-        assert fixed["angle_scene"]["staging"] == handheld["angle_scene"]["staging"]
-        assert "Indoors" not in fixed["angle_scene"]["staging"]
-        assert "Outdoors" not in fixed["angle_scene"]["staging"]
+        assert fixed["angle_scene"] == handheld["angle_scene"]
+        assert "staging" not in fixed["angle_scene"]
 
     def test_an_off_topic_card_says_why_on_the_card(self):
         # A tailored row for THIS profile that opens elsewhere is the failure

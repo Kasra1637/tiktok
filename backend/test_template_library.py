@@ -921,6 +921,23 @@ class TestBrandTemplatePrompt:
         assert len(result) == 3
         assert "Design exactly 3 DISTINCT" in captured["prompt"]
 
+    def test_the_prompt_bounds_the_middle_opening_sentence(self, monkeypatch):
+        """
+        Kasra's order (Dec 2 2026): the card's "Develops as" line is the
+        middle's first sentence, and it must be short — so the generation
+        instruction itself asks for one short opening sentence (at most
+        90 characters) before the rest of the development. The card seat
+        holds the same bound deterministically for anything stored
+        (angle_scene._bound_development); this pins the source half.
+        """
+        import asyncio
+        import ai_service
+        captured = self._capture(monkeypatch, self._reply(10))
+        asyncio.run(ai_service.generate_brand_templates(
+            {"brand_name": "Taskly", "core_features": ["timer"]}, [],
+            objective="demonstrate_feature"))
+        assert "ONE short sentence of at most 90 characters" in captured["prompt"]
+
     def _draft(self, offset, n):
         return [
             {"name": f"Hook {offset + i}", "category": "pain-point-question",

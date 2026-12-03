@@ -1551,3 +1551,48 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   Whole tokens only: a bare "home" naming the app's
   interface stands, "at home" is convicted. HookSnap:
   no changes anywhere.
+- Goal cards stand open (Dec 2 2026, Kasra's order):
+  the goal picker's "Why this goal fits" disclosure
+  is removed — the fit reason and every verdict
+  count (angle kind, objective, pairing, whole-video)
+  render standing open on the card, in the order and
+  styling they had inside the disclosure; no toggle,
+  nothing waits on a click. Every testid stands as
+  it was. The template card's "More on this fit"
+  disclosure is a different seat and stands.
+- Backdrop label, sentence-case titles, template card
+  fixes (Dec 2 2026, Kasra's orders): the Backdrop
+  switch's on-state reads "App demo behind the
+  character" (aria-label and visible text move
+  together; the place state is unchanged). Angle
+  titles are sentence case — angle_policy's
+  normalization lowercases every word after the
+  first ("I" and its contractions and all-caps
+  acronyms stand), and the label prompt states the
+  rule; stored titles keep their case until
+  regenerated. Template cards: split_shared_notes
+  never empties a card — a card whose reasons are
+  all shared keeps its strongest line, so WHY IT
+  FITS never stands over nothing, and the heading
+  prints only over a body. "Develops as" is one
+  short line, at most 90 characters: the template
+  prompt asks for it and angle_scene bounds it at
+  the card seat, closed at a clause or word
+  boundary, never an ellipsis clip. The card's
+  "In your video" staging line is removed whole —
+  opening_staging is deleted; the payload carries
+  no staging (the angle's moment still rides for
+  the misfit warning).
+- Create/HookSnap quality parity (Dec 2 2026,
+  Kasra's order): the Create plan's hook now passes
+  the two guards HookSnap's hook has — a hook-only
+  hard gate (`_plan_hook_line_issues`, HookSnap's
+  `_line_issues` composition at the plan's own
+  budgets, never its 60 cap) and the coverage judge
+  (`_judge_hook_coverage` on the settled hook, the
+  angle's user_problem as the picked moment), each
+  with a bounded whole-plan rewrite loop, exhaustion
+  loud, a silent judge leaving the plan standing.
+  Both run after the craft correction and before
+  the shift gate, which still runs last. HookSnap
+  is byte-for-byte unchanged.

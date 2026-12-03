@@ -1061,8 +1061,11 @@ class TestAngleTitlePlaceConviction:
             {"brand_name": "Taskly"}, max_angles=2))
         assert len(calls) == 2
         assert "TITLE PLACE CORRECTION" in calls[1]
-        # The correction names the title's convicted place wording.
-        assert "Library" in calls[1]
+        # The correction names the title's convicted place wording. The
+        # title reaches the loop already sentence-cased (normalization
+        # applies Kasra's sentence-case rule first), so the place is
+        # named in its normalized form: "outside library".
+        assert "outside library" in calls[1]
         assert [a["label"] for a in result] == ["First task focus", "Inbox first"]
 
     def test_a_persistent_title_place_fails_loudly(self, monkeypatch):
@@ -1774,10 +1777,11 @@ class TestCreativePlanBudget:
             f"returned empty content in production on the grown plan prompt, "
             f"so the start must clear it with headroom, not match it"
         )
-        assert src.count("max_tokens=PLAN_MAX_TOKENS") == 3, (
+        assert src.count("max_tokens=PLAN_MAX_TOKENS") == 5, (
             "the plan calls — the draft/editorial loop, the craft "
-            "correction and the shift correction — must route through "
-            "PLAN_MAX_TOKENS"
+            "correction, the shift correction and the parity "
+            "hook corrections (line gates and coverage, Dec 2 2026) "
+            "— must route through PLAN_MAX_TOKENS"
         )
 
     def test_plan_survives_a_reasoning_sized_budget(self, monkeypatch):
@@ -3649,7 +3653,7 @@ class TestGeneratedStoryRepair:
         ))
         assert result["hook_line"] == good["hook_line"]
         assert result["script"] == good["script"]
-        assert len(rec.payloads) == 5  # +1 hook candidates call (ADR 0130), +1 script shift check (Dec 1 2026)
+        assert len(rec.payloads) == 6  # +1 hook candidates call (ADR 0130), +1 script shift check (Dec 1 2026), +1 hook coverage check (parity, Dec 2 2026)
         correction = rec.payloads[1]["messages"][1]["content"]
         assert bad["hook_line"] in correction
         assert "Rewrite" in correction

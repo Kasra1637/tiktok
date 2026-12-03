@@ -1223,6 +1223,35 @@ class TestSharedFitNotes:
         assert recs[0]["limitations"] == ["Only bound one."]
         assert recs[1]["limitations"] == ["Only bound two."]
 
+    def test_a_card_whose_notes_are_all_shared_keeps_its_verdict(self, api):
+        # The witnessed failure (Kasra's screenshot, Dec 2 2026): three
+        # tailored cards earned the same given reasons (goal, category,
+        # structure), two also earned a differentiating feature line, and
+        # the third earned nothing else — the hoist stripped every reason
+        # it had, and its WHY IT FITS heading stood over an empty body.
+        # The hoist may not empty a card: a card the hoist would leave
+        # with no reasons keeps its strongest (first) reason as its
+        # verdict, beside the section line that also reads it.
+        recs = [
+            {"why_it_fits": ["Shared goal reason.", "Shared category reason.", "Only on one."],
+             "limitations": ["Shared bound."]},
+            {"why_it_fits": ["Shared goal reason.", "Shared category reason.", "Only on two."],
+             "limitations": ["Shared bound."]},
+            {"why_it_fits": ["Shared goal reason.", "Shared category reason."],
+             "limitations": ["Shared bound."]},
+        ]
+        shared = api._split_shared_notes(recs)
+        assert shared == {
+            "shared_reasons": ["Shared goal reason.", "Shared category reason."],
+            "shared_limitations": ["Shared bound."],
+        }
+        assert recs[0]["why_it_fits"] == ["Only on one."]
+        assert recs[1]["why_it_fits"] == ["Only on two."]
+        assert recs[2]["why_it_fits"] == ["Shared goal reason."]
+        # Same guard on limitations: the third card's only limitation was
+        # shared, so it keeps it rather than standing bare.
+        assert recs[2]["limitations"] == ["Shared bound."]
+
     def test_nothing_hoisted_from_a_single_recommendation(self, api):
         recs = [{"why_it_fits": ["Only reason."], "limitations": ["Only bound."]}]
         shared = api._split_shared_notes(recs)
@@ -1236,10 +1265,19 @@ class TestSharedFitNotes:
         assert result["shared_reasons"] is not None
         assert result["shared_limitations"] is not None
         for r in result["recommendations"]:
+            # A shared note never repeats on a card that has anything of
+            # its own. The one exception is the bare-card guard (Dec 2
+            # 2026): a card whose notes were ALL shared keeps its
+            # strongest as its only line, so no card stands empty under
+            # its heading — in this very fixture one card's only reason
+            # is the shared no-category note, and the old blanket
+            # invariant is what let that card ship bare.
             for reason in r["why_it_fits"]:
-                assert reason not in result["shared_reasons"]
+                if reason in result["shared_reasons"]:
+                    assert r["why_it_fits"] == [reason]
             for lim in r["limitations"]:
-                assert lim not in result["shared_limitations"]
+                if lim in result["shared_limitations"]:
+                    assert r["limitations"] == [lim]
 
 
 class TestFeedbackInfluence:

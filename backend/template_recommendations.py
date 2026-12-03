@@ -592,7 +592,6 @@ def score_template_for_angle(
         "angle_scene": {
             "moment": scene_fit["moment"],
             "shape": scene_fit["shape"],
-            "staging": scene_fit["staging"],
             "development": scene_fit["development"],
             "fits": not scene_fit["structure"],
             "example_conflicts": scene_fit["example_conflicts"],
@@ -608,7 +607,9 @@ def split_shared_notes(recs):
     showing those on every card turns evidence into wallpaper. Notes present
     on every card move to the section level once; each card keeps only what
     differentiates it. A single recommendation keeps everything: with nothing
-    to compare against, hoisting would leave a bare card.
+    to compare against, hoisting would leave a bare card. And a card whose
+    notes are ALL shared keeps its strongest one: the hoist may never leave
+    a card with an empty fit list under its heading.
 
     Returns {"shared_reasons", "shared_limitations"} and strips the shared
     strings from each rec in place, preserving each list's own order.
@@ -629,7 +630,19 @@ def split_shared_notes(recs):
         shared[shared_key] = common
         common_set = set(common)
         for r in recs:
-            r[rec_key] = [note for note in (r.get(rec_key) or []) if note not in common_set]
+            kept = [note for note in (r.get(rec_key) or []) if note not in common_set]
+            if not kept and (r.get(rec_key) or []):
+                # A card whose every note is shared would be left with
+                # nothing under its heading — the witnessed failure
+                # (Dec 2 2026): three tailored cards earned the same
+                # given reasons, two also earned a differentiating
+                # feature line, and the third stood with its WHY IT
+                # FITS over an empty body. The hoist may not empty a
+                # card: it keeps its strongest (first) note, which the
+                # section line also reads — one repeated line on the
+                # card that would otherwise be bare.
+                kept = [list(r.get(rec_key))[0]]
+            r[rec_key] = kept
     return shared
 
 

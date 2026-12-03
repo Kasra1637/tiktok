@@ -29,9 +29,10 @@ export function useWizardTemplates({ profileId, angleId, objective, hookLine = "
     const request = ++recRequestRef.current;
     // The approved spoken words shape each card's display (ADR 0108), so
     // they ride the same request and key: a new plan is a new set of cards.
-    // The camera setup rides along the same way (ADR 0224): it shapes the
-    // staging line each card prints, so a flip of the setup is a new set
-    // of cards too, never the old set wearing the wrong place.
+    // The camera setup rides along the same way: it shaped the card's
+    // staging line under ADR 0224, and the line itself is now removed
+    // (Dec 2 2026) — the setup stays in the request and key, and the
+    // server's card payload no longer varies by it.
     const key = `${pid || ""}:${aid || ""}:${oid || ""}:${hook || ""}:${mid || ""}:${setup || ""}`;
     setRanked({ key, rows: [], shared: emptyFit(), error: null });
     try {

@@ -27,8 +27,12 @@ The claims under test:
     no correction call.
   * A profile that records no coverage stands the judgment down —
     there is nothing for a line to fall outside of.
-  * Create's plan generation and the hook rewrite are untouched:
-    no coverage block in their prompts, no coverage judgment call.
+  * Create's plan prompts carry no coverage block, and the hook
+    rewrite is untouched. The plan's settled hook IS coverage-
+    judged since the parity order (Dec 2 2026) — the plan test
+    below uses a profile that records no coverage, so the gate
+    stands down there and pays no judgment call; the with-coverage
+    behaviour is pinned in test_plan_hook_parity.py.
 """
 import asyncio
 import sys
