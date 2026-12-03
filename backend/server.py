@@ -1746,12 +1746,14 @@ async def _submit_generation(
         )
         place_only, _objects = scene_consistency.strip_location_objects(place_only)
         if place_only:
+            # The repair anchor is the strategy's own prose only
+            # (Dec 2 2026): the angle carries no place, so its promise
+            # must never supply the place a fragment Location is
+            # prepended with.
             place_only = scene_consistency.repair_location_fragment(
                 place_only,
-                " ".join(str((content_angle or {}).get(k) or "")
-                         for k in ("hook_promise",))
-                + " " + " ".join(str(strategy.get(k) or "")
-                                 for k in ("hook_promise", "hook_concept")),
+                " ".join(str(strategy.get(k) or "")
+                         for k in ("hook_promise", "hook_concept")),
             )
             render_plan["location"] = place_only
         if (project.get("surface") or "") == "hook_cta" and not str(

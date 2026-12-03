@@ -905,12 +905,14 @@ def _guard_render_scene(strategy: dict, project: dict, render_index: int = 0, ex
     # legacy mirror a pre-rename row still carries.
     location = str(project.get("location") or project.get("visual_direction") or "").strip()
     if location and content_angle is not None:
+        # The repair anchor is the strategy's own prose only (Dec 2 2026):
+        # the angle carries no place, so its prose must never supply the
+        # place a fragment Location is prepended with — the same
+        # re-anchoring the strategy arrival received.
         location = scene_consistency.repair_location_fragment(
             location,
-            " ".join(str((content_angle or {}).get(k) or "")
-                     for k in ("hook_promise", "user_problem"))
-            + " " + " ".join(str((strategy or {}).get(k) or "")
-                             for k in ("hook_promise", "hook_concept")),
+            " ".join(str((strategy or {}).get(k) or "")
+                     for k in ("hook_promise", "hook_concept")),
         )
     if not location:
         return strategy
@@ -1743,10 +1745,13 @@ async def update_studio_project(
             # dropped on save, not only in the strategy copy.
             place, _objects = scene_consistency.strip_location_objects(place)
             # A continuation fragment ("with ...") names no place head.
-            # Prepend the angle's own anchor so the saved place is the
-            # fixture the scene hangs off. Angle prose is preferred so a
-            # deliberate founder place (non-fragment) is never rewritten;
-            # a stored strategy usually carries it already.
+            # Prepend the strategy prose's own anchor so the saved place
+            # is the fixture the scene hangs off. The anchor is the
+            # strategy's own prose only (Dec 2 2026): the angle carries
+            # no place, so a stored angle row is never read for one —
+            # with no strategy prose the fragment stands unrepaired
+            # rather than borrowing the angle's place. A deliberate
+            # founder place (non-fragment) is never rewritten either way.
             _existing_for_anchor = row.get("strategy")
             if isinstance(_existing_for_anchor, str):
                 try:
@@ -1757,14 +1762,6 @@ async def update_studio_project(
                 _existing_for_anchor = {}
             _anchor_source = " ".join(str(_existing_for_anchor.get(k) or "")
                                       for k in ("hook_promise", "hook_concept"))
-            if not _anchor_source.strip() and row.get("content_angle_id"):
-                _angle_row = await _fetch_one(
-                    "SELECT hook_promise, user_problem FROM content_angles WHERE id = ?",
-                    (row.get("content_angle_id"),),
-                )
-                if _angle_row:
-                    _anchor_source = " ".join(str(_angle_row.get(k) or "")
-                                              for k in ("hook_promise", "user_problem"))
             place = scene_consistency.repair_location_fragment(place, _anchor_source)
             mirror_key = "visual_direction" if location_key == "location" else "location"
             existing_strategy = row.get("strategy")

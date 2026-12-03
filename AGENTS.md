@@ -1523,3 +1523,16 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   setup. angle_scene keeps scene_of, conflict_reason
   and reconcile_location for the Location's own lines.
   HookSnap: no changes anywhere.
+- Repair anchors carry no angle place (Dec 2 2026,
+  follow-up to the round above): the three seats that
+  still anchored repair_location_fragment partly to
+  angle prose — the render guard, the submit path and
+  the Location save (whose anchor fell back to the
+  angle row when the strategy prose was empty) — now
+  anchor on the strategy's own prose only, the
+  strategy-arrival precedent. A stored legacy angle's
+  place can no longer leak into a repaired Location;
+  with no strategy prose the fragment stands
+  unrepaired. The project serializer's repair already
+  read the strategy's prose alone and stands as it was.
+  HookSnap: no changes anywhere.
