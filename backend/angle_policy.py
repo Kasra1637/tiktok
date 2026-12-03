@@ -352,6 +352,42 @@ _LOCATIVE_PLACE_RE = re.compile(
 )
 
 
+def _place_wordings_in(text: str) -> list:
+    """The convicted place wordings in one text, in the order they stand.
+
+    The two standing readings, shared by the prose conviction and the
+    title conviction so a flag means the same thing in either field:
+    a locative phrase (ai_spoken's construction), or a scene noun /
+    phrase standing outside one (angle_scene's lists, whole tokens
+    only — a token already inside a locative span is not charged
+    twice).
+    """
+    found = []  # (start, wording)
+    locative_spans = []
+    for match in _LOCATIVE_PLACE_RE.finditer(text):
+        locative_spans.append((match.start(), match.end()))
+        found.append((match.start(), match.group(0)))
+
+    def _inside_locative(start):
+        return any(s <= start < e for s, e in locative_spans)
+
+    tokens = [(m.group(0), m.start())
+              for m in re.finditer(r"\w+", text.casefold())]
+    for pos, (token, start) in enumerate(tokens):
+        if token in _PLACE_TOKENS and not _inside_locative(start):
+            found.append((start, token))
+        for phrase in _PLACE_PHRASES:
+            size = len(phrase)
+            if tuple(t for t, _ in tokens[pos:pos + size]) == phrase \
+                    and not _inside_locative(start):
+                found.append((start, " ".join(phrase)))
+    wordings = []
+    for _start, wording in sorted(found):
+        if wording not in wordings:
+            wordings.append(wording)
+    return wordings
+
+
 def place_carrying_angles(angles: list) -> list:
     """Angles whose problem or promise stages the moment in a place.
 
@@ -381,32 +417,44 @@ def place_carrying_angles(angles: list) -> list:
         wordings = []
         for field in ("user_problem", "hook_promise"):
             text = str((angle or {}).get(field) or "")
-            if not text:
-                continue
-            found = []  # (start, wording)
-            locative_spans = []
-            for match in _LOCATIVE_PLACE_RE.finditer(text):
-                locative_spans.append((match.start(), match.end()))
-                found.append((match.start(), match.group(0)))
-
-            def _inside_locative(start):
-                return any(s <= start < e for s, e in locative_spans)
-
-            tokens = [(m.group(0), m.start())
-                      for m in re.finditer(r"\w+", text.casefold())]
-            for pos, (token, start) in enumerate(tokens):
-                if token in _PLACE_TOKENS and not _inside_locative(start):
-                    found.append((start, token))
-                for phrase in _PLACE_PHRASES:
-                    size = len(phrase)
-                    if tuple(t for t, _ in tokens[pos:pos + size]) == phrase \
-                            and not _inside_locative(start):
-                        found.append((start, " ".join(phrase)))
-            for _start, wording in sorted(found):
+            for wording in _place_wordings_in(text):
                 if wording not in wordings:
                     wordings.append(wording)
         if wordings:
             hits.append((index, str((angle or {}).get("label") or ""), wordings))
+    return hits
+
+
+def place_carrying_titles(angles: list) -> list:
+    """Angles whose TITLE stages the moment in a place.
+
+    The same order, one field further (Dec 2 2026): the prose
+    conviction left the label unchecked, and a fresh set reached the
+    founder with all four titles staging their moment somewhere —
+    "Catching Racing Thoughts Outside Library", "Naming Feelings
+    Outside Office Entrance", "Private Talk On Front Step", "Seeing
+    Week From Park Bench". In a three-to-six-word title a standing
+    scene noun IS the staging — there is no surrounding prose to read
+    it down — so the label is judged by the same two readings as the
+    prose (_place_wordings_in), whole tokens only: "desktop" is not
+    "desk", "sparkling" is not "park", and a bare "home" outside a
+    locative phrase is the app's interface ("The Home Screen Moment"
+    stands; "Feelings Named At Home" is convicted).
+
+    Returns (index, label, wordings) triples, 1-based, wordings the
+    convicted place text as written — the correction names the title
+    and its wording.
+
+    Deterministic and explainable by construction, like every check
+    in this module: no model calls, so any flag reproduces from the
+    title alone.
+    """
+    hits = []
+    for index, angle in enumerate(angles, start=1):
+        label = str((angle or {}).get("label") or "")
+        wordings = _place_wordings_in(label)
+        if wordings:
+            hits.append((index, label, wordings))
     return hits
 
 

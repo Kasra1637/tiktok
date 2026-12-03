@@ -95,6 +95,79 @@ class TestPlaceConviction:
         assert angle_policy.place_carrying_angles(angles) == []
 
 
+class TestTitlePlaceConviction:
+    """The no-place rule reaches the title too (Kasra's order, Dec 2 2026).
+
+    The prose conviction above left the label unchecked, and Kasra's
+    screenshot of a fresh set showed all four titles staging their
+    moment somewhere — "Catching Racing Thoughts Outside Library",
+    "Naming Feelings Outside Office Entrance", "Private Talk On Front
+    Step", "Seeing Week From Park Bench". In a three-to-six-word title
+    a standing scene noun IS the staging, so the same two readings
+    (scene nouns/phrases as whole tokens, the locative construction)
+    judge the label directly.
+    """
+
+    def _titled(self, label):
+        return _angle(label,
+                      "The late start loses the morning focus time",
+                      "One task before the day fills")
+
+    def test_the_four_witnessed_titles_are_convicted_by_name(self):
+        cases = [
+            ("Catching Racing Thoughts Outside Library", "library"),
+            ("Naming Feelings Outside Office Entrance", "office"),
+            ("Private Talk On Front Step", "front step"),
+            ("Seeing Week From Park Bench", "park"),
+        ]
+        for title, place in cases:
+            hits = angle_policy.place_carrying_titles([self._titled(title)])
+            assert len(hits) == 1, title
+            index, label, wordings = hits[0]
+            assert index == 1
+            assert label == title
+            assert any(place in wording.casefold() for wording in wordings), \
+                (title, wordings)
+
+    def test_a_locative_title_is_convicted(self):
+        # The locative construction charges a title the same way it
+        # charges prose: "at home" is a place even though bare "home"
+        # is not (see the home-screen pin below).
+        for title in ("Feelings Named At Home", "One Task On The Bus"):
+            hits = angle_policy.place_carrying_titles([self._titled(title)])
+            assert len(hits) == 1, title
+
+    def test_place_free_titles_pass_untouched(self):
+        titles = [
+            "Naming Feelings Before They Fade",
+            "First Task Focus",
+            "Too Many Lists",
+            "Where Tension Lands Mid Walk",
+            # One time grounding and a walk: the walk is the moment's
+            # motion, not a place reading — this title shipped clean
+            # under the title-cleanliness round and still stands.
+            "Sixty Seconds Before Sunrise Walk",
+        ]
+        angles = [self._titled(title) for title in titles]
+        assert angle_policy.place_carrying_titles(angles) == []
+
+    def test_the_home_screen_title_is_not_a_place(self):
+        # Decided: a bare "home" outside a locative phrase names the
+        # app's interface, not where the video happens — the same
+        # doctrine the prose conviction already pins for "the home
+        # screen". Only the construction ("at home", pinned above)
+        # charges the word.
+        angles = [self._titled("The Home Screen Moment")]
+        assert angle_policy.place_carrying_titles(angles) == []
+
+    def test_whole_tokens_only_never_substrings(self):
+        # "desktop" is not "desk" and "sparkling" is not "park"; a
+        # title may carry either without staging the moment anywhere.
+        angles = [self._titled("The Desktop Stays Shut"),
+                  self._titled("Sparkling Words At Last")]
+        assert angle_policy.place_carrying_titles(angles) == []
+
+
 class TestPromptsCarryNoAnglePlace:
     def test_strategy_guidance_has_no_angle_scene_block(self):
         import ai_service

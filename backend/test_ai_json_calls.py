@@ -1015,6 +1015,80 @@ class TestAnglePlaceConviction:
         assert result[0]["label"] == "First task focus"
 
 
+class TestAngleTitlePlaceConviction:
+    """The no-place rule reaches the angle TITLE (Kasra's order, Dec 2 2026).
+
+    The prose conviction (TestAnglePlaceConviction) left the label
+    unchecked, and a fresh set reached Kasra with all four titles
+    staging their moment somewhere ("Catching Racing Thoughts Outside
+    Library" and its siblings). angle_policy.place_carrying_titles
+    judges the label with the same two readings, inside the same
+    one-correction loop: the correction names the title and its place
+    wording, and a survivor fails loudly rather than shipping.
+    """
+    CLEAN = TestAnglePlaceConviction.CLEAN
+    STAGED_TITLE = {
+        "kind": "daily_life_use_case",
+        "label": "Catching Racing Thoughts Outside Library",
+        "target_audience": "Busy professionals",
+        "user_problem": "Racing thoughts scatter the first work block",
+        "hook_promise": "Catch one thought before it fades",
+        "app_feature": "Task timer", "desired_emotion": "Relief",
+        "claims_to_respect": [],
+    }
+
+    def _sequence(self, monkeypatch, replies):
+        import ai_service
+        calls = []
+
+        async def fake_chat_json(**kwargs):
+            calls.append(kwargs["prompt"])
+            return replies[len(calls) - 1]
+
+        monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
+        return calls
+
+    def test_a_place_carrying_title_is_convicted_and_replaced(self, monkeypatch):
+        import ai_service
+        calls = self._sequence(monkeypatch, [
+            [dict(self.STAGED_TITLE), dict(self.CLEAN)],
+            [dict(self.CLEAN), {**self.CLEAN, "kind": "common_mistake",
+                                "label": "Inbox first",
+                                "user_problem": "Inbox buries urgent work",
+                                "hook_promise": "Which task comes first?"}],
+        ])
+        result = _run(ai_service.generate_content_angles(
+            {"brand_name": "Taskly"}, max_angles=2))
+        assert len(calls) == 2
+        assert "TITLE PLACE CORRECTION" in calls[1]
+        # The correction names the title's convicted place wording.
+        assert "Library" in calls[1]
+        assert [a["label"] for a in result] == ["First task focus", "Inbox first"]
+
+    def test_a_persistent_title_place_fails_loudly(self, monkeypatch):
+        import ai_service
+        calls = self._sequence(monkeypatch, [
+            [dict(self.STAGED_TITLE)], [dict(self.STAGED_TITLE)],
+        ])
+        with pytest.raises(RuntimeError, match="in its title"):
+            _run(ai_service.generate_content_angles(
+                {"brand_name": "Taskly"}, max_angles=1))
+        assert len(calls) == 2
+
+    def test_the_prompt_forbids_place_in_the_label(self, monkeypatch):
+        import ai_service
+        captured = {}
+
+        async def fake_chat_json(system_message, prompt, context, **kwargs):
+            captured["prompt"] = prompt
+            return [dict(self.CLEAN)]
+
+        monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
+        _run(ai_service.generate_content_angles({"brand_name": "Taskly"}, max_angles=1))
+        assert "no place noun and no locative phrase" in captured["prompt"]
+        assert "bedroom-or-car" not in captured["prompt"]
+
+
 class TestPlanLocationSource:
     """The plan's Location comes from the pick or the plan itself — never
     the angle (Kasra's order, Dec 2 2026).

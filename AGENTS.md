@@ -1536,3 +1536,18 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   unrepaired. The project serializer's repair already
   read the strategy's prose alone and stands as it was.
   HookSnap: no changes anywhere.
+- Angle titles carry no place (Dec 2 2026, Kasra's
+  order, completing the angle-no-place round): the
+  prose conviction left the label unchecked and a
+  fresh set's titles still staged their moments
+  ("Catching Racing Thoughts Outside Library").
+  angle_policy.place_carrying_titles now judges the
+  label with the same two readings (the per-text scan
+  is shared with the prose check), the label prompt
+  rule bans place outright instead of only
+  bedroom-or-car staging, and the generation loop's
+  TITLE PLACE CORRECTION rewrites a convicted title
+  keeping its moment — a survivor fails loudly.
+  Whole tokens only: a bare "home" naming the app's
+  interface stands, "at home" is convicted. HookSnap:
+  no changes anywhere.

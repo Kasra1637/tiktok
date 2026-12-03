@@ -55,6 +55,7 @@ from angle_policy import (
     duplicate_angle_pairs as _duplicate_angle_pairs,
     normalize_content_angles as _normalize_content_angles,
     place_carrying_angles as _place_carrying_angles,
+    place_carrying_titles as _place_carrying_titles,
     same_moment_angle_pairs as _same_moment_angle_pairs,
     same_outcome_goal_pairs as _same_outcome_goal_pairs,
     stacked_time_grounding_titles as _stacked_time_grounding_titles,
@@ -3486,7 +3487,9 @@ async def generate_content_angles(profile: dict, max_angles: int = 4,
         founder's Location pick is the single source for where the video
         happens. angle_policy.place_carrying_angles convicts a reply that
         stages the moment somewhere, inside the same one-correction loop
-        as the diversity judges below.
+        as the diversity judges below. The label is under the same rule:
+        angle_policy.place_carrying_titles convicts a title that stages
+        its moment somewhere, in the same loop.
 
     Args:
         profile: an App Profile row (brand_profiles) with fields already
@@ -3626,9 +3629,12 @@ async def generate_content_angles(profile: dict, max_angles: int = 4,
         "- viewer_outcome: what changes for the viewer because of that feature - the \n"
         "outcome_statements outcome linked to the chosen app_feature, in the viewer's own \n"
         "terms. A feature without its outcome is a demo, not a reason to care.\n"
-        "- label: three to six words, no colon -- and never a bedroom-or-car staging "
-        "(no 'in the car', 'bedroom reset', or indoor equivalents). The label is a "
-        "finished, grammatical phrase, spelled correctly, and carries at most ONE "
+        "- label: three to six words, no colon. The label names the moment and "
+        "the feeling, never a place -- no place noun and no locative phrase: no "
+        "'outside library', 'on the front step', 'bedroom reset' or 'in the "
+        "car', indoors or out. The founder's Location pick is the only place "
+        "this video happens, so the title must read true in any of them. The "
+        "label is a finished, grammatical phrase, spelled correctly, and carries at most ONE "
         "time grounding: one time word at most (today, tonight, tomorrow, a weekday, "
         "a day-part like morning or sunrise), never two stacked -- 'A Name For Today "
         "Tonight' is the failure, two half-titles glued together; pick the one "
@@ -3726,8 +3732,15 @@ async def generate_content_angles(profile: dict, max_angles: int = 4,
         # correction naming the convicted wording; a survivor fails
         # loudly below rather than shipping a second place source.
         place_hits = _place_carrying_angles(angles)
+        # Place in the TITLE (Kasra's order, Dec 2 2026): the prose
+        # conviction above left the label unchecked, and a fresh set
+        # reached the founder with every title staging its moment
+        # somewhere ("Catching Racing Thoughts Outside Library"). The
+        # label is judged by the same two readings, joins the same
+        # one-correction pattern, and a survivor fails loudly below.
+        title_place_hits = _place_carrying_titles(angles)
         if (not duplicates and not moment_pairs and not collisions
-                and not bad_titles and not place_hits
+                and not bad_titles and not place_hits and not title_place_hits
                 and len(angles) >= original_count):
             return angles
         if attempt:
@@ -3741,6 +3754,12 @@ async def generate_content_angles(profile: dict, max_angles: int = 4,
                 raise RuntimeError(
                     "Could not produce content angles that carry no place: "
                     "an angle kept naming a place in its problem or promise. "
+                    "Regenerate again; the previous set has not been replaced."
+                )
+            if title_place_hits and not duplicates and not moment_pairs and not collisions:
+                raise RuntimeError(
+                    "Could not produce content angles that carry no place: "
+                    "an angle kept naming a place in its title. "
                     "Regenerate again; the previous set has not been replaced."
                 )
             if collisions and not duplicates and not moment_pairs:
@@ -3796,6 +3815,19 @@ async def generate_content_angles(profile: dict, max_angles: int = 4,
                 "hook_promise with the place wording removed, keeping the "
                 "moment, the object and the argument: name the time, the "
                 "task and the cost, and stage it nowhere. "
+            )
+        if title_place_hits:
+            named = "; ".join(
+                f"angle #{index} title {label!r} names a place: "
+                f"{', '.join(repr(w) for w in wordings)}"
+                for index, label, wordings in title_place_hits
+            )
+            correction += (
+                f"TITLE PLACE CORRECTION: {named}. A title carries no "
+                "place either — the founder's Location pick is the only "
+                "place this video happens. Rewrite each named title with "
+                "the place wording removed, keeping that angle's moment: "
+                "name the moment and the feeling, and stage it nowhere. "
             )
         attempt_prompt = correction + (
             "Replace overlapping arguments and return the complete requested set. Do not merely rename labels. "
