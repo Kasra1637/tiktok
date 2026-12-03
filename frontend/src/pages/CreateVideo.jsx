@@ -2334,9 +2334,12 @@ export default function CreateVideo() {
                   and it saves through the same draft edit. Its face
                   is one on/off toggle (Kasra's order, later the same
                   day — it stood as a two-stop slider first): off is
-                  the place behind her, on is the demo behind her,
-                  and the pick's name beside the switch says which
-                  stands. With the demo on, the demo picker stands
+                  "Real place behind the character", on is "App demo
+                  behind the character" (both wordings settled by
+                  Kasra, Dec 2–3 2026 — the name says "character",
+                  never a pronoun), and the pick's name beside the
+                  switch says which stands; the switch's accessible
+                  name carries the same wording as the state shown. With the demo on, the demo picker stands
                   under the row at the section's full width — which
                   demo (picked BEFORE the render, from this app's
                   screen recordings) — because the render is made
@@ -2363,10 +2366,10 @@ export default function CreateVideo() {
                         dispatchDraft({ type: "edit-field", field: "backdrop_mode", value: next ? "demo" : "place", omitDefault: true, fallback: "place" });
                       }}
                       disabled={busy}
-                      aria-label="App demo behind the character"
+                      aria-label={editValue("backdrop_mode", "place") === "demo" ? "App demo behind the character" : "Real place behind the character"}
                     />
                     <span className="text-sm">
-                      {editValue("backdrop_mode", "place") === "demo" ? "App demo behind the character" : "The place behind her"}
+                      {editValue("backdrop_mode", "place") === "demo" ? "App demo behind the character" : "Real place behind the character"}
                     </span>
                   </div>
                 </div>

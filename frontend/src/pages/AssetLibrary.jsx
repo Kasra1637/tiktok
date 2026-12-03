@@ -32,12 +32,31 @@ import {
 // still sit in the library from before; they can be archived or deleted
 // here but never attached again.
 //
-// Uploads from this page are therefore unconditional rather than chosen:
-// the page's own upload is the presenter photo. This used to be a
-// one-option <select>: a dropdown whose only possible answer was the only
-// possible value, which read as a choice the founder had to get right and
-// changed nothing. The kind is now sent as a constant.
+// Uploads from this page are unconditional rather than chosen — this
+// used to be a one-option <select>, a dropdown whose only possible
+// answer read as a choice the founder had to get right and changed
+// nothing. The kind follows the file instead: a photo is the presenter
+// photo, and on the standalone page a video clip files as a screen
+// recording, kept for later use (Kasra's order, Dec 3 2026) — the same
+// kind Demo + CTA's uploads already carry. The embedded presenter seat
+// takes the photo only, exactly as before.
 const UPLOAD_KIND = "character_reference";
+
+// The backend's own media families (ASSET_ALLOWED_EXT in the assets
+// router): the images the picker has always offered, plus the video
+// extensions. The kind decision reads the same extensions the server
+// checks the uploaded file against.
+const IMAGE_UPLOAD_ACCEPT = "image/png,image/jpeg,image/webp,image/gif";
+const VIDEO_UPLOAD_EXTS = [".mp4", ".mov", ".webm"];
+const VIDEO_UPLOAD_ACCEPT = VIDEO_UPLOAD_EXTS.join(",");
+
+function uploadKindFor(file, embedded) {
+  if (embedded) return UPLOAD_KIND;
+  const name = (file?.name || "").toLowerCase();
+  return VIDEO_UPLOAD_EXTS.some((ext) => name.endsWith(ext))
+    ? "screen_recording"
+    : UPLOAD_KIND;
+}
 
 // The kinds the library accepts today. Anything else on a row is retired.
 const LIBRARY_KINDS = ["character_reference", "screen_recording", "screenshot"];
@@ -834,7 +853,7 @@ export default function AssetLibrary({
     setNotice(null);
     try {
       const form = new FormData();
-      form.append("kind", UPLOAD_KIND);
+      form.append("kind", uploadKindFor(file, embedded));
       form.append("file", file);
       form.append("label", label);
       // The operator asserts they have the right to use this asset.
@@ -1221,13 +1240,13 @@ export default function AssetLibrary({
           data-testid="asset-rights-alert"
         >
           <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[color:var(--brand-indigo)]" />
-          Upload only an image you have the right to use.
+          Upload only a file you have the right to use.
         </p>
         <input
           ref={fileRef}
           type="file"
           className="hidden"
-          accept="image/png,image/jpeg,image/webp,image/gif"
+          accept={embedded ? IMAGE_UPLOAD_ACCEPT : `${IMAGE_UPLOAD_ACCEPT},${VIDEO_UPLOAD_ACCEPT}`}
           onChange={handleUpload}
           aria-label="Asset file"
         />

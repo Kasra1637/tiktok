@@ -1499,12 +1499,38 @@ async function main() {
         if (toggle.getAttribute("aria-checked") === "true" || toggle.dataset.state === "checked") {
           throw new Error("the backdrop toggle stands on while the place is picked");
         }
+        // The pick's name beside the switch names the state that
+        // stands, and the switch's accessible name matches it
+        // (Dec 3 2026, Kasra's order): off reads "Real place
+        // behind the character" — no app, the character standing
+        // in a real place — and on reads "App demo behind the
+        // character", the wording settled Dec 2 2026. Neither
+        // state says "her".
+        if (!backdrop.textContent.includes("Real place behind the character")) {
+          throw new Error("the off state does not name the real place behind the character");
+        }
+        if (backdrop.textContent.includes("The place behind her")) {
+          throw new Error("the off state still carries the old wording");
+        }
+        if (toggle.getAttribute("aria-label") !== "Real place behind the character") {
+          throw new Error("the switch's accessible name does not match the off state's label");
+        }
         if (ctx.container.querySelector('[data-testid="backdrop-demo-pick"]')) {
           throw new Error("the demo controls stand while the place is picked");
         }
         await clickEl(ctx, toggle);
         if (backdrop.dataset.value !== "demo") {
           throw new Error(`flipping the toggle on did not pick the demo, got ${backdrop.dataset.value}`);
+        }
+        if (!backdrop.textContent.includes("App demo behind the character")) {
+          throw new Error("the on state does not name the app demo behind the character");
+        }
+        if (backdrop.textContent.includes("Real place behind the character")) {
+          throw new Error("the on state still names the real place");
+        }
+        const toggleOn = ctx.container.querySelector('[data-testid="backdrop-mode-toggle"]');
+        if (!toggleOn || toggleOn.getAttribute("aria-label") !== "App demo behind the character") {
+          throw new Error("the switch's accessible name does not match the on state's label");
         }
         if (!ctx.container.querySelector('[data-testid="backdrop-demo-pick"]')) {
           throw new Error("the demo picker is missing under the demo backdrop");
@@ -1538,6 +1564,9 @@ async function main() {
         await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-mode-toggle"]'));
         if (ctx.container.querySelector('[data-testid="backdrop-demo-pick"]')) {
           throw new Error("the demo controls stay after flipping back to the place");
+        }
+        if (!backdrop.textContent.includes("Real place behind the character")) {
+          throw new Error("flipping back off does not restore the real place label");
         }
         await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
         if (saved.backdrop_mode !== "place") {
@@ -19431,7 +19460,7 @@ async function runHookCtaChecks() {
         if (!labelField) throw new Error("the optional label field did not render in the flat panel");
         const uploadButton = [...uploadPanel.querySelectorAll("button")].find((b) => (b.textContent || "").includes("Upload a different photo"));
         if (!uploadButton) throw new Error("the upload button did not render in the flat panel");
-        if (!uploadPanel.textContent.includes("Upload only an image you have the right to use.")) {
+        if (!uploadPanel.textContent.includes("Upload only a file you have the right to use.")) {
           throw new Error("the rights note is missing from the flat panel");
         }
         const removeButton = [...uploadPanel.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "Remove");
@@ -31011,6 +31040,102 @@ async function runDemoCtaChecks() {
         text = ctx.container.textContent || "";
         if (!text.includes("No assets match")) {
           throw new Error("a search with no match shows no honest empty state");
+        }
+      }
+    );
+  });
+
+  await check("the Assets page upload takes a video clip for the library beside the photos", async (ctx) => {
+    // Kasra's order (Dec 3 2026): the Assets page is where files are
+    // kept for later use, so its own upload takes a video beside the
+    // photos — one picker, no second button, and the kind follows the
+    // file's own family: a clip files as screen_recording, the kind
+    // Demo + CTA's uploads already use, and a photo files as the
+    // character reference it always was, rights asserted the same way
+    // for both. The rights line covers both kinds of file now.
+    const AssetLibrary = load("pages/AssetLibrary.jsx").default;
+    // Same FormData realm swap as the Demo + CTA library checks:
+    // Node's FormData cannot hold a jsdom File, so the form the upload
+    // builds would lose the file before the stub could read it.
+    const nodeFormData = global.FormData;
+    global.FormData = dom.window.FormData;
+    const uploads = [];
+    try {
+      await withApi(
+        {
+          getAppProfiles: async () => ({ profiles: [PROFILE] }),
+          getAssets: async () => ({ assets: [] }),
+          uploadAsset: async (profileId, form) => {
+            uploads.push({
+              profileId,
+              kind: form.get("kind"),
+              rights: form.get("rights_confirmed"),
+              name: form.get("file")?.name,
+            });
+            return { id: `up-${uploads.length}`, kind: form.get("kind"), name: form.get("file")?.name, label: "" };
+          },
+        },
+        async () => {
+          await mount(AssetLibrary, { profileId: "p1" })(ctx);
+          const panel = ctx.container.querySelector('[data-testid="asset-upload-panel"]');
+          if (!panel) throw new Error("the Assets page upload panel did not render");
+          if (!panel.textContent.includes("Upload only a file you have the right to use.")) {
+            throw new Error("the rights line still speaks of images only");
+          }
+          const input = panel.querySelector('input[aria-label="Asset file"]');
+          if (!input) throw new Error("the Assets page has no upload input");
+          const accept = input.getAttribute("accept") || "";
+          for (const token of ["image/png", "image/jpeg", "image/webp", "image/gif", ".mp4", ".mov", ".webm"]) {
+            if (!accept.includes(token)) {
+              throw new Error(`the upload picker does not offer ${token} (accept: ${accept})`);
+            }
+          }
+          const pick = async (file, count) => {
+            Object.defineProperty(input, "files", { value: [file], configurable: true });
+            await act(async () => {
+              input.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+            });
+            for (let i = 0; i < 40 && uploads.length < count; i += 1) {
+              await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
+            }
+          };
+          await pick(new dom.window.File([new Uint8Array(16)], "walkthrough.mp4", { type: "video/mp4" }), 1);
+          await pick(new dom.window.File(["face"], "founder.png", { type: "image/png" }), 2);
+          const seen = uploads.map((u) => `${u.profileId}:${u.kind}:${u.name}:${u.rights}`);
+          const expected = [
+            "p1:screen_recording:walkthrough.mp4:true",
+            "p1:character_reference:founder.png:true",
+          ];
+          if (seen.join("|") !== expected.join("|")) {
+            throw new Error(`page uploads were ${seen.join(", ") || "none"}, expected ${expected.join(", ")}`);
+          }
+        }
+      );
+    } finally {
+      global.FormData = nodeFormData;
+    }
+  });
+
+  await check("the embedded presenter upload still takes photos only", async (ctx) => {
+    // The studio's presenter section is a photo picker (ADR 0326): the
+    // Assets page's video seat must not widen it — its picker offers
+    // no video family, exactly as before this round.
+    const AssetLibrary = load("pages/AssetLibrary.jsx").default;
+    await withApi(
+      {
+        getAppProfiles: async () => ({ profiles: [PROFILE] }),
+        getAssets: async () => ({ assets: [] }),
+      },
+      async () => {
+        await mount(AssetLibrary, { profileId: "p1", projectId: "proj1", projectAssets: [], embedded: true })(ctx);
+        const input = ctx.container.querySelector('input[aria-label="Asset file"]');
+        if (!input) throw new Error("the embedded presenter section has no upload input");
+        const accept = input.getAttribute("accept") || "";
+        if (accept.includes(".mp4") || accept.includes(".mov") || accept.includes(".webm") || accept.includes("video")) {
+          throw new Error(`the presenter picker now offers video (accept: ${accept})`);
+        }
+        if (!accept.includes("image/png") || !accept.includes("image/gif")) {
+          throw new Error("the presenter picker lost part of its image family");
         }
       }
     );

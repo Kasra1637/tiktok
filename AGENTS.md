@@ -1596,3 +1596,25 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   Both run after the craft correction and before
   the shift gate, which still runs last. HookSnap
   is byte-for-byte unchanged.
+- Assets page takes video uploads (Dec 3 2026,
+  Kasra's order): the standalone page's one upload
+  picker now offers the backend's video family
+  (.mp4/.mov/.webm) beside the images, and the kind
+  follows the file — a clip files as
+  screen_recording, the kind Demo + CTA's uploads
+  already carry, kept in the library for later
+  use; a photo files as the character reference,
+  unchanged. The endpoint needed no change: it
+  already accepts that kind and refuses a file
+  whose extension crosses families. The rights
+  line reads "Upload only a file you have the
+  right to use." The embedded presenter seat is
+  untouched — photos only, as before.
+- Backdrop off-state label (Dec 3 2026, Kasra's
+  order): the Backdrop toggle's off state reads
+  "Real place behind the character" — no app, the
+  character standing in a real place — replacing
+  "The place behind her"; the switch's accessible
+  name now follows the state shown, matching the
+  on state's "App demo behind the character".
+  Display wording only; stored values untouched.
