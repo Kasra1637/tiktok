@@ -2663,7 +2663,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                       </div>
                       <div className="min-w-[10rem] flex-1 space-y-2">
                         <FieldLabel>Motion</FieldLabel>
-                        <AppSelect value={normalizeImageMotion(entry.motion)} onChange={(v) => setAppendImageMotion(entry.id, v)} className={CONTROL_CLASS} wrapClassName="w-full" ariaLabel={`Motion for ${entry.name}`} testId={`append-image-motion-${entry.id}`}
+                        <AppSelect value={normalizeImageMotion(entry.motion)} onChange={(v) => { setAppendImageMotion(entry.id, v); startScopedPreview("append"); }} className={CONTROL_CLASS} wrapClassName="w-full" ariaLabel={`Motion for ${entry.name}`} testId={`append-image-motion-${entry.id}`}
                           options={IMAGE_MOTIONS.map((motion) => ({ value: motion.id, label: motion.label }))}
                         />
                       </div>
@@ -2691,7 +2691,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                     <StylePicker
                       label="Second clip style"
                       value={appendMode}
-                      onChange={(id) => { invalidateSequence(); setAppendMode(id); }}
+                      onChange={(id) => { invalidateSequence(); setAppendMode(id); startScopedPreview("append"); }}
                       prefix="append-mode-"
                     />
                   </div>
@@ -2706,7 +2706,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                 )}
                 {appendMeta && appendMode === "floating" && (
                   <div className="min-w-[10rem] flex-1">
-                    <AnimationPicker value={appendAnim} onChange={setAppendAnim} prefix="append-" />
+                    <AnimationPicker value={appendAnim} onChange={(id) => { setAppendAnim(id); startScopedPreview("append"); }} prefix="append-" />
                   </div>
                 )}
               </div>
@@ -2718,7 +2718,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             </p>
           )}
           {appendMeta && (appendMode === "hand" || appendMode === "propped") && (
-            <EnvGrid value={appendEnv} onChange={setAppendEnv} prefix="append-" />
+            <EnvGrid value={appendEnv} onChange={(id) => { setAppendEnv(id); startScopedPreview("append"); }} prefix="append-" />
           )}
           {/* No device frame selection stands here anymore
               (Kasra's order, Nov 28 2026): in this setup there is
@@ -2727,7 +2727,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
               pick heals to it at restore. The Background pick that
               shared this block stays. */}
           {appendMeta && appendMode === "floating" && (
-            <BackgroundPicker value={appendBg} onChange={setAppendBg} prefix="append-" />
+            <BackgroundPicker value={appendBg} onChange={(id) => { setAppendBg(id); startScopedPreview("append"); }} prefix="append-" />
           )}
           {appendItems.length > 0 && (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -2979,7 +2979,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
 
         <EditorSection title="Story Text" icon={Type} open={openSections.story} onToggle={() => toggleSection("story")} testId="story-controls">
           <label className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Switch data-testid="story-toggle" checked={storyEnabled} onCheckedChange={setStoryEnabled} />
+            <Switch data-testid="story-toggle" checked={storyEnabled} onCheckedChange={(next) => { setStoryEnabled(next); if (next) startScopedPreview("story", true); }} />
             Show story text
           </label>
           <label className="block space-y-2">
@@ -3000,7 +3000,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
               </p>
               <ControlSlider label="Starts at" value={storyStart} min={storyWindow.min} max={Math.max(storyWindow.min, storyEnd - 0.1)} step={0.1} onChange={(start) => setStoryTiming({ start, end: storyEnd })} testId="story-start-slider" format={(v) => `${v.toFixed(1)}s`} />
               <ControlSlider label="Ends at" value={storyEnd} min={Math.min(storyWindow.max, storyStart + 0.1)} max={storyWindow.max} step={0.1} onChange={(end) => setStoryTiming({ start: storyStart, end })} testId="story-end-slider" format={(v) => `${v.toFixed(1)}s`} />
-              <Button variant="secondary" size="sm" disabled={!storyEnabled || !storyText.trim()} onClick={() => handleSeek(storyStart + Math.min(0.4, (storyEnd - storyStart) / 2))} data-testid="story-preview-button">Preview Story text</Button>
+              <Button variant="secondary" size="sm" disabled={!storyEnabled || !storyText.trim()} onClick={() => startScopedPreview("story")} data-testid="story-preview-button">Preview Story text</Button>
             </>
           ) : (
             <p role="status" className="text-sm text-muted-foreground" data-testid="story-no-room">

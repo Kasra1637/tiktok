@@ -84,8 +84,9 @@ export function usePreviewLoop(settings) {
     const local = (video.currentTime || 0) - (added ? config.appendStart : config.baseStart);
     return Math.max(0, Math.min(added ? config.appendDuration : config.baseDuration, local)) + (added ? config.baseDuration : 0);
   }, [appendVideoRef]);
-  // Scoped replay: hook/CTA style tweaks (accent, face, entrance, size)
-  // restart playback inside that overlay's window only, then park at the
+  // Scoped replay: hook/CTA style tweaks (accent, face, entrance, size),
+  // the story's toggle and Preview button, and the added clip's picks
+  // restart playback inside that window only, then park at the
   // window end — never playing past it into the middle of the clip. The
   // ref holds the active window end; null means free transport. The video's
   // loop is switched off for the replay and restored when it parks or the
@@ -167,9 +168,16 @@ export function usePreviewLoop(settings) {
 
   // Restart playback inside one overlay window so a style tweak replays
   // where it lands. Hook replays from frame 0 to the hook end; the end card
-  // replays from its start to the clip end. With no loaded clip there is no
-  // window, so this is a no-op and the on-demand paint carries the change.
-  const startScopedPreview = useCallback((kind) => {
+  // replays from its start to the clip end; the story replays the window
+  // between them on the base; the added clip replays its own segment on
+  // its own element. With no loaded clip there is no window, so this is a
+  // no-op and the on-demand paint carries the change.
+  // `justEnabled` is the story toggle's word for the state it just set:
+  // the toggle's handler runs on the render where the story still reads
+  // off, so the guard would refuse the very replay the toggle asks for.
+  // The window itself (start, end, availability) never depends on the
+  // enabled flag, so the caller's word is the only stale piece.
+  const startScopedPreview = useCallback((kind, justEnabled = false) => {
     if (isExportingRef.current) return;
     const video = videoRef.current;
     const added = appendVideoRef?.current;
@@ -183,6 +191,21 @@ export function usePreviewLoop(settings) {
       if (!hookEnabled) return;
       end = Math.min(hookDuration, dur * 0.45);
       start = 0;
+    } else if (kind === "story") {
+      if ((!storyEnabled && !justEnabled) || !storyAvailable) return;
+      // The story rides the base between the hook and the end card, so
+      // its window is the resolved one the painter reads, on the base.
+      start = storyStart;
+      end = storyEnd;
+    } else if (kind === "append") {
+      // The added clip's own segment: replay it where it plays, on the
+      // added element — the same owner switch the end card makes when
+      // it closes on the second clip.
+      if (!sequenceRef.current?.enabled || !added || !(appendDuration > 0)) return;
+      owner = added;
+      ownerStart = appendStart;
+      start = dur;
+      end = dur + appendDuration;
     } else if (kind === "cta") {
       if (!ctaEnabled) return;
       // The card closes the timeline, so replay it where it paints: the
@@ -213,7 +236,7 @@ export function usePreviewLoop(settings) {
     }
     setCurrentTime(start);
     owner.play().then(() => setIsPlaying(true)).catch(() => {});
-  }, [baseDuration, baseStart, appendStart, appendDuration, hookEnabled, hookDuration, ctaEnabled, ctaDuration, ctaTimingMode, appendVideoRef]);
+  }, [baseDuration, baseStart, appendStart, appendDuration, hookEnabled, hookDuration, storyEnabled, storyAvailable, storyStart, storyEnd, ctaEnabled, ctaDuration, ctaTimingMode, appendVideoRef]);
 
   // A transition pick replays the join, like a font pick replays its
   // overlay window: park just before the cut and play through it, so the

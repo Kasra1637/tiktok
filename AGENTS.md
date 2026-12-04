@@ -1637,3 +1637,16 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   kit, in their standing order and unchanged.
   Below lg the container stacks, controls under
   the video. The editing state is untouched.
+- Scoped replay reaches the story and the second
+  clip (Dec 3 2026, Kasra's order): the Demo + CTA
+  preview's scoped replay gains two windows beside
+  hook and end card — "story" replays the resolved
+  story window on the base (the Story toggle's
+  turn-on and the Preview Story text button, which
+  no longer seeks mid-window), and "append"
+  replays the added clip's own segment on its
+  element (its style, background, animation and
+  environment picks, and each still's motion
+  pick). Drags stay repaint-only: trims, crops,
+  fine-tune framing, zoom and the story timing
+  sliders never start playback.

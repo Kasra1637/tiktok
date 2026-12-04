@@ -26995,6 +26995,125 @@ async function runDemoCtaChecks() {
     }
   });
 
+  // Story text joins the scoped replay (Dec 3 2026, Kasra's order):
+  // turning it on replays its window, and the Preview button replays from
+  // the window start instead of seeking into the middle of it. With the
+  // hook on (1.8s) and no end card, the story window on the 8s stubbed
+  // clip runs 1.8–8s, so a replay lands at 1.8 with looping held off; the
+  // button's old seek landed mid-window at 2.2 and left transport free.
+  await check("turning story text on and its Preview button replay the story window", async (ctx) => {
+    const clip = installLoadedClipStubs({ width: 1280, height: 720 });
+    try {
+      await clip.loadClip(ctx);
+      const video = ctx.container.querySelector("video");
+      if (!video) throw new Error("the preview media element is missing");
+      const openGroup = async (name) => {
+        const header = [...ctx.container.querySelectorAll("button[aria-expanded]")]
+          .find((b) => (b.textContent || "").trim() === name);
+        if (!header) throw new Error(`no ${name} group header`);
+        if (header.getAttribute("aria-expanded") !== "true") {
+          await act(async () => {
+            header.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+          });
+          await act(async () => {});
+        }
+      };
+      // The story window opens where the hook ends, so the hook goes on
+      // first — that is what puts the window start at 1.8s, off frame 0.
+      await openGroup("Opening text");
+      const hookToggle = ctx.container.querySelector('[data-testid="hook-toggle"]');
+      if (!hookToggle) throw new Error("no hook-text toggle");
+      if (hookToggle.getAttribute("data-state") !== "checked") {
+        await act(async () => {
+          hookToggle.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+        });
+        await act(async () => {});
+      }
+      await openGroup("Story Text");
+      const box = ctx.container.querySelector('[data-testid="story-text-input"]');
+      if (!box) throw new Error("no story text field");
+      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, "value").set;
+      await act(async () => {
+        setter.call(box, "A detail from the middle of the day");
+        box.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+      });
+      await act(async () => {});
+      const storyToggle = ctx.container.querySelector('[data-testid="story-toggle"]');
+      if (!storyToggle) throw new Error("no story-text toggle");
+      video.currentTime = 5;
+      await act(async () => {
+        storyToggle.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+      });
+      await act(async () => {});
+      if (storyToggle.getAttribute("data-state") !== "checked") {
+        throw new Error("story text did not stay on after enabling it");
+      }
+      if (video.currentTime !== 1.8) {
+        throw new Error(`turning story text on did not replay its window (at ${video.currentTime}s, expected 1.8)`);
+      }
+      if (video.loop !== false) {
+        throw new Error("a story replay did not hold the window (loop still on)");
+      }
+      // The Preview button replays from the window start, not mid-window.
+      video.currentTime = 5;
+      const previewBtn = ctx.container.querySelector('[data-testid="story-preview-button"]');
+      if (!previewBtn) throw new Error("no Preview Story text button");
+      if (previewBtn.disabled) throw new Error("the Preview Story text button is disabled with story on and words present");
+      await act(async () => {
+        previewBtn.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+      });
+      await act(async () => {});
+      if (video.currentTime !== 1.8) {
+        throw new Error(`the Preview button did not replay from the story window start (at ${video.currentTime}s, expected 1.8; the old seek landed mid-window at 2.2)`);
+      }
+      if (video.loop !== false) {
+        throw new Error("the Preview button's replay did not hold the window (loop still on)");
+      }
+    } finally {
+      clip.restore();
+    }
+  });
+
+  // A second clip pick joins the scoped replay (Dec 3 2026, Kasra's
+  // order): a style pick on the added clip replays the added segment —
+  // the playhead restarts on the added element at its segment start and
+  // the window is held (loop off), exactly as an overlay tweak replays
+  // its own window on the base.
+  await check("a second clip style pick replays the second clip's segment", async (ctx) => {
+    const clip = installLoadedClipStubs({ width: 1280, height: 720 });
+    try {
+      await clip.loadClip(ctx);
+      const base = ctx.container.querySelector("video");
+      if (!base) throw new Error("the preview media element is missing");
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="demo-cta-second"] button'), "open the second clip group");
+      const input = ctx.container.querySelector('[data-testid="append-upload-input"]');
+      if (!input) throw new Error("no second clip upload input");
+      Object.defineProperty(input, "files", { configurable: true, value: [new dom.window.File(["phone"], "phone.mp4", { type: "video/mp4" })] });
+      await act(async () => input.dispatchEvent(new dom.window.Event("change", { bubbles: true })));
+      await clip.flush();
+      const added = ctx.container.querySelector('[data-testid="append-video"]');
+      if (!added) throw new Error("the added clip never mounted its preview element");
+      Object.defineProperty(added, "videoWidth", { configurable: true, value: 720 });
+      Object.defineProperty(added, "videoHeight", { configurable: true, value: 720 });
+      Object.defineProperty(added, "readyState", { configurable: true, value: 4 });
+      await act(async () => added.dispatchEvent(new dom.window.Event("loadeddata")));
+      await clip.flush();
+      // Park the added clip mid-segment: the pick must restart it at the
+      // segment start (media 0, no trim) and hold the window there.
+      added.currentTime = 3;
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="append-mode-floating"]'), "float the second clip");
+      await clip.flush();
+      if (added.currentTime !== 0) {
+        throw new Error(`a second clip style pick did not replay its segment (at ${added.currentTime}s, expected 0)`);
+      }
+      if (added.loop !== false) {
+        throw new Error("a second clip replay did not hold the window (loop still on)");
+      }
+    } finally {
+      clip.restore();
+    }
+  });
+
   // A hook style tweak replays the hook window and a CTA tweak replays the
   // end card — never the middle of the clip. With an 8s stubbed clip the
   // hook window opens at frame 0 and the 2s end card, once enabled, opens
@@ -29582,7 +29701,13 @@ async function runDemoCtaChecks() {
       handCalls.length = 0;
       await click('[data-testid="demo-cta-export"]');
       if (!encodedOverlay) throw new Error("the modeless base dropped the added clip or its presentation");
-      if (handCalls.length !== 1 || !handCalls.some((args) => args[4] === "bedroom")) throw new Error("the hand painter painted something besides the added clip's own scene");
+      // The count is no longer exactly one (Dec 3 2026): an added-clip
+      // pick now replays the added segment, so the added clip stands as
+      // the live preview's active element and the export finale's
+      // standing repaint paints that same scene once more. The contract
+      // this pins is unchanged — every hand paint is the added clip's
+      // own scene, and the base's scene never reaches the painter.
+      if (!handCalls.length || !handCalls.every((args) => args[4] === "bedroom")) throw new Error("the hand painter painted something besides the added clip's own scene");
       await click('[data-testid="demo-cta-second"] button');
       await click('[data-testid="append-mode-realistic"]');
       await act(async () => overlay.dispatchEvent(new dom.window.Event("error")));
