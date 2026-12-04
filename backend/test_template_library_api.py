@@ -850,7 +850,11 @@ class TestAngleViewerOutcome:
         captured = {}
 
         async def fake_chat_json(system_message, prompt, context, **kwargs):
-            captured["prompt"] = prompt
+            # Only the generation call's prompt is captured: the
+            # settled set's title judgment (Dec 3 2026) runs after it
+            # on the same fake and must not overwrite the capture.
+            if context == "Content angles":
+                captured["prompt"] = prompt
             return {"angles": [{
                 "kind": "problem_solution",
                 "label": "Stop stalling on starts",
@@ -2271,10 +2275,19 @@ class TestOfferedAngleHistory:
     def _sequence(self, monkeypatch, replies):
         import ai_service
         calls = []
+        generations = []
 
         async def fake_chat_json(system_message, prompt, context, **kwargs):
             calls.append(context)
-            return replies[len(calls) - 1]
+            if context == "Angle title check":
+                # The title judgment (Dec 3 2026) is not a generation
+                # reply: it judges the settled set clean and consumes
+                # none of the scripted replies.
+                return {"verdicts": [
+                    {"clean": True, "reason": "", "rewrite": ""}
+                    for _ in range(prompt.count('. Title: "'))]}
+            generations.append(context)
+            return replies[len(generations) - 1]
 
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
         return calls
@@ -2300,7 +2313,11 @@ class TestOfferedAngleHistory:
         assert [a["label"] for a in out["angles"]] == [a["label"] for a in self.SET_B]
         assert self._history_labels(api, profile["id"]) == sorted(
             [a["label"] for a in self.SET_A + self.SET_B])
-        assert len(calls) == 3
+        # Three generation calls (approval, the repeated offer, its
+        # correction) and one title judgment per settled set
+        # (Dec 3 2026).
+        assert calls.count("Content angles") == 3
+        assert calls.count("Angle title check") == 2
 
     def test_regeneration_that_only_repeats_fails_and_keeps_the_old_set(self, api, monkeypatch):
         # Both regeneration attempts re-offer the approval set: the
@@ -2321,7 +2338,12 @@ class TestOfferedAngleHistory:
         # The failed regeneration recorded nothing new.
         assert self._history_labels(api, profile["id"]) == sorted(
             [a["label"] for a in self.SET_A])
-        assert len(calls) == 3
+        # Three generation calls (approval and both regeneration
+        # attempts); only the approval's settled set reached the
+        # title judgment (Dec 3 2026) — the failed regeneration
+        # raised before it.
+        assert calls.count("Content angles") == 3
+        assert calls.count("Angle title check") == 1
 
 
 class TestGoalVerdictEvidencePayload:

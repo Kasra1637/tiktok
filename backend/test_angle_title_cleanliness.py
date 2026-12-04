@@ -103,10 +103,19 @@ class TestAngleTitleEnforcement:
     def _sequence(self, monkeypatch, replies):
         import ai_service
         calls = []
+        generations = []
 
         async def fake_chat_json(**kwargs):
             calls.append(kwargs["prompt"])
-            return replies[len(calls) - 1]
+            if kwargs["context"] == "Angle title check":
+                # The title judgment (Dec 3 2026) is not a generation
+                # reply: it judges the settled set clean and consumes
+                # none of the scripted replies.
+                return {"verdicts": [
+                    {"clean": True, "reason": "", "rewrite": ""}
+                    for _ in range(kwargs["prompt"].count('. Title: "'))]}
+            generations.append(kwargs["prompt"])
+            return replies[len(generations) - 1]
 
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
         return calls
@@ -121,7 +130,9 @@ class TestAngleTitleEnforcement:
             "Timer Setup Eats Focus", "The Forgotten Grocery Note"])
         calls = self._sequence(monkeypatch, [bad, good])
         result = _run(ai_service.generate_content_angles({"brand_name": "Taskly"}))
-        assert len(calls) == 2
+        # Generation, the correction, and the settled set's title
+        # judgment (Dec 3 2026).
+        assert len(calls) == 3
         assert "TITLE CORRECTION" in calls[1]
         # Labels are sentence-case normalized at the parse seat (Kasra's
         # order, Dec 2 2026), so the correction names the convicted title
@@ -141,14 +152,16 @@ class TestAngleTitleEnforcement:
             _run(ai_service.generate_content_angles({"brand_name": "Taskly"}))
         assert len(calls) == 2
 
-    def test_clean_titles_pass_in_one_call_untouched(self, monkeypatch):
+    def test_clean_titles_pass_untouched_with_one_judgment(self, monkeypatch):
         import ai_service
         clean = _set_with_labels([
             "Sixty Seconds Before Sunrise Walk", "My Correction Teaches Tomorrow Labels",
             "Where Tension Lands Mid Walk", "A Name For Tonight"])
         calls = self._sequence(monkeypatch, [clean])
         result = _run(ai_service.generate_content_angles({"brand_name": "Taskly"}))
-        assert len(calls) == 1
+        # The generation and its one title judgment (Dec 3 2026) —
+        # the old name's "one call" predates the judgment.
+        assert len(calls) == 2
         # Untouched in words, count and order — the only change is the
         # standing case: labels return sentence-cased (Kasra's order,
         # Dec 2 2026), never Title Case.
@@ -161,7 +174,11 @@ class TestAngleTitleEnforcement:
         captured = {}
 
         async def fake_chat_json(system_message, prompt, context, **kwargs):
-            captured["prompt"] = prompt
+            # Only the generation call's prompt is captured: the
+            # title judgment (Dec 3 2026) runs after it on the same
+            # fake and must not overwrite the capture.
+            if context == "Content angles":
+                captured["prompt"] = prompt
             return [dict(BASE)]
 
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
@@ -214,7 +231,7 @@ class TestSentenceCaseTitles:
             "Where the feeling lives") == "Where the feeling lives"
         assert angle_policy.sentence_case_title("") == ""
 
-    def test_a_generated_set_comes_back_sentence_cased_in_one_call(self, monkeypatch):
+    def test_a_generated_set_comes_back_sentence_cased(self, monkeypatch):
         import ai_service
         calls = []
 
@@ -226,7 +243,11 @@ class TestSentenceCaseTitles:
 
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
         result = _run(ai_service.generate_content_angles({"brand_name": "Vocolens"}))
-        assert len(calls) == 1
+        # The generation and the title judgment (Dec 3 2026), which
+        # this fake answers with the set itself — an unusable
+        # verdict reply, so the set stands unjudged and only the
+        # standing case normalization has touched it.
+        assert len(calls) == 2
         assert [a["label"] for a in result] == [
             "Voice entry when typing fails", "A name from my own words",
             "Where the feeling lives", "Correcting a label that misses"]
@@ -236,7 +257,11 @@ class TestSentenceCaseTitles:
         captured = {}
 
         async def fake_chat_json(system_message, prompt, context, **kwargs):
-            captured["prompt"] = prompt
+            # Only the generation call's prompt is captured: the
+            # title judgment (Dec 3 2026) runs after it on the same
+            # fake and must not overwrite the capture.
+            if context == "Content angles":
+                captured["prompt"] = prompt
             return [dict(BASE)]
 
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)

@@ -546,7 +546,7 @@ class TestChatModelRequestShape:
         _run(ai_service.generate_content_angles({"brand_name": "B"}))
         _run(ai_service.generate_creative_plan(
             profile={"brand_name": "B"}, template={"name": "T"}))
-        assert len(rec.payloads) == 6  # +1 hook candidates call (ADR 0130), +1 script-only craft correction at the 80 bar, +1 script shift check (Dec 1 2026)
+        assert len(rec.payloads) == 7  # +1 hook candidates call (ADR 0130), +1 script-only craft correction at the 80 bar, +1 script shift check (Dec 1 2026), +1 angle title judgment on the settled set (Dec 3 2026)
         for payload in rec.payloads:
             assert payload["response_format"]["type"] == "json_schema"
         # The direct flows (profile research, angles) keep the pinned
@@ -555,7 +555,7 @@ class TestChatModelRequestShape:
         # run at extra high too since ADR 0297 retired the
         # one-level-under structure (ADR 0349).
         assert [p["reasoning_effort"] for p in rec.payloads] == [
-            "xhigh", "xhigh", "xhigh", "xhigh", "xhigh", "xhigh"]
+            "xhigh", "xhigh", "xhigh", "xhigh", "xhigh", "xhigh", "xhigh"]
 
 
 class TestLiveAngleGoals:
@@ -773,7 +773,11 @@ class TestAngleFeedbackPromptWiring:
         captured = {}
 
         async def fake_chat_json(system_message, prompt, context, **kwargs):
-            captured["prompt"] = prompt
+            # Only the generation call's prompt is captured: the
+            # settled set's title judgment (Dec 3 2026) runs after it
+            # on the same fake and must not overwrite the capture.
+            if context == "Content angles":
+                captured["prompt"] = prompt
             return [dict(self.ANGLE)]
 
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
@@ -838,10 +842,17 @@ class TestAngleDiversity:
         other = {**first, "kind": "objection_handling", "user_problem": "Paper notes vanish before handover", "hook_promise": "Where did the shift note go?"}
         async def fake_chat_json(**kwargs):
             calls.append(kwargs["prompt"])
+            if kwargs["context"] == "Angle title check":
+                # The title judgment (Dec 3 2026) judges the settled
+                # set clean; it is not a generation reply.
+                return {"verdicts": [
+                    {"clean": True, "reason": "", "rewrite": ""}
+                    for _ in range(kwargs["prompt"].count('. Title: "'))]}
             return [first, first] if len(calls) == 1 else [first, other]
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
         result = _run(ai_service.generate_content_angles({"brand_name": "Taskly"}, max_angles=2))
-        assert len(calls) == 2
+        # Generation, the correction, and the title judgment.
+        assert len(calls) == 3
         assert result[1]["hook_promise"] == "Where did the shift note go?"
         assert "duplicate" in calls[1].lower()
 
@@ -861,11 +872,18 @@ class TestAngleDiversity:
         calls = []
         async def fake_chat_json(**kwargs):
             calls.append(kwargs)
+            if kwargs["context"] == "Angle title check":
+                # The title judgment (Dec 3 2026) judges the settled
+                # set clean; it is not a generation reply.
+                return {"verdicts": [
+                    {"clean": True, "reason": "", "rewrite": ""}
+                    for _ in range(kwargs["prompt"].count('. Title: "'))]}
             return [{**TestAngleFeedbackPromptWiring.ANGLE, "hook_promise": hook, "viewer_outcome": "Start today"}
                     for hook in ["Start before tea", "Start after work"]]
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
         result = _run(ai_service.generate_content_angles({}, max_angles=2))
-        assert len(calls) == 1
+        # The generation and its title judgment.
+        assert len(calls) == 2
         assert len(result) == 2
 
     def test_near_identical_long_arguments_are_corrected(self, monkeypatch):
@@ -904,10 +922,17 @@ class TestAngleDiversity:
         other = {**first, "kind": "objection_handling", "user_problem": "Paper notes vanish before handover", "hook_promise": "Where did the shift note go?"}
         async def fake_chat_json(**kwargs):
             calls.append(kwargs["prompt"])
+            if kwargs["context"] == "Angle title check":
+                # The title judgment (Dec 3 2026) judges the settled
+                # set clean; it is not a generation reply.
+                return {"verdicts": [
+                    {"clean": True, "reason": "", "rewrite": ""}
+                    for _ in range(kwargs["prompt"].count('. Title: "'))]}
             return [first, second] if len(calls) == 1 else [first, other]
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
         result = _run(ai_service.generate_content_angles({"brand_name": "Taskly"}, max_angles=2))
-        assert len(calls) == 2
+        # Generation, the correction, and the title judgment.
+        assert len(calls) == 3
         assert "same-moment" in calls[1].lower()
         assert result[1]["hook_promise"] == "Where did the shift note go?"
 
@@ -971,10 +996,19 @@ class TestAnglePlaceConviction:
     def _sequence(self, monkeypatch, replies):
         import ai_service
         calls = []
+        generations = []
 
         async def fake_chat_json(**kwargs):
             calls.append(kwargs["prompt"])
-            return replies[len(calls) - 1]
+            if kwargs["context"] == "Angle title check":
+                # The title judgment (Dec 3 2026) is not a generation
+                # reply: it judges the settled set clean and consumes
+                # none of the scripted replies.
+                return {"verdicts": [
+                    {"clean": True, "reason": "", "rewrite": ""}
+                    for _ in range(kwargs["prompt"].count('. Title: "'))]}
+            generations.append(kwargs["prompt"])
+            return replies[len(generations) - 1]
 
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
         return calls
@@ -990,7 +1024,9 @@ class TestAnglePlaceConviction:
         ])
         result = _run(ai_service.generate_content_angles(
             {"brand_name": "Taskly"}, max_angles=2))
-        assert len(calls) == 2
+        # Generation, the correction, and the settled set's title
+        # judgment (Dec 3 2026).
+        assert len(calls) == 3
         assert "PLACE CORRECTION" in calls[1]
         # The correction names the convicted place wording itself.
         assert "kitchen" in calls[1]
@@ -1006,12 +1042,15 @@ class TestAnglePlaceConviction:
                 {"brand_name": "Taskly"}, max_angles=1))
         assert len(calls) == 2
 
-    def test_a_place_free_set_passes_in_one_call(self, monkeypatch):
+    def test_a_place_free_set_passes_without_correction(self, monkeypatch):
         import ai_service
         calls = self._sequence(monkeypatch, [[dict(self.CLEAN)]])
         result = _run(ai_service.generate_content_angles(
             {"brand_name": "Taskly"}, max_angles=1))
-        assert len(calls) == 1
+        # One generation call and no correction; the second call is
+        # the settled set's title judgment (Dec 3 2026), which the
+        # old name's "one call" predates.
+        assert len(calls) == 2
         assert result[0]["label"] == "First task focus"
 
 
@@ -1040,10 +1079,19 @@ class TestAngleTitlePlaceConviction:
     def _sequence(self, monkeypatch, replies):
         import ai_service
         calls = []
+        generations = []
 
         async def fake_chat_json(**kwargs):
             calls.append(kwargs["prompt"])
-            return replies[len(calls) - 1]
+            if kwargs["context"] == "Angle title check":
+                # The title judgment (Dec 3 2026) is not a generation
+                # reply: it judges the settled set clean and consumes
+                # none of the scripted replies.
+                return {"verdicts": [
+                    {"clean": True, "reason": "", "rewrite": ""}
+                    for _ in range(kwargs["prompt"].count('. Title: "'))]}
+            generations.append(kwargs["prompt"])
+            return replies[len(generations) - 1]
 
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
         return calls
@@ -1059,7 +1107,9 @@ class TestAngleTitlePlaceConviction:
         ])
         result = _run(ai_service.generate_content_angles(
             {"brand_name": "Taskly"}, max_angles=2))
-        assert len(calls) == 2
+        # Generation, the correction, and the settled set's title
+        # judgment (Dec 3 2026).
+        assert len(calls) == 3
         assert "TITLE PLACE CORRECTION" in calls[1]
         # The correction names the title's convicted place wording. The
         # title reaches the loop already sentence-cased (normalization
@@ -1083,7 +1133,11 @@ class TestAngleTitlePlaceConviction:
         captured = {}
 
         async def fake_chat_json(system_message, prompt, context, **kwargs):
-            captured["prompt"] = prompt
+            # Only the generation call's prompt is captured: the
+            # title judgment (Dec 3 2026) runs after it on the same
+            # fake and must not overwrite the capture.
+            if context == "Content angles":
+                captured["prompt"] = prompt
             return [dict(self.CLEAN)]
 
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
@@ -1177,10 +1231,19 @@ class TestAngleUniquenessAcrossGenerations:
     def _sequence(self, monkeypatch, replies):
         import ai_service
         calls = []
+        generations = []
 
         async def fake_chat_json(**kwargs):
             calls.append(kwargs["prompt"])
-            return replies[len(calls) - 1]
+            if kwargs["context"] == "Angle title check":
+                # The title judgment (Dec 3 2026) is not a generation
+                # reply: it judges the settled set clean and consumes
+                # none of the scripted replies.
+                return {"verdicts": [
+                    {"clean": True, "reason": "", "rewrite": ""}
+                    for _ in range(kwargs["prompt"].count('. Title: "'))]}
+            generations.append(kwargs["prompt"])
+            return replies[len(generations) - 1]
 
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
         return calls
@@ -1194,7 +1257,9 @@ class TestAngleUniquenessAcrossGenerations:
         result = _run(ai_service.generate_content_angles(
             {"brand_name": "Taskly"}, max_angles=2,
             prior_angles=[dict(self.BASE)]))
-        assert len(calls) == 2
+        # Generation, the correction, and the settled set's title
+        # judgment (Dec 3 2026).
+        assert len(calls) == 3
         assert "already" in calls[1].lower()
         assert [a["label"] for a in result] == ["First task focus", "Inbox first"]
 
@@ -1224,7 +1289,9 @@ class TestAngleUniquenessAcrossGenerations:
         ])
         result = _run(ai_service.generate_content_angles(
             {"brand_name": "Taskly"}, max_angles=2, prior_angles=prior))
-        assert len(calls) == 2
+        # Generation, the correction, and the settled set's title
+        # judgment (Dec 3 2026).
+        assert len(calls) == 3
         assert [a["label"] for a in result] == ["First task focus", "Inbox first"]
 
     def test_the_second_generation_repairs_away_from_the_first(self, monkeypatch):
@@ -1238,7 +1305,8 @@ class TestAngleUniquenessAcrossGenerations:
             [dict(self.BASE), dict(self.FRESH_1)]])
         first = _run(ai_service.generate_content_angles(
             {"brand_name": "Taskly"}, max_angles=2))
-        assert len(first_calls) == 1
+        # The generation and its title judgment (Dec 3 2026).
+        assert len(first_calls) == 2
         second_calls = self._sequence(monkeypatch, [
             [dict(self.BASE), dict(self.FRESH_1)],
             [dict(self.FRESH_2), {**self.BASE, "kind": "fast_tutorial",
@@ -1248,7 +1316,8 @@ class TestAngleUniquenessAcrossGenerations:
         ])
         second = _run(ai_service.generate_content_angles(
             {"brand_name": "Taskly"}, max_angles=2, prior_angles=first))
-        assert len(second_calls) == 2
+        # Generation, the correction, and the title judgment.
+        assert len(second_calls) == 3
         combined = list(first) + list(second)
         cross = [(i, j) for i, j in (
             angle_policy.duplicate_angle_pairs(combined)
@@ -1289,7 +1358,11 @@ class TestAngleBudget:
         ])
         result = _run(ai_service.generate_content_angles({"brand_name": "Taskly"}))
         assert result[0]["label"] == angle["label"]
-        assert [p["max_tokens"] for p in rec.payloads] == [8000, 16000]
+        # The doubled generation retry, then the settled set's title
+        # judgment at its own 2500 budget (Dec 3 2026) — the clamped
+        # recorder answers it with the angles reply, an unusable
+        # verdict set, so the set stands unjudged.
+        assert [p["max_tokens"] for p in rec.payloads] == [8000, 16000, 2500]
 
     def test_persistently_truncated_angles_name_truncation(self, monkeypatch):
         import ai_service
@@ -1341,8 +1414,12 @@ class TestAnglePromptGrounding:
         captured = {}
 
         async def fake_chat_json(system_message, prompt, context, **kwargs):
-            captured["prompt"] = prompt
-            captured["kwargs"] = kwargs
+            # Only the generation call is captured: the settled
+            # set's title judgment (Dec 3 2026) runs after it on the
+            # same fake and must not overwrite the capture.
+            if context == "Content angles":
+                captured["prompt"] = prompt
+                captured["kwargs"] = kwargs
             return [dict(self.ANGLE)]
 
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)

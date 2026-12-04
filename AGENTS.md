@@ -1659,3 +1659,17 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   toggle's fix now covers all three toggles, and
   each turn-on replays its own window. Calls
   without the word keep their standing behaviour.
+- Angle titles pass a grammar-and-clarity
+  judgment (Dec 3 2026, Kasra's order): the
+  deterministic label gates hold place, time
+  groundings and case, and a title judge
+  (`_judge_angle_titles`) now reads the settled
+  set for grammar and one-read clarity — his
+  witnessed faults were dropped articles ("by
+  body", "in calm summary") and a hidden purpose.
+  A convicted title is rewritten by the judge's
+  own minimal rewrite, re-enters the full label
+  gates, and the set is re-judged; three rounds
+  bound it and exhaustion fails loudly. A silent
+  judge leaves the set standing. Stored sets keep
+  their titles until regenerated.

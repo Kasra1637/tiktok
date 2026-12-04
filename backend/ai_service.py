@@ -58,6 +58,7 @@ from angle_policy import (
     place_carrying_titles as _place_carrying_titles,
     same_moment_angle_pairs as _same_moment_angle_pairs,
     same_outcome_goal_pairs as _same_outcome_goal_pairs,
+    sentence_case_title as _sentence_case_title,
     stacked_time_grounding_titles as _stacked_time_grounding_titles,
 )
 
@@ -568,6 +569,21 @@ HOOK_COVERAGE_SCHEMA = _strict_object({
         "items": _strict_object({
             "on_coverage": {"type": "boolean"},
             "reason": _str_prop(),
+        }),
+    },
+})
+
+
+# The angle-title judgment reply (Kasra's order, Dec 3 2026): one
+# verdict per title in the set — clean or convicted, the charge for
+# a conviction, and the judge's own minimal rewrite of the title.
+ANGLE_TITLE_SCHEMA = _strict_object({
+    "verdicts": {
+        "type": "array",
+        "items": _strict_object({
+            "clean": {"type": "boolean"},
+            "reason": _str_prop(),
+            "rewrite": _str_prop(),
         }),
     },
 })
@@ -3495,6 +3511,19 @@ async def generate_content_angles(profile: dict, max_angles: int = 4,
         the rule and angle_policy.sentence_case_title normalizes
         every parsed label in normalize_content_angles, so the case
         is guaranteed rather than requested.
+      - Grammar and one-read clarity of titles (Kasra's order,
+        Dec 3 2026): the deterministic gates hold the label's place,
+        time groundings and case, but grammar and clarity are
+        judgment — his live set carried "Naming a meeting feeling
+        by body" (a dropped article) beside "Buzzing morning talk
+        before typing" (its purpose never shows). Once the set
+        settles, a title judge (_judge_angle_titles) reads all four
+        labels for both, a convicted title is rewritten by the
+        judge's own minimal rewrite through
+        _enforce_angle_title_quality — the rewrite re-entering the
+        full deterministic label gates — and exhaustion fails
+        loudly. A judge that cannot speak leaves the set standing,
+        the advisory stages' standing contract.
 
     Args:
         profile: an App Profile row (brand_profiles) with fields already
@@ -3646,7 +3675,13 @@ async def generate_content_angles(profile: dict, max_angles: int = 4,
         "time grounding: one time word at most (today, tonight, tomorrow, a weekday, "
         "a day-part like morning or sunrise), never two stacked -- 'A Name For Today "
         "Tonight' is the failure, two half-titles glued together; pick the one "
-        "moment the angle is about.\n\n"
+        "moment the angle is about. The label must also read clearly in ONE pass: "
+        "a stranger who reads only the title gets the moment, the feeling and "
+        "the purpose, in plain words -- 'Naming a meeting feeling in my body', "
+        "never 'Naming a meeting feeling by body' (a dropped article makes it a "
+        "riddle), and never a title whose purpose stays hidden, like 'Buzzing "
+        "morning talk before typing', which never says the purpose is speaking "
+        "instead of typing.\n\n"
         "Vary the kinds, and make them differ in ARGUMENT -- the specific reason "
         "this viewer would care. If two angles could be swapped onto the same "
         "script, they are one angle: replace one of them.\n\n"
@@ -3750,7 +3785,10 @@ async def generate_content_angles(profile: dict, max_angles: int = 4,
         if (not duplicates and not moment_pairs and not collisions
                 and not bad_titles and not place_hits and not title_place_hits
                 and len(angles) >= original_count):
-            return angles
+            # The set is settled under the deterministic gates; the
+            # titles still owe the grammar-and-clarity judgment
+            # (Kasra's order, Dec 3 2026) before they can be shown.
+            return await _enforce_angle_title_quality(angles)
         if attempt:
             if bad_titles and not duplicates and not moment_pairs and not collisions:
                 raise RuntimeError(
@@ -5165,6 +5203,9 @@ def _hook_coverage_block(facts: dict, picked_moment: str = "") -> str:
 # headroom for thought; _chat_json's retry doubles it from there.
 HOOK_COVERAGE_MAX_TOKENS = 2500
 SCRIPT_SHIFT_MAX_TOKENS = 2500
+# The angle-title judgment's budget, on the same basis: four short
+# verdicts with one-line rewrites, the reasoning billed against it.
+ANGLE_TITLE_MAX_TOKENS = 2500
 
 
 async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = ""):
@@ -5301,6 +5342,210 @@ async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = ""):
         verdicts.append(
             (entry["on_coverage"], str(entry.get("reason") or "").strip()))
     return verdicts
+
+
+async def _judge_angle_titles(angles):
+    """Judge a set of angle titles for grammar and one-read clarity
+    (Kasra's order, Dec 3 2026).
+
+    Kasra's screenshot of a live set offered "Naming a meeting
+    feeling by body" and "Seeing my week in calm summary" — dropped
+    articles — beside "Buzzing morning talk before typing", whose
+    grammar stands but whose purpose (speaking instead of typing)
+    never shows. The deterministic gates in angle_policy hold the
+    label's place, time groundings and case; grammar and clarity
+    are judgment, so they get a judge — the coverage judgment's
+    machinery and contract (`_judge_hook_coverage`): one call
+    judging the whole set together, a strict verdict schema, and
+    None when the judge cannot speak (a provider error, an
+    unusable reply), so a silent judge never refuses a set the
+    hard gates accepted; the failure is logged, never swallowed.
+
+    Returns a list of (clean, reason, rewrite) aligned with
+    `angles`: for a convicted title, the reason names the fault
+    and the rewrite is the judge's own minimal fix — same angle,
+    same meaning, title length. A clean title's reason and
+    rewrite are empty, and a clean title is never reworded.
+    """
+    angles = [angle for angle in angles if isinstance(angle, dict)]
+    if not angles:
+        return None
+    numbered = "\n".join(
+        f"{index + 1}. Title: \"{angle.get('label') or ''}\"\n"
+        f"   The angle's moment: {angle.get('user_problem') or ''}\n"
+        f"   Its first-seconds promise: {angle.get('hook_promise') or ''}"
+        for index, angle in enumerate(angles))
+    prompt = (
+        "Judge each angle TITLE below on exactly two things — "
+        "grammar and one-read clarity — and nothing else.\n"
+        "- GRAMMAR: the title is a finished, grammatical phrase, "
+        "spelled correctly. A dropped article is a fault: \"Naming "
+        "a meeting feeling by body\" drops the words the phrase "
+        "needs (\"in my body\"); \"Seeing my week in calm summary\" "
+        "drops \"a\". Broken phrases and wrong agreement are "
+        "faults the same way.\n"
+        "- ONE-READ CLARITY: a stranger who reads ONLY the title "
+        "gets the moment, the feeling and the purpose in one read, "
+        "in plain words. A title whose grammar stands but whose "
+        "purpose never shows fails here: \"Buzzing morning talk "
+        "before typing\" never says the purpose is speaking "
+        "instead of typing — \"Saying the feeling before typing "
+        "it\" does.\n"
+        "For a title that fails either check, \"rewrite\" carries "
+        "the minimal fix: the same angle and the same meaning "
+        "(the moment and promise beside it are the ground truth), "
+        "three to six words, no place named, at most one time "
+        "grounding, sentence case. For a title that passes both, "
+        "clean is true and the rewrite is empty.\n\n"
+        f"THE TITLES:\n{numbered}\n\n"
+        "Return ONLY JSON: {\"verdicts\": [{\"clean\": true, "
+        "\"reason\": \"\", \"rewrite\": \"\"}, ...]} — one verdict "
+        "per title, in the titles' order. For a failing title, "
+        "the reason names the fault in one short sentence."
+    )
+    try:
+        data = await _chat_json(
+            system_message=(
+                "You are the title editor inside a TikTok studio "
+                "app. You judge whether short content-angle titles "
+                "are grammatically clean and readable in one pass, "
+                "and return only the JSON object."
+            ),
+            prompt=prompt,
+            context="Angle title check",
+            max_tokens=ANGLE_TITLE_MAX_TOKENS,
+            attempts=2,
+            timeout=60,
+            json_schema=ANGLE_TITLE_SCHEMA,
+        )
+    except Exception as exc:
+        logger.warning(
+            "Angle title check failed (%s); the titles stand "
+            "unjudged.", exc)
+        return None
+    raw = data.get("verdicts") if isinstance(data, dict) else None
+    if not isinstance(raw, list) or len(raw) != len(angles):
+        logger.warning(
+            "Angle title check returned an unusable verdict set "
+            "(%s for %s titles); the titles stand unjudged.",
+            len(raw) if isinstance(raw, list) else type(raw).__name__,
+            len(angles))
+        return None
+    verdicts = []
+    for entry in raw:
+        if (not isinstance(entry, dict)
+                or not isinstance(entry.get("clean"), bool)):
+            logger.warning(
+                "Angle title check returned a malformed verdict; "
+                "the titles stand unjudged.")
+            return None
+        verdicts.append((
+            entry["clean"],
+            str(entry.get("reason") or "").strip(),
+            str(entry.get("rewrite") or "").strip(),
+        ))
+    return verdicts
+
+
+def _standing_title_label(rewrite) -> str:
+    """A judge's rewrite standing as a label: the parse seat's own
+    treatment of a label — whitespace settled, identity-neutral
+    (ADR 0089), sentence-cased, the label cap — exactly what
+    normalize_content_angles applies to a parsed label."""
+    value = " ".join(str(rewrite or "").split()).strip()
+    value = character_policy.neutralize(value)
+    return _sentence_case_title(value)[:120]
+
+
+def _title_label_gate_hits(label: str) -> list:
+    """The deterministic label gates' charges against ONE title.
+
+    A rewrite re-enters the full gate set before it can stand:
+    sentence case is applied by _standing_title_label before this
+    runs, and here the place and stacked-time convictions judge
+    the cased text — the same two readings, over a one-title
+    probe, that the settled set already passed.
+    """
+    probe = [{"label": label}]
+    hits = []
+    for _index, _label, wordings in _place_carrying_titles(probe):
+        hits.append(f"it names a place ({', '.join(wordings)})")
+    for _index, _label, groundings in _stacked_time_grounding_titles(probe):
+        hits.append(f"it stacks time groundings ({', '.join(groundings)})")
+    return hits
+
+
+async def _enforce_angle_title_quality(angles):
+    """The angle titles' grammar-and-clarity gate (Kasra's order,
+    Dec 3 2026): the coverage gate's shape, at the angle seat.
+
+    The settled set — the deterministic gates already satisfied —
+    is judged once (`_judge_angle_titles`). A clean set, or a
+    judge that cannot speak, returns the set exactly as settled:
+    the advisory stages' standing contract. A convicted title is
+    rewritten by the judge's own minimal rewrite, the rewrite
+    re-enters the full deterministic label gates (identity-neutral,
+    sentence case, no place, at most one time grounding) before it
+    can stand, and the standing set is re-judged before it ships.
+    Three rounds bound the loop, matching the app's other judges;
+    a title still convicted after them raises — a broken or
+    riddle title is never shown. Only a convicted angle's label
+    ever changes; every other field of every angle stands
+    byte-for-byte.
+    """
+    verdicts = await _judge_angle_titles(angles)
+    if verdicts is None or all(clean for clean, _reason, _rewrite in verdicts):
+        return angles
+    labels = [str(angle.get("label") or "") for angle in angles]
+    convicted = {
+        index: (reason, rewrite)
+        for index, (clean, reason, rewrite) in enumerate(verdicts)
+        if not clean
+    }
+    last_failure = ""
+    for _round in range(3):
+        for index, (reason, rewrite) in list(convicted.items()):
+            last_failure = (
+                f"angle #{index + 1} title {labels[index]!r}: "
+                f"{reason or 'it failed the grammar and clarity check'}")
+            candidate = _standing_title_label(rewrite)
+            if not candidate or candidate == labels[index]:
+                continue
+            gate_hits = _title_label_gate_hits(candidate)
+            if gate_hits:
+                last_failure = (
+                    f"angle #{index + 1} title {candidate!r}: "
+                    + "; ".join(gate_hits))
+                continue
+            labels[index] = candidate
+            del convicted[index]
+        probe = [dict(angle, label=labels[index])
+                 for index, angle in enumerate(angles)]
+        verdicts = await _judge_angle_titles(probe)
+        if verdicts is None:
+            # The judge spoke, then fell silent mid-loop: the
+            # standing contract — what the hard gates accepted
+            # stands, with the fixes already adopted kept.
+            convicted = {}
+            break
+        convicted = {
+            index: (reason, rewrite)
+            for index, (clean, reason, rewrite) in enumerate(verdicts)
+            if not clean
+        }
+        if not convicted:
+            break
+    if convicted:
+        raise RuntimeError(
+            "Could not produce content angles whose titles pass "
+            "the grammar and clarity check: "
+            f"{last_failure}. Regenerate again; the previous set "
+            "has not been replaced.")
+    if all(labels[index] == str(angle.get("label") or "")
+           for index, angle in enumerate(angles)):
+        return angles
+    return [dict(angle, label=labels[index])
+            for index, angle in enumerate(angles)]
 
 
 async def generate_hook_line(project: dict, profile: dict) -> dict:
