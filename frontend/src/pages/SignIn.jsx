@@ -1,13 +1,20 @@
 import { SignIn as ClerkSignIn } from "@clerk/clerk-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Sparkles, ArrowLeft } from "lucide-react";
 import { isClerkConfigured } from "../lib/clerk";
+import { safeRedirectTarget } from "../lib/authRedirect";
 
 /**
  * Sign-in page. Clerk's <SignIn /> component handles the full authentication
  * flow. We just wrap it with our brand chrome so it feels native.
+ *
+ * A `redirect` parameter names where the founder was headed when the gate
+ * sent them here; it is validated to this origin before Clerk is told
+ * (ADR 0392).
  */
 export default function SignIn() {
+  const [searchParams] = useSearchParams();
+  const redirectTo = safeRedirectTarget(searchParams.get("redirect"));
   return (
     <div className="relative min-h-screen hero-wash">
       <div className="noise-overlay" />
@@ -42,9 +49,9 @@ export default function SignIn() {
         <ClerkSignIn
           routing="path"
           path="/sign-in"
-          signUpUrl="/sign-up"
-          forceRedirectUrl="/dashboard"
-          fallbackRedirectUrl="/dashboard"
+          signUpUrl={`/sign-up?redirect=${encodeURIComponent(redirectTo)}`}
+          forceRedirectUrl={redirectTo}
+          fallbackRedirectUrl={redirectTo}
           appearance={{
             elements: {
               rootBox: "mx-auto w-full max-w-[400px]",

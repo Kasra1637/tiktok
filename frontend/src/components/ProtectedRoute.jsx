@@ -1,11 +1,13 @@
 import { useAuth } from "@clerk/clerk-react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { isClerkConfigured } from "../lib/clerk";
+import { signInPathFor } from "../lib/authRedirect";
 
 /** The real gate — only ever rendered inside a mounted <ClerkProvider>. */
 function ClerkGate({ children }) {
   const { isLoaded, isSignedIn } = useAuth();
+  const location = useLocation();
 
   if (!isLoaded) {
     return (
@@ -18,7 +20,9 @@ function ClerkGate({ children }) {
     );
   }
 
-  if (!isSignedIn) return <Navigate to="/sign-in" replace />;
+  // The destination travels with the redirect, so a deep link opened while
+  // signed out is the page the founder lands on after signing in (ADR 0392).
+  if (!isSignedIn) return <Navigate to={signInPathFor(location)} replace />;
 
   return children;
 }

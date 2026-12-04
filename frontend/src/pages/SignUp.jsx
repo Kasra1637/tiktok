@@ -1,13 +1,17 @@
 import { SignUp as ClerkSignUp } from "@clerk/clerk-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Sparkles, ArrowLeft } from "lucide-react";
 import { isClerkConfigured } from "../lib/clerk";
+import { safeRedirectTarget } from "../lib/authRedirect";
 
 /**
  * Sign-up page. Same pattern as SignIn — Clerk handles the full flow, we
- * provide the brand wrapper.
+ * provide the brand wrapper. A `redirect` parameter names where the founder
+ * was headed; it is validated to this origin before Clerk is told (ADR 0392).
  */
 export default function SignUp() {
+  const [searchParams] = useSearchParams();
+  const redirectTo = safeRedirectTarget(searchParams.get("redirect"));
   return (
     <div className="relative min-h-screen hero-wash">
       <div className="noise-overlay" />
@@ -42,9 +46,9 @@ export default function SignUp() {
         <ClerkSignUp
           routing="path"
           path="/sign-up"
-          signInUrl="/sign-in"
-          forceRedirectUrl="/dashboard"
-          fallbackRedirectUrl="/dashboard"
+          signInUrl={`/sign-in?redirect=${encodeURIComponent(redirectTo)}`}
+          forceRedirectUrl={redirectTo}
+          fallbackRedirectUrl={redirectTo}
           appearance={{
             elements: {
               rootBox: "mx-auto w-full max-w-[400px]",

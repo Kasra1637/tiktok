@@ -10,6 +10,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import AuthProvider from "./components/auth/AuthProvider";
 import Landing from "./pages/Landing";
 import Features from "./pages/Features";
+import NotFound from "./pages/NotFound";
 import Privacy from "./pages/Privacy";
 import Terms from "./pages/Terms";
 import SignIn from "./pages/SignIn";
@@ -168,6 +169,10 @@ function App() {
                         <Route path="/brand" element={<LazyPage fallback={<BrandLoading />}><BrandSetup /></LazyPage>} />
                         {/* Generation History is the history view. */}
                         <Route path="/history" element={<LazyPage fallback={<HistoryLoading />}><GenerationHistory /></LazyPage>} />
+                        {/* An address that names nothing inside the app says so,
+                            instead of rendering the shell with an empty stage
+                            (ADR 0392). */}
+                        <Route path="*" element={<NotFound />} />
                       </Routes>
                     </PageTransition>
                   </AppShell>

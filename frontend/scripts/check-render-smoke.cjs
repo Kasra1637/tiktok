@@ -16717,6 +16717,20 @@ async function runHookCtaChecks() {
   }
   const saveStatus = (ctx) => ctx.container.querySelector('[data-testid="hook-cta-autosave-status"]');
 
+  await check("an unknown address inside the app renders the not-found page (ADR 0392)", async (ctx) => {
+    const src = fs.readFileSync(path.join(SRC, "App.js"), "utf8");
+    if (!/<Route path="\*" element=\{<NotFound \/>\} \/>/.test(src)) {
+      throw new Error("the authenticated routes have no catch-all for an unknown address");
+    }
+    const NotFound = load("pages/NotFound.jsx").default;
+    await mount(NotFound, {})(ctx);
+    expectText(ctx, "Page not found", "the not-found page does not name itself");
+    const links = [...ctx.container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+    for (const href of ["/dashboard", "/history"]) {
+      if (!links.includes(href)) throw new Error(`the not-found page offers no ${href} link`);
+    }
+  });
+
   await check("the Hook + CTA route exists behind the app shell", async () => {
     const src = fs.readFileSync(path.join(SRC, "App.js"), "utf8");
     if (!/lazy\(\(\)\s*=>\s*import\("\.\/pages\/HookCta"\)\)/.test(src)) {

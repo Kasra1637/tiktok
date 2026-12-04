@@ -1092,6 +1092,10 @@ One render path, single-pass video generation via OpenRouter.
 - A profile read answers only for the newest request: the Assets list and the
   App Profile page drop an answer for an app the founder has already left
   (ADR 0391).
+- The sign-in gate carries the destination it interrupted
+  (`/sign-in?redirect=…`, validated to this origin by `lib/authRedirect.js`),
+  and an address that matches no app route renders the not-found page
+  (ADR 0392).
 - One logical change per commit. A behavior or default change is an explicit
   product decision named in the message, never bundled inside a fix; copy
   sync rides in its own commit so behavior stays reviewable and revertable.
