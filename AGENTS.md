@@ -1078,6 +1078,10 @@ One render path, single-pass video generation via OpenRouter.
   score frozen at submit are the record (ADR 0117), never steering.
 - Review autosave is a validated server write; the Demo + CTA editing document
   is browser-local — never call browser storage a cloud backup.
+- The render panels and both finishing steps read a project's latest
+  **provider render**, never the Demo + CTA export filed beside it
+  (`exclude_segment_role=demo_cta` on `GET /generations`, ADR 0388);
+  exports stay in History.
 - One logical change per commit. A behavior or default change is an explicit
   product decision named in the message, never bundled inside a fix; copy
   sync rides in its own commit so behavior stays reviewable and revertable.

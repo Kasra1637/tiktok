@@ -374,7 +374,12 @@ export default function CreateVideo() {
     if (!project?.id) return undefined;
     let cancelled = false;
     api
-      .getGenerations({ studio_project_id: project.id, status: "completed", limit: 1 })
+      .getGenerations({
+        studio_project_id: project.id,
+        status: "completed",
+        exclude_segment_role: "demo_cta",
+        limit: 1,
+      })
       .then((data) => {
         if (cancelled) return;
         setFinishedGeneration((data.generations || [])[0] || null);

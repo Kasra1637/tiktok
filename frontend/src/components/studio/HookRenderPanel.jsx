@@ -304,7 +304,7 @@ export default function HookRenderPanel({
     async function load() {
       if (!projectId) return;
       try {
-        const data = await api.getGenerations({ studio_project_id: projectId, limit: 1 });
+        const data = await api.getGenerations({ studio_project_id: projectId, limit: 1, exclude_segment_role: "demo_cta" });
         if (cancelled) return;
         const newest = data.generations?.[0] || null;
         if (newest && newest.studio_project_id && newest.studio_project_id !== projectId) return;

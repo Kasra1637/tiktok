@@ -124,6 +124,37 @@ def _upload(name="hookforge-demo-cta.mp4", data=MP4_BYTES):
     return UploadFile(filename=name, file=io.BytesIO(data))
 
 
+def test_the_provider_render_read_never_returns_the_export(api):
+    """The panels and the finishing step mean the render, not the export."""
+    _, project, gen_id = _completed_generation(api)
+    export = _run(api.save_demo_cta_export(
+        generation_id=gen_id, file=_upload(), user_id=ANON))
+
+    unfiltered = _run(api.list_generations(
+        studio_project_id=project["id"], limit=1, user_id=ANON))["generations"]
+    assert [g["id"] for g in unfiltered] == [export["id"]]
+
+    render = _run(api.list_generations(
+        studio_project_id=project["id"], limit=1, exclude_segment_role="demo_cta",
+        user_id=ANON))["generations"]
+    assert [g["id"] for g in render] == [gen_id]
+
+    completed = _run(api.list_generations(
+        studio_project_id=project["id"], status="completed", limit=1,
+        exclude_segment_role="demo_cta", user_id=ANON))["generations"]
+    assert [g["id"] for g in completed] == [gen_id]
+
+    # A row with no role recorded is never excluded by the filter.
+    legacy = str(uuid.uuid4())
+    _run(api._execute(
+        "INSERT INTO generations (id, studio_project_id, user_id, status, segment_role, created_at)"
+        " VALUES (?, ?, ?, 'completed', NULL, ?)", (legacy, project["id"], ANON, "2030-01-01")))
+    rows = _run(api.list_generations(
+        studio_project_id=project["id"], limit=5, exclude_segment_role="demo_cta",
+        user_id=ANON))["generations"]
+    assert legacy in {g["id"] for g in rows}
+
+
 def test_export_requests_keep_the_original_account_during_a_session_switch(api):
     from httpx import ASGITransport, AsyncClient
 

@@ -3965,6 +3965,33 @@ async function main() {
   // -------------------------------------------------------------------------
   await check("GenerationPanel mounts", mount(GenerationPanel, { project: PROJECT_WITH_STRATEGY }));
 
+  await check("the newest-row reads ask for the provider render, never a Demo + CTA export (ADR 0388)", async (ctx) => {
+    // A finished export is filed beside its render under the same project, so
+    // "the newest row for this project" can be the baked export. Every read
+    // that means the render must say so; the export stays in History.
+    const asked = [];
+    await withApi({
+      getGenerations: async (params) => {
+        asked.push(params);
+        return { generations: [] };
+      },
+    }, async () => {
+      await mount(GenerationPanel, { project: PROJECT_WITH_STRATEGY })(ctx);
+    });
+    if (!asked.length) throw new Error("the render panel never read its project's newest row");
+    if (asked.some((params) => params?.exclude_segment_role !== "demo_cta")) {
+      throw new Error(`a newest-row read did not exclude exports: ${JSON.stringify(asked)}`);
+    }
+    for (const [file, count] of [
+      ["components/GenerationPanel.jsx", 3],
+      ["components/studio/HookRenderPanel.jsx", 1],
+      ["pages/CreateVideo.jsx", 1],
+    ]) {
+      const found = (fs.readFileSync(path.join(SRC, file), "utf8").match(/exclude_segment_role: "demo_cta"/g) || []).length;
+      if (found !== count) throw new Error(`${file} carries ${found} export-excluding reads, expected ${count}`);
+    }
+  });
+
   await check("GenerationPanel mounts with no project", mount(GenerationPanel, { project: null }));
 
   await check("fixed camera renders on a first-frame model with no warning", async (ctx) => {

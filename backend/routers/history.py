@@ -186,10 +186,17 @@ async def list_generations(
     studio_project_id: str = "",
     brand_profile_id: str = "",
     status: str = "",
+    exclude_segment_role: str = "",
     limit: int = 50,
     user_id: str = Depends(get_current_user_id),
 ):
-    """Generation history, newest first."""
+    """Generation history, newest first.
+
+    `exclude_segment_role` lets a reader that means "the render" skip rows of
+    another role: the panels and the finishing step ask for the provider render
+    and never the Demo + CTA export filed beside it (ADR 0388). A row with no
+    role recorded is never excluded.
+    """
     clauses = ["user_id = ?"]
     params: list = [user_id]
     if studio_project_id.strip():
@@ -201,6 +208,10 @@ async def list_generations(
     if status.strip():
         clauses.append("status = ?")
         params.append(status.strip().lower())
+    role = exclude_segment_role.strip().lower()
+    if role:
+        clauses.append("COALESCE(segment_role, '') != ?")
+        params.append(role)
     rows = await _fetch_all(
         f"""SELECT * FROM generations WHERE {' AND '.join(clauses)}
             ORDER BY created_at DESC LIMIT ?""",

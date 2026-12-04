@@ -499,7 +499,7 @@ export function GenerationPanel({ project, onGenerationChange, onProjectChange, 
       if (err?.response?.status === 429) {
         poll429s.current += 1;
         try {
-          const data = await api.getGenerations({ studio_project_id: projectId, limit: 1 });
+          const data = await api.getGenerations({ studio_project_id: projectId, limit: 1, exclude_segment_role: "demo_cta" });
           const newest = data.generations?.[0] || null;
           if (newest && newest.id !== id) {
             onPollSettled(newest);
@@ -577,7 +577,7 @@ export function GenerationPanel({ project, onGenerationChange, onProjectChange, 
     async function load() {
       if (!projectId) return;
       try {
-        const data = await api.getGenerations({ studio_project_id: projectId, limit: 1 });
+        const data = await api.getGenerations({ studio_project_id: projectId, limit: 1, exclude_segment_role: "demo_cta" });
         if (cancelled) return;
         const newest = data.generations?.[0] || null;
         setGeneration(newest);
@@ -748,7 +748,7 @@ const handleGenerate = async () => {
     if (!projectId) return;
     setRetryingPreview(true);
     try {
-      const data = await api.getGenerations({ studio_project_id: projectId, limit: 1 });
+      const data = await api.getGenerations({ studio_project_id: projectId, limit: 1, exclude_segment_role: "demo_cta" });
       const newest = data.generations?.[0] || null;
       if (newest) setGeneration(newest);
     } catch {

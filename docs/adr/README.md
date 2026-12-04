@@ -410,3 +410,4 @@ come from the architecture map and code, not an old record's UI description.
 | [0385](0385-demo-backdrop-is-verified-before-render.md) | Create verifies that its demo backdrop can be decoded before paid submission and prevents library deletion of the source while the render is active. |
 | [0386](0386-scope-failed-export-recovery-to-the-account.md) | Failed export metadata, retained bytes, and recovery actions belong to the creating account. Legacy entries without an owner are never adopted. |
 | [0387](0387-hooksnap-generates-only-after-saving-current-settings.md) | HookSnap waits for the latest draft settings to be saved before generating a hook; a failed save stops generation and can be retried. |
+| [0388](0388-the-panels-read-the-provider-render-not-the-export.md) | The render panels and finishing steps read a project's latest provider render, never the Demo + CTA export filed beside it. |
