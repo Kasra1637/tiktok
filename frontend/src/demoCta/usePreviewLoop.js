@@ -172,8 +172,8 @@ export function usePreviewLoop(settings) {
   // between them on the base; the added clip replays its own segment on
   // its own element. With no loaded clip there is no window, so this is a
   // no-op and the on-demand paint carries the change.
-  // `justEnabled` is the story toggle's word for the state it just set:
-  // the toggle's handler runs on the render where the story still reads
+  // `justEnabled` is a toggle's word for the state it just set: the
+  // toggle's handler runs on the render where its overlay still reads
   // off, so the guard would refuse the very replay the toggle asks for.
   // The window itself (start, end, availability) never depends on the
   // enabled flag, so the caller's word is the only stale piece.
@@ -188,7 +188,7 @@ export function usePreviewLoop(settings) {
     let owner = video;
     let ownerStart = baseStart;
     if (kind === "hook") {
-      if (!hookEnabled) return;
+      if (!hookEnabled && !justEnabled) return;
       end = Math.min(hookDuration, dur * 0.45);
       start = 0;
     } else if (kind === "story") {
@@ -207,7 +207,7 @@ export function usePreviewLoop(settings) {
       start = dur;
       end = dur + appendDuration;
     } else if (kind === "cta") {
-      if (!ctaEnabled) return;
+      if (!ctaEnabled && !justEnabled) return;
       // The card closes the timeline, so replay it where it paints: the
       // appended clip's end when a second clip exists, never the base.
       const second = sequenceRef.current?.enabled && added && appendDuration > 0;

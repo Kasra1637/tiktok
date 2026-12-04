@@ -27074,6 +27074,95 @@ async function runDemoCtaChecks() {
     }
   });
 
+  // The opening-text and end-card toggles carry the same just-enabled
+  // word the story toggle got (Dec 3 2026, Kasra's order): their handler
+  // runs on the render where the flag still reads off, so without the
+  // word the replay guard refuses the toggle's own replay and the
+  // playhead stays parked. On the 8s stubbed clip the hook window opens
+  // at frame 0 and the 2s end card opens at 6s, each with looping held
+  // off — the same windows the tweak check below replays into.
+  await check("turning opening text on replays the hook window", async (ctx) => {
+    const clip = installLoadedClipStubs({ width: 1280, height: 720 });
+    try {
+      await clip.loadClip(ctx);
+      const video = ctx.container.querySelector("video");
+      if (!video) throw new Error("the preview media element is missing");
+      const header = [...ctx.container.querySelectorAll("button[aria-expanded]")]
+        .find((b) => (b.textContent || "").trim() === "Opening text");
+      if (!header) throw new Error("no Opening text group header");
+      if (header.getAttribute("aria-expanded") !== "true") {
+        await act(async () => {
+          header.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+        });
+        await act(async () => {});
+      }
+      const hookToggle = ctx.container.querySelector('[data-testid="hook-toggle"]');
+      if (!hookToggle) throw new Error("no hook-text toggle");
+      if (hookToggle.getAttribute("data-state") === "checked") {
+        throw new Error("hook text started on, so this check cannot witness the toggle-on replay");
+      }
+      // Parked mid-clip: only the toggle's own replay can put the
+      // playhead on frame 0 with the window held.
+      video.currentTime = 4;
+      await act(async () => {
+        hookToggle.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+      });
+      await act(async () => {});
+      if (hookToggle.getAttribute("data-state") !== "checked") {
+        throw new Error("hook text did not stay on after enabling it");
+      }
+      if (video.currentTime !== 0) {
+        throw new Error(`turning opening text on did not replay the hook window (at ${video.currentTime}s, expected 0)`);
+      }
+      if (video.loop !== false) {
+        throw new Error("the toggle-on hook replay did not hold the window (loop still on)");
+      }
+    } finally {
+      clip.restore();
+    }
+  });
+
+  await check("turning the end card on replays the end card window", async (ctx) => {
+    const clip = installLoadedClipStubs({ width: 1280, height: 720 });
+    try {
+      await clip.loadClip(ctx);
+      const video = ctx.container.querySelector("video");
+      if (!video) throw new Error("the preview media element is missing");
+      const header = [...ctx.container.querySelectorAll("button[aria-expanded]")]
+        .find((b) => (b.textContent || "").trim() === "End Card");
+      if (!header) throw new Error("no End Card group header");
+      if (header.getAttribute("aria-expanded") !== "true") {
+        await act(async () => {
+          header.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+        });
+        await act(async () => {});
+      }
+      const ctaToggle = ctx.container.querySelector('[data-testid="cta-toggle"]');
+      if (!ctaToggle) throw new Error("no end-card toggle");
+      if (ctaToggle.getAttribute("data-state") === "checked") {
+        throw new Error("the end card started on, so this check cannot witness the toggle-on replay");
+      }
+      // Parked near the top: only the toggle's own replay can put the
+      // playhead on the card's window start at 6s with the window held.
+      video.currentTime = 1;
+      await act(async () => {
+        ctaToggle.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+      });
+      await act(async () => {});
+      if (ctaToggle.getAttribute("data-state") !== "checked") {
+        throw new Error("the end card did not stay on after enabling it");
+      }
+      if (video.currentTime !== 6) {
+        throw new Error(`turning the end card on did not replay its window (at ${video.currentTime}s, expected 6)`);
+      }
+      if (video.loop !== false) {
+        throw new Error("the toggle-on end card replay did not hold the window (loop still on)");
+      }
+    } finally {
+      clip.restore();
+    }
+  });
+
   // A second clip pick joins the scoped replay (Dec 3 2026, Kasra's
   // order): a style pick on the added clip replays the added segment —
   // the playhead restarts on the added element at its segment start and

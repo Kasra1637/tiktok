@@ -2867,7 +2867,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
 
         <EditorSection title="Opening text" icon={Type} open={openSections.hook} onToggle={() => toggleSection("hook")} testId="hook-controls">
           <label className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Switch data-testid="hook-toggle" checked={hookEnabled} onCheckedChange={(next) => { setHookEnabled(next); if (next) startScopedPreview("hook"); }} />
+            <Switch data-testid="hook-toggle" checked={hookEnabled} onCheckedChange={(next) => { setHookEnabled(next); if (next) startScopedPreview("hook", true); }} />
             Show hook text
           </label>
           <div className="space-y-2">
@@ -3024,7 +3024,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             section flow. */}
         <EditorSection title="End Card" icon={Megaphone} open={openSections.cta} onToggle={() => toggleSection("cta")} testId="cta-controls">
           <label className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Switch data-testid="cta-toggle" checked={ctaEnabled} onCheckedChange={(next) => { setCtaEnabled(next); if (next) startScopedPreview("cta"); }} />
+            <Switch data-testid="cta-toggle" checked={ctaEnabled} onCheckedChange={(next) => { setCtaEnabled(next); if (next) startScopedPreview("cta", true); }} />
             Show end card
           </label>
           <div className="space-y-2">

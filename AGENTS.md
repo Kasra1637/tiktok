@@ -1650,3 +1650,12 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   pick). Drags stay repaint-only: trims, crops,
   fine-tune framing, zoom and the story timing
   sliders never start playback.
+- The hook and end-card toggles pass their
+  just-enabled word too (Dec 3 2026, Kasra's
+  order): a toggle's handler runs on the render
+  where its flag still reads off, so the scoped
+  replay's guard refused the toggle-on replay for
+  Opening text and the End Card — the story
+  toggle's fix now covers all three toggles, and
+  each turn-on replays its own window. Calls
+  without the word keep their standing behaviour.
