@@ -28132,13 +28132,18 @@ async function runDemoCtaChecks() {
     }
   });
 
-  // The Export ready player stands capped and centered (Kasra's
-  // order, Nov 29 2026): at the column's full width the 9:16 video
-  // towered over its card — about 1.78x the width in height. The
-  // cap holds it at a judgeable size, w-full under the cap lets it
-  // shrink with the column on tablet and phone, and the cap belongs
-  // to this player alone: the preview stage keeps the column.
-  await check("the Export ready player stands capped and centered, and the cap is its alone (Nov 29 2026)", async () => {
+  // The Export ready player stands capped (Kasra's order, Nov 29
+  // 2026): at the column's full width the 9:16 video towered over
+  // its card — about 1.78x the width in height. The cap holds it
+  // at a judgeable size, w-full under the cap lets it shrink with
+  // the container on tablet and phone, and the cap belongs to
+  // this player alone: the preview stage keeps the column. The
+  // centering half of that order is superseded (Kasra's order,
+  // Dec 3 2026): the card is one container below the editor
+  // columns now, the player stands at the container's left at the
+  // same capped size, and the controls stand beside it — so no
+  // mx-auto stands on the player anymore.
+  await check("the Export ready player stands capped at the container's left, and the cap is its alone (Nov 29 2026, recomposed Dec 3 2026)", async () => {
     const src = fs.readFileSync(
       path.join(__dirname, "..", "src", "demoCta", "DemoCtaEditor.jsx"),
       "utf8"
@@ -28151,13 +28156,19 @@ async function runDemoCtaChecks() {
       throw new Error("the Export ready card carries no video player");
     }
     const tag = src.slice(videoAt, tagEnd);
-    for (const needed of ["max-w-[300px]", "mx-auto", "w-full"]) {
+    for (const needed of ["max-w-[300px]", "w-full"]) {
       if (!tag.includes(needed)) {
         throw new Error(
           `the Export ready player is missing ${needed} — uncapped it renders ` +
             "at the column's full width and towers at 9:16."
         );
       }
+    }
+    if (tag.includes("mx-auto")) {
+      throw new Error(
+        "the Export ready player is centered again — it stands at the " +
+          "container's left now, with the controls beside it (Dec 3 2026)."
+      );
     }
     const caps = src.split("max-w-[300px]").length - 1;
     if (caps !== 1) {
@@ -28312,6 +28323,67 @@ async function runDemoCtaChecks() {
     }
     return { downloads, fills, videoName };
   };
+
+  // One Export ready container below the editor (Kasra's order,
+  // Dec 3 2026, approved from a mockup): in the exported state the
+  // card no longer stands inside the preview column, where it ran
+  // that column far longer than the sections column — it stands
+  // below the two-column grid at the content's full width, and
+  // inside it the finished video stands at the left with the meta
+  // line, the download row, the cover text and style blocks and
+  // the caption box beside it. This drives one export and reads
+  // the landed DOM: the container follows the grid, belongs to
+  // neither column, and the cover style block and the caption box
+  // stand inside it, after the video in its row.
+  await check(
+    "the Export ready container stands below the editor columns with the cover style and caption box beside the video (Dec 3 2026)",
+    async (ctx) => {
+      await driveCoverExport(
+        ctx,
+        {
+          id: "export-container-export",
+          post_kit: {
+            caption: "That unnamed feeling fading fast, do you chase it too?",
+            hashtags: ["#alexithymia", "#emotions", "#journaling", "#mentalhealth", "#selfawareness"],
+            cover_text: "Trying to sleep, thoughts racing",
+          },
+        },
+        async (inspectCtx) => {
+          const container = inspectCtx.container;
+          const style = container.querySelector('[data-testid="export-cover-style"]');
+          if (!style) throw new Error("no cover style block stands in the exported state");
+          const kit = container.querySelector('[data-testid="post-kit"]');
+          if (!kit) throw new Error("no caption box stands in the exported state");
+          const card = style.closest(".surface");
+          if (!card) throw new Error("the cover style block stands in no card");
+          if (!card.contains(kit)) {
+            throw new Error("the caption box stands outside the Export ready container");
+          }
+          const video = card.querySelector("video[controls]");
+          if (!video) throw new Error("the Export ready container carries no finished-video player");
+          const row = video.parentElement;
+          if (!row || !row.contains(style) || !row.contains(kit)) {
+            throw new Error("the cover style block and the caption box do not stand beside the video in its row");
+          }
+          if (!(video.compareDocumentPosition(style) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
+            throw new Error("the cover style block does not stand after the video, beside it");
+          }
+          const previewColumn = container.querySelector(".demo-cta-column");
+          if (!previewColumn) throw new Error("no preview column to check the container against");
+          if (previewColumn.contains(card)) {
+            throw new Error("the Export ready container still stands inside the preview column");
+          }
+          const grid = previewColumn.parentElement;
+          if (!grid || grid.contains(card)) {
+            throw new Error("the Export ready container still stands inside the editor's two columns");
+          }
+          if (!(grid.compareDocumentPosition(card) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
+            throw new Error("the Export ready container does not stand below the editor columns");
+          }
+        }
+      );
+    }
+  );
 
   await check(
     "clicking Download cover delivers a PNG painted with the kit's cover text (Nov 30 2026)",

@@ -1624,3 +1624,16 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   character", and its guidance line and tile names
   follow — "behind the character", never "her".
   Wording only; the picker's behaviour stands.
+- Export ready is one container below the editor
+  (Dec 3 2026, Kasra's order, approved from a
+  mockup): the Demo + CTA editor's Export ready
+  card no longer stands in the preview column —
+  it renders below the two-column grid at the
+  content's full width, the finished video at its
+  left at the Nov 29 2026 capped size (the
+  centering that order carried is superseded),
+  and beside it the meta line, the download row,
+  the cover text and style blocks and the post
+  kit, in their standing order and unchanged.
+  Below lg the container stacks, controls under
+  the video. The editing state is untouched.

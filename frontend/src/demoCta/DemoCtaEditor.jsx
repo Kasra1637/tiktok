@@ -1259,9 +1259,9 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   }, [appendMixedEntries]);
   // The "Export ready" card, so a finished export can put itself in front of
   // the founder. A ref rather than a scrollIntoView on mount because the card
-  // renders inside the PREVIEW column, which sticks at lg+ while the page
-  // scrolls past it (Nov 28 2026: the column's own inner scroll is gone).
-  // scrollIntoView resolves whichever ancestor actually scrolls.
+  // renders below the editor's two columns (Dec 3 2026; it stood at the
+  // preview column's foot before), and scrollIntoView resolves whichever
+  // ancestor actually scrolls — the page.
   const resultCardRef = useRef(null);
 
   // First-run help (ADR 0118): the tour may auto-open only while the editor
@@ -1314,8 +1314,8 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
    *
    * Tapping Export is a commitment of several seconds, and when it lands the
    * result — the video, the Download button, and the History confirmation — is
-   * below the fold in the preview column. Without this the export appears to
-   * have done nothing, and the natural next action is to press Export again.
+   * below the fold, under the editor's columns. Without this the export appears
+   * to have done nothing, and the natural next action is to press Export again.
    *
    * Two triggers, because the card fills in over time: once when the recording
    * lands (so the video and Download are visible immediately) and again when
@@ -1324,9 +1324,8 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
    * render, so a founder who scrolls away to look at something else is not
    * yanked back on an unrelated state change.
    *
-   * `block: "nearest"` scrolls the minimum distance that reveals the card. The
-   * preview column is height-capped and sticky at lg+, so "center" would move
-   * the phone frame out of view to satisfy the result card.
+   * `block: "nearest"` scrolls the minimum distance that reveals the card, so
+   * "center" cannot move the editor's stage out of view to satisfy it.
    */
   useEffect(() => {
     if (!result) return;
@@ -3795,12 +3794,42 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           />
         )}
 
-        {result && (
-          /* A plain wrapper because SectionCard is a function component and
-             cannot receive a ref, and this card is the scroll target for the
-             auto-scroll above. */
-          <div ref={resultCardRef}>
-            <SectionCard title="Export ready" icon={Download}>
+      </div>
+    </div>
+    {/* The Export ready container stands below the editor's two
+        columns (Kasra's order, Dec 3 2026, approved from a mockup):
+        it stood at the preview column's foot, where the card and
+        everything stacked under it ran that column far longer than
+        the sections column. Below the grid it spans the content
+        width as one container — the finished video at its left at
+        the standing capped size, and beside it, in their standing
+        order, the meta line, the download row, the cover text and
+        style blocks and the caption box. The editing state above
+        is untouched: the columns keep their shared height, and
+        the preview column keeps the preview, the transport and
+        the trim timelines. Below the lg breakpoint the container
+        stacks — the controls under the video, never squeezed
+        beside it — the page's standing responsive pattern. */}
+    {result && (
+      /* A plain wrapper because SectionCard is a function component and
+         cannot receive a ref, and this card is the scroll target for the
+         auto-scroll above. */
+      <div ref={resultCardRef} className="mt-6">
+        <SectionCard title="Export ready" icon={Download}>
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+            {/* Capped (Kasra's order, Nov 29 2026): at the column's
+                full width this 9:16 player towered over the card.
+                300px wide stands 533px tall — large enough to judge
+                the export, small enough to sit in the container —
+                and w-full under the cap lets it shrink with the
+                container on tablet and phone. The cap is this
+                player's alone; the preview stage above keeps its
+                own size. The centering that order carried is
+                superseded (Kasra's order, Dec 3 2026): the player
+                stands at the container's left, the controls
+                beside it. */}
+            <video key={result.url} src={result.url} controls loop playsInline preload="auto" className="block w-full max-w-[300px] shrink-0 rounded-xl border border-[color:var(--hairline)] bg-black" />
+            <div className="min-w-0 flex-1 space-y-5">
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>MP4 · 1080×1920 · 30 fps • {(result.size / 1024 / 1024).toFixed(2)} MB</span>
                 {saved ? (
@@ -3818,14 +3847,6 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                   ? `Hook holds the first ${(duration > 0 ? Math.min(hookDuration, duration * 0.45) : hookDuration).toFixed(1)}s — aim the payoff inside 2s.`
                   : "No hook text — the opening frame carries no on-screen line."}
               </p>
-              {/* Capped and centered (Kasra's order, Nov 29 2026): at the
-                  column's full width this 9:16 player towered over the
-                  card. 300px wide stands 533px tall — large enough to
-                  judge the export, small enough to sit in the column —
-                  and w-full under the cap lets it shrink with the column
-                  on tablet and phone. The cap is this player's alone;
-                  the preview stage above keeps the column. */}
-              <video key={result.url} src={result.url} controls loop playsInline preload="auto" className="mx-auto block w-full max-w-[300px] rounded-xl border border-[color:var(--hairline)] bg-black" />
               <div className="flex flex-wrap gap-2">
                 <Button variant="secondary" size="sm" asChild>
                   <a
@@ -3941,11 +3962,11 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
               {saved?.post_kit && (
                 <PostKitSection postKit={saved.post_kit} generationId={saved.id} />
               )}
-            </SectionCard>
+            </div>
           </div>
-        )}
+        </SectionCard>
       </div>
-    </div>
+    )}
     {/* The library pop-up both slots open. It portals onto the body, so
         its seat in the tree is only about which slot is asking: the
         base takes one pick, the second clip takes a sequence. Its
