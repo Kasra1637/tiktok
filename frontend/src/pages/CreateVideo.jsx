@@ -41,6 +41,7 @@ import { CraftCheckCard } from "../components/CraftCheckCard";
 import { DemoCtaGenerationEditor } from "./DemoCtaStudio";
 import { api, getErrorMessage } from "../lib/api";
 import { signalSaved } from "../lib/saveSignal";
+import { useUnsavedChangesGuard } from "../lib/useUnsavedChangesGuard";
 import { BUSY_ETA_SECONDS } from "../lib/busyEta";
 import { recordSignal, recordBehavior, classifyScriptEdit } from "../lib/feedback";
 import { readyRefusalMessage } from "../lib/readyRefusal";
@@ -1381,6 +1382,18 @@ export default function CreateVideo() {
     }, 1000);
     return () => clearTimeout(timer);
   }, [editsSignature, busy, autosaveProjectId, hasEdits]);
+
+  // Leaving the page inside the debounce still owes the save (ADR 0390): the
+  // timer above is cleared on unmount, so the write it would have made is made
+  // here instead. A save already in the air covers its own snapshot; a plan
+  // flight owns the words and must not be raced.
+  useUnsavedChangesGuard(hasEdits);
+  const flushOnLeave = useRef(null);
+  flushOnLeave.current = () => {
+    if (!Object.keys(edits).length || !project?.id || busy || planInFlightRef.current) return;
+    saveEditsRef.current?.({ silent: true });
+  };
+  useEffect(() => () => { flushOnLeave.current?.(); }, []);
 
   // The selection is the resolved row, never the raw id. A templateId that
   // names nothing the founder can see — a stale ?template= link, a draft

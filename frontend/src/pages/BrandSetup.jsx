@@ -25,6 +25,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import PageFrame from "../components/PageFrame";
 import { api, getErrorMessage } from "../lib/api";
 import { signalSaved } from "../lib/saveSignal";
+import { useUnsavedChangesGuard } from "../lib/useUnsavedChangesGuard";
 import { BUSY_ETA_SECONDS } from "../lib/busyEta";
 import { Sparkles, Briefcase, Save, CircleCheck as CheckCircle2, TriangleAlert as AlertTriangle, ArrowRight, Smartphone, Plus, RefreshCw, BadgeCheck, Package, Layers, Compass, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -664,6 +665,21 @@ export default function BrandSetup() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the signature
     // is the inputs; the saver rides a ref so scheduling never re-fires.
   }, [formSignature, saving, researching, approving, refreshing, autosaving, brand?.id]);
+
+  // Leaving the page inside the debounce still owes the save (ADR 0390): the
+  // timer above is cleared on unmount, so the write it would have made is made
+  // here instead. A flight already in the air covers its own snapshot and
+  // chains the newer text; a research, approve or refresh flight owns the row.
+  const unsaved = formSignature !== lastSavedRef.current &&
+    (Boolean(brandRef.current) || Boolean(liveRef.current.form.brand_name.trim()));
+  useUnsavedChangesGuard(unsaved);
+  const flushOnLeave = useRef(null);
+  flushOnLeave.current = () => {
+    if (JSON.stringify(liveRef.current) === lastSavedRef.current) return;
+    if (!brandRef.current && !liveRef.current.form.brand_name.trim()) return;
+    saveProfileRef.current?.({ silent: true });
+  };
+  useEffect(() => () => { flushOnLeave.current?.(); }, []);
 
   const handleSave = async () => {
     // A brand with no name is useless to every downstream generator, so this is

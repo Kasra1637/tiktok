@@ -1086,6 +1086,9 @@ One render path, single-pass video generation via OpenRouter.
   sends parts under one upload id and the server joins them before the
   single store path (ADR 0389). The Assets page states the 200 MB cap and
   refuses a larger file before uploading.
+- A page with unsaved edits saves them when it is left: App Profile, Create
+  and HookSnap flush on unmount, and ask before a tab close while edits are
+  unsaved (`useUnsavedChangesGuard`, ADR 0390).
 - One logical change per commit. A behavior or default change is an explicit
   product decision named in the message, never bundled inside a fix; copy
   sync rides in its own commit so behavior stays reviewable and revertable.

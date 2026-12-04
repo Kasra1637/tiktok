@@ -8707,6 +8707,37 @@ async function main() {
     );
   });
 
+  await check("Create flushes an unsaved plan edit when the page is left (ADR 0390)", async (ctx) => {
+    const saves = [];
+    await withApi(
+      {
+        getStudioProject: async () => ({ ...PROJECT_WITH_STRATEGY }),
+        updateStudioProject: async (id, patch) => {
+          saves.push({ id, patch });
+          return { ...PROJECT_WITH_STRATEGY, ...patch };
+        },
+        markProjectReady: async () => ({ ...PROJECT_WITH_STRATEGY }),
+      },
+      async () => {
+        global.__SMOKE_PARAMS = "?project=p1";
+        try {
+          await mount(CreateVideo, {})(ctx);
+          await openStep(ctx, "Review & submit");
+          const hookField = ctx.container.querySelector("#review-hook_line");
+          await typeInto(ctx, hookField, "A line typed just before leaving.");
+          if (saves.length) throw new Error("typing saved before the page was left");
+          await act(async () => { ctx.root.unmount(); });
+          await act(async () => {});
+          if (!saves.some((s) => s.patch.hook_line === "A line typed just before leaving.")) {
+            throw new Error(`leaving the page dropped the unsaved edit: ${JSON.stringify(saves)}`);
+          }
+        } finally {
+          global.__SMOKE_PARAMS = "";
+        }
+      }
+    );
+  });
+
   // Generated text wears the highlight, not a box (ADR 0258,
   // superseding the cover frame of ADRs 0186/0191): the hook, script
   // and demo brief fields stand in the one shared highlight treatment
@@ -17144,6 +17175,29 @@ async function runHookCtaChecks() {
     });
   });
 
+  await check("HookSnap flushes an unsaved pick when the page is left (ADR 0390)", async (ctx) => {
+    const saves = [];
+    const row = hookRow({ id: "hook-cta-1", hook_line: HOOK, hook_shape: "question" });
+    await inHookCta(ctx, {
+      getAppProfiles: async () => ({ profiles: [PROFILE] }),
+      getAppProfile: async () => PROFILE,
+      createHookCtaProject: async () => row,
+      getGenerations: async () => ({ generations: [] }),
+      updateStudioProject: async (_id, patch) => {
+        saves.push(patch);
+        return { ...row, ...patch };
+      },
+    }, "", async () => {
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-picks-shape-statement"]'));
+      if (saves.length) throw new Error("the pick saved before the page was left");
+      await act(async () => { ctx.root.unmount(); });
+      await act(async () => {});
+      if (!saves.some((patch) => patch.hook_shape === "statement")) {
+        throw new Error(`leaving the page dropped the unsaved pick: ${JSON.stringify(saves)}`);
+      }
+    });
+  });
+
   await check("a fresh hook from the current picks replaces the line on file (ADR 0265)", async (ctx) => {
     // Kasra's order (Nov 22 2026): after a hook exists, changing
     // the Focus pick left no way to write a brand-new hook from the
@@ -22984,6 +23038,32 @@ async function runBrandSetupChecks() {
     );
     await act(async () => {});
   }
+
+  await check("the App Profile flushes an unsaved edit when the page is left (ADR 0390)", async (ctx) => {
+    const saves = [];
+    await withApi(
+      {
+        getActiveBrand: async () => researched,
+        getAppProfiles: async () => ({ profiles: [researched] }),
+        updateAppProfile: async (id, payload) => {
+          saves.push({ id, payload });
+          return { ...researched, ...payload };
+        },
+      },
+      async () => {
+        await mount(BrandSetup, {})(ctx);
+        await act(async () => {});
+        const name = ctx.container.querySelector('[data-testid="brand-name-field"]');
+        await typeInto(ctx, name, "Threadly Notes", "no app name field to edit");
+        if (saves.length) throw new Error("typing saved before the page was left");
+        await act(async () => { ctx.root.unmount(); });
+        await act(async () => {});
+        if (!saves.some((s) => s.payload.brand_name === "Threadly Notes")) {
+          throw new Error(`leaving the page dropped the unsaved edit: ${JSON.stringify(saves)}`);
+        }
+      }
+    );
+  });
 
   await check("a failed profile load names the error and retries it", async (ctx) => {
     let fail = true;

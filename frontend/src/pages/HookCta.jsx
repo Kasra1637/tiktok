@@ -29,6 +29,7 @@ import { useWizardDirections } from "./useWizardDirections";
 import { useTourEligibility } from "../components/onboarding/OnboardingProvider";
 import { api, getErrorMessage } from "../lib/api";
 import { signalSaved } from "../lib/saveSignal";
+import { useUnsavedChangesGuard } from "../lib/useUnsavedChangesGuard";
 import { sentenceCase } from "../lib/copyCase";
 import {
   describeEmptySelection,
@@ -253,7 +254,18 @@ export default function HookCta() {
     draftRef.current = hookCtaDraftReducer(draftRef.current, action);
     setDraft(draftRef.current);
   }, []);
-  useEffect(() => () => { scopeRef.current += 1; }, []);
+  useEffect(() => () => {
+    // Leaving the page inside the debounce still owes the save (ADR 0390): the
+    // autosave timer is cleared on unmount, so the write it would have made is
+    // made here instead. A save or a generation already in the air covers its
+    // own snapshot. The scope then moves on, so a late answer cannot adopt
+    // itself into a page that is gone.
+    const current = draftRef.current;
+    if (current.project && Object.keys(current.edits).length && !saveFlight.current && !hookFlight.current) {
+      savePicksRef.current?.(scopeRef.current, current).catch(() => {});
+    }
+    scopeRef.current += 1;
+  }, []);
   const { profileId, project, edits, picks } = draft;
 
   const adoptOpenedDraft = useCallback((opened) => {
@@ -445,11 +457,14 @@ export default function HookCta() {
       });
     return flight.promise;
   }, [dispatch]);
+  const savePicksRef = useRef(null);
+  savePicksRef.current = savePicks;
   // The moment refresh below moves its pick through changePick,
   // which is defined further down the page; it calls through
   // this ref.
   const changePickRef = useRef(null);
   const hasEdits = Object.keys(edits).length > 0;
+  useUnsavedChangesGuard(hasEdits);
   const autosaveProjectId = project?.id || "";
   useEffect(() => {
     if (!hasEdits || !autosaveProjectId || autosaving || hookBusy || failedEdits.current === edits) return undefined;

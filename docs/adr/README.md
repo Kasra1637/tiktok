@@ -412,3 +412,4 @@ come from the architecture map and code, not an old record's UI description.
 | [0387](0387-hooksnap-generates-only-after-saving-current-settings.md) | HookSnap waits for the latest draft settings to be saved before generating a hook; a failed save stops generation and can be retried. |
 | [0388](0388-the-panels-read-the-provider-render-not-the-export.md) | The render panels and finishing steps read a project's latest provider render, never the Demo + CTA export filed beside it. |
 | [0389](0389-library-uploads-past-8-mb-go-up-in-parts.md) | Library uploads past 8 MB arrive in parts and are joined by the server before the single store path; the Assets page states the 200 MB cap. |
+| [0390](0390-leaving-a-page-with-unsaved-edits-still-saves-them.md) | The autosaving pages flush unsaved edits when they are left and ask before a tab close while edits are unsaved. |
