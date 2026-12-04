@@ -1,13 +1,5 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-// The repo's jest setup does not resolve the `@/` webpack alias, so stub it:
-// the class-join is irrelevant to the countdown and the surface swap, only
-// its pass-through matters.
-jest.mock(
-  "@/lib/utils",
-  () => ({ cn: (...parts) => parts.filter(Boolean).join(" ") }),
-  { virtual: true },
-);
 import { Button } from "./button";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -54,11 +46,11 @@ describe("Button generating state", () => {
     try {
       expect(button().getAttribute("data-generating")).toBe("true");
       expect(button().getAttribute("data-eta")).toBe("30");
-      // The dark "Use this photo" surface: the secondary fill, never the
-      // indigo accent the button wears at rest. Text stays the CTA's own.
-      expect(button().className).toContain("bg-secondary/70");
-      expect(button().className).toContain("btn-bevel-neutral");
+      // The dark "Use this photo" surface: the app's one secondary pill, never
+      // the indigo accent fill the button wears at rest. Text stays the CTA's own.
+      expect(button().className).toContain("btn-secondary-pill");
       expect(button().className).not.toContain("btn-bevel-accent");
+      expect(button().className).not.toContain("bg-[color:var(--brand-indigo)]");
       expect(button().textContent).toContain("Generating angles");
       expect(button().textContent).toContain("· 30s");
       await advance(1);
@@ -130,10 +122,10 @@ describe("Button generating state", () => {
       children: "Generating angles",
     });
     try {
-      expect(mounted.button().className).toContain("bg-secondary/70");
+      expect(mounted.button().className).toContain("btn-secondary-pill");
       await mounted.rerender({ variant: "accent", etaSeconds: 30, children: "Generate angles" });
       expect(mounted.button().className).toContain("btn-bevel-accent");
-      expect(mounted.button().className).not.toContain("bg-secondary/70");
+      expect(mounted.button().className).not.toContain("btn-secondary-pill");
       expect(mounted.button().querySelector('[data-testid="busy-eta"]')).toBeNull();
     } finally {
       await mounted.unmount();

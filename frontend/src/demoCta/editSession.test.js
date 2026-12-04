@@ -4,6 +4,8 @@ import { useEditSession } from "./editSession";
 import { writeDraft } from "./draftStorage";
 
 jest.mock("./draftStorage", () => ({ writeDraft: jest.fn(async () => {}) }));
+jest.mock("../lib/saveSignal", () => ({ signalSaved: jest.fn() }));
+import { signalSaved } from "../lib/saveSignal";
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 let root, host, session, current, apply;
@@ -57,6 +59,13 @@ test("storage failures are visible and retry saves the current edit", async () =
   await act(async () => apply({ text: "Keep this", start: 0 }));
   await act(async () => jest.advanceTimersByTime(600));
   expect(session.saveStatus).toMatch(/not saved/i);
+  writeDraft.mockClear();
+  signalSaved.mockClear();
   await act(async () => session.saveNow());
-  expect(session.saveStatus).toMatch(/saved/i);
+  // The retry writes the document again; success clears the failure line and
+  // leaves the acknowledgement to the chrome's saved check.
+  expect(writeDraft).toHaveBeenCalledTimes(1);
+  expect(writeDraft).toHaveBeenCalledWith("anonymous:standalone", { text: "Keep this", start: 0 });
+  expect(session.saveStatus).toBe("");
+  expect(signalSaved).toHaveBeenCalledTimes(1);
 });

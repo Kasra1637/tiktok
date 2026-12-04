@@ -1,30 +1,34 @@
-# CI: every pull request and every push to main that touches the backend
-# (or this workflow) must pass the backend suite before it merges or
-# deploys. Frontend-only pushes skip it: they burn no pytest minutes.
+# CI: the checks every change must pass, and the gate the deploy waits on.
 #
-#   backend pytest  — `python -m pytest backend/ -q -p no:cacheprovider`
+#   backend pytest        `python -m pytest backend/ -q -p no:cacheprovider`
+#   frontend gates        `yarn run check` (imports, logic, Demo + CTA draft
+#                         parity, contrast, render smoke, tour targets)
+#   frontend tests        `CI=true yarn test --watchAll=false`
+#   frontend build        `yarn build`
 #
-# The frontend gates (imports, logic, render smoke, tour audit) no longer run
-# here; they stay available locally via frontend/package.json scripts.
+# Pull requests run both jobs. Pushes to main do not trigger this workflow
+# directly: the deploy workflow calls it (`workflow_call`) as its first job, so
+# the exact revision that deploys is the one that passed (ADR 0393). A second
+# trigger here would race the called run under the cancel-in-progress group
+# below.
 #
 # Nothing here touches local dev speed: no pre-commit hooks, no husky, no
 # local watchers added. This job runs only in GitHub Actions; locally you
-# keep running the backend suite by hand.
+# keep running the suites by hand.
 #
 # The deploy workflow stays push-to-main-only and serialized; CI is
-# cancel-in-progress so a rapid push series only gates its latest commit.
+# cancel-in-progress so a rapid pull-request push series only gates its
+# latest commit.
 name: ci
 
 on:
   pull_request:
     paths:
       - 'backend/**'
+      - 'frontend/**'
       - '.github/workflows/ci.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'backend/**'
-      - '.github/workflows/ci.yml'
+      - '.github/workflows/deploy.yml'
+  workflow_call:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -34,6 +38,7 @@ jobs:
   backend:
     name: backend pytest
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -56,3 +61,31 @@ jobs:
       - name: Backend test suite
         run: python -m pytest backend/ -q -p no:cacheprovider
 
+  frontend:
+    name: frontend gates, tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: yarn
+          cache-dependency-path: frontend/yarn.lock
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: yarn install --frozen-lockfile
+
+      - name: Frontend gates
+        working-directory: frontend
+        run: yarn run check
+
+      - name: Frontend tests
+        working-directory: frontend
+        run: CI=true yarn test --watchAll=false
+
+      - name: Frontend production build
+        working-directory: frontend
+        run: yarn build

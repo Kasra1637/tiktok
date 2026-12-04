@@ -26,7 +26,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The deploy waits on the checks for this exact revision (ADR 0393): the
+  # backend suite, the frontend gates, the frontend tests and the frontend
+  # build all run before the image is built or pushed.
+  checks:
+    name: backend and frontend checks
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
   build-and-deploy:
+    needs: checks
     runs-on: ubuntu-latest
     permissions:
       contents: read

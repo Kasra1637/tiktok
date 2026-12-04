@@ -171,18 +171,22 @@ sweep, not a continuously running worker.
 ```text
 push to main
   -> .github/workflows/deploy.yml (serialized)
+  -> checks job: .github/workflows/ci.yml (backend suite, frontend gates,
+     frontend tests, frontend build) for this exact revision
   -> Cloud Build / cloudbuild.yaml
   -> Dockerfile: CRA build + Python runtime
   -> Artifact Registry image tagged by commit
   -> image-only Cloud Run deployment
 ```
 
-[Backend CI](../.github/workflows/ci.yml) runs separately on relevant backend
-changes. It is **not** a dependency of the
-[deploy workflow](../.github/workflows/deploy.yml). Frontend checks run locally.
-Do not describe a push as CI-gated deployment. Only the configured workflow
-path exclusions skip deployment; README/contributor-file edits are not currently
-included in that exclusion list.
+The deploy workflow's first job calls [CI](../.github/workflows/ci.yml), and
+the build-and-deploy job needs it (ADR 0393). Nothing is built, pushed or
+deployed until the backend suite, the frontend gates, the frontend tests and
+the frontend build pass for the revision being deployed. If a gate fails, the
+deploy run shows it under the `checks` job and stops; fix the cause and push
+again. A failed gate does not retry on its own. Only the configured workflow
+path exclusions skip the whole run; README/contributor-file edits are not
+currently included in that exclusion list.
 
 [cloudbuild.yaml](../cloudbuild.yaml) changes the image while retaining existing
 service settings. Keep the workflow as the single deploy trigger; a second

@@ -13,6 +13,9 @@ One render path, single-pass video generation via OpenRouter.
   that selects zero checks verifies nothing.
 - Frontend tests/build: `CI=true yarn --cwd frontend test --watchAll=false` /
   `yarn --cwd frontend build`.
+- CI runs both sides for every pull request, and a push to `main` deploys only
+  after that revision passes the backend suite, the frontend gates, the frontend
+  tests and the frontend build (ADR 0393).
 - Match your harness's shell (Git Bash or PowerShell); preserve failure exit
   status when redirecting/piping. In PowerShell chain with `; if ($?) { ... }`.
 - Local setup: `README.md`; ownership: `docs/architecture.md`; change/test

@@ -75,6 +75,18 @@ let webpackConfig = {
       },
     },
   },
+  // The `@/` alias is a webpack alias above; Jest resolves modules itself, so
+  // without this every test that reaches a component importing "@/lib/utils"
+  // failed to load (ADR 0393). The mapper is rebuilt as the object Jest
+  // expects, whatever shape the base config arrives in.
+  jest: {
+    configure: (jestConfig) => {
+      const existing = jestConfig.moduleNameMapper;
+      const pairs = Array.isArray(existing) ? existing : Object.entries(existing || {});
+      jestConfig.moduleNameMapper = Object.fromEntries([...pairs, ["^@/(.*)$", "<rootDir>/src/$1"]]);
+      return jestConfig;
+    },
+  },
   webpack: {
     alias: {
       '@': path.resolve(__dirname, 'src'),

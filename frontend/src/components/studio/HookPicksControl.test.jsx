@@ -185,8 +185,9 @@ describe("HookPicksControl", () => {
     const view = await mount();
     const focus = view.q("hook-picks-focus");
     await act(async () => { focus.click(); });
-    const scope = focus.closest(".app-select") || view.container;
-    const values = [...scope.querySelectorAll('[role="option"]')].map((o) => o.dataset.value);
+    // The pop-up form opens its Result list through a portal into the document
+    // body, so the options are read from there rather than from the control.
+    const values = [...document.body.querySelectorAll('[role="option"]')].map((o) => o.dataset.value);
     // The standing lines alone (Nov 28 2026): the menu's old
     // first row — the empty app's-choice value — is gone.
     expect(values).toEqual([...OUTCOMES]);
@@ -197,8 +198,7 @@ describe("HookPicksControl", () => {
     const view = await mount();
     const focus = view.q("hook-picks-focus");
     await act(async () => { focus.click(); });
-    const scope = focus.closest(".app-select") || view.container;
-    const option = [...scope.querySelectorAll('[role="option"]')]
+    const option = [...document.body.querySelectorAll('[role="option"]')]
       .find((o) => o.dataset.value === OUTCOMES[1]);
     await act(async () => { option.click(); });
     expect(view.onFocusChange).toHaveBeenCalledWith(OUTCOMES[1]);
@@ -249,9 +249,10 @@ describe("HookPicksControl", () => {
     // above for each of the three.
     expect(view.q("hook-picks-opening-names")).toBeNull();
     expect(view.container.querySelector(".pick-slider-name")).toBeNull();
-    // Tapping a stop reports the pick, like the pills do.
-    await act(async () => { view.q("hook-picks-opening-action").click(); });
-    expect(onOpeningChange).toHaveBeenCalledWith("action");
+    // Tapping a stop reports the pick, like the pills do. A tap on the stop
+    // the knob already rests on changes nothing, so the tap lands on another.
+    await act(async () => { view.q("hook-picks-opening-feeling").click(); });
+    expect(onOpeningChange).toHaveBeenCalledWith("feeling");
     await view.unmount();
   });
 
@@ -292,7 +293,10 @@ describe("HookPicksControl", () => {
     const view = await mount({ stale: true });
     const note = view.q("hook-picks-stale-note");
     expect(note).not.toBeNull();
-    expect(note.textContent).toContain("suggest a clearer hook");
+    // The remedy is a fresh generate (ADR 0265); the clearer-hook suggestion
+    // left this surface with ADR 0313 and the note must not name it.
+    expect(note.textContent).toContain("generate a new hook");
+    expect(note.textContent).not.toContain("suggest a clearer hook");
     await view.unmount();
   });
 });
