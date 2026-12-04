@@ -1697,3 +1697,12 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   bound it and exhaustion fails loudly. A silent
   judge leaves the set standing. Stored sets keep
   their titles until regenerated.
+- Demo picker tiles paint a frame (Dec 4 2026,
+  Kasra's live report): the BackdropDemoPicker
+  tiles stood as empty dark rectangles — assets
+  carry no server poster and a metadata-only
+  preload never paints the frame at time zero.
+  On loadedmetadata a tile now seeks to 0.5s,
+  clamped inside the clip, and holds that frame
+  paused. The Demo + CTA LibraryPicker carries
+  the same construction, unchanged for now.
