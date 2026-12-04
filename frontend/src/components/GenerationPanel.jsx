@@ -199,7 +199,7 @@ function resolutionStorageKey(projectId) {
   return `studio-video-resolution:${projectId}`;
 }
 
-export function GenerationPanel({ project, onGenerationChange, onProjectChange, hasUnsavedEdits = false, onNavigate, onRenderActionChange }) {
+export function GenerationPanel({ project, onGenerationChange, onProjectChange, hasUnsavedEdits = false, onNavigate, onRenderActionChange, onReviewNote }) {
   const [models, setModels] = useState(null);
   const [modelError, setModelError] = useState(null);
   const [modelRetry, setModelRetry] = useState(0);
@@ -1000,6 +1000,16 @@ const handleGenerate = async () => {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {generateReady && onReviewNote && project?.quality_report?.pre_render_note?.reason && (
+        <div className="space-y-1 text-sm" data-testid="pre-render-note">
+          <p className="font-semibold">Optional polish before rendering</p>
+          <p className="text-muted-foreground">{project.quality_report.pre_render_note.reason}</p>
+          <button type="button" className="underline" onClick={onReviewNote}>
+            Review this edit
+          </button>
         </div>
       )}
 

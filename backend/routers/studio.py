@@ -193,7 +193,7 @@ async def _recent_judged_scripts(brand_profile_id, user_id):
     try:
         rows = await _fetch_all(
             "SELECT hook_line, script, hook_seconds, duration_seconds, "
-            "cover_text, quality_report_model, quality_report_stamp "
+            "cover_text, demo_brief, surface, quality_report_model, quality_report_stamp "
             "FROM studio_projects WHERE brand_profile_id = ? AND user_id = ? "
             "AND script IS NOT NULL AND TRIM(script) != '' "
             "ORDER BY created_at DESC LIMIT 8",
@@ -547,6 +547,16 @@ def _public_project(row: dict, brand_name: str = "") -> dict:
         if (out.get("hook_line") or out.get("script"))
         else None
     )
+    if out["quality_report"] is not None and out.get("surface") != "hook_cta":
+        demo_brief = out.get("demo_brief") or ""
+        stored = _stored_model_report(row, ai_service.quality_report_stamp(
+            out.get("hook_line"), out.get("script"),
+            hook_seconds=out.get("hook_seconds") or 3,
+            total_seconds=out.get("duration_seconds") or 0,
+            cover_text=out.get("cover_text") or "", demo_brief=demo_brief,
+        )) or {}
+        out["quality_report"]["pre_render_note"] = creative_quality.pre_render_note(
+            out.get("hook_line"), out.get("script"), demo_brief, model_note=stored.get("pre_render_note"))
     # What the arrival clamp cut from this plan, and the budget it cut against.
     # Reported from the stored count rather than recomputed from the script,
     # because after the clamp the stored script fits by construction: the count
@@ -1283,6 +1293,7 @@ async def _model_quality_report(row: dict, payload: dict, user_id: str):
     so a later read retries the model, exactly as every read did
     before the store existed.
     """
+    context = {} if row.get("surface") == "hook_cta" else {"demo_brief": payload.get("demo_brief") or ""}
     stamp = ai_service.quality_report_stamp(
         payload.get("hook_line"),
         payload.get("script"),
@@ -1290,6 +1301,7 @@ async def _model_quality_report(row: dict, payload: dict, user_id: str):
         total_seconds=payload.get("duration_seconds") or 0,
         app_name="",
         cover_text=payload.get("cover_text") or "",
+        **context,
     )
     stored = _stored_model_report(row, stamp)
     if stored is not None:
@@ -1302,6 +1314,7 @@ async def _model_quality_report(row: dict, payload: dict, user_id: str):
         app_name="",
         spoken_check=payload.get("spoken_check"),
         cover_text=payload.get("cover_text") or "",
+        **context,
     )
     if evaluated:
         await _store_model_report(row.get("id"), user_id, report, stamp)
@@ -2208,6 +2221,7 @@ async def suggest_line_rewrite(
                 min_chars=min_chars,
                 recent_scripts=recent_scripts,
                 **steering,
+                **({"demo_brief": row["demo_brief"]} if role == "script" and row.get("demo_brief") else {}),
             ),
             user_id, studio_project_id=project_id,
         )

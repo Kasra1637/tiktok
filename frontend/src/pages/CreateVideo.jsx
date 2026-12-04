@@ -42,6 +42,7 @@ import { DemoCtaGenerationEditor } from "./DemoCtaStudio";
 import { api, getErrorMessage } from "../lib/api";
 import { signalSaved } from "../lib/saveSignal";
 import { useUnsavedChangesGuard } from "../lib/useUnsavedChangesGuard";
+import { templateComparison } from "../lib/templateComparison";
 import { BUSY_ETA_SECONDS } from "../lib/busyEta";
 import { recordSignal, recordBehavior, classifyScriptEdit } from "../lib/feedback";
 import { readyRefusalMessage } from "../lib/readyRefusal";
@@ -477,6 +478,12 @@ export default function CreateVideo() {
   const [reviewTab, setReviewTab] = useState("plan");
   const scriptVersion = Number(project?.script_version) || 0;
   const effectiveReviewTab = scriptVersion ? reviewTab : "plan";
+  const [reviewFocus, setReviewFocus] = useState(null);
+  useEffect(() => {
+    if (step !== 2 || effectiveReviewTab !== "plan" || !reviewFocus) return;
+    document.getElementById(reviewFocus)?.focus();
+    setReviewFocus(null);
+  }, [effectiveReviewTab, reviewFocus, step]);
   // A fresh plan needs reading before it renders: whenever a new version
   // arrives (first generate or a regenerate), land back on
   // the plan half even if the founder was looking at the render.
@@ -556,6 +563,7 @@ export default function CreateVideo() {
   const headerLimitations = sharedFit.limitations.filter(
     (limitation) => !isCharacterReferenceNeed(limitation)
   );
+  const comparisonText = templateComparison(visibleRecommendations.slice(0, 3));
   // The reveal state survives for the Review recovery copies only: the
   // angle step itself renders its lists on open now (Part 3), but Review's
   // pickers stay gated, so what counts as "viewed" there is still tracked —
@@ -1244,6 +1252,15 @@ export default function CreateVideo() {
         .getElementById("review-submit")
         ?.scrollIntoView?.({ behavior: "smooth", block: "center" });
     });
+  };
+  const openSuggestedEdit = () => {
+    const target = project?.quality_report?.pre_render_note?.target;
+    const fieldId = target === "hook_line" ? "review-hook_line"
+      : target === "script" ? "review-script"
+      : target === "demo_brief" ? "review-demo-brief" : null;
+    if (!fieldId) return;
+    setReviewFocus(fieldId);
+    setReviewTab("plan");
   };
   // Autosave mirrors the Demo + CTA editor's draft rhythm (save shortly
   // after every change), but through the server path, not browser storage:
@@ -2632,6 +2649,9 @@ export default function CreateVideo() {
                     )}
                   </div>
                 )}
+                {comparisonText && (
+                  <p className="text-sm text-muted-foreground" data-testid="template-comparison">{comparisonText}</p>
+                )}
                 {/* Exactly three template cards (ADR 0096): one row, no "show
                     more", and the grid matches the count. */}
                 <div id="substep-template" className="grid scroll-mt-4 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="templates-grid">
@@ -2639,6 +2659,7 @@ export default function CreateVideo() {
                   <div key={r.template.id} className="min-w-0">
                     <RecommendationCard
                       r={r}
+                      displayedSharedReason={sharedFit.reasons[0]}
                       index={i}
                       selected={templateId === r.template.id}
                       onSelect={() => handleTemplatePick(r.template.id)}
@@ -3327,6 +3348,7 @@ export default function CreateVideo() {
                     <div id="review-submit" className="scroll-mt-4 mt-4">
                       <GenerationPanel
                         project={project}
+                        onReviewNote={openSuggestedEdit}
                         onRenderActionChange={registerRenderBarAction}
                         onGenerationChange={(fresh) => {
                           // Adopt the row into project-level state so the

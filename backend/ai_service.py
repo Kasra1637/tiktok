@@ -558,6 +558,13 @@ CRAFT_EVALUATION_SCHEMA = _strict_object({
         for key, _label, _weight in creative_quality._DIMENSIONS
     })
 })
+CREATE_CRAFT_EVALUATION_SCHEMA = _strict_object({
+    **CRAFT_EVALUATION_SCHEMA["properties"],
+    "pre_render_note": _strict_object({
+        "target": {"type": "string", "enum": ["hook_line", "script", "demo_brief", "none"]},
+        "reason": _str_prop(),
+    }),
+})
 
 
 # The HookSnap coverage judgment reply (Kasra's order, Nov 29 2026):
@@ -1151,6 +1158,7 @@ async def assess_spoken_quality_with_model(
     allows_question=True,
     spoken_check=None,
     cover_text="",
+    demo_brief=None,
 ):
     """The Craft check, evaluated by the app's text model (ADR 0312).
 
@@ -1186,23 +1194,26 @@ async def assess_spoken_quality_with_model(
                     hook_seconds=hook_seconds,
                     total_seconds=total_seconds,
                     allows_question=allows_question,
+                    demo_brief=demo_brief,
                 ),
                 "Craft evaluation",
                 max_tokens=2500,
                 attempts=1,
                 timeout=45,
-                json_schema=CRAFT_EVALUATION_SCHEMA,
+                json_schema=CREATE_CRAFT_EVALUATION_SCHEMA if demo_brief is not None else CRAFT_EVALUATION_SCHEMA,
             )
-            return creative_quality.report_from_evaluation(
-                data, cover_text=cover_text, hook_line=hook
-            )
+            report = creative_quality.report_from_evaluation(data, cover_text=cover_text, hook_line=hook)
+            if demo_brief is not None:
+                report["pre_render_note"] = creative_quality.pre_render_note(
+                    hook, body, demo_brief, model_note=data.get("pre_render_note"))
+            return report
         except Exception as error:
             logger.warning(
                 "Craft evaluation by %s failed (%s: %s); "
                 "scoring with the deterministic checklist instead.",
                 TEXT_MODEL, type(error).__name__, error,
             )
-    return creative_quality.assess_spoken_quality(
+    report = creative_quality.assess_spoken_quality(
         hook_line, script,
         hook_seconds=hook_seconds,
         total_seconds=total_seconds,
@@ -1211,6 +1222,9 @@ async def assess_spoken_quality_with_model(
         spoken_check=spoken_check,
         cover_text=cover_text,
     )
+    if demo_brief is not None:
+        report["pre_render_note"] = creative_quality.pre_render_note(hook, body, demo_brief)
+    return report
 
 
 def quality_report_stamp(
@@ -1221,6 +1235,7 @@ def quality_report_stamp(
     total_seconds=0,
     app_name="",
     cover_text="",
+    demo_brief=None,
 ):
     """A fingerprint of the exact inputs one craft evaluation judges.
 
@@ -1245,6 +1260,8 @@ def quality_report_stamp(
         "total_seconds": int(total_seconds or 0),
         "app_name": str(app_name or ""),
     }
+    if demo_brief is not None:
+        inputs["demo_brief"] = str(demo_brief)
     canonical = json.dumps(inputs, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
@@ -1259,6 +1276,7 @@ async def assess_spoken_quality_with_model_flagged(
     allows_question=True,
     spoken_check=None,
     cover_text="",
+    demo_brief=None,
 ):
     """`assess_spoken_quality_with_model`, plus whether the model judged.
 
@@ -1286,6 +1304,7 @@ async def assess_spoken_quality_with_model_flagged(
         allows_question=allows_question,
         spoken_check=spoken_check,
         cover_text=cover_text,
+        **({"demo_brief": demo_brief} if demo_brief is not None else {}),
     )
     mirror = creative_quality.assess_spoken_quality(
         hook_line, script,
@@ -1296,6 +1315,8 @@ async def assess_spoken_quality_with_model_flagged(
         spoken_check=spoken_check,
         cover_text=cover_text,
     )
+    if demo_brief is not None:
+        mirror["pre_render_note"] = creative_quality.pre_render_note(hook_line, script, demo_brief)
     return report, report != mirror
 
 
@@ -3089,6 +3110,8 @@ def recent_script_lessons(rows) -> list:
             total_seconds=row.get("duration_seconds") or 0,
             app_name="",
             cover_text=row.get("cover_text") or "",
+            demo_brief=(row.get("demo_brief") or "")
+            if "surface" in row and row.get("surface") != "hook_cta" else None,
         )
         if not stamp or (row.get("quality_report_stamp") or "") != stamp:
             continue
@@ -6682,6 +6705,10 @@ _BRAND_TEMPLATE_BODY = (
     "One opening per structure: opening_structure describes that opening only, "
     "and middle_structure develops it — two different openings on one structure "
     "is a wrong answer. "
+    "Make the alternatives useful to compare. When the angle fixes a shared opening, "
+    "give each option a different observable development after it: for example, a remembered "
+    "detail, a contrast between two moments, or a realization that gives the demo a question "
+    "to answer. Different titles for the same movement and story do not make different options. "
     f"hook_seconds is {MIN_HOOK_SECONDS}-{MAX_HOOK_SECONDS}; default_duration is one of "
     f"{', '.join(str(d) for d in SUPPORTED_DURATIONS)} seconds, and it is the length of the "
     "whole generated piece, not of a video the viewer finishes. Always set "
@@ -7648,6 +7675,7 @@ async def rewrite_spoken_line(
     hook_focus: str = "",
     hook_shape: str = "",
     recent_scripts=None,
+    demo_brief="",
 ) -> str:
     """A clearer version of any one spoken line — the per-line rewrite assist.
 
@@ -7685,6 +7713,7 @@ async def rewrite_spoken_line(
             hook_line=hook_line, objective=objective, max_chars=max_chars,
             min_chars=min_chars,
             recent_scripts=recent_scripts,
+            **({"demo_brief": demo_brief} if demo_brief else {}),
         )
     original = str(line or "").strip()
     if not original:
@@ -7799,6 +7828,7 @@ async def rewrite_whole_script(
     max_chars: int = 0,
     min_chars: int = 0,
     recent_scripts=None,
+    demo_brief="",
 ) -> str:
     """A clearer version of the whole script at once — the whole-script remake.
 
@@ -7877,6 +7907,9 @@ async def rewrite_whole_script(
         f"{_recent_scripts_block(recent_scripts)}"
         f"HOOK: {str(hook_line or '').strip()}\n"
         f"CURRENT SCRIPT: {original}\n\n"
+        + (f"PLANNED REAL FOOTAGE (after the script, not spoken): {str(demo_brief).strip()}\n"
+           "End on one concrete uncertainty that this footage can answer. Do not describe the footage in the dialogue.\n\n"
+           if str(demo_brief or "").strip() else "") +
         "Rewrite the CURRENT SCRIPT whole, as one clearer spoken story: "
         "the same moment, the same facts, the same feeling, in the plain "
         "loose words a real person says out loud to a friend. The hook "
@@ -7886,6 +7919,8 @@ async def rewrite_whole_script(
         "the concrete action, the body detail — and never names the "
         "place, which the viewer can already see, with no looking-back "
         "preamble before it. "
+        "Do not narrate acting instructions the viewer can already see, such as head shakes, "
+        "closed eyes, shoulder movements, or where to look. Say what changes for the speaker. "
         "Every sentence finished, no sentence past 18 words, statements "
         "only — the hook carries the question and the script never asks "
         "one. End on the strongest concrete line, its thought left open, "
@@ -9279,6 +9314,13 @@ async def generate_creative_plan(
         "sentence, say what the phone footage should show about turning the angle "
         "into a concrete moment (phone in use, which screen, the moment captured), "
         "and never write it as dialogue or as something the presenter says.\n"
+        "- Read the hook and middle aloud in your head before returning them. Restate the angle "
+        "naturally; its title and promise are context, not lines to quote. Use complete grammar "
+        "including articles, and leave room for the opening reaction rather than filling every "
+        "character just because it fits. Put face, hands and camera choreography in visual "
+        "direction only: the audience can already see it. Let the spoken middle name the change "
+        "instead. The last line should leave one specific question or uncertainty; the exact "
+        "real screen or action named in demo_brief should answer it immediately.\n"
         "- Fill every content_slot in the template with a concrete value for THIS app.\n"
         "- The angle's opening moment (angle_hook_promise) fixes where and when the video "
         "happens. Put that complete place description in Location only. If the brief states a "
@@ -10779,5 +10821,3 @@ def _normalize_beats(beats, duration: int) -> list:
         out.append({"start": start, "end": end, "label": label, "text": text})
     out.sort(key=lambda b: b["start"])
     return out
-
-

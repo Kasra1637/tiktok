@@ -5803,8 +5803,7 @@ async function main() {
     // the wardrobe that the expanded rows then repeated verbatim. Each
     // fact now prints once: a text group's digest is its first sentence
     // and the expansion adds only what follows it; the scene digest names
-    // only the camera setup, and the place and the wardrobe live in their
-    // rows.
+    // the camera and location, and wardrobe still lives in its own row.
     const strategy = {
       ...STRATEGY,
       hook_concept: "Walk the path in one selfie take. The mood surprise lands mid-step.",
@@ -5837,11 +5836,40 @@ async function main() {
     if (!sceneSummary.textContent.toLowerCase().includes("handheld selfie")) {
       throw new Error("the scene digest no longer names the camera setup");
     }
-    if (sceneSummary.textContent.includes("tree-lined")) {
-      throw new Error("the scene digest still repeats the location");
+    if (!sceneSummary.textContent.includes("tree-lined")) {
+      throw new Error("the scene digest does not reveal the location before opening the details");
     }
     if (sceneSummary.textContent.includes("light jacket")) {
       throw new Error("the scene digest still repeats the wardrobe");
+    }
+  });
+
+  await check("Create's pre-render note points to the script without blocking Generate", async (ctx) => {
+    global.__SMOKE_PARAMS = "?project=p1&step=review";
+    const report = { pre_render_note: { target: "script", reason: "Keep the head shake in the acting direction." } };
+    let submits = 0;
+    try {
+      await withApi({
+        getStudioProject: async () => ({ ...PROJECT_WITH_STRATEGY, quality_report: report }),
+        generateVideo: async () => { submits += 1; return SEGMENT; },
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await openStep(ctx, "Review & submit");
+        const renderTab = [...ctx.container.querySelectorAll("button")].find((button) => button.textContent === "Render & result");
+        await clickEl(ctx, renderTab);
+        const note = ctx.container.querySelector('[data-testid="pre-render-note"]');
+        if (!note?.textContent.includes("acting direction")) throw new Error("the advice isn't beside Generate");
+        const generate = ctx.container.querySelector('[data-testid="render-generate-button"]');
+        if (generate?.disabled !== false) throw new Error("advisory feedback blocked Generate");
+        const script = ctx.container.querySelector("#review-script");
+        const before = script.value;
+        await clickEl(ctx, note.querySelector("button"));
+        if (script.ownerDocument.activeElement !== script || script.value !== before || submits !== 0) {
+          throw new Error("Review this edit did not focus the existing script without changing or submitting it");
+        }
+      });
+    } finally {
+      global.__SMOKE_PARAMS = "";
     }
   });
 

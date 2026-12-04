@@ -37,7 +37,7 @@ import { HookContinuityPanel } from "../components/HookContinuityPanel";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-test("strategy scene renders one Location row and no retired place rows", async () => {
+test("strategy scene shows the location in the collapsed summary, once", async () => {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -47,8 +47,10 @@ test("strategy scene renders one Location row and no retired place rows", async 
       strategy: { hook_line: "Test hook", content_angle_id: "TEST_angle",
         scene: { location: "A city rooftop at noon.", lighting: "Soft light" }, performance: {} },
     }} />); });
-    expect(container.querySelectorAll('[data-testid="strategy-location"]').length).toBe(1);
-    expect(container.querySelector('[data-testid="strategy-location"]').textContent).toContain("A city rooftop at noon.");
+    const scene = container.querySelector('[data-testid="strategy-scene-details"]');
+    expect(scene.querySelector("summary").textContent).toContain("A city rooftop at noon.");
+    expect(scene.textContent.split("A city rooftop at noon.")).toHaveLength(2);
+    expect(scene.querySelector('[data-testid="strategy-location"]')).toBeNull();
     expect(container.querySelector('[data-testid="strategy-environment"], [data-testid="strategy-background"], [data-testid="strategy-setting"]')).toBeNull();
   } finally {
     await act(async () => { root.unmount(); });

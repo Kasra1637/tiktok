@@ -1060,8 +1060,31 @@ def evaluation_rubric():
     return "\n".join(lines).strip()
 
 
+def pre_render_note(hook, script, demo_brief, *, model_note=None):
+    """One optional edit for Create, never a readiness or wording gate."""
+    if not (str(hook or "").strip() and str(script or "").strip()):
+        return None
+    # Deliberately narrow: a single physical action can be natural dialogue;
+    # the combination below is more characteristic of a shot instruction.
+    if re.search(r"\bI shake my head\b[^.!?]{0,35}\beyes closed\b", script, re.I):
+        return {"target": "script", "reason": (
+            "Keep the head shake and closed eyes in the acting direction. Use the spoken middle "
+            "to say what changed, then end with a question the real demo can answer."
+        )}
+    if not str(demo_brief or "").strip():
+        return {"target": "demo_brief", "reason": (
+            "Name the real screen or action that answers the last line, so you know exactly what to record."
+        )}
+    if isinstance(model_note, dict) and model_note.get("target") in ("hook_line", "script", "demo_brief"):
+        reason = model_note.get("reason")
+        if isinstance(reason, str) and 0 < len(reason.strip()) <= 360:
+            return {"target": model_note["target"], "reason": reason.strip()}
+    return None
+
+
 def evaluation_prompt(hook, script, *, cover_text="", app_name="",
-                      hook_seconds=3, total_seconds=15, allows_question=True):
+                      hook_seconds=3, total_seconds=15, allows_question=True,
+                      demo_brief=None):
     """The full evaluation request: the rubric plus the pair to score."""
     cover = str(cover_text or "").strip()
     named = str(app_name or "").strip()
@@ -1083,6 +1106,17 @@ def evaluation_prompt(hook, script, *, cover_text="", app_name="",
         parts.append(
             "For this pair the plan does not allow a question hook — "
             "under Trust & compliance a question counts as a defect."
+        )
+    if demo_brief is not None:
+        parts.append(
+            f"DEMO BRIEF (separate real footage, not spoken): {demo_brief or '(none)'}\n"
+            "Include pre_render_note alongside dimensions: {\"target\": \"hook_line|script|demo_brief|none\", "
+            "\"reason\": \"one specific, actionable sentence\"}. Pick only the highest-impact edit. "
+            "Check the hook for missing words or articles and a comfortable read in its seconds; "
+            "check that dialogue sounds spoken, not like instructions for the performer's face or body. "
+            "Keep the story on one concrete subject and check that the exact footage in the brief "
+            "would answer the last line. Tell the founder what to change, without inventing a feature "
+            "or footage they haven't provided. Use target none and an empty reason when no edit stands out."
         )
     parts.append(
         "Return one JSON object: {\"dimensions\": {\"hook_stopping_power\": "

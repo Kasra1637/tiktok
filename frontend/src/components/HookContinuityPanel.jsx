@@ -542,8 +542,10 @@ export function HookContinuityPanel({ project, onProjectChange, onActionChange, 
     ])
     .filter(([, value]) => String(value || "").trim());
   const scene = strategy?.scene || {};
+  const usesDemoBackdrop = project?.backdrop_mode === "demo";
+  const location = String(scene.location || project?.location || "").trim();
   const sceneRows = [
-    ...Object.entries(scene),
+    ...Object.entries(scene).filter(([key]) => key !== "location"),
     ...Object.entries(strategy?.performance || {}),
   ].filter(([, value]) => String(value || "").trim());
   const hasOutcome = [
@@ -554,15 +556,9 @@ export function HookContinuityPanel({ project, onProjectChange, onActionChange, 
   // phone handoff, a handheld selfie cannot (the camera is the phone in their
   // hand), so the copy follows the setup rather than promising one take.
   const cameraSetup = project?.camera_setup === "fixed" ? "fixed" : "handheld";
-  // The scene digest names only how the piece is filmed. It used to
-  // concatenate the location and the wardrobe (or the light) ahead of the
-  // camera label, and the expanded rows then printed both again verbatim
-  // — the founder's Nov 14 screenshot showed the location sentence three
-  // times on one page (digest, Location row, and the render panel's
-  // editor, which stays as the one editable source). Each fact now lives
-  // in exactly one place in this panel: the digest carries the camera
-  // setup, the rows carry everything else.
-  const sceneDigest = sentenceCase(cameraLabel);
+  // The camera and backdrop are visible before spending a render. Leave the
+  // wardrobe and other details to the disclosure, without repeating location.
+  const sceneDigest = `${sentenceCase(cameraLabel)} · ${usesDemoBackdrop ? "App demo backdrop" : location || "No location set"}`;
 
   return (
     <div className="inset-panel space-y-3">
@@ -892,12 +888,13 @@ export function HookContinuityPanel({ project, onProjectChange, onActionChange, 
               and lighting. The digest names only the camera setup — the
               place, the light and the wardrobe are the rows below, stated
               once each. */}
-          {sceneRows.length > 0 && (
+          {project && (
             <CollapsedGroup
               testId="strategy-scene-details"
               title="Scene details"
               icon={MapPin}
               digest={sceneDigest}
+              expandable={sceneRows.length > 0}
             >
               <StrategyBlock
                 title="The scene"
@@ -905,10 +902,7 @@ export function HookContinuityPanel({ project, onProjectChange, onActionChange, 
                 icon={MapPin}
                 hideTitle
                 specGrid
-                rows={[
-                  ...Object.entries(strategy.scene || {}),
-                  ...Object.entries(strategy.performance || {}),
-                ]}
+                rows={sceneRows}
               />
             </CollapsedGroup>
           )}

@@ -252,6 +252,7 @@ class TestStoredReportOnRead:
             spoken_check=out["spoken_check"],
             cover_text=out.get("cover_text") or "",
         )
+        expected["pre_render_note"] = creative_quality.pre_render_note(HOOK, SCRIPT, out.get("demo_brief"))
         assert out["quality_report"] == expected
         # Nothing poisonous stored: the failure is not frozen as the
         # words' judgment, so a later read retries the model.

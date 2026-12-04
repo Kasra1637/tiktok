@@ -63,8 +63,9 @@ function formatTemplateUse(n) {
  * stopPropagation on click but not on keydown, so Enter and Space on the link
  * selected the template instead of expanding it.
  */
-export function RecommendationCard({ r, selected, onSelect, index = 0 }) {
-  const reasons = Array.isArray(r.why_it_fits) ? r.why_it_fits : [];
+export function RecommendationCard({ r, selected, onSelect, index = 0, displayedSharedReason }) {
+  const reasons = (Array.isArray(r.why_it_fits) ? r.why_it_fits : [])
+    .filter((reason) => reason !== displayedSharedReason);
   // Where and when the selected angle opens (ADR 0084). A template whose own
   // staging contradicts it is ranked lower server-side and says so here, in
   // plain view rather than tucked into the disclosure.
