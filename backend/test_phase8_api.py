@@ -125,6 +125,25 @@ def _generation(api, profile, status="completed", **overrides):
     return _run(api.get_generation(gen_id, ANON))
 
 
+def _forget(api, generation_ids=(), profile_ids=(), request_ids=()):
+    """Remove rows a test created beyond the profile it deletes itself.
+
+    This module shares one database across its classes, and several tests read
+    a user's whole history or the provider-call log; a row left behind by an
+    earlier class changes what they see.
+    """
+    for generation_id in generation_ids:
+        _run(api._execute("DELETE FROM video_assets WHERE job_id = ?", (generation_id,)))
+        _run(api._execute("DELETE FROM video_verdicts WHERE generation_id = ?", (generation_id,)))
+        _run(api._execute("DELETE FROM generations WHERE id = ?", (generation_id,)))
+    for profile_id in profile_ids:
+        for table in ("content_angles", "studio_projects", "assets", "feedback_events", "asset_events"):
+            _run(api._execute(f"DELETE FROM {table} WHERE brand_profile_id = ?", (profile_id,)))
+        _run(api._execute("DELETE FROM brand_profiles WHERE id = ?", (profile_id,)))
+    for request_id in request_ids:
+        _run(api._execute("DELETE FROM model_requests WHERE id = ?", (request_id,)))
+
+
 class TestDeleteAppProfile:
     @pytest.fixture(autouse=True)
     def isolate_angle_generation(self, monkeypatch):
@@ -135,8 +154,15 @@ class TestDeleteAppProfile:
 
         monkeypatch.setattr(brands, "_auto_generate_content_angles", skip_angles)
 
+    @pytest.fixture
+    def residue(self, api):
+        """What a test leaves standing on purpose, removed when it ends."""
+        created = {"generations": [], "profiles": [], "requests": []}
+        yield created
+        _forget(api, created["generations"], created["profiles"], created["requests"])
+
     @pytest.mark.parametrize("failure", [None, "false", "exception"])
-    def test_cloud_cleanup_is_owned_and_retryable(self, api, monkeypatch, tmp_path, failure):
+    def test_cloud_cleanup_is_owned_and_retryable(self, api, monkeypatch, tmp_path, failure, residue):
         from models import now_iso
 
         profile = _profile(api, "Cloud cleanup")
@@ -157,11 +183,16 @@ class TestDeleteAppProfile:
                 "INSERT INTO assets (id, brand_profile_id, user_id, kind, file_path, status)"
                 " VALUES (?, ?, ?, ?, ?, ?)",
                 (asset_id, profile_id, ANON, kind, str(assets[asset_id]), status)))
-        unrelated = _generation(api, _profile(api, "Keep this app"))["id"]
+        keep_profile = _profile(api, "Keep this app")
+        unrelated = _generation(api, keep_profile)["id"]
         foreign = str(uuid.uuid4())
         _run(api._execute(
             "INSERT INTO generations (id, brand_profile_id, user_id, status)"
             " VALUES (?, ?, ?, 'completed')", (foreign, profile_id, OTHER_USER)))
+        # Both stand on purpose — the delete must spare them — so they are
+        # removed when the test ends, not by the delete under test.
+        residue["generations"] += [unrelated, foreign]
+        residue["profiles"].append(keep_profile["id"])
         monkeypatch.setattr(api.posters, "POSTERS_DIR", tmp_path)
         local_files = list(assets.values())
         for generation_id in (render, export):
@@ -175,6 +206,7 @@ class TestDeleteAppProfile:
         _run(api._execute(
             "INSERT INTO model_requests (id, operation, modality, model, brand_profile_id, user_id, created_at)"
             " VALUES (?, 'generate', 'video', 'mock-model', ?, ?, ?)", (render, profile_id, ANON, now_iso())))
+        residue["requests"].append(render)
 
         expected = {("asset", asset_id) for asset_id in assets} | {
             (kind, generation_id) for kind in ("video", "poster") for generation_id in (render, export)
@@ -229,7 +261,7 @@ class TestDeleteAppProfile:
         for generation_id, owner in [(unrelated, ANON), (foreign, OTHER_USER)]:
             assert _run(api.get_generation(generation_id, owner))["id"] == generation_id
 
-    def test_new_media_during_cloud_cleanup_remains_in_the_inventory(self, api, monkeypatch):
+    def test_new_media_during_cloud_cleanup_remains_in_the_inventory(self, api, monkeypatch, residue):
         profile_id = _profile(api, "Media added during deletion")["id"]
         render_id = str(uuid.uuid4())
         query = ("INSERT INTO generations (id, brand_profile_id, user_id, status)"
