@@ -88,19 +88,20 @@ describe("Hook + CTA calls (ADR 0244)", () => {
 
 test("a small export saves in one request to the generation path", async () => {
   const blob = new Blob([new Uint8Array(100)]);
-  const row = await api.saveDemoCtaExport("gen-1", blob, "demo-cta.mp4");
+  const row = await api.saveDemoCtaExport("gen-1", blob, "demo-cta.mp4", "user_alex");
   expect(row).toEqual({ id: "saved-1" });
   expect(mockPost).toHaveBeenCalledTimes(1);
-  const [url, form] = mockPost.mock.calls[0];
+  const [url, form, config] = mockPost.mock.calls[0];
   expect(url).toBe("/generations/gen-1/demo-cta-result");
   expect(form.get("file")).toBeInstanceOf(Blob);
   expect(form.get("file").size).toBe(100);
   expect(form.get("file").name).toBe("demo-cta.mp4");
+  expect(config.headers["X-Export-Owner"]).toBe("user_alex");
 });
 
 test("a standalone small export posts to the bare path", async () => {
   const blob = new Blob([new Uint8Array(100)]);
-  await api.saveDemoCtaExport(null, blob, "demo-cta.mp4");
+  await api.saveDemoCtaExport(null, blob, "demo-cta.mp4", "user_alex");
   expect(mockPost).toHaveBeenCalledTimes(1);
   expect(mockPost.mock.calls[0][0]).toBe("/demo-cta-result");
 });
@@ -110,10 +111,12 @@ test("an export past 8 MB goes up in parts, then completes under one id", async 
   bytes.fill(7);
   const blob = new Blob([bytes]);
   mockPost.mockResolvedValue({ data: { id: "saved-9" } });
-  const row = await api.saveDemoCtaExport("gen-2", blob, "big.mp4");
+  const row = await api.saveDemoCtaExport("gen-2", blob, "big.mp4", "user_alex");
   expect(row).toEqual({ id: "saved-9" });
   // Two parts plus the complete call, in order.
   expect(mockPost).toHaveBeenCalledTimes(3);
+  expect(mockPost.mock.calls.map(([, , config]) => config.headers["X-Export-Owner"]))
+    .toEqual(["user_alex", "user_alex", "user_alex"]);
   const partCalls = mockPost.mock.calls.slice(0, 2);
   const ids = partCalls.map(([url]) => url.match(/^\/demo-cta-uploads\/(.+)\/parts$/)[1]);
   expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
@@ -132,9 +135,14 @@ test("an export past 8 MB goes up in parts, then completes under one id", async 
 test("a standalone large export completes with a null generation", async () => {
   const bytes = new Uint8Array(DEMO_CTA_PART_BYTES + 1);
   const blob = new Blob([bytes]);
-  await api.saveDemoCtaExport(null, blob, "big.mp4");
+  await api.saveDemoCtaExport(null, blob, "big.mp4", "user_alex");
   const completeBody = mockPost.mock.calls[mockPost.mock.calls.length - 1][1];
   expect(completeBody).toEqual({ generation_id: null, filename: "big.mp4", total: 2 });
+});
+
+test("an export without a resolved owner does not start an upload", async () => {
+  await expect(api.saveDemoCtaExport(null, new Blob(["export"]), "demo.mp4", null)).rejects.toThrow(/sign in/i);
+  expect(mockPost).not.toHaveBeenCalled();
 });
 
 // The 120s client default is ONE server-side model call's budget

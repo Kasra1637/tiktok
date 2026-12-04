@@ -124,6 +124,69 @@ def _upload(name="hookforge-demo-cta.mp4", data=MP4_BYTES):
     return UploadFile(filename=name, file=io.BytesIO(data))
 
 
+def test_export_requests_keep_the_original_account_during_a_session_switch(api):
+    from httpx import ASGITransport, AsyncClient
+
+    async def exercise():
+        before = await api._fetch_one("SELECT COUNT(*) AS n FROM generations")
+        upload_id = str(uuid.uuid4())
+        files = {"file": ("demo.mp4", MP4_BYTES, "video/mp4")}
+        chunk = {"chunk": ("part.bin", MP4_BYTES, "application/octet-stream")}
+        parts = f"/api/demo-cta-uploads/{upload_id}/parts"
+        complete = f"/api/demo-cta-uploads/{upload_id}/complete"
+        owner = {"X-Export-Owner": ANON}
+        async with AsyncClient(transport=ASGITransport(app=api.app), base_url="http://test") as client:
+            api.app.dependency_overrides[api.get_current_user_id] = lambda: ANON
+            staged = await client.post(parts, headers=owner, data={"index": "0", "total": "1"}, files=chunk)
+            assert staged.status_code == 201
+
+            api.app.dependency_overrides[api.get_current_user_id] = lambda: OTHER
+            response = await client.post("/api/demo-cta-result", headers=owner, files=files)
+            assert response.status_code == 409
+            response = await client.post(parts, headers=owner, data={"index": "0", "total": "1"}, files=chunk)
+            assert response.status_code == 409
+            result = {"filename": "demo.mp4", "total": 1}
+            response = await client.post(complete, headers=owner, json=result)
+            assert response.status_code == 409
+            assert "account that created this export" in response.json()["detail"]
+            assert await api._fetch_one("SELECT COUNT(*) AS n FROM generations") == before
+
+            api.app.dependency_overrides[api.get_current_user_id] = lambda: ANON
+            response = await client.post(complete, headers=owner, json=result)
+            assert response.status_code == 201
+            row = await api._fetch_one("SELECT user_id FROM generations WHERE id = ?", (response.json()["id"],))
+            assert row["user_id"] == ANON
+
+    try:
+        _run(exercise())
+    finally:
+        api.app.dependency_overrides.pop(api.get_current_user_id, None)
+
+
+@pytest.mark.parametrize("failure", ["unconfigured", "no-acknowledgment", "exception"])
+def test_hosted_export_storage_failure_does_not_create_a_history_row(api, monkeypatch, failure):
+    monkeypatch.setattr(api, "hosted_environment", lambda: True)
+    monkeypatch.setattr(api.storage_service, "is_configured", lambda: failure != "unconfigured")
+    monkeypatch.setattr(api.overlays, "probe_duration", lambda _: 1.0)
+
+    def upload(*_):
+        if failure == "unconfigured":
+            pytest.fail("Unconfigured cloud storage should not be called")
+        if failure == "exception":
+            raise OSError("R2 unavailable")
+        return None
+
+    monkeypatch.setattr(api.storage_service, "upload_video", upload)
+    before = _run(api.generation_history(user_id=ANON))["generations"]
+    files = set(api.pipeline.VIDEOS_DIR.iterdir())
+    with pytest.raises(HTTPException) as err:
+        _run(api.save_demo_cta_export(file=_upload(), user_id=ANON))
+    assert err.value.status_code == 503
+    assert "Download" in err.value.detail and "try saving again" in err.value.detail
+    assert _run(api.generation_history(user_id=ANON))["generations"] == before
+    assert set(api.pipeline.VIDEOS_DIR.iterdir()) == files
+
+
 class TestStandaloneExport:
     """
     The no-generation path: someone brings their own footage to the editor
@@ -427,6 +490,42 @@ class TestChunkedUploadSave:
 
     def _row_count(self, api):
         return _run(api._fetch_one("SELECT COUNT(*) AS n FROM generations"))["n"]
+
+    def test_hosted_chunked_export_can_retry_after_storage_recovers(self, api, monkeypatch):
+        async def skip_poster(*_):
+            pass
+
+        monkeypatch.setattr(api, "hosted_environment", lambda: True)
+        monkeypatch.setattr(api.storage_service, "is_configured", lambda: True)
+        monkeypatch.setattr(api.overlays, "probe_duration", lambda _: 1.0)
+        monkeypatch.setattr(api, "_schedule_poster", skip_poster)
+
+        upload_id = str(uuid.uuid4())
+        chunks = [b"A" * 10, b"B" * 10]
+        self._send_parts(api, upload_id, chunks)
+        before = self._row_count(api)
+        files = set(api.pipeline.VIDEOS_DIR.iterdir())
+        monkeypatch.setattr(api.storage_service, "upload_video", lambda *_: None)
+
+        with pytest.raises(HTTPException) as err:
+            self._complete(api, upload_id, total=2)
+        assert err.value.status_code == 503
+        assert self._row_count(api) == before
+        assert set(api.pipeline.VIDEOS_DIR.iterdir()) == files
+
+        locator = "https://storage.example/export.mp4"
+
+        def acknowledge(owner, generation_id, target):
+            assert owner == ANON
+            assert target.read_bytes() == b"".join(chunks)
+            return locator
+
+        monkeypatch.setattr(api.storage_service, "upload_video", acknowledge)
+        result = self._complete(api, upload_id, total=2)
+        assert result["status"] == "completed"
+        assert result["r2_url"] == locator
+        assert self._row_count(api) == before + 1
+        assert not (api.pipeline.UPLOADS_DIR / "demo-cta-parts" / upload_id).exists()
 
     def test_parts_assemble_in_order_even_when_sent_out_of_order(self, api):
         upload_id = str(uuid.uuid4())

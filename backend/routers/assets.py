@@ -81,7 +81,7 @@ def _public_asset(row: dict) -> dict:
     return out
 
 
-async def _asset_usage_index(profile_id: str) -> dict:
+async def _asset_usage_index(profile_id: str, user_id: str) -> dict:
     """
     Map each asset id to the studio projects that reference it.
 
@@ -100,9 +100,10 @@ async def _asset_usage_index(profile_id: str) -> dict:
     if not profile_id:
         return index
     rows = await _cfg("_fetch_all")(
-        "SELECT id, hook_line, status, script_version, assets FROM studio_projects "
-        "WHERE brand_profile_id = ?",
-        (profile_id,),
+        "SELECT id, hook_line, status, script_version, assets, surface, "
+        "backdrop_mode, backdrop_demo_asset_id FROM studio_projects "
+        "WHERE brand_profile_id = ? AND user_id = ? ORDER BY created_at DESC",
+        (profile_id, user_id),
     )
     for row in rows:
         # The connection's row factory already decodes JSON columns, but a
@@ -113,13 +114,14 @@ async def _asset_usage_index(profile_id: str) -> dict:
             try:
                 attached = json.loads(attached or "[]")
             except ValueError:
-                continue
-        if not isinstance(attached, list):
-            continue
-        for item in attached:
-            if not isinstance(item, dict):
-                continue
-            asset_id = str(item.get("asset_id") or "").strip()
+                attached = []
+        references = dict.fromkeys(
+            str(item.get("asset_id") or "").strip()
+            for item in (attached if isinstance(attached, list) else []) if isinstance(item, dict)
+        )
+        if row.get("backdrop_mode") == "demo" and row.get("surface") != "hook_cta":
+            references[str(row.get("backdrop_demo_asset_id") or "").strip()] = None
+        for asset_id in references:
             if not asset_id:
                 continue
             # A project has no name of its own, so the hook line stands in. A
@@ -220,7 +222,7 @@ async def list_assets(
         tuple(params),
     )
     # One index for the whole page rather than a lookup per asset.
-    index = await _asset_usage_index(profile_id)
+    index = await _asset_usage_index(profile_id, user_id)
     return {
         "assets": [_attach_usage(_public_asset(r), index) for r in rows]
     }
@@ -240,13 +242,13 @@ async def get_asset_usage(asset_id: str, user_id: str = Depends(get_current_user
     if not asset:
         raise HTTPException(status_code=404, detail="Asset not found")
 
-    index = await _asset_usage_index(asset.get("brand_profile_id"))
+    index = await _asset_usage_index(asset.get("brand_profile_id"), user_id)
     uses = index.get(asset_id, [])
     for use in uses:
         gens = await _cfg("_fetch_all")(
             "SELECT id, status, video_url, r2_url, created_at FROM generations "
-            "WHERE studio_project_id = ? ORDER BY created_at DESC LIMIT 20",
-            (use["studio_project_id"],),
+            "WHERE studio_project_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT 20",
+            (use["studio_project_id"], user_id),
         )
         # Signed for the same reason as everywhere else: this endpoint returns
         # raw generation rows rather than going through _public_generation, and
@@ -467,8 +469,9 @@ async def _delete_one_asset(asset_id: str, user_id: str) -> dict:
     """Single delete's whole behaviour, shared by the bulk endpoint:
     the row goes, the local file goes when it sits inside the assets
     dir, the R2 object goes with it, and a project that referenced the
-    asset is neither rewritten nor a blocker — the answer reports how
-    many projects still reference it. A missing asset, or one owned by
+    asset is not rewritten — the answer reports how many projects still
+    reference it. A running render locks the exact backdrop it reserved.
+    A missing asset, or one owned by
     someone else, is the same 404 single delete raises."""
     row = await _cfg("_fetch_one")(
         "SELECT * FROM assets WHERE id = ? AND user_id = ?", (asset_id, user_id)
@@ -478,9 +481,30 @@ async def _delete_one_asset(asset_id: str, user_id: str) -> dict:
     # Deleting the file does not rewrite the projects that referenced it, so
     # their usage history survives as a record of what happened. Surfacing the
     # count lets the caller warn instead of silently orphaning them.
-    index = await _asset_usage_index(row.get("brand_profile_id"))
+    index = await _asset_usage_index(row.get("brand_profile_id"), user_id)
     still_used = index.get(asset_id, [])
-    await _cfg("_execute")("DELETE FROM assets WHERE id = ? AND user_id = ?", (asset_id, user_id))
+    async with _cfg("get_db")() as conn:
+        # The guard runs in the same statement as DELETE, so a concurrent
+        # generation can either reserve the source or see it disappear.
+        deleted = await conn.execute("""DELETE FROM assets WHERE id = ? AND user_id = ?
+            AND NOT EXISTS (
+                SELECT 1 FROM generations g
+                WHERE g.user_id = assets.user_id AND g.brand_profile_id = assets.brand_profile_id
+                  AND g.backdrop_mode = 'demo' AND g.backdrop_demo_asset_id = assets.id
+                  AND (g.status IN ('submitted', 'generating') OR EXISTS (
+                      SELECT 1 FROM jobs j WHERE j.kind = 'persist_generation_clip'
+                        AND j.dedupe_key = 'persist:' || g.id AND j.status IN ('pending', 'claimed')))
+            )""", (asset_id, user_id))
+        if not deleted.rowcount:
+            if not await (await conn.execute(
+                "SELECT 1 FROM assets WHERE id = ? AND user_id = ?", (asset_id, user_id),
+            )).fetchone():
+                raise HTTPException(status_code=404, detail="Asset not found")
+            raise HTTPException(
+                status_code=409,
+                detail="This clip is the backdrop for a running render. Wait for the render to finish, then delete it.",
+            )
+        await conn.commit()
     path = Path(row.get("file_path") or "")
     try:
         if path.is_file() and pipeline.ASSETS_DIR.resolve() in path.resolve().parents:

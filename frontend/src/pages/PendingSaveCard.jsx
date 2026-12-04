@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../components/ui/button";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { api } from "../lib/api";
+import { useAccountOwner } from "../components/auth/AccountOwner";
 import {
   AlertTriangle,
   ChevronRight,
@@ -12,6 +13,8 @@ import {
 import {
   clearPendingSave,
   getPendingBlob,
+  listPendingSaves,
+  PENDING_SAVES_CHANGED,
   retryPendingSave,
 } from "../demoCta/saveOutbox";
 import { historyActionError } from "./historyRepair";
@@ -25,23 +28,30 @@ import { historyActionError } from "./historyRepair";
  * the card says so and sends the founder back to re-export instead of
  * offering buttons that cannot act.
  */
-export function PendingSaveCard({ entry, onResolved }) {
+export function PendingSaveCard({ entry, owner, onResolved }) {
+  if (!owner || entry.owner !== owner) return null;
+  return <OwnedPendingSaveCard key={`${owner}:${entry.id}`} entry={entry} owner={owner} onResolved={onResolved} />;
+}
+
+function OwnedPendingSaveCard({ entry, owner, onResolved }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const hasBytes = Boolean(getPendingBlob(entry.id));
+  const blob = getPendingBlob(entry.id, owner);
   const [url, setUrl] = useState(null);
   useEffect(() => {
-    if (!hasBytes) return undefined;
-    const objectUrl = URL.createObjectURL(getPendingBlob(entry.id));
+    if (!blob) return undefined;
+    const objectUrl = URL.createObjectURL(blob);
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
-  }, [entry.id, hasBytes]);
+  }, [blob]);
   const retry = async () => {
     setBusy(true);
     setError(null);
     try {
-      await retryPendingSave(entry.id, (generationId, blob, filename) =>
-        api.saveDemoCtaExport(generationId, blob, filename)
+      await retryPendingSave(
+        entry.id,
+        (generationId, file, filename) => api.saveDemoCtaExport(generationId, file, filename, owner),
+        owner,
       );
       onResolved?.();
     } catch (err) {
@@ -51,7 +61,7 @@ export function PendingSaveCard({ entry, onResolved }) {
     }
   };
   const dismiss = () => {
-    clearPendingSave(entry.id);
+    clearPendingSave(entry.id, owner);
     onResolved?.();
   };
   return (
@@ -63,20 +73,20 @@ export function PendingSaveCard({ entry, onResolved }) {
         </span>
         {entry.message ? <span className="text-muted-foreground">{entry.message}</span> : null}
         <span className="text-muted-foreground">
-          {hasBytes
+          {blob
             ? "Download it here so nothing is lost, then press Retry save."
             : "The file bytes left with the editor tab, so re-export it from Demo + CTA."}
         </span>
         {error ? <span role="alert" className="text-destructive-text">{error}</span> : null}
         <span className="flex flex-wrap items-center gap-2">
-          {url ? (
+          {blob && url ? (
             <Button variant="secondary" size="sm" asChild>
               <a href={url} download={entry.filename || "demo-cta.mp4"} data-testid={`pending-save-download-${entry.id}`}>
                 <Download className="h-3.5 w-3.5" /> Download
               </a>
             </Button>
           ) : null}
-          {hasBytes ? (
+          {blob ? (
             <Button variant="secondary" size="sm" disabled={busy} busy={busy} onClick={retry} data-testid={`pending-save-retry-${entry.id}`}>
               <RotateCcw className="h-3.5 w-3.5" /> {busy ? "Retrying" : "Retry save"}
             </Button>
@@ -93,5 +103,32 @@ export function PendingSaveCard({ entry, onResolved }) {
         </span>
       </AlertDescription>
     </Alert>
+  );
+}
+
+export function PendingSaveRecovery({ onResolved }) {
+  const owner = useAccountOwner();
+  // Remount synchronously on account changes so the previous account's
+  // entries and object URLs never survive into the next account's render.
+  return owner ? <OwnedPendingSaves key={owner} owner={owner} onResolved={onResolved} /> : null;
+}
+
+function OwnedPendingSaves({ owner, onResolved }) {
+  const [entries, setEntries] = useState(() => listPendingSaves(owner));
+  const refresh = useCallback(() => setEntries(listPendingSaves(owner)), [owner]);
+  useEffect(() => {
+    refresh();
+    window.addEventListener(PENDING_SAVES_CHANGED, refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener(PENDING_SAVES_CHANGED, refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, [refresh]);
+  if (!entries.length) return null;
+  return (
+    <div className="space-y-4" data-testid="pending-saves">
+      {entries.map((entry) => <PendingSaveCard key={entry.id} entry={entry} owner={owner} onResolved={onResolved} />)}
+    </div>
   );
 }

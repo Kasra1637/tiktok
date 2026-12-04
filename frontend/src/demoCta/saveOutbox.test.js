@@ -2,18 +2,21 @@ import {
   __resetPendingSavesForTests,
   clearPendingSave,
   clearPendingSavesFor,
+  getPendingBlob,
   listPendingSaves,
   recordFailedSave,
   retryPendingSave,
 } from "./saveOutbox";
+
+const owner = "anonymous";
 
 beforeEach(() => {
   __resetPendingSavesForTests();
 });
 
 test("a recorded failed save lists newest first with its message", () => {
-  recordFailedSave({ generationId: "gen-1", filename: "demo-cta.mp4", size: 9, message: "Too large.", blob: new Blob(["x"]) });
-  const entries = listPendingSaves();
+  recordFailedSave({ owner, generationId: "gen-1", filename: "demo-cta.mp4", size: 9, message: "Too large.", blob: new Blob(["x"]) });
+  const entries = listPendingSaves(owner);
   expect(entries).toHaveLength(1);
   expect(entries[0].generationId).toBe("gen-1");
   expect(entries[0].message).toBe("Too large.");
@@ -21,40 +24,73 @@ test("a recorded failed save lists newest first with its message", () => {
 
 test("a successful save clears its matching pending entry", () => {
   const blob = new Blob(["x"]);
-  const entry = recordFailedSave({ generationId: "gen-1", filename: "demo-cta.mp4", blob });
-  recordFailedSave({ generationId: "gen-2", filename: "other.mp4", blob: new Blob(["y"]) });
-  clearPendingSavesFor({ generationId: "gen-1", filename: "demo-cta.mp4", blob });
-  expect(listPendingSaves().some((e) => e.id === entry.id)).toBe(false);
-  expect(listPendingSaves()).toHaveLength(1);
+  const entry = recordFailedSave({ owner, generationId: "gen-1", filename: "demo-cta.mp4", blob });
+  recordFailedSave({ owner, generationId: "gen-2", filename: "other.mp4", blob: new Blob(["y"]) });
+  clearPendingSavesFor({ owner, generationId: "gen-1", filename: "demo-cta.mp4", blob });
+  expect(listPendingSaves(owner).some((e) => e.id === entry.id)).toBe(false);
+  expect(listPendingSaves(owner)).toHaveLength(1);
 });
 
 test("retrying re-saves the bytes and clears the entry", async () => {
   const blob = new Blob(["bytes"], { type: "video/mp4" });
-  const entry = recordFailedSave({ generationId: "gen-9", filename: "big.mp4", blob });
+  const entry = recordFailedSave({ owner, generationId: "gen-9", filename: "big.mp4", blob });
   const saveFn = jest.fn().mockResolvedValue({ id: "saved-1" });
-  const row = await retryPendingSave(entry.id, saveFn);
+  const row = await retryPendingSave(entry.id, saveFn, owner);
   expect(row).toEqual({ id: "saved-1" });
   expect(saveFn).toHaveBeenCalledWith("gen-9", blob, "big.mp4");
-  expect(listPendingSaves()).toHaveLength(0);
+  expect(listPendingSaves(owner)).toHaveLength(0);
 });
 
 test("retrying without bytes names re-export instead of failing silently", async () => {
-  const entry = recordFailedSave({ generationId: null, filename: "demo-cta.mp4", message: "Too large." });
-  await expect(retryPendingSave(entry.id, jest.fn())).rejects.toThrow(/re-export/i);
-  expect(listPendingSaves()).toHaveLength(1);
+  const entry = recordFailedSave({ owner, generationId: null, filename: "demo-cta.mp4", message: "Too large." });
+  await expect(retryPendingSave(entry.id, jest.fn(), owner)).rejects.toThrow(/re-export/i);
+  expect(listPendingSaves(owner)).toHaveLength(1);
 });
 
 test("a failed retry refreshes the message and keeps the entry", async () => {
-  const entry = recordFailedSave({ generationId: "gen-1", filename: "demo-cta.mp4", blob: new Blob(["x"]) });
+  const entry = recordFailedSave({ owner, generationId: "gen-1", filename: "demo-cta.mp4", blob: new Blob(["x"]) });
   const saveFn = jest.fn().mockRejectedValue(new Error("Still too large."));
-  await expect(retryPendingSave(entry.id, saveFn)).rejects.toThrow("Still too large.");
-  const entries = listPendingSaves();
+  await expect(retryPendingSave(entry.id, saveFn, owner)).rejects.toThrow("Still too large.");
+  const entries = listPendingSaves(owner);
   expect(entries).toHaveLength(1);
   expect(entries[0].message).toBe("Still too large.");
 });
 
 test("dismissing drops the entry", () => {
-  const entry = recordFailedSave({ filename: "demo-cta.mp4", blob: new Blob(["x"]) });
-  clearPendingSave(entry.id);
-  expect(listPendingSaves()).toHaveLength(0);
+  const entry = recordFailedSave({ owner, filename: "demo-cta.mp4", blob: new Blob(["x"]) });
+  clearPendingSave(entry.id, owner);
+  expect(listPendingSaves(owner)).toHaveLength(0);
+});
+
+test("switching accounts isolates recovery metadata, bytes, mutations, and retries", async () => {
+  const a = "user_alex";
+  const b = "user_blair";
+  const bytes = new Blob(["first account's export"]);
+  const first = recordFailedSave({ owner: a, filename: "first.mp4", blob: bytes });
+  const second = recordFailedSave({ owner: b, filename: "second.mp4", blob: new Blob(["second export"]) });
+  expect(listPendingSaves(b).map(({ id }) => id)).toEqual([second.id]);
+  expect(listPendingSaves(null)).toEqual([]);
+  expect(getPendingBlob(first.id, b)).toBeNull();
+  const save = jest.fn().mockResolvedValue({ id: "saved" });
+  await expect(retryPendingSave(first.id, save, b)).rejects.toThrow(/no longer listed/);
+  expect(save).not.toHaveBeenCalled();
+  clearPendingSave(first.id, b);
+  clearPendingSavesFor({ owner: b, filename: "first.mp4", blob: bytes });
+  expect(listPendingSaves(a)).toEqual([first]);
+  expect(getPendingBlob(first.id, a)).toBe(bytes);
+  await expect(retryPendingSave(first.id, save, a)).resolves.toEqual({ id: "saved" });
+  expect(save).toHaveBeenCalledWith(null, bytes, "first.mp4");
+  expect(listPendingSaves(a)).toEqual([]);
+  expect(listPendingSaves(b)).toEqual([second]);
+});
+
+test("legacy entries without an owner are not adopted by any account or local mode", async () => {
+  localStorage.setItem("hookforge.demo-cta-pending-saves", JSON.stringify([{ id: "legacy", filename: "private.mp4" }]));
+  const save = jest.fn();
+  for (const owner of ["user_alex", "user_blair", "anonymous", null]) {
+    expect(listPendingSaves(owner)).toEqual([]);
+    expect(getPendingBlob("legacy", owner)).toBeNull();
+    await expect(retryPendingSave("legacy", save, owner)).rejects.toThrow(/no longer listed/);
+  }
+  expect(save).not.toHaveBeenCalled();
 });

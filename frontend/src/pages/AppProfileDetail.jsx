@@ -134,7 +134,7 @@ function destroyedBy(drafts, angles) {
   if (angles.length > 0) {
     items.push(`${angles.length} content angle${angles.length === 1 ? "" : "s"}`);
   }
-  items.push("every uploaded photo");
+  items.push("all uploads (photos, screenshots and recordings)", "all finished videos and exports in History");
   return items;
 }
 
@@ -851,9 +851,6 @@ return (
           )}
         </SectionGroup>
         )}
-        {/* The delete dialog counts drafts, angles and photos from the data
-            above; recorded-results history lived here once and is gone with
-            the manual-results loop. */}
       </div>
 
       <Dialog
@@ -872,8 +869,8 @@ return (
             <DialogDescription>
               This cannot be undone. It removes {deletableName} and
               everything built on it:{" "}
-              {formatList(destroyedBy(drafts, angles))}. Your
-              provider call log is kept.
+              {formatList(destroyedBy(drafts, angles))}. Dated performance records
+              and the provider call log are kept.
             </DialogDescription>
             {countsError && (
               <p className="mt-2 text-sm text-destructive-text" data-testid="delete-counts-warning">

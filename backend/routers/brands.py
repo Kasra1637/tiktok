@@ -20,8 +20,8 @@ import asyncio
 import json
 import logging
 import os
-import shutil
 import uuid
+from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -30,7 +30,10 @@ import ai_service
 import angle_policy
 import angle_scene
 import final_beat
+import pipeline
+import posters
 import profile_platform
+import storage_service
 import template_library
 import video_providers
 import feedback as feedback_mod
@@ -50,7 +53,7 @@ from template_recommendations import (
     filter_relevant_templates as _filter_relevant_templates,
     check_template_relevance as _check_template_relevance,
 )
-from auth import get_current_user_id
+from auth import get_current_user_id, hosted_environment
 from models import (
     APP_PROFILE_EDITABLE_FIELDS,
     APP_PROFILE_LIST_FIELDS,
@@ -1774,78 +1777,113 @@ async def list_content_angles(profile_id: str, camera_setup: str = "",
                                            camera_setup=camera_setup)
 
 
+def _delete_profile_cloud_media(user_id: str, asset_ids: set[str], gen_ids: set[str]) -> int:
+    """Delete by the owning row's key. Missing objects count as success on retry."""
+    failures = 0
+    for kind, remove, ids in (
+        ("asset", storage_service.delete_asset, asset_ids),
+        ("video", storage_service.delete_video, gen_ids),
+        ("poster", storage_service.delete_poster, gen_ids),
+    ):
+        for object_id in sorted(ids):
+            try:
+                if remove(user_id, object_id):
+                    continue
+            except Exception:
+                logger.exception("Cloud cleanup failed for %s %s", kind, object_id)
+            failures += 1
+    return failures
+
+
 @router.delete("/app-profiles/{profile_id}")
 async def delete_app_profile(profile_id: str, user_id: str = Depends(get_current_user_id)):
-    """
-    Delete an App Profile and everything scoped to it.
-
-    Cascades to the profile's content angles, studio projects, generations,
-    assets, feedback events, and
-    asset event logs. The model_requests ledger is deliberately kept: it is
-    the audit trail of which provider calls ran, and its orphaned rows are
-    harmless.
-
-    Deletion is refused while a generation is still in flight, so a run that
-    finishes or fails on its own is never left without the profile it belongs
-    to.
-
-    Files are removed best-effort: the profile's asset folder and any locally
-    cached generation videos. R2 copies are left in place; they are
-    content-addressed orphans that harm nothing.
-    """
+    """Delete the profile and its owned media, keeping the inventory on a cloud failure."""
     _require_configured()
-    row = await _cfg("_fetch_one")(
-        "SELECT id FROM brand_profiles WHERE id = ? AND user_id = ?",
-        (profile_id, user_id),
-    )
-    if not row:
+    scope = (profile_id, user_id)
+    profile_sql = "SELECT id FROM brand_profiles WHERE id = ? AND user_id = ?"
+    assets_sql = "SELECT id FROM assets WHERE brand_profile_id = ? AND user_id = ?"
+    generations_sql = "SELECT id FROM generations WHERE brand_profile_id = ? AND user_id = ?"
+    in_flight_sql = """SELECT g.id FROM generations g
+        WHERE g.brand_profile_id = ? AND g.user_id = ?
+          AND (g.status IN ('submitted', 'generating') OR EXISTS (
+              SELECT 1 FROM jobs j WHERE j.kind = 'persist_generation_clip'
+                AND j.dedupe_key = 'persist:' || g.id AND j.status IN ('pending', 'claimed')))
+        LIMIT 1"""
+    running_detail = "This profile has a generation still running. Wait for it to finish, then delete."
+
+    if not await _cfg("_fetch_one")(profile_sql, scope):
         raise HTTPException(status_code=404, detail="App Profile not found")
+    if await _cfg("_fetch_one")(in_flight_sql, scope):
+        raise HTTPException(status_code=409, detail=running_detail)
 
-    in_flight = await _cfg("_fetch_one")(
-        """SELECT id FROM generations
-           WHERE brand_profile_id = ? AND status IN ('submitted', 'generating')
-           LIMIT 1""",
-        (profile_id,),
-    )
-    if in_flight:
-        raise HTTPException(
-            status_code=409,
-            detail="This profile has a generation still running. Wait for it to finish, then delete.",
-        )
+    asset_rows = await _cfg("_fetch_all")(
+        "SELECT id, file_path, preview_path FROM assets WHERE brand_profile_id = ? AND user_id = ?", scope)
+    asset_ids = {r["id"] for r in asset_rows}
+    gen_ids = {r["id"] for r in await _cfg("_fetch_all")(generations_sql, scope)}
+    if asset_ids or gen_ids:
+        if storage_service.is_configured():
+            failures = await asyncio.to_thread(_delete_profile_cloud_media, user_id, asset_ids, gen_ids)
+            if failures:
+                raise HTTPException(
+                    status_code=503,
+                    detail=f"Cloud storage could not confirm deletion of {failures} media file(s). "
+                           "Some files may already be gone. Wait a moment, then try deleting this profile again.",
+                )
+        elif _cfg("hosted_environment", hosted_environment)():
+            raise HTTPException(
+                status_code=503,
+                detail="Cloud storage is unavailable. The profile was kept. "
+                       "Wait a moment, then try deleting this profile again.",
+            )
 
-    gen_ids = [
-        r["id"]
-        for r in await _cfg("_fetch_all")(
-            "SELECT id FROM generations WHERE brand_profile_id = ?", (profile_id,)
-        )
-    ]
+    # Don't hold a DB lock during object storage I/O. Recheck the inventory in
+    # the write transaction so media added during cleanup isn't orphaned.
+    async with _cfg("get_db")() as conn:
+        await conn.execute("BEGIN IMMEDIATE")
+        if not await (await conn.execute(profile_sql, scope)).fetchone():
+            raise HTTPException(status_code=404, detail="App Profile not found")
+        if await (await conn.execute(in_flight_sql, scope)).fetchone():
+            raise HTTPException(status_code=409, detail=running_detail)
+        for sql, cleaned in ((assets_sql, asset_ids), (generations_sql, gen_ids)):
+            current = {row[0] for row in await (await conn.execute(sql, scope)).fetchall()}
+            if current - cleaned:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Media was added while deleting this profile. Try deleting this profile again.",
+                )
+        for table, key in (("video_assets", "job_id"), ("video_verdicts", "generation_id")):
+            await conn.execute(
+                f"DELETE FROM {table} WHERE user_id = ? AND {key} IN ({generations_sql})",
+                (user_id, *scope),
+            )
+        # Keep the separate provider-call log and dated performance records.
+        for table in ("content_angles", "studio_projects", "generations", "assets",
+                      "feedback_events", "asset_events"):
+            await conn.execute(f"DELETE FROM {table} WHERE brand_profile_id = ? AND user_id = ?", scope)
+        await conn.execute("DELETE FROM brand_profiles WHERE id = ? AND user_id = ?", scope)
+        await conn.commit()
 
-    for table in (
-        "content_angles",
-        "studio_projects",
-        "generations",
-        "assets",
-        "feedback_events",
-        "asset_events",
-    ):
-        await _cfg("_execute")(f"DELETE FROM {table} WHERE brand_profile_id = ?", (profile_id,))
-    await _cfg("_execute")(
-        "DELETE FROM brand_profiles WHERE id = ? AND user_id = ?", (profile_id, user_id)
-    )
-
-    # Best-effort file cleanup. A leaked file must never fail the delete.
-    shutil.rmtree(_cfg("_asset_dir")(profile_id), ignore_errors=True)
+    # Remove local caches only after cloud deletion and the database commit.
+    asset_root = pipeline.ASSETS_DIR.resolve()
+    for asset in asset_rows:
+        for location in (asset.get("file_path"), asset.get("preview_path")):
+            if not location:
+                continue
+            try:
+                path = Path(location)
+                if asset_root in path.resolve().parents:
+                    path.unlink(missing_ok=True)
+            except OSError:
+                logger.warning("Could not remove local cache for asset %s", asset["id"], exc_info=True)
     for gen_id in gen_ids:
-        try:
-            (pipeline.STORAGE_DIR / "videos" / f"{gen_id}.mp4").unlink(missing_ok=True)
-        except OSError as e:
-            logger.warning(f"Could not remove cached video for generation {gen_id}: {e}")
+        for file in (pipeline.VIDEOS_DIR / f"{gen_id}.mp4", posters.poster_path(gen_id)):
+            try:
+                file.unlink(missing_ok=True)
+            except OSError:
+                logger.warning("Could not remove local cache for %s", gen_id, exc_info=True)
 
     logger.info(f"Deleted App Profile {profile_id} ({len(gen_ids)} generation(s) removed)")
     return {"deleted": True, "id": profile_id, "generations_removed": len(gen_ids)}
-
-
-import pipeline
 
 
 @router.post("/app-profiles/{profile_id}/content-angles", status_code=201)

@@ -108,7 +108,7 @@ export async function probeRecordingPlays(blob, expectedDuration, audioSegments 
  */
 export function useExportFlow(settings) {
   const {
-    generation, onSaved,
+    generation, onSaved, owner,
     videoUrl, videoMeta, device, preset, viewMode, appendMode, envBg, appendEnv,
     appendUrl, appendMeta, appendVideoRef, baseMuted, appendMuted,
     appendItems = [], reduceMotion = false,
@@ -130,7 +130,7 @@ export function useExportFlow(settings) {
     setSaveError(null);
     clearExportErrors();
     try {
-      const savedRow = await api.saveDemoCtaExport(generation?.id, blob, name);
+      const savedRow = await api.saveDemoCtaExport(generation?.id, blob, name, owner);
       setSaved(savedRow);
       recordSignal("video_downloaded", "demo_cta_exported", {
         brand_profile_id: generation?.brand_profile_id || "",
@@ -140,7 +140,7 @@ export function useExportFlow(settings) {
       });
       onSaved?.(savedRow);
       clearExportErrors();
-      clearPendingSavesFor({ generationId: generation?.id || null, filename: name, blob });
+      clearPendingSavesFor({ owner, generationId: generation?.id || null, filename: name, blob });
       return savedRow;
     } catch (err) {
       recordExportError("save", err);
@@ -149,6 +149,7 @@ export function useExportFlow(settings) {
       // No server row exists for this export, so History would silently miss
       // it. File it in the pending-save outbox: History renders the repair.
       recordFailedSave({
+        owner,
         generationId: generation?.id || null,
         filename: name,
         size: blob?.size || 0,

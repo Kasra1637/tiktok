@@ -48,6 +48,12 @@ jest.mock("../components/ui/alert", () => {
   };
 });
 
+jest.mock("../lib/api", () => {
+  const actual = jest.requireActual("../lib/api");
+  return { ...actual, api: { ...actual.api, saveDemoCtaExport: jest.fn() } };
+});
+
+import { api } from "../lib/api";
 import {
   historyActionError,
   needsHistoryRepairRow,
@@ -61,7 +67,8 @@ import {
   shouldApplyDeepLinkPage,
   pageForRowIndex,
 } from "./historyRepair";
-import { PendingSaveCard } from "./PendingSaveCard";
+import { PendingSaveCard, PendingSaveRecovery } from "./PendingSaveCard";
+import { AccountOwner } from "../components/auth/AccountOwner";
 import {
   __resetPendingSavesForTests,
   listPendingSaves,
@@ -69,6 +76,7 @@ import {
 } from "../demoCta/saveOutbox";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const owner = "user_alex";
 
 beforeEach(() => {
   __resetPendingSavesForTests();
@@ -81,7 +89,7 @@ async function renderCard(entry, onResolved) {
   document.body.appendChild(container);
   const root = createRoot(container);
   await act(async () => {
-    root.render(<PendingSaveCard entry={entry} onResolved={onResolved} />);
+    root.render(<PendingSaveCard entry={entry} owner={owner} onResolved={onResolved} />);
   });
   const text = container.textContent;
   return { container, root, text };
@@ -232,8 +240,36 @@ describe("history draft links", () => {
 });
 
 describe("PendingSaveCard", () => {
+  test("a cloud storage failure leaves Download and retries the same MP4 without encoding again", async () => {
+    const bytes = new Blob(["the finished MP4"], { type: "video/mp4" });
+    const entry = recordFailedSave({
+      owner,
+      generationId: "gen-1",
+      filename: "demo-cta.mp4",
+      message: "Cloud storage didn't confirm it. Download it now, then try saving again.",
+      blob: bytes,
+    });
+    api.saveDemoCtaExport.mockResolvedValueOnce({ id: "durable" });
+    const onResolved = jest.fn();
+    const { container, root } = await renderCard(entry, onResolved);
+    try {
+      const download = container.querySelector(`[data-testid="pending-save-download-${entry.id}"]`);
+      expect(download.getAttribute("href")).toBe("blob:mock-card");
+      expect(download.getAttribute("download")).toBe(entry.filename);
+      expect(URL.createObjectURL).toHaveBeenCalledWith(bytes);
+      await act(async () => { container.querySelector(`[data-testid="pending-save-retry-${entry.id}"]`).click(); });
+      expect(api.saveDemoCtaExport).toHaveBeenCalledWith("gen-1", bytes, entry.filename, owner);
+      expect(onResolved).toHaveBeenCalledTimes(1);
+      expect(listPendingSaves(owner)).toEqual([]);
+    } finally {
+      await act(async () => { root.unmount(); });
+      container.remove();
+    }
+  });
+
   test("a same-tab failure offers Download and Retry save", async () => {
     const entry = recordFailedSave({
+      owner,
       generationId: "gen-1",
       filename: "demo-cta.mp4",
       message: "Too large to save in one request.",
@@ -252,7 +288,7 @@ describe("PendingSaveCard", () => {
   });
 
   test("a reloaded-tab failure sends the founder back to re-export", async () => {
-    const entry = recordFailedSave({ generationId: null, filename: "demo-cta.mp4", message: "Too large." });
+    const entry = recordFailedSave({ owner, generationId: null, filename: "demo-cta.mp4", message: "Too large." });
     const { container, root, text } = await renderCard(entry);
     expect(text).toContain("re-export it from Demo + CTA");
     expect(container.querySelector('[data-testid^="pending-save-reexport-"]')).not.toBeNull();
@@ -265,16 +301,45 @@ describe("PendingSaveCard", () => {
 
   test("dismissing drops the entry and resolves", async () => {
     const onResolved = jest.fn();
-    const entry = recordFailedSave({ filename: "demo-cta.mp4", blob: new Blob(["x"]) });
+    const entry = recordFailedSave({ owner, filename: "demo-cta.mp4", blob: new Blob(["x"]) });
     const { container, root } = await renderCard(entry, onResolved);
     await act(async () => {
       container.querySelector('[data-testid^="pending-save-dismiss-"]').click();
     });
-    expect(listPendingSaves()).toHaveLength(0);
+    expect(listPendingSaves(owner)).toHaveLength(0);
     expect(onResolved).toHaveBeenCalled();
     await act(async () => {
       root.unmount();
     });
     container.remove();
   });
+});
+
+test("History removes the previous account's recovery links when identity changes", async () => {
+  const first = recordFailedSave({ owner, filename: "first.mp4", blob: new Blob(["one"]) });
+  const second = recordFailedSave({ owner: "user_blair", filename: "second.mp4", blob: new Blob(["two"]) });
+  localStorage.setItem("hookforge.demo-cta-pending-saves", JSON.stringify([{ id: "legacy", filename: "legacy.mp4" }]));
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const show = async (value) => act(async () => {
+    root.render(<AccountOwner.Provider value={value}><PendingSaveRecovery /></AccountOwner.Provider>);
+  });
+  try {
+    await show(owner);
+    expect(container.querySelector(`[data-testid="pending-save-download-${first.id}"]`)).not.toBeNull();
+    await show(null);
+    expect(container.textContent).toBe("");
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:mock-card");
+    await show("user_blair");
+    expect(container.textContent).not.toMatch(/first\.mp4|legacy\.mp4/);
+    expect(container.querySelector(`[data-testid="pending-save-retry-${first.id}"]`)).toBeNull();
+    expect(container.querySelector(`[data-testid="pending-save-download-${second.id}"]`)).not.toBeNull();
+    await show(owner);
+    expect(container.textContent).toContain("first.mp4");
+    expect(container.textContent).not.toContain("second.mp4");
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
 });

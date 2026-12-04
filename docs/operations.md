@@ -119,6 +119,21 @@ exact browser origin in `CORS_ORIGINS`; an empty value means `*`, not deny-all.
 5. If no complete local copy or usable remote source remains, say that recovery
    is unavailable. Do not label a newly generated replacement as the old clip.
 
+Native **Demo + CTA** exports do not have a provider copy. A hosted save that
+does not receive a durable storage acknowledgment returns HTTP 503 without
+filing a History row. The editor retains **Download** and **Retry save** for
+that export; download the MP4 before closing or reloading its tab. Local
+development may still save exports to its local storage directory.
+
+### App Profile deletion could not confirm cloud cleanup
+
+If deletion returns HTTP 503, the profile and media inventory are still
+available for retry. Some cloud objects may already be gone. Restore the
+configured object-store connection, then retry the same profile deletion;
+already-absent objects are treated as removed. Do not drop the inventory to
+clear the error. Objects orphaned before this behavior was introduced require
+a separately authorized inventory reconciliation.
+
 ### Browser stops checking a pending job
 
 History bounds polling per row, names stops/errors and offers Check again.

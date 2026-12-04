@@ -13,7 +13,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 jest.mock("../lib/api", () => ({
   api: { saveDemoCtaExport: jest.fn() },
-  getErrorMessage: (err) => err?.message || "Something went wrong.",
+  getErrorMessage: jest.requireActual("../lib/errorMessage").errorMessageFor,
 }));
 
 jest.mock("../lib/feedback", () => ({
@@ -38,6 +38,7 @@ function stubRef(value = null) {
 function params(overrides = {}) {
   const noop = () => {};
   return {
+    owner: "user_alex",
     generation: { id: "gen-1", brand_profile_id: "b", studio_project_id: "s", template_id: "t" },
     onSaved: jest.fn(),
     videoUrl: null,
@@ -128,6 +129,32 @@ test("a retry wipes the prior failure so the banner cannot name it", async () =>
   await probe.unmount();
 });
 
+test("a cloud storage refusal retains the export bytes and never reports it saved", async () => {
+  const detail = "The export wasn't saved to History because cloud storage didn't confirm it. Download it now, then try saving again.";
+  const refusal = { response: { status: 503, data: { detail } } };
+  api.saveDemoCtaExport.mockRejectedValueOnce(refusal).mockResolvedValueOnce({ id: "durable" });
+  const setSaved = jest.fn();
+  const setSaveError = jest.fn();
+  const probe = await mountProbe(params({ setSaved, setSaveError }));
+  const bytes = new Blob(["encoded MP4"], { type: "video/mp4" });
+
+  try {
+    await act(async () => { await probe.hook().saveExport(bytes, "demo-cta.mp4"); });
+    expect(setSaved).not.toHaveBeenCalled();
+    expect(setSaveError).toHaveBeenLastCalledWith(detail);
+    const [pending] = listPendingSaves("user_alex");
+    expect(pending.message).toBe(detail);
+    expect(getPendingBlob(pending.id, "user_alex")).toBe(bytes);
+
+    await act(async () => { await probe.hook().saveExport(bytes, "demo-cta.mp4"); });
+    expect(api.saveDemoCtaExport).toHaveBeenLastCalledWith("gen-1", bytes, "demo-cta.mp4", "user_alex");
+    expect(setSaved).toHaveBeenCalledWith({ id: "durable" });
+    expect(listPendingSaves("user_alex")).toEqual([]);
+  } finally {
+    await probe.unmount();
+  }
+});
+
 test.each(["missing", "short", "undecodable"])("export gate rejects %s joined audio before offering download", async (failure) => {
   const track = { getCodec: async () => "aac", canDecode: async () => true, getSampleRate: async () => 48000, getNumberOfChannels: async () => 2, computeDuration: async () => failure === "short" ? 10 : 18 };
   const input = { getPrimaryAudioTrack: async () => failure === "missing" ? null : track, dispose: jest.fn() };
@@ -174,14 +201,14 @@ test("saving a new export preserves older unsaved bytes with the same filename a
   const probe = await mountProbe(params());
   try {
     await act(async () => { await probe.hook().saveExport(oldBlob, "demo-cta.mp4"); });
-    const pending = listPendingSaves()[0];
+    const pending = listPendingSaves("user_alex")[0];
     expect(pending).toBeDefined();
     await act(async () => { await probe.hook().saveExport(newBlob, "demo-cta.mp4"); });
-    expect(listPendingSaves().map((entry) => entry.id)).toEqual([pending.id]);
-    expect(getPendingBlob(pending.id)).toBe(oldBlob);
+    expect(listPendingSaves("user_alex").map((entry) => entry.id)).toEqual([pending.id]);
+    expect(getPendingBlob(pending.id, "user_alex")).toBe(oldBlob);
     await act(async () => { await probe.hook().saveExport(oldBlob, "demo-cta.mp4"); });
-    expect(listPendingSaves()).toEqual([]);
-    expect(getPendingBlob(pending.id)).toBeNull();
+    expect(listPendingSaves("user_alex")).toEqual([]);
+    expect(getPendingBlob(pending.id, "user_alex")).toBeNull();
   } finally {
     await probe.unmount();
   }

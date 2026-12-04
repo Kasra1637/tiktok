@@ -126,6 +126,134 @@ def _generation(api, profile, status="completed", **overrides):
 
 
 class TestDeleteAppProfile:
+    @pytest.fixture(autouse=True)
+    def isolate_angle_generation(self, monkeypatch):
+        from routers import brands
+
+        async def skip_angles(*_):
+            pass
+
+        monkeypatch.setattr(brands, "_auto_generate_content_angles", skip_angles)
+
+    @pytest.mark.parametrize("failure", [None, "false", "exception"])
+    def test_cloud_cleanup_is_owned_and_retryable(self, api, monkeypatch, tmp_path, failure):
+        from models import now_iso
+
+        profile = _profile(api, "Cloud cleanup")
+        profile_id = profile["id"]
+        render = _generation(api, profile)["id"]
+        export = str(uuid.uuid4())
+        _run(api._execute(
+            "INSERT INTO generations (id, brand_profile_id, user_id, status, segment_role)"
+            " VALUES (?, ?, ?, 'completed', 'demo_cta')", (export, profile_id, ANON)))
+        library = api._asset_dir(profile_id)
+        assets = {}
+        for kind, status, ext in [("character_reference", "active", "jpg"),
+                                  ("screen_recording", "archived", "mp4")]:
+            asset_id = str(uuid.uuid4())
+            assets[asset_id] = library / f"{asset_id}.{ext}"
+            assets[asset_id].write_bytes(b"local asset")
+            _run(api._execute(
+                "INSERT INTO assets (id, brand_profile_id, user_id, kind, file_path, status)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (asset_id, profile_id, ANON, kind, str(assets[asset_id]), status)))
+        unrelated = _generation(api, _profile(api, "Keep this app"))["id"]
+        foreign = str(uuid.uuid4())
+        _run(api._execute(
+            "INSERT INTO generations (id, brand_profile_id, user_id, status)"
+            " VALUES (?, ?, ?, 'completed')", (foreign, profile_id, OTHER_USER)))
+        monkeypatch.setattr(api.posters, "POSTERS_DIR", tmp_path)
+        local_files = list(assets.values())
+        for generation_id in (render, export):
+            local_files.extend([api.pipeline.VIDEOS_DIR / f"{generation_id}.mp4",
+                                api.posters.poster_path(generation_id)])
+            _run(api._execute(
+                "INSERT INTO video_assets (job_id, user_id, r2_url) VALUES (?, ?, ?)",
+                (generation_id, ANON, "https://storage.example/clip.mp4")))
+        for path in local_files:
+            path.write_bytes(b"local media")
+        _run(api._execute(
+            "INSERT INTO model_requests (id, operation, modality, model, brand_profile_id, user_id, created_at)"
+            " VALUES (?, 'generate', 'video', 'mock-model', ?, ?, ?)", (render, profile_id, ANON, now_iso())))
+
+        expected = {("asset", asset_id) for asset_id in assets} | {
+            (kind, generation_id) for kind in ("video", "poster") for generation_id in (render, export)
+        }
+        remaining = set(expected)
+        failed_object = ("poster", export)
+        attempts = []
+
+        def mock_delete(kind):
+            def remove(owner, object_id):
+                assert owner == ANON
+                assert (kind, object_id) in expected
+                attempts.append((kind, object_id))
+                if (kind, object_id) == failed_object and failure:
+                    if failure == "exception":
+                        raise OSError("mocked storage outage")
+                    return False
+                remaining.discard((kind, object_id))
+                return True
+            return remove
+
+        monkeypatch.setattr(api.storage_service, "is_configured", lambda: True)
+        for kind in ("asset", "video", "poster"):
+            monkeypatch.setattr(api.storage_service, f"delete_{kind}", mock_delete(kind))
+
+        with pytest.raises(HTTPException) as err:
+            _run(api.delete_app_profile(profile_id, user_id=OTHER_USER))
+        assert err.value.status_code == 404
+        assert attempts == []
+
+        if failure:
+            with pytest.raises(HTTPException) as err:
+                _run(api.delete_app_profile(profile_id, user_id=ANON))
+            assert err.value.status_code == 503
+            assert "try deleting this profile again" in err.value.detail
+            assert remaining == {failed_object}
+            assert _run(api.get_app_profile(profile_id, user_id=ANON))["id"] == profile_id
+            for table in ("assets", "generations"):
+                rows = _run(api._fetch_all(
+                    f"SELECT id FROM {table} WHERE brand_profile_id = ? AND user_id = ?", (profile_id, ANON)))
+                assert len(rows) == 2
+            assert all(path.exists() for path in local_files)
+            failure = None
+
+        result = _run(api.delete_app_profile(profile_id, user_id=ANON))
+        assert result["generations_removed"] == 2
+        assert set(attempts) == expected
+        assert remaining == set()
+        assert not any(path.exists() for path in local_files)
+        assert _run(api._fetch_all("SELECT job_id FROM video_assets WHERE job_id IN (?, ?)", (render, export))) == []
+        assert _run(api._fetch_one("SELECT id FROM model_requests WHERE id = ?", (render,)))
+        for generation_id, owner in [(unrelated, ANON), (foreign, OTHER_USER)]:
+            assert _run(api.get_generation(generation_id, owner))["id"] == generation_id
+
+    def test_new_media_during_cloud_cleanup_remains_in_the_inventory(self, api, monkeypatch):
+        profile_id = _profile(api, "Media added during deletion")["id"]
+        render_id = str(uuid.uuid4())
+        query = ("INSERT INTO generations (id, brand_profile_id, user_id, status)"
+                 " VALUES (?, ?, ?, 'completed')")
+        _run(api._execute(query, (render_id, profile_id, ANON)))
+        added_id = str(uuid.uuid4())
+        deleted = []
+
+        def delete_video(owner, generation_id):
+            if not deleted:
+                _run(api._execute(query, (added_id, profile_id, ANON)))
+            deleted.append((owner, generation_id))
+            return True
+
+        monkeypatch.setattr(api.storage_service, "is_configured", lambda: True)
+        monkeypatch.setattr(api.storage_service, "delete_video", delete_video)
+        monkeypatch.setattr(api.storage_service, "delete_poster", lambda *_: True)
+        with pytest.raises(HTTPException) as err:
+            _run(api.delete_app_profile(profile_id, user_id=ANON))
+        assert err.value.status_code == 409
+        assert _run(api.get_generation(added_id, ANON))["id"] == added_id
+        assert _run(api.delete_app_profile(profile_id, user_id=ANON))["generations_removed"] == 2
+        assert (ANON, added_id) in deleted
+
     def test_delete_cascades_and_removes_profile(self, api):
         profile = _profile(api, "Cascade Target")
         _generation(api, profile, status="completed")

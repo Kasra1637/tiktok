@@ -486,14 +486,18 @@ export const api = {
   // Past 8 MB the file goes up in 8 MB parts with a final complete call,
   // because no single request may trip the host's 32 MB ceiling. Small
   // exports keep the exact single-request path they always had.
-  saveDemoCtaExport: async (generationId, blob, filename = "demo-cta.mp4") => {
+  saveDemoCtaExport: async (generationId, blob, filename = "demo-cta.mp4", owner) => {
+    if (!owner) throw new Error("Sign in to the account that created this export before saving.");
+    // The verified server identity must still match the one that owns these
+    // bytes, even after a token refresh or between multipart requests.
+    const headers = { "X-Export-Owner": owner };
     const path = generationId
       ? `/generations/${generationId}/demo-cta-result`
       : "/demo-cta-result";
     if (blob.size <= DEMO_CTA_PART_BYTES) {
       const form = new FormData();
       form.append("file", blob, filename);
-      return client.post(path, form).then((r) => r.data);
+      return client.post(path, form, { headers }).then((r) => r.data);
     }
     const uploadId = newDemoCtaUploadId();
     const total = Math.ceil(blob.size / DEMO_CTA_PART_BYTES);
@@ -503,13 +507,13 @@ export const api = {
       part.append("index", String(index));
       part.append("total", String(total));
       part.append("chunk", blob.slice(start, start + DEMO_CTA_PART_BYTES, "video/mp4"), `part-${index}.bin`);
-      await client.post(`/demo-cta-uploads/${uploadId}/parts`, part, { timeout: DEMO_CTA_SAVE_TIMEOUT });
+      await client.post(`/demo-cta-uploads/${uploadId}/parts`, part, { headers, timeout: DEMO_CTA_SAVE_TIMEOUT });
     }
     return client
       .post(
         `/demo-cta-uploads/${uploadId}/complete`,
         { generation_id: generationId || null, filename, total },
-        { timeout: DEMO_CTA_SAVE_TIMEOUT }
+        { headers, timeout: DEMO_CTA_SAVE_TIMEOUT }
       )
       .then((r) => r.data);
   },

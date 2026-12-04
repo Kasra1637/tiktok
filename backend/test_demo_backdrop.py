@@ -509,16 +509,38 @@ def _mock_submit(api, monkeypatch):
     return calls
 
 
+def _backdrop_asset(api, profile_id, path, *, owner=ANON, kind="screen_recording", status="active"):
+    asset_id = str(uuid.uuid4())
+    _run(api._execute(
+        "INSERT INTO assets (id, brand_profile_id, user_id, kind, file_path, status) VALUES (?, ?, ?, ?, ?, ?)",
+        (asset_id, profile_id, owner, kind, str(path), status),
+    ))
+    return asset_id
+
+
 class TestSubmitBackdrop:
+    @pytest.fixture(autouse=True)
+    def _stub_text_calls(self, monkeypatch):
+        import ai_service
+        from routers import brands
+
+        async def skip_text(*args, **kwargs):
+            return None
+
+        monkeypatch.setattr(brands, "_auto_generate_content_angles", skip_text)
+        monkeypatch.setattr(ai_service, "assess_spoken_quality_with_model", skip_text)
+
+    @needs_ffmpeg
     def test_a_demo_submit_freezes_the_pick_and_prompts_magenta(
-            self, api, monkeypatch):
+            self, api, monkeypatch, tmp_path):
         from models import StudioGenerationRequest, UpdateStudioProjectRequest
         calls = _mock_submit(api, monkeypatch)
-        project, _ = _ready_project(api, "Backdrop Submit Demo")
+        project, profile = _ready_project(api, "Backdrop Submit Demo")
+        asset_id = _backdrop_asset(api, profile["id"], _make_clip(tmp_path / "demo.mov"))
         _run(api.update_studio_project(
             project["id"],
             UpdateStudioProjectRequest(
-                backdrop_mode="demo", backdrop_demo_asset_id="demo-asset-1",
+                backdrop_mode="demo", backdrop_demo_asset_id=asset_id,
                 backdrop_presenter_size="small",
                 backdrop_presenter_position="bottom_left",
                 backdrop_demo_fit="phone"),
@@ -532,7 +554,7 @@ class TestSubmitBackdrop:
             "SELECT * FROM generations WHERE studio_project_id = ?",
             (project["id"],)))
         assert row["backdrop_mode"] == "demo"
-        assert row["backdrop_demo_asset_id"] == "demo-asset-1"
+        assert row["backdrop_demo_asset_id"] == asset_id
         # The size/position/fit picks were removed (Dec 2 2026,
         # Kasra's reversal): the stored values above are accepted
         # and stored on the project, but the render freezes the
@@ -542,6 +564,85 @@ class TestSubmitBackdrop:
         assert row["backdrop_presenter_size"] == "medium"
         assert row["backdrop_presenter_position"] == "bottom_right"
         assert row["backdrop_demo_fit"] == "fill"
+
+    @pytest.mark.parametrize("failure", ["missing row", "missing file", "corrupt", "archived", "different app", "different owner", "image"])
+    def test_unavailable_demo_does_not_submit_to_provider(self, api, monkeypatch, tmp_path, failure):
+        from fastapi import HTTPException
+        from models import StudioGenerationRequest, UpdateStudioProjectRequest
+
+        calls = _mock_submit(api, monkeypatch)
+        monkeypatch.setattr(api.storage_service, "is_configured", lambda: False)
+        project, profile = _ready_project(api, "Unavailable demo")
+        path = tmp_path / "demo.mp4"
+        if failure != "missing file":
+            path.write_bytes(b"not a video")
+        asset_id = str(uuid.uuid4()) if failure == "missing row" else _backdrop_asset(
+            api, str(uuid.uuid4()) if failure == "different app" else profile["id"], path,
+            owner="someone-else" if failure == "different owner" else ANON,
+            kind="screenshot" if failure == "image" else "screen_recording",
+            status="archived" if failure == "archived" else "active",
+        )
+        _run(api.update_studio_project(project["id"], UpdateStudioProjectRequest(
+            backdrop_mode="demo", backdrop_demo_asset_id=asset_id), ANON))
+
+        with pytest.raises(HTTPException) as exc:
+            _run(api.submit_project_generation(project["id"], StudioGenerationRequest(), ANON))
+        assert exc.value.status_code == 409
+        assert "Pick another demo clip" in exc.value.detail
+        assert calls == []
+        assert not _run(api._fetch_one("SELECT id FROM generations WHERE studio_project_id = ?", (project["id"],)))
+
+    @needs_ffmpeg
+    def test_removal_between_probe_and_reservation_does_not_submit(self, api, monkeypatch, tmp_path):
+        from fastapi import HTTPException
+        from models import StudioGenerationRequest, UpdateStudioProjectRequest
+
+        calls = _mock_submit(api, monkeypatch)
+        monkeypatch.setattr(api.storage_service, "delete_asset", lambda *_: True)
+        project, profile = _ready_project(api, "Removed after preflight")
+        asset_id = _backdrop_asset(api, profile["id"], _make_clip(tmp_path / "demo.mp4"))
+        _run(api.update_studio_project(project["id"], UpdateStudioProjectRequest(
+            backdrop_mode="demo", backdrop_demo_asset_id=asset_id), ANON))
+        preflight = api._preflight_demo_backdrop
+
+        async def probe_then_delete(scope):
+            await preflight(scope)
+            await api.delete_asset(asset_id, ANON)
+
+        monkeypatch.setattr(api, "_preflight_demo_backdrop", probe_then_delete)
+        with pytest.raises(HTTPException) as exc:
+            _run(api.submit_project_generation(project["id"], StudioGenerationRequest(), ANON))
+        assert exc.value.status_code == 409
+        assert calls == []
+        assert not _run(api._fetch_one("SELECT id FROM generations WHERE studio_project_id = ?", (project["id"],)))
+
+    def test_backdrop_use_warns_and_live_render_blocks_deletion(self, api, monkeypatch, tmp_path):
+        from fastapi import HTTPException
+        from models import UpdateStudioProjectRequest
+
+        monkeypatch.setattr(api.storage_service, "delete_asset", lambda *_: True)
+        project, profile = _wizard_project(api, "Backing demo usage")
+        asset_id = _backdrop_asset(api, profile["id"], tmp_path / "demo.mp4")
+        _run(api.update_studio_project(project["id"], UpdateStudioProjectRequest(
+            backdrop_mode="demo", backdrop_demo_asset_id=asset_id), ANON))
+        uses = _run(api.get_asset_usage(asset_id, ANON))
+        assert uses["usage_count"] == 1
+        assert uses["used_in"][0]["studio_project_id"] == project["id"]
+        gen_id = str(uuid.uuid4())
+        _run(api._execute(
+            "INSERT INTO generations (id, brand_profile_id, user_id, status, backdrop_mode, backdrop_demo_asset_id)"
+            " VALUES (?, ?, ?, 'submitted', 'demo', ?)", (gen_id, profile["id"], ANON, asset_id)))
+        with pytest.raises(HTTPException) as exc:
+            _run(api.delete_asset(asset_id, ANON))
+        assert exc.value.status_code == 409
+        assert "Wait for the render to finish" in exc.value.detail
+        _run(api._execute("UPDATE generations SET status = 'completed' WHERE id = ?", (gen_id,)))
+        job = _run(api._enqueue_persist_job(gen_id, ANON))
+        with pytest.raises(HTTPException) as exc:
+            _run(api.delete_asset(asset_id, ANON))
+        assert exc.value.status_code == 409
+        _run(api._execute("UPDATE jobs SET status = 'completed' WHERE id = ?", (job,)))
+        assert _run(api.delete_asset(asset_id, ANON))["usage_count"] == 1
 
     def test_a_demo_submit_with_no_demo_refuses_before_spend(
             self, api, monkeypatch):

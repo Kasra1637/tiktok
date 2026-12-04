@@ -29,8 +29,7 @@ import { HistoryFeedback } from "../components/HistoryFeedback";
 import { VideoVerdict } from "../components/VideoVerdict";
 import { recordSignal } from "../lib/feedback";
 import { isWinnerRow } from "../lib/nextTake";
-import { listPendingSaves } from "../demoCta/saveOutbox";
-import { PendingSaveCard } from "./PendingSaveCard";
+import { PendingSaveRecovery } from "./PendingSaveCard";
 import {
   historyActionError,
   isAwaitingProvider,
@@ -1208,13 +1207,6 @@ export default function GenerationHistory() {
   // Failed exports that created no server row: the save path files them in
   // the outbox, and they render here as repair cards above the list — so a
   // 413 never reads as a silently missing clip.
-  const [pendingSaves, setPendingSaves] = useState(() => listPendingSaves());
-  const refreshPending = useCallback(() => setPendingSaves(listPendingSaves()), []);
-  useEffect(() => {
-    refreshPending();
-    window.addEventListener("hookforge:pending-saves-changed", refreshPending);
-    return () => window.removeEventListener("hookforge:pending-saves-changed", refreshPending);
-  }, [refreshPending]);
   // Bulk delete (Kasra's order, Nov 30 2026): select mode mirrors the
   // Assets page. The list stays clean until Select is tapped; in the
   // mode every card carries a checkbox, and one Delete selected
@@ -1648,20 +1640,7 @@ export default function GenerationHistory() {
         </Alert>
       )}
 
-      {!loading && pendingSaves.length > 0 ? (
-        <div className="space-y-4" data-testid="pending-saves">
-          {pendingSaves.map((entry) => (
-            <PendingSaveCard
-              key={entry.id}
-              entry={entry}
-              onResolved={() => {
-                refreshPending();
-                load();
-              }}
-            />
-          ))}
-        </div>
-      ) : null}
+      {!loading && <PendingSaveRecovery onResolved={load} />}
 
       {attention && (
         <Alert variant="warning" data-testid="history-attention">

@@ -979,7 +979,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   // useExportFlow (with failure history via useExportErrors); the editor
   // only calls the two actions and reads the outcome states it owns.
   const { saveExport, exportVideo, exportErrors, clearExportErrors } = useExportFlow({
-    generation, onSaved,
+    generation, onSaved, owner: draftOwner,
     videoUrl, videoMeta, device, preset, viewMode, appendMode, envBg, appendEnv,
     appendUrl, appendMeta, appendVideoRef, baseMuted, appendMuted,
     appendItems, reduceMotion,
@@ -3879,7 +3879,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                   </Button>
                 ) : (
                   <Button variant="secondary" size="sm" disabled={saving} busy={saving} onClick={() => result.blob && saveExport(result.blob, result.name)}>
-                    <RotateCcw className="h-3.5 w-3.5" /> {saving ? "Saving" : "Save to History"}
+                    <RotateCcw className="h-3.5 w-3.5" /> {saving ? "Saving" : saveError ? "Retry save" : "Save to History"}
                   </Button>
                 )}
               </div>

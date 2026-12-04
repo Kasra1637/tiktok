@@ -17042,6 +17042,78 @@ async function runHookCtaChecks() {
     );
   });
 
+  await check("HookSnap saves its settings before generating and stops on a failed save", async (ctx) => {
+    let row = hookRow({ id: "hook-cta-1", hook_line: HOOK, hook_shape: "question" });
+    const sequence = [];
+    let refuse = true;
+    await inHookCta(ctx, {
+      getAppProfiles: async () => ({ profiles: [PROFILE] }),
+      getAppProfile: async () => PROFILE,
+      createHookCtaProject: async () => row,
+      getGenerations: async () => ({ generations: [] }),
+      updateStudioProject: async (_id, patch) => {
+        sequence.push(`save:${patch.hook_shape}`);
+        if (refuse) throw new Error("Couldn't save this draft.");
+        row = { ...row, ...patch };
+        return row;
+      },
+      generateHookLine: async () => {
+        sequence.push(`generate:${row.hook_shape}`);
+        return row;
+      },
+    }, "", async () => {
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-picks-shape-statement"]'));
+      const generate = () => ctx.container.querySelector('[data-testid="hook-generate-new"]');
+      await clickEl(ctx, generate());
+      if (sequence.join(",") !== "save:statement") throw new Error(`generation escaped a failed save: ${sequence}`);
+      const notice = ctx.container.querySelector('[data-testid="hook-generate-error"]');
+      if (!notice?.textContent.includes("Couldn't save this draft.")) throw new Error("the failed save was not shown beside Generate");
+      refuse = false;
+      await clickEl(ctx, generate());
+      if (sequence.join(",") !== "save:statement,save:statement,generate:statement") {
+        throw new Error(`the retry did not save the current pick before generating: ${sequence}`);
+      }
+    });
+  });
+
+  await check("HookSnap saves its settings in order when Generate joins an autosave", async (ctx) => {
+    let row = hookRow({ id: "hook-cta-1", hook_line: HOOK, hook_shape: "question" });
+    const sequence = [];
+    let finishFirstSave;
+    const firstSave = new Promise((resolve) => { finishFirstSave = resolve; });
+    await inHookCta(ctx, {
+      getAppProfiles: async () => ({ profiles: [PROFILE] }),
+      getAppProfile: async () => PROFILE,
+      createHookCtaProject: async () => row,
+      getGenerations: async () => ({ generations: [] }),
+      updateStudioProject: async (_id, patch) => {
+        sequence.push(`save:${patch.hook_shape}`);
+        if (sequence.length === 1) await firstSave;
+        row = { ...row, ...patch };
+        return row;
+      },
+      generateHookLine: async () => {
+        sequence.push(`generate:${row.hook_shape}`);
+        return row;
+      },
+    }, "", async () => {
+      const click = (name) => clickEl(ctx, ctx.container.querySelector(`[data-testid="${name}"]`));
+      try {
+        await click("hook-picks-shape-statement");
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1200)); });
+        if (sequence.join(",") !== "save:statement") throw new Error(`autosave never started: ${sequence}`);
+        await click("hook-generate-new");
+        await click("hook-picks-shape-question");
+        if (sequence.join(",") !== "save:statement") throw new Error(`another request raced the autosave: ${sequence}`);
+      } finally {
+        await act(async () => finishFirstSave());
+      }
+      if (sequence.join(",") !== "save:statement,save:question,generate:question") {
+        throw new Error(`generation did not use the last acknowledged pick: ${sequence}`);
+      }
+    });
+  });
+
   await check("a fresh hook from the current picks replaces the line on file (ADR 0265)", async (ctx) => {
     // Kasra's order (Nov 22 2026): after a hook exists, changing
     // the Focus pick left no way to write a brand-new hook from the
@@ -22451,6 +22523,33 @@ async function runDeleteDialogChecks() {
     );
   });
 
+  await check("profile cloud deletion can be retried from the same dialog", async (ctx) => {
+    let attempts = 0;
+    await withApi(stubProfileApi({
+      deleteAppProfile: async () => {
+        if (++attempts === 1) {
+          const err = new Error("delete failed");
+          err.response = { status: 503, data: { detail: "Some files may already be gone. Wait a moment, then try deleting this profile again." } };
+          throw err;
+        }
+        return { deleted: true };
+      },
+    }), async () => {
+      global.__SMOKE_NAVIGATIONS = [];
+      await mountProfileDetail()(ctx);
+      const dialog = await openDialog(ctx);
+      await typeInto(ctx, dialog.querySelector('[data-testid="delete-confirm-input"]'), PROFILE.brand_name);
+      await clickEl(ctx, confirmBtn(dialog));
+      const error = dialog.querySelector('[data-testid="delete-profile-error"]');
+      if (!error?.textContent.includes("Some files may already be gone") || confirmBtn(dialog).disabled) {
+        throw new Error("the partial deletion notice or the retry is missing");
+      }
+      if (global.__SMOKE_NAVIGATIONS.includes("/brand")) throw new Error("a partial deletion navigated away");
+      await clickEl(ctx, confirmBtn(dialog));
+      if (attempts !== 2 || !global.__SMOKE_NAVIGATIONS.includes("/brand")) throw new Error("the retry did not finish deletion");
+    });
+  });
+
   await check("an unnamed profile still has to be confirmed", async (ctx) => {
     // brand_name is optional on a researched draft. Without the "Untitled app"
     // fallback the required string is "", which the empty input matches, so the
@@ -22477,13 +22576,15 @@ async function runDeleteDialogChecks() {
   // One check per count rather than a loop inside one check: re-rendering the same
   // root with the same component does not remount it, so a looped check would
   // carry the previous case's state into the next and read a stale dialog.
+  const uploaded = "all uploads (photos, screenshots and recordings)";
+  const finished = "all finished videos and exports in History";
   const copyCases = [
-    { drafts: 0, angles: 0, want: "every uploaded photo" },
-    { drafts: 1, angles: 0, want: "1 video draft and every uploaded photo" },
+    { drafts: 0, angles: 0, want: `${uploaded} and ${finished}` },
+    { drafts: 1, angles: 0, want: `1 video draft, ${uploaded} and ${finished}` },
     {
       drafts: 3,
       angles: 2,
-      want: "3 video drafts, 2 content angles and every uploaded photo",
+      want: `3 video drafts, 2 content angles, ${uploaded} and ${finished}`,
     },
   ];
 
@@ -22505,8 +22606,6 @@ async function runDeleteDialogChecks() {
             getContentAngles: async () => ({
               angles: Array.from({ length: c.angles }, (_, i) => ({ id: `a${i}` })),
             }),
-            // No recorded-videos count anymore: manual result logging is gone,
-            // so the warning names drafts, angles and photos only.
           }),
           async () => {
             await mountProfileDetail()(ctx);
@@ -35786,5 +35885,3 @@ main()
     console.log(`         ${err && err.stack ? err.stack : String(err)}`);
     process.exit(1);
   });
-
-

@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 import aiosqlite  # re-exported for tests that monkeypatch aiosqlite.connect
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, APIRouter, BackgroundTasks, HTTPException, UploadFile, File, Form, Depends, Request
+from fastapi import FastAPI, APIRouter, BackgroundTasks, HTTPException, UploadFile, File, Form, Depends, Header, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, Response, StreamingResponse, RedirectResponse
 from PIL import Image
@@ -1443,6 +1443,37 @@ def resolve_voice_mode(pick, angle=None, profile=None) -> str:
     return "talking"
 
 
+_ACTIVE_DEMO_BACKDROP_SQL = """SELECT * FROM assets
+    WHERE id = ? AND brand_profile_id = ? AND user_id = ?
+      AND kind = 'screen_recording' AND status = 'active'"""
+_DEMO_BACKDROP_UNAVAILABLE = (
+    "The selected demo clip isn't available or can't be read. "
+    "Pick another demo clip in Visual & audio direction before generating."
+)
+
+
+async def _preflight_demo_backdrop(scope: tuple) -> None:
+    asset = await _fetch_one(_ACTIVE_DEMO_BACKDROP_SQL, scope)
+    if asset:
+        try:
+            path = await _ensure_asset_file(asset)
+            if path:
+                # Decode one frame rather than trusting the extension or the
+                # container header. Uppercase V excludes attached cover images.
+                async with _FFMPEG_SLOT:
+                    code, frames, _stderr = await pipeline.run_cmd([
+                        "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-threads", "1",
+                        "-protocol_whitelist", "file", "-format_whitelist", "mov,matroska,webm",
+                        "-i", str(path), "-map", "0:V:0", "-frames:v", "1",
+                        "-threads", "1", "-f", "framehash", "-",
+                    ], timeout=12)
+                if code == 0 and any(line.strip() and not line.startswith("#") for line in frames.splitlines()):
+                    return
+        except (OSError, RuntimeError):
+            logger.warning("Could not check demo backdrop %s", asset["id"], exc_info=True)
+    raise HTTPException(status_code=409, detail=_DEMO_BACKDROP_UNAVAILABLE)
+
+
 async def _submit_generation(
     project: dict,
     profile: dict,
@@ -1556,10 +1587,8 @@ async def _submit_generation(
     # changes unless the demo pick stands. HookSnap never carries
     # the demo backdrop (Kasra's order: Create only), so a hook_cta
     # row resolves to the place whatever it has stored. A demo
-    # pick with no demo clip refuses HERE, before anything bills —
-    # the client blocks the same state with the same words, and
-    # this is the backstop for a caller that forgot the pick (a
-    # retry, an older client). The size, position and fit picks
+    # pick without a readable clip is refused before spending.
+    # The size, position and fit picks
     # were removed later the same day (Kasra's reversal: the
     # founder cannot preview what a pick would look like), so the
     # three freeze as the built-in defaults the composite also
@@ -1574,11 +1603,8 @@ async def _submit_generation(
     backdrop_presenter_size = BACKDROP_DEFAULT_SIZE
     backdrop_presenter_position = BACKDROP_DEFAULT_POSITION
     backdrop_demo_fit = BACKDROP_DEFAULT_FIT
-    if backdrop_mode == "demo" and not backdrop_demo_asset_id:
-        raise HTTPException(
-            status_code=409,
-            detail="Pick the demo clip that plays behind her first.",
-        )
+    backdrop_scope = ((backdrop_demo_asset_id, project.get("brand_profile_id"), user_id)
+                      if backdrop_mode == "demo" else None)
     # No model guard stands here (ADR 0225): every model left on the list
     # pins the photo as its first frame, and a fixed submit renders on
     # them — the fixed prompt opens on the presenter already framed by a
@@ -1936,6 +1962,11 @@ async def _submit_generation(
             existing["idempotent_replay"] = True
             return existing
 
+    if backdrop_scope:
+        if not backdrop_demo_asset_id:
+            raise HTTPException(status_code=409, detail="Pick the demo clip that plays behind her first.")
+        await _preflight_demo_backdrop(backdrop_scope)
+
     # The craft score of the words this render will speak, frozen onto the
     # row (ADR 0117). Scored here, over the repaired plan words, with the
     # same inputs the Review read uses, so the stored report is the score the
@@ -1959,16 +1990,14 @@ async def _submit_generation(
             cover_text=project.get("cover_text") or "",
         )
 
-    try:
-        await _execute(
-            """INSERT INTO generations
+    insert_generation = """INSERT INTO generations
            (id, studio_project_id, brand_profile_id, template_id, template_version,
             script_version, model, model_id, requested_duration, duration, status,
             segment_role, segment_index, strategy_version, continuity, trim_to_seconds,
             attempt, prompt_used, adjustments, retryable, approved,
             requested_at, created_at, updated_at, user_id, idempotency_key, camera_setup, location, wardrobe, final_beat, quality_report, voice_mode, backdrop_mode, backdrop_demo_asset_id, backdrop_presenter_size, backdrop_presenter_position, backdrop_demo_fit)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (generation_id, project["id"], project.get("brand_profile_id"),
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"""
+    generation_values = (generation_id, project["id"], project.get("brand_profile_id"),
          project.get("template_id"), project.get("template_version"),
          project.get("script_version"), model_key, cap["id"],
          requested, seconds, segment_role, int(segment_index or 0), strategy_version,
@@ -1982,8 +2011,20 @@ async def _submit_generation(
          resolved_voice_mode,
          backdrop_mode, backdrop_demo_asset_id or None,
          backdrop_presenter_size, backdrop_presenter_position,
-         backdrop_demo_fit),
-        )
+         backdrop_demo_fit)
+    try:
+        if backdrop_scope:
+            # Pair this write with the library DELETE guard. If the clip was
+            # removed while we prepared the render, no reservation or provider
+            # job is created. Once reserved, the library cannot delete it.
+            async with get_db() as conn:
+                await conn.execute("BEGIN IMMEDIATE")
+                if not await (await conn.execute(_ACTIVE_DEMO_BACKDROP_SQL, backdrop_scope)).fetchone():
+                    raise HTTPException(status_code=409, detail=_DEMO_BACKDROP_UNAVAILABLE)
+                await conn.execute(insert_generation, generation_values)
+                await conn.commit()
+        else:
+            await _execute(insert_generation, generation_values)
     except Exception as exc:
         # The unique index refused this row, which means a concurrent request
         # with the same key won the race between our SELECT and this INSERT.
@@ -2259,9 +2300,23 @@ async def _store_demo_cta_result(
     r2_url = ""
     if storage_service.is_configured():
         try:
-            r2_url = storage_service.upload_video(user_id, result_id, target) or ""
-        except Exception as exc:  # storage must not lose the exported clip
-            logger.warning("Could not upload the native Demo + CTA export to R2: %s", exc)
+            r2_url = await asyncio.to_thread(
+                storage_service.upload_video, user_id, result_id, target) or ""
+        except Exception:
+            logger.exception("Could not upload Demo + CTA export %s to R2", result_id)
+    if not r2_url and hosted_environment():
+        # A native export has no provider copy to recover. The browser still
+        # holds it for download or retry; do not file an ephemeral copy as saved.
+        try:
+            target.unlink(missing_ok=True)
+        except OSError:
+            logger.warning("Could not remove failed export cache %s", result_id, exc_info=True)
+        logger.warning("Demo + CTA export %s was not confirmed in cloud storage", result_id)
+        raise HTTPException(
+            status_code=503,
+            detail="The export wasn't saved to History because cloud storage didn't confirm it. "
+                   "Download it now, then try saving again.",
+        )
 
     await _execute(
         """INSERT INTO generations
@@ -2330,13 +2385,24 @@ async def _store_demo_cta_result(
     }
 
 
+async def _demo_cta_export_user(
+    user_id: str = Depends(get_current_user_id),
+    export_owner: str | None = Header(None, alias="X-Export-Owner"),
+) -> str:
+    # The header is a consistency check, never an authentication source.
+    # Older clients omit it; the account-scoped editor always sends it.
+    if export_owner is not None and export_owner != user_id:
+        raise HTTPException(status_code=409, detail="Sign in to the account that created this export before saving.")
+    return user_id
+
+
 @api_router.post("/generations/{generation_id}/demo-cta-result", status_code=201)
 @api_router.post("/demo-cta-result", status_code=201)
 @observability.track_demo_cta_export
 async def save_demo_cta_export(
     file: UploadFile = File(...),
     generation_id: str | None = None,
-    user_id: str = Depends(get_current_user_id),
+    user_id: str = Depends(_demo_cta_export_user),
     background_tasks: BackgroundTasks = None,
 ):
     """
@@ -2388,7 +2454,7 @@ async def save_demo_cta_part(
     index: int = Form(...),
     total: int = Form(...),
     chunk: UploadFile = File(...),
-    user_id: str = Depends(get_current_user_id),
+    user_id: str = Depends(_demo_cta_export_user),
 ):
     """
     Stage one part of a chunked export save.
@@ -2453,7 +2519,7 @@ async def save_demo_cta_part(
 async def complete_demo_cta_upload(
     upload_id: str,
     payload: DemoCtaUploadCompleteRequest,
-    user_id: str = Depends(get_current_user_id),
+    user_id: str = Depends(_demo_cta_export_user),
     background_tasks: BackgroundTasks = None,
 ):
     """
@@ -4406,4 +4472,3 @@ if FRONTEND_BUILD_DIR.exists():
         if file_path.exists() and file_path.is_file():
             return FileResponse(str(file_path))
         return _spa_response()
-

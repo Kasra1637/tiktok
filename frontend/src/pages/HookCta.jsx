@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
@@ -105,7 +105,8 @@ function hookCtaDraftReducer(state, action) {
       const edits = { ...state.edits, [action.field]: action.value };
       if (
         action.omitDefault &&
-        action.value === (state.project?.[action.field] || action.fallback || "")
+        action.value === (state.project?.[action.field] || action.fallback || "") &&
+        !Object.prototype.hasOwnProperty.call(action.saving || {}, action.field)
       ) {
         delete edits[action.field];
       }
@@ -229,7 +230,30 @@ export default function HookCta() {
   const [draftsFor, setDraftsFor] = useState("");
   const [saveStatus, setSaveStatus] = useState("");
   const [autosaving, setAutosaving] = useState(false);
-  const [draft, dispatch] = useReducer(hookCtaDraftReducer, undefined, () => createHookCtaDraft());
+  const [hookBusy, setHookBusy] = useState(false);
+  const [hookError, setHookError] = useState(null);
+  const [draft, setDraft] = useState(() => createHookCtaDraft());
+  const draftRef = useRef(draft);
+  const scopeRef = useRef(0);
+  const saveFlight = useRef(null);
+  const hookFlight = useRef(null);
+  const failedEdits = useRef(null);
+  const dispatch = useCallback((action) => {
+    if (action.type === "profile-selected" || action.type === "draft-opened") {
+      scopeRef.current += 1;
+      setHookError(null);
+      setSaveStatus("");
+    }
+    const pending = saveFlight.current;
+    if (action.type === "edit-field" && pending?.scope === scopeRef.current) {
+      action = { ...action, saving: pending.edits };
+    }
+    // Async saves and the Generate click must see the same draft immediately,
+    // even before React commits the render which follows an acknowledgment.
+    draftRef.current = hookCtaDraftReducer(draftRef.current, action);
+    setDraft(draftRef.current);
+  }, []);
+  useEffect(() => () => { scopeRef.current += 1; }, []);
   const { profileId, project, edits, picks } = draft;
 
   const adoptOpenedDraft = useCallback((opened) => {
@@ -244,7 +268,7 @@ export default function HookCta() {
     dispatch({ type: "draft-opened", project: opened });
     signalSaved();
     return true;
-  }, []);
+  }, [dispatch]);
 
   const loadPage = useCallback(async () => {
     setLoadState("loading");
@@ -274,7 +298,7 @@ export default function HookCta() {
       setLoadError(getErrorMessage(err));
       setLoadState("failed");
     }
-  }, [requestedProjectId, adoptOpenedDraft]);
+  }, [requestedProjectId, adoptOpenedDraft, dispatch]);
 
   useEffect(() => {
     loadPage();
@@ -378,48 +402,65 @@ export default function HookCta() {
       // than sit on a key whose draft it never adopted.
       if (creatingKeyRef.current === key) creatingKeyRef.current = "";
     };
-  }, [profileId, project, draftsSettled, draftsFor, drafts]);
+  }, [profileId, project, draftsSettled, draftsFor, drafts, dispatch]);
 
   // Autosave: save ~1s after the last pick change, through the same
   // validated PATCH every draft edit rides. Silent saves never block
   // the pickers — the chrome's green check signals each
   // completed save instead, and a failure names itself beside
   // the app picker.
-  const savePicks = useCallback(async () => {
-    if (!project) return;
-    const savedEdits = { ...edits };
-    if (!Object.keys(savedEdits).length) return;
+  const savePicks = useCallback((scope, current) => {
+    const active = saveFlight.current;
+    if (active?.scope === scope) return active.promise;
+    const flight = { scope, edits: current.edits };
+    saveFlight.current = flight;
     setAutosaving(true);
-    try {
-      const updated = await api.updateStudioProject(project.id, savedEdits);
-      dispatch({ type: "picks-saved", project: updated, savedEdits });
-      setSaveStatus("");
-      signalSaved();
-    } catch (err) {
-      setSaveStatus(`Could not autosave: ${getErrorMessage(err)}`);
-    } finally {
-      setAutosaving(false);
-    }
-  }, [project, edits]);
-
-  const savePicksRef = useRef(null);
-  savePicksRef.current = savePicks;
+    const write = async () => {
+      try {
+        const updated = await api.updateStudioProject(current.project.id, flight.edits);
+        // Only the draft session that started this write may adopt its answer.
+        if (scopeRef.current === scope) {
+          dispatch({ type: "picks-saved", project: updated, savedEdits: flight.edits });
+          failedEdits.current = null;
+          setSaveStatus("");
+          signalSaved();
+        }
+      } catch (err) {
+        if (scopeRef.current === scope) {
+          failedEdits.current = flight.edits;
+          setSaveStatus(`Could not autosave: ${getErrorMessage(err)}`);
+        }
+        throw err;
+      }
+    };
+    // One write at a time, including across a draft switch: the new draft's
+    // settings wait for the previous draft's write to settle.
+    flight.promise = (active ? active.promise.catch(() => {}) : Promise.resolve())
+      .then(write)
+      .finally(() => {
+        if (saveFlight.current === flight) {
+          saveFlight.current = null;
+          setAutosaving(false);
+        }
+      });
+    return flight.promise;
+  }, [dispatch]);
   // The moment refresh below moves its pick through changePick,
   // which is defined further down the page; it calls through
-  // this ref, the savePicksRef pattern above.
+  // this ref.
   const changePickRef = useRef(null);
   const hasEdits = Object.keys(edits).length > 0;
-  const editsSignature = JSON.stringify(edits);
   const autosaveProjectId = project?.id || "";
   useEffect(() => {
-    if (!hasEdits || !autosaveProjectId || autosaving) return undefined;
-    setSaveStatus("");
+    if (!hasEdits || !autosaveProjectId || autosaving || hookBusy || failedEdits.current === edits) return undefined;
+    const scope = scopeRef.current;
     const timer = setTimeout(() => {
-      savePicksRef.current?.();
+      const current = draftRef.current;
+      if (scopeRef.current !== scope || hookFlight.current || current.edits !== edits) return;
+      savePicks(scope, current).catch(() => {}); // The autosave warning is set at the write.
     }, 1000);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editsSignature, autosaveProjectId, hasEdits]);
+  }, [autosaveProjectId, autosaving, edits, hasEdits, hookBusy, savePicks]);
 
   const selectProfile = (id) => {
     if (!id || id === profileId) return;
@@ -453,7 +494,7 @@ export default function HookCta() {
   const editField = useCallback(
     (field, value, options = {}) =>
       dispatch({ type: "edit-field", field, value, ...options }),
-    []
+    [dispatch]
   );
 
   // The page's copy of the newest generation for the open draft —
@@ -616,7 +657,7 @@ export default function HookCta() {
   // never engages — the location list is the full handheld set, a
   // stored "fixed" value on an older draft changes nothing here,
   // and the submit forces handheld again on the server side.
-  const dispatchDraft = useCallback((action) => dispatch(action), []);
+  const dispatchDraft = dispatch;
   // The Location pick's resolved place, for the Wardrobe
   // refresh's grounding (Nov 30 2026): wardrobe reads the
   // location the render will show — the derived place under
@@ -696,36 +737,62 @@ export default function HookCta() {
 
   const refreshProject = useCallback(async () => {
     if (!project?.id) return;
+    const scope = scopeRef.current;
     try {
       const fresh = await api.getStudioProject(project.id);
-      dispatch({ type: "project-received", project: fresh });
+      if (scopeRef.current === scope && draftRef.current.project?.id === project.id) {
+        dispatch({ type: "project-received", project: fresh });
+      }
     } catch {
       /* the photo control narrates its own failures; a stale row is
          better than a failed page */
     }
-  }, [project?.id]);
+  }, [dispatch, project?.id]);
 
   // The hook, on its click only (ADR 0122): pending edits are
   // flushed first so the hook is written from the saved direction
   // and length, then the returned row is adopted whole — it carries
   // the line and the strategy the render reads.
-  const [hookBusy, setHookBusy] = useState(false);
-  const [hookError, setHookError] = useState(null);
   const generateHook = async () => {
-    if (!project || hookBusy) return;
+    if (!project || draftRef.current.project?.id !== project.id || hookFlight.current) return;
+    const id = project.id;
+    const scope = scopeRef.current;
+    // The draft session, not the row's id: only opening another draft or app
+    // abandons this generation.
+    const stillOpen = () => scopeRef.current === scope;
+    hookFlight.current = true;
     setHookBusy(true);
     setHookError(null);
+    let savingSettings = true;
     try {
-      await savePicksRef.current?.();
-      const hooked = await api.generateHookLine(project.id, {
-        frame_seconds: Number(editValue("duration_seconds", 0)) || undefined,
+      // Join any active autosave, then drain edits made while it was in flight.
+      // Never let a model request race a draft PATCH or use a click-time snapshot.
+      while (stillOpen()) {
+        const pending = saveFlight.current;
+        if (pending) {
+          if (pending.scope === scope) await pending.promise;
+          else await pending.promise.catch(() => {});
+        } else if (Object.keys(draftRef.current.edits).length) {
+          await savePicks(scope, draftRef.current);
+        } else break;
+      }
+      if (!stillOpen()) return;
+      savingSettings = false;
+      const saved = draftRef.current.project;
+      const hooked = await api.generateHookLine(id, {
+        frame_seconds: Number(saved.duration_seconds) || undefined,
       });
+      if (!stillOpen()) return;
       dispatch({ type: "project-received", project: hooked });
-      setPicksStale(false);
+      setPicksStale(Object.keys(draftRef.current.edits).length > 0);
       signalSaved();
     } catch (err) {
-      setHookError(getErrorMessage(err));
+      if (stillOpen()) {
+        const message = getErrorMessage(err);
+        setHookError(savingSettings ? `Couldn't save your settings. Try generating again. ${message}` : message);
+      }
     } finally {
+      hookFlight.current = null;
       setHookBusy(false);
     }
   };

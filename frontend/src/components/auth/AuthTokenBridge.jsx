@@ -3,6 +3,7 @@ import { useAuth } from "@clerk/clerk-react";
 import { setAuthTokenProvider } from "../../lib/api";
 import { forgetCurrentAppId } from "../../lib/currentApp";
 import { forgetDraft } from "../../lib/recentDraft";
+import { AccountOwner } from "./AccountOwner";
 
 /**
  * Registers Clerk's session token source with the API client, and scopes
@@ -38,7 +39,8 @@ export function AuthTokenBridge({ children }) {
     }
   }, [isSignedIn]);
 
-  return <div key={userId ?? "signed-out"}>{children}</div>;
+  const owner = isSignedIn ? userId || null : null;
+  return <AccountOwner.Provider value={owner}><div key={owner ?? "signed-out"}>{children}</div></AccountOwner.Provider>;
 }
 
 export default AuthTokenBridge;

@@ -8,16 +8,12 @@ import PageFrame from "../components/PageFrame";
 import { Skeleton } from "../components/ui/skeleton";
 import { api, getErrorMessage, durableMediaUrl } from "../lib/api";
 import { DemoCtaEditor } from "../demoCta/DemoCtaEditor";
-import { useUser } from "@clerk/clerk-react";
-import { isClerkConfigured } from "../lib/clerk";
+import { useAccountOwner } from "../components/auth/AccountOwner";
 
-function AccountEditor(props) {
-  const { user, isLoaded } = useUser();
-  if (!isLoaded || !user) return <Skeleton className="h-96 w-full" aria-label="Loading draft owner" />;
-  return <div className="page-content-enter"><DemoCtaEditor key={`${user.id}:${props.generation?.id || "standalone"}`} {...props} draftOwner={user.id} /></div>;
-}
 function ScopedEditor(props) {
-  return isClerkConfigured ? <AccountEditor {...props} /> : <div className="page-content-enter"><DemoCtaEditor {...props} /></div>;
+  const owner = useAccountOwner();
+  if (!owner) return <Skeleton className="h-96 w-full" aria-label="Loading draft owner" />;
+  return <div className="page-content-enter"><DemoCtaEditor key={`${owner}:${props.generation?.id || "standalone"}`} {...props} draftOwner={owner} /></div>;
 }
 
 /**

@@ -977,8 +977,9 @@ One render path, single-pass video generation via OpenRouter.
   and the library picker carry no select mode. Backend:
   POST /assets/bulk-delete loops single delete's own helper
   (`_delete_one_asset`, factored out of the DELETE endpoint
-  unchanged), so ownership, the in-use rule (use never blocks;
-  the per-item answer carries the usage count) and file
+  unchanged at that time), so ownership, the in-use rule (draft use
+  warns; ADR 0385 blocks deletion of a running render's backdrop)
+  and file
   cleanup (row, local file, R2 object) match item for item;
   one bad id fails that item alone with single delete's
   reason, and an empty selection is refused whole.
@@ -1438,7 +1439,9 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   position and fit (`overlays.composite_over_demo`).
   Picks ride migration step 18 (project columns +
   generations freeze at submit, closed sets in the
-  studio PATCH); wardrobe steering drops the
+  studio PATCH); before spending, ADR 0385 verifies that the chosen
+  recording decodes and protects it from library deletion while the
+  render is active. Wardrobe steering drops the
   pink/magenta family while the demo stands. A failed
   composite or cutout gate refuses delivery like the
   blur gate — the uncut magenta clip is never a
