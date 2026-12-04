@@ -22,6 +22,8 @@ import asyncio
 import json
 import logging
 import re
+import shutil
+import time
 import uuid
 from pathlib import Path
 
@@ -33,7 +35,13 @@ import pipeline
 import storage_service
 import template_library
 from auth import get_current_user_id
-from models import AttachAssetRequest, BulkDeleteAssetsRequest, UpdateAssetRequest, now_iso
+from models import (
+    AssetUploadCompleteRequest,
+    AttachAssetRequest,
+    BulkDeleteAssetsRequest,
+    UpdateAssetRequest,
+    now_iso,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +63,12 @@ def _cfg(name):
 
 
 ASSET_MAX_BYTES = 200 * 1024 * 1024  # 200 MB ceiling
+# A file past 8 MB goes up in parts (ADR 0389): the host answers any single
+# HTTP/1 request over 32 MiB with a 413 before this app runs, so a long screen
+# recording can never arrive in one request. 25 parts of 8 MB reach the ceiling.
+ASSET_PART_MAX_BYTES = 8 * 1024 * 1024
+ASSET_MAX_PARTS = ASSET_MAX_BYTES // ASSET_PART_MAX_BYTES
+ASSET_PART_TTL_SECONDS = 24 * 3600  # abandoned part dirs are swept after a day
 # Each accepted kind's media family (ADR 0274): the presenter photo and a
 # Demo + CTA image are stills; a Demo + CTA clip is a video. The extension
 # allow-list is per family, so a file can never be stored under a kind its
@@ -271,37 +285,15 @@ async def get_asset_usage(asset_id: str, user_id: str = Depends(get_current_user
     }
 
 
-@router.post("/app-profiles/{profile_id}/assets", status_code=201)
-async def upload_asset(
-    profile_id: str,
-    kind: str = Form(...),
-    file: UploadFile = File(...),
-    label: str = Form(""),
-    notes: str = Form(""),
-    rights_confirmed: bool = Form(False),
-    user_id: str = Depends(get_current_user_id),
-):
-    """
-    Upload one file into one App Profile's library.
-
-    Three kinds are accepted (ADR 0274): the character reference — the
-    founder's photograph, still the only asset a project can attach — plus
-    the two Demo + CTA kinds, screen_recording for a video clip and
-    screenshot for an image, so everything a founder adds there is held
-    here too. Logos, audio, and every other retired kind stay refused.
-
-    The file extension must match the kind's media family. That check
-    exists because a video file declared as a photograph would make the
-    identity pass feed the wrong input and produce a silently broken
-    submission — and a still declared as a clip would do the same to the
-    library's video group.
-    """
+async def _require_asset_profile(profile_id: str, user_id: str) -> None:
     profile = await _cfg("_fetch_one")(
         "SELECT id FROM brand_profiles WHERE id = ? AND user_id = ?", (profile_id, user_id)
     )
     if not profile:
         raise HTTPException(status_code=404, detail="App Profile not found")
 
+
+async def _asset_kind_or_reject(kind: str, profile_id: str, user_id: str, filename: str) -> str:
     asset_kind = template_library.normalize_asset_kind(kind)
     if not asset_kind:
         await _cfg("_record_asset_event")(
@@ -309,7 +301,7 @@ async def upload_asset(
             f"That kind of asset cannot be uploaded (asked for: {kind}).",
             user_id,
             brand_profile_id=profile_id, asset_kind=kind,
-            filename=file.filename or "",
+            filename=filename,
         )
         raise HTTPException(
             status_code=400,
@@ -319,29 +311,14 @@ async def upload_asset(
                 "logos and audio are not accepted."
             ),
         )
+    return asset_kind
+
+
+async def _asset_extension_or_reject(
+    asset_kind: str, filename: str, profile_id: str, user_id: str
+) -> str:
     expected_type = ASSET_MEDIA_TYPES.get(asset_kind)
-
-    raw = await file.read()
-    if not raw:
-        await _cfg("_record_asset_event")(
-            "upload_rejected", "Uploaded file is empty.", user_id,
-            brand_profile_id=profile_id, asset_kind=asset_kind,
-            filename=file.filename or "",
-        )
-        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
-    if len(raw) > ASSET_MAX_BYTES:
-        await _cfg("_record_asset_event")(
-            "upload_rejected",
-            f"Asset is larger than {ASSET_MAX_BYTES // (1024 * 1024)} MB.",
-            user_id, brand_profile_id=profile_id, asset_kind=asset_kind,
-            filename=file.filename or "",
-        )
-        raise HTTPException(
-            status_code=400,
-            detail=f"Asset is larger than {ASSET_MAX_BYTES // (1024 * 1024)} MB.",
-        )
-
-    ext = Path(file.filename or "").suffix.lower()
+    ext = Path(filename or "").suffix.lower()
     allowed = ASSET_ALLOWED_EXT[expected_type]
     if ext not in allowed:
         await _cfg("_record_asset_event")(
@@ -349,18 +326,36 @@ async def upload_asset(
             f"A {asset_kind.replace('_', ' ')} must be one of: "
             f"{', '.join(sorted(allowed))}",
             user_id, brand_profile_id=profile_id, asset_kind=asset_kind,
-            filename=file.filename or "",
+            filename=filename,
         )
         raise HTTPException(
             status_code=400,
             detail=f"A {asset_kind.replace('_', ' ')} must be one of: "
                    f"{', '.join(sorted(allowed))}",
         )
+    return ext
 
-    asset_id = str(uuid.uuid4())
-    target = _asset_dir(profile_id) / f"{asset_id}{ext}"
-    _cfg("_write_durable_upload_cache")(target, raw)
 
+async def _store_asset_file(
+    *,
+    profile_id: str,
+    asset_kind: str,
+    filename: str,
+    content_type: str | None,
+    asset_id: str,
+    target: Path,
+    label: str,
+    notes: str,
+    rights_confirmed: bool,
+    user_id: str,
+) -> dict:
+    """File one uploaded file into the library, from bytes already on disk.
+
+    Both upload paths end here: the single-shot endpoint after writing the
+    posted file, and the chunked complete call after joining its parts. The
+    probe, the face count, the row, the R2 copy and the warning are therefore
+    one implementation.
+    """
     # A clip's length is measured, never taken from the caller — the same
     # rule the Demo + CTA export follows — so the library row states how
     # long the clip it holds actually is. Stills have no duration.
@@ -393,8 +388,8 @@ async def upload_asset(
            (id, brand_profile_id, kind, name, label, notes, file_path, content_type,
             duration_seconds, face_count, rights_confirmed, status, created_at, updated_at, user_id)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)""",
-        (asset_id, profile_id, asset_kind, (file.filename or "")[:200],
-         (label or "")[:120], (notes or "")[:500], str(target), file.content_type,
+        (asset_id, profile_id, asset_kind, (filename or "")[:200],
+         (label or "")[:120], (notes or "")[:500], str(target), content_type,
          duration_seconds, face_count, 1 if rights_confirmed else 0, now, now, user_id),
     )
     logger.info(f"Uploaded {asset_kind} asset {asset_id} for profile {profile_id}")
@@ -415,6 +410,249 @@ async def upload_asset(
             f"{face_count} faces detected — the provider may flag photos with more than "
             "one person. Use a solo shot if generation is refused."
         )
+    return created
+
+
+@router.post("/app-profiles/{profile_id}/assets", status_code=201)
+async def upload_asset(
+    profile_id: str,
+    kind: str = Form(...),
+    file: UploadFile = File(...),
+    label: str = Form(""),
+    notes: str = Form(""),
+    rights_confirmed: bool = Form(False),
+    user_id: str = Depends(get_current_user_id),
+):
+    """
+    Upload one file into one App Profile's library, in one request.
+
+    Three kinds are accepted (ADR 0274): the character reference — the
+    founder's photograph, still the only asset a project can attach — plus
+    the two Demo + CTA kinds, screen_recording for a video clip and
+    screenshot for an image, so everything a founder adds there is held
+    here too. Logos, audio, and every other retired kind stay refused.
+
+    The file extension must match the kind's media family. That check
+    exists because a video file declared as a photograph would make the
+    identity pass feed the wrong input and produce a silently broken
+    submission — and a still declared as a clip would do the same to the
+    library's video group.
+
+    One request carries the whole file, so the browser keeps it to files of
+    8 MB or less; anything larger arrives through the parts endpoints below
+    (ADR 0389). The ceiling and the refusals are the same on both paths.
+    """
+    await _require_asset_profile(profile_id, user_id)
+    asset_kind = await _asset_kind_or_reject(kind, profile_id, user_id, file.filename or "")
+
+    raw = await file.read()
+    if not raw:
+        await _cfg("_record_asset_event")(
+            "upload_rejected", "Uploaded file is empty.", user_id,
+            brand_profile_id=profile_id, asset_kind=asset_kind,
+            filename=file.filename or "",
+        )
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if len(raw) > ASSET_MAX_BYTES:
+        await _cfg("_record_asset_event")(
+            "upload_rejected",
+            f"Asset is larger than {ASSET_MAX_BYTES // (1024 * 1024)} MB.",
+            user_id, brand_profile_id=profile_id, asset_kind=asset_kind,
+            filename=file.filename or "",
+        )
+        raise HTTPException(
+            status_code=400,
+            detail=f"Asset is larger than {ASSET_MAX_BYTES // (1024 * 1024)} MB.",
+        )
+
+    ext = await _asset_extension_or_reject(asset_kind, file.filename or "", profile_id, user_id)
+
+    asset_id = str(uuid.uuid4())
+    target = _asset_dir(profile_id) / f"{asset_id}{ext}"
+    _cfg("_write_durable_upload_cache")(target, raw)
+    return await _store_asset_file(
+        profile_id=profile_id, asset_kind=asset_kind, filename=file.filename or "",
+        content_type=file.content_type, asset_id=asset_id, target=target,
+        label=label, notes=notes, rights_confirmed=rights_confirmed, user_id=user_id,
+    )
+
+
+def _asset_upload_dir(upload_id: str) -> Path:
+    """Stage dir for one chunked upload, resolved from a strict UUID."""
+    if not GENERATED_ID_RE.match(upload_id or ""):
+        raise HTTPException(
+            status_code=400,
+            detail="That upload id is not valid. Start the upload again for a fresh one.",
+        )
+    return pipeline.UPLOADS_DIR / "asset-parts" / upload_id
+
+
+def _claim_asset_upload(upload_dir: Path, user_id: str) -> None:
+    """First part stamps the owner; every later part and the complete call must match."""
+    owner_file = upload_dir / "owner"
+    try:
+        owner = owner_file.read_text(encoding="utf-8").strip()
+    except OSError:
+        owner = ""
+    if not owner:
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        owner_file.write_text(user_id, encoding="utf-8")
+        return
+    if owner != user_id:
+        # 404, not 403: the id is unguessable, so a mismatch means a wrong
+        # id rather than a forbidden one, and there is nothing to disclose.
+        raise HTTPException(status_code=404, detail="That upload was not found.")
+
+
+def _sweep_stale_asset_parts() -> None:
+    """Best-effort removal of part dirs older than a day."""
+    base = pipeline.UPLOADS_DIR / "asset-parts"
+    try:
+        children = list(base.iterdir())
+    except OSError:
+        return
+    cutoff = time.time() - ASSET_PART_TTL_SECONDS
+    for child in children:
+        try:
+            if child.is_dir() and child.stat().st_mtime < cutoff:
+                shutil.rmtree(child, ignore_errors=True)
+        except OSError:
+            continue
+
+
+@router.post("/assets/uploads/{upload_id}/parts", status_code=201)
+async def upload_asset_part(
+    upload_id: str,
+    index: int = Form(...),
+    total: int = Form(...),
+    profile_id: str = Form(...),
+    kind: str = Form(...),
+    chunk: UploadFile = File(...),
+    user_id: str = Depends(get_current_user_id),
+):
+    """
+    Stage one part of a chunked library upload (ADR 0389).
+
+    The browser slices files past 8 MB so no single request trips the host's
+    32 MB ceiling; parts arrive in any order and the complete call joins
+    them. Every refusal names its remedy, because a part that cannot stage
+    must tell the uploader what to re-send.
+    """
+    upload_dir = _asset_upload_dir(upload_id)
+    if not 1 <= total <= ASSET_MAX_PARTS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Declare between 1 and {ASSET_MAX_PARTS} parts; got {total}.",
+        )
+    if not 0 <= index < total:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Part {index} is outside the declared 0..{total - 1} range.",
+        )
+    if total * ASSET_PART_MAX_BYTES > ASSET_MAX_BYTES:
+        raise HTTPException(
+            status_code=400,
+            detail="Those parts would join past the 200 MB upload ceiling. Choose a shorter clip.",
+        )
+    await _require_asset_profile(profile_id, user_id)
+    await _asset_kind_or_reject(kind, profile_id, user_id, f"part-{index}.bin")
+    _claim_asset_upload(upload_dir, user_id)
+    total_file = upload_dir / "total"
+    try:
+        declared = int(total_file.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        declared = None
+    if declared is None:
+        total_file.write_text(str(total), encoding="utf-8")
+    elif declared != total:
+        raise HTTPException(
+            status_code=400,
+            detail=f"This upload already declared {declared} parts, not {total}. Start the upload again.",
+        )
+    # Streamed, not read whole: a hostile part must not park arbitrary bytes
+    # in this process RAM on a 512 MB host.
+    data = bytearray()
+    while True:
+        piece = await chunk.read(1024 * 1024)
+        if not piece:
+            break
+        data += piece
+        if len(data) > ASSET_PART_MAX_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=(
+                    f"Part {index} is over 8 MB; keep every part under 8 MB so no single request trips the "
+                    "host's 32 MB ceiling."
+                ),
+            )
+    (upload_dir / f"{index:06d}.part").write_bytes(bytes(data))
+    _sweep_stale_asset_parts()
+    return {"upload_id": upload_id, "index": index, "total": total, "bytes": len(data)}
+
+
+@router.post("/assets/uploads/{upload_id}/complete", status_code=201)
+async def complete_asset_upload(
+    upload_id: str,
+    payload: AssetUploadCompleteRequest,
+    user_id: str = Depends(get_current_user_id),
+):
+    """
+    Join a chunked upload's staged parts and file the asset into the library.
+
+    The join is verified before anything is stored: every declared part must
+    be present, in order, under the ceiling. The joined file then takes the
+    exact same store path as a single-shot upload.
+    """
+    upload_dir = _asset_upload_dir(upload_id)
+    if not upload_dir.is_dir():
+        raise HTTPException(status_code=404, detail="That upload was not found.")
+    _claim_asset_upload(upload_dir, user_id)
+    try:
+        declared = int((upload_dir / "total").read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        declared = None
+    if declared != payload.total:
+        raise HTTPException(
+            status_code=400,
+            detail="The part count changed mid-upload. Send every part again under one count.",
+        )
+    missing = [i for i in range(payload.total) if not (upload_dir / f"{i:06d}.part").is_file()]
+    if missing:
+        shown = ", ".join(str(i) for i in missing[:5])
+        more = "" if len(missing) <= 5 else f" and {len(missing) - 5} more"
+        raise HTTPException(
+            status_code=409,
+            detail=f"Part {shown}{more} of {payload.total} never arrived. Re-send the missing parts, then complete again.",
+        )
+    size = sum((upload_dir / f"{i:06d}.part").stat().st_size for i in range(payload.total))
+    if size > ASSET_MAX_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="The joined file is over 200 MB; uploads are capped at 200 MB. Choose a shorter clip.",
+        )
+    if size == 0:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+
+    await _require_asset_profile(payload.profile_id, user_id)
+    asset_kind = await _asset_kind_or_reject(
+        payload.kind, payload.profile_id, user_id, payload.filename)
+    ext = await _asset_extension_or_reject(
+        asset_kind, payload.filename, payload.profile_id, user_id)
+
+    asset_id = str(uuid.uuid4())
+    target = _asset_dir(payload.profile_id) / f"{asset_id}{ext}"
+    with target.open("wb") as out:
+        for i in range(payload.total):
+            with (upload_dir / f"{i:06d}.part").open("rb") as part:
+                shutil.copyfileobj(part, out, length=1024 * 1024)
+    created = await _store_asset_file(
+        profile_id=payload.profile_id, asset_kind=asset_kind, filename=payload.filename,
+        content_type=payload.content_type or None, asset_id=asset_id, target=target,
+        label=payload.label, notes=payload.notes,
+        rights_confirmed=payload.rights_confirmed, user_id=user_id,
+    )
+    shutil.rmtree(upload_dir, ignore_errors=True)
+    _sweep_stale_asset_parts()
     return created
 
 

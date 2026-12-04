@@ -1082,6 +1082,10 @@ One render path, single-pass video generation via OpenRouter.
   **provider render**, never the Demo + CTA export filed beside it
   (`exclude_segment_role=demo_cta` on `GET /generations`, ADR 0388);
   exports stay in History.
+- A library upload of 8 MB or less is one request; past that the browser
+  sends parts under one upload id and the server joins them before the
+  single store path (ADR 0389). The Assets page states the 200 MB cap and
+  refuses a larger file before uploading.
 - One logical change per commit. A behavior or default change is an explicit
   product decision named in the message, never bundled inside a fix; copy
   sync rides in its own commit so behavior stays reviewable and revertable.

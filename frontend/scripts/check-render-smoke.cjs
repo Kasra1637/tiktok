@@ -852,6 +852,9 @@ function load(relPath) {
         mediaUrl: (p) => p,
         durableMediaUrl,
         downloadMediaUrl,
+        // Mirrors the real module's export (pinned by src/lib/api.test.js):
+        // the Assets page refuses a file past it before any request.
+        ASSET_MAX_BYTES: 200 * 1024 * 1024,
       };
     }
     if (spec.endsWith("lib/feedback")) {
@@ -31542,6 +31545,43 @@ async function runDemoCtaChecks() {
           if (seen.join("|") !== expected.join("|")) {
             throw new Error(`page uploads were ${seen.join(", ") || "none"}, expected ${expected.join(", ")}`);
           }
+        }
+      );
+    } finally {
+      global.FormData = nodeFormData;
+    }
+  });
+
+  await check("the Assets page states its 200 MB cap and refuses a larger file before uploading (ADR 0389)", async (ctx) => {
+    const AssetLibrary = load("pages/AssetLibrary.jsx").default;
+    const nodeFormData = global.FormData;
+    global.FormData = dom.window.FormData;
+    const uploads = [];
+    try {
+      await withApi(
+        {
+          getAppProfiles: async () => ({ profiles: [PROFILE] }),
+          getAssets: async () => ({ assets: [] }),
+          uploadAsset: async () => {
+            uploads.push(1);
+            return { id: "up" };
+          },
+        },
+        async () => {
+          await mount(AssetLibrary, { profileId: "p1" })(ctx);
+          if (!ctx.text().includes("Photos, images and clips up to 200 MB.")) {
+            throw new Error("the upload panel does not state the size cap");
+          }
+          const input = ctx.container.querySelector('input[aria-label="Asset file"]');
+          if (!input) throw new Error("the Assets page has no upload input");
+          const big = new dom.window.File([new Uint8Array(16)], "long.mp4", { type: "video/mp4" });
+          Object.defineProperty(big, "size", { value: 201 * 1024 * 1024 });
+          Object.defineProperty(input, "files", { value: [big], configurable: true });
+          await act(async () => {
+            input.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+          });
+          if (uploads.length) throw new Error("an oversize file reached the upload");
+          if (!ctx.text().includes("larger than 200 MB")) throw new Error("the refusal was not shown");
         }
       );
     } finally {

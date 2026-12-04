@@ -666,6 +666,22 @@ class BulkDeleteAssetsRequest(BaseModel):
     asset_ids: List[str] = []
 
 
+class AssetUploadCompleteRequest(BaseModel):
+    """Finish a chunked library upload: join the staged parts into one asset.
+
+    The browser slices files past 8 MB so no single request trips the host's
+    32 MB ceiling (ADR 0389). `total` must match the count every part declared.
+    """
+    profile_id: str
+    kind: str
+    filename: str
+    total: int
+    content_type: str = ""
+    label: str = ""
+    notes: str = ""
+    rights_confirmed: bool = False
+
+
 class BulkDeleteGenerationsRequest(BaseModel):
     """Delete several History renders in one call (the History page's
     select mode). Each id is deleted by single delete's own helper, so

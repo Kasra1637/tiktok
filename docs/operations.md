@@ -134,6 +134,16 @@ already-absent objects are treated as removed. Do not drop the inventory to
 clear the error. Objects orphaned before this behavior was introduced require
 a separately authorized inventory reconciliation.
 
+### A library upload past 8 MB fails or stalls
+
+Files of 8 MB or less upload in one request; larger ones go up in parts under
+one upload id and are joined by the server (ADR 0389). A 413 on a part means
+the part was over 8 MB; a 409 on completion names the parts that never
+arrived, and re-sending them under the same upload id is enough. The joined
+file is capped at 200 MB. Staged parts live on the instance that received
+them and are swept after a day, so a retry that reaches a different instance
+starts a new upload.
+
 ### Browser stops checking a pending job
 
 History bounds polling per row, names stops/errors and offers Check again.

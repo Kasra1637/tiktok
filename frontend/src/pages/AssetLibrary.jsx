@@ -10,7 +10,7 @@ import EmptyState from "../components/EmptyState";
 import { SectionCard, GroupLabel } from "../components/SectionCard";
 import { AppPicker, PILL_SELECT_CLASS } from "../components/AppPicker";
 import { Skeleton } from "../components/ui/skeleton";
-import { api, getErrorMessage, mediaUrl } from "../lib/api";
+import { api, getErrorMessage, mediaUrl, ASSET_MAX_BYTES } from "../lib/api";
 import { FactChip, FactList } from "../components/FactChip";
 import { resolveActiveProfileId, profileLabel, partitionProfiles } from "../lib/profileSelection";
 import { readCurrentAppId, rememberCurrentAppId } from "../lib/currentApp";
@@ -848,6 +848,13 @@ export default function AssetLibrary({
 
   const handleUpload = async (event) => {    const file = event.target.files?.[0];
     if (!file || !activeProfileId) return;
+    if (file.size > ASSET_MAX_BYTES) {
+      // Refused before any request: the library's ceiling, stated on the page.
+      setError(`That file is larger than ${Math.floor(ASSET_MAX_BYTES / (1024 * 1024))} MB. Choose a shorter clip or a smaller image.`);
+      setNotice(null);
+      if (fileRef.current) fileRef.current.value = "";
+      return;
+    }
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -1241,6 +1248,13 @@ export default function AssetLibrary({
         >
           <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[color:var(--brand-indigo)]" />
           Upload only a file you have the right to use.
+        </p>
+        <p
+          className="flex items-center gap-2 text-sm text-muted-foreground"
+          data-testid="asset-size-alert"
+        >
+          <Film className="h-3.5 w-3.5 shrink-0 text-[color:var(--brand-indigo)]" />
+          Photos, images and clips up to 200 MB.
         </p>
         <input
           ref={fileRef}

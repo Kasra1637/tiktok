@@ -411,3 +411,4 @@ come from the architecture map and code, not an old record's UI description.
 | [0386](0386-scope-failed-export-recovery-to-the-account.md) | Failed export metadata, retained bytes, and recovery actions belong to the creating account. Legacy entries without an owner are never adopted. |
 | [0387](0387-hooksnap-generates-only-after-saving-current-settings.md) | HookSnap waits for the latest draft settings to be saved before generating a hook; a failed save stops generation and can be retried. |
 | [0388](0388-the-panels-read-the-provider-render-not-the-export.md) | The render panels and finishing steps read a project's latest provider render, never the Demo + CTA export filed beside it. |
+| [0389](0389-library-uploads-past-8-mb-go-up-in-parts.md) | Library uploads past 8 MB arrive in parts and are joined by the server before the single store path; the Assets page states the 200 MB cap. |

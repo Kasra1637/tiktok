@@ -202,7 +202,14 @@ client.interceptors.response.use(
 export const DEMO_CTA_PART_BYTES = 8 * 1024 * 1024;
 const DEMO_CTA_SAVE_TIMEOUT = 300000;
 
-function newDemoCtaUploadId() {
+// The library's own ceiling and part size (ADR 0389): a file past 8 MB goes
+// up in parts for the same reason the export does, and the Assets page states
+// the cap before a file is chosen.
+export const ASSET_PART_BYTES = 8 * 1024 * 1024;
+export const ASSET_MAX_BYTES = 200 * 1024 * 1024;
+const ASSET_UPLOAD_TIMEOUT = 300000;
+
+function newUploadId() {
   try {
     if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
       return crypto.randomUUID();
@@ -457,13 +464,52 @@ export const api = {
   // Asset library (per App Profile)
   getAssets: (profileId, params = {}) =>
     client.get(`/app-profiles/${profileId}/assets`, { params }).then((r) => r.data),
-  uploadAsset: (profileId, formData) =>
-    client
-      .post(`/app-profiles/${profileId}/assets`, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-        timeout: 300000,
-      })
-      .then((r) => r.data),
+  uploadAsset: async (profileId, formData) => {
+    const file = formData.get("file");
+    if (!(file instanceof Blob) || file.size <= ASSET_PART_BYTES) {
+      return client
+        .post(`/app-profiles/${profileId}/assets`, formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+          timeout: ASSET_UPLOAD_TIMEOUT,
+        })
+        .then((r) => r.data);
+    }
+    // Past 8 MB the file goes up in parts under one upload id, and the server
+    // joins them and stores the result exactly as a single-shot upload
+    // (ADR 0389). Every request stays far under the host's 32 MB ceiling.
+    const uploadId = newUploadId();
+    const total = Math.ceil(file.size / ASSET_PART_BYTES);
+    const kind = String(formData.get("kind") || "");
+    for (let index = 0; index < total; index += 1) {
+      const part = new FormData();
+      part.append("index", String(index));
+      part.append("total", String(total));
+      part.append("profile_id", profileId);
+      part.append("kind", kind);
+      part.append(
+        "chunk",
+        file.slice(index * ASSET_PART_BYTES, (index + 1) * ASSET_PART_BYTES),
+        `part-${index}.bin`
+      );
+      await client.post(`/assets/uploads/${uploadId}/parts`, part, { timeout: ASSET_UPLOAD_TIMEOUT });
+    }
+    return client
+      .post(
+        `/assets/uploads/${uploadId}/complete`,
+        {
+          profile_id: profileId,
+          kind,
+          filename: file.name || "upload",
+          content_type: file.type || "",
+          label: String(formData.get("label") || ""),
+          notes: String(formData.get("notes") || ""),
+          rights_confirmed: String(formData.get("rights_confirmed")) === "true",
+          total,
+        },
+        { timeout: ASSET_UPLOAD_TIMEOUT }
+      )
+      .then((r) => r.data);
+  },
   updateAsset: (id, payload) => client.patch(`/assets/${id}`, payload).then((r) => r.data),
   deleteAsset: (id) => client.delete(`/assets/${id}`).then((r) => r.data),
   bulkDeleteAssets: (assetIds) =>
@@ -499,7 +545,7 @@ export const api = {
       form.append("file", blob, filename);
       return client.post(path, form, { headers }).then((r) => r.data);
     }
-    const uploadId = newDemoCtaUploadId();
+    const uploadId = newUploadId();
     const total = Math.ceil(blob.size / DEMO_CTA_PART_BYTES);
     for (let index = 0; index < total; index++) {
       const start = index * DEMO_CTA_PART_BYTES;

@@ -14,7 +14,7 @@ jest.mock("axios", () => ({
   },
 }));
 
-import { api, DEMO_CTA_PART_BYTES } from "./api";
+import { api, DEMO_CTA_PART_BYTES, ASSET_PART_BYTES, ASSET_MAX_BYTES } from "./api";
 
 beforeEach(() => {
   mockPost.mockReset();
@@ -138,6 +138,63 @@ test("a standalone large export completes with a null generation", async () => {
   await api.saveDemoCtaExport(null, blob, "big.mp4", "user_alex");
   const completeBody = mockPost.mock.calls[mockPost.mock.calls.length - 1][1];
   expect(completeBody).toEqual({ generation_id: null, filename: "big.mp4", total: 2 });
+});
+
+test("a small asset uploads in one request to the profile path", async () => {
+  const form = new FormData();
+  form.append("kind", "character_reference");
+  form.append("file", new File([new Uint8Array(100)], "face.png", { type: "image/png" }));
+  form.append("label", "Founder");
+  form.append("rights_confirmed", "true");
+  const row = await api.uploadAsset("p1", form);
+  expect(row).toEqual({ id: "saved-1" });
+  expect(mockPost).toHaveBeenCalledTimes(1);
+  const [url, sent] = mockPost.mock.calls[0];
+  expect(url).toBe("/app-profiles/p1/assets");
+  expect(sent.get("file").name).toBe("face.png");
+});
+
+test("an asset past 8 MB goes up in parts, then completes under one id", async () => {
+  const bytes = new Uint8Array(ASSET_PART_BYTES + 10);
+  bytes.fill(7);
+  const form = new FormData();
+  form.append("kind", "screen_recording");
+  form.append("file", new File([bytes], "walkthrough.mp4", { type: "video/mp4" }));
+  form.append("label", "Walkthrough");
+  form.append("notes", "A note");
+  form.append("rights_confirmed", "true");
+  mockPost.mockResolvedValue({ data: { id: "asset-9" } });
+
+  const row = await api.uploadAsset("p1", form);
+  expect(row).toEqual({ id: "asset-9" });
+  expect(mockPost).toHaveBeenCalledTimes(3);
+  const partCalls = mockPost.mock.calls.slice(0, 2);
+  const ids = partCalls.map(([url]) => url.match(/^\/assets\/uploads\/(.+)\/parts$/)[1]);
+  expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(ids[1]).toBe(ids[0]);
+  expect(partCalls[0][1].get("index")).toBe("0");
+  expect(partCalls[0][1].get("total")).toBe("2");
+  expect(partCalls[0][1].get("profile_id")).toBe("p1");
+  expect(partCalls[0][1].get("kind")).toBe("screen_recording");
+  expect(partCalls[0][1].get("chunk").size).toBe(ASSET_PART_BYTES);
+  expect(partCalls[1][1].get("chunk").size).toBe(10);
+  const [completeUrl, completeBody] = mockPost.mock.calls[2];
+  expect(completeUrl).toBe(`/assets/uploads/${ids[0]}/complete`);
+  expect(completeBody).toEqual({
+    profile_id: "p1",
+    kind: "screen_recording",
+    filename: "walkthrough.mp4",
+    content_type: "video/mp4",
+    label: "Walkthrough",
+    notes: "A note",
+    rights_confirmed: true,
+    total: 2,
+  });
+});
+
+test("the library ceiling the Assets page states is the one the client carries", () => {
+  expect(ASSET_MAX_BYTES).toBe(200 * 1024 * 1024);
+  expect(ASSET_PART_BYTES).toBe(8 * 1024 * 1024);
 });
 
 test("an export without a resolved owner does not start an upload", async () => {
