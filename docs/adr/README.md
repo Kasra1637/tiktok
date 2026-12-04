@@ -413,3 +413,4 @@ come from the architecture map and code, not an old record's UI description.
 | [0388](0388-the-panels-read-the-provider-render-not-the-export.md) | The render panels and finishing steps read a project's latest provider render, never the Demo + CTA export filed beside it. |
 | [0389](0389-library-uploads-past-8-mb-go-up-in-parts.md) | Library uploads past 8 MB arrive in parts and are joined by the server before the single store path; the Assets page states the 200 MB cap. |
 | [0390](0390-leaving-a-page-with-unsaved-edits-still-saves-them.md) | The autosaving pages flush unsaved edits when they are left and ask before a tab close while edits are unsaved. |
+| [0391](0391-only-the-newest-profile-read-may-land.md) | The Assets list and the App Profile page apply only the newest profile read; an answer for an app the founder has left is dropped. |

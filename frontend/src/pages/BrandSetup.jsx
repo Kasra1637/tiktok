@@ -373,22 +373,32 @@ export default function BrandSetup() {
   // A 404 means no brand profile yet — that's fine, the form stays empty.
   // Anything else is a failed load, and it names itself with a retry.
   const [loadError, setLoadError] = useState(null);
+  // Only the newest profile read may land. Opening another app, or the blank
+  // new-app state, starts a read while the previous one is still in the air;
+  // whichever answer arrives last is not the app the founder is looking at
+  // (ADR 0391).
+  const profileReadSeq = useRef(0);
   const loadBrand = useCallback(() => {
+    const seq = (profileReadSeq.current += 1);
     setLoadError(null);
     setLoadingActive(true);
     api
       .getActiveBrand()
       .then((data) => {
+        if (profileReadSeq.current !== seq) return;
         applyProfile(data);
       })
       .catch((err) => {
+        if (profileReadSeq.current !== seq) return;
         if (err?.response?.status === 404) {
           setBrand(null);
         } else {
           setLoadError(getErrorMessage(err));
         }
       })
-      .finally(() => setLoadingActive(false));
+      .finally(() => {
+        if (profileReadSeq.current === seq) setLoadingActive(false);
+      });
   }, []);
 
   // The Add an app door lands on this page with ?add=1 — the research
@@ -402,6 +412,7 @@ export default function BrandSetup() {
   // button, so both land on the same seat. The profiles list is left
   // alone — the picker beside the door is the way back to an open app.
   const enterNewApp = useCallback(() => {
+    profileReadSeq.current += 1;
     setBrand(null);
     setForm(EMPTY_FORM);
     setWebsiteUrl("");
@@ -432,13 +443,22 @@ export default function BrandSetup() {
 
   const handleSelectProfile = (id) => {
     if (!id) return;
+    const seq = (profileReadSeq.current += 1);
+    setLoadError(null);
+    setLoadingActive(true);
     api
       .getAppProfile(id)
       .then((data) => {
+        if (profileReadSeq.current !== seq) return;
         applyProfile(data);
         refreshProfilesList();
       })
-      .catch((err) => toast.error(getErrorMessage(err)));
+      .catch((err) => {
+        if (profileReadSeq.current === seq) toast.error(getErrorMessage(err));
+      })
+      .finally(() => {
+        if (profileReadSeq.current === seq) setLoadingActive(false);
+      });
   };
 
   /**

@@ -1089,6 +1089,9 @@ One render path, single-pass video generation via OpenRouter.
 - A page with unsaved edits saves them when it is left: App Profile, Create
   and HookSnap flush on unmount, and ask before a tab close while edits are
   unsaved (`useUnsavedChangesGuard`, ADR 0390).
+- A profile read answers only for the newest request: the Assets list and the
+  App Profile page drop an answer for an app the founder has already left
+  (ADR 0391).
 - One logical change per commit. A behavior or default change is an explicit
   product decision named in the message, never bundled inside a fix; copy
   sync rides in its own commit so behavior stays reviewable and revertable.

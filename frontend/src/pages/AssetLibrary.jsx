@@ -761,14 +761,20 @@ export default function AssetLibrary({
       : otherAssets
   ).filter((a) => !isVideoAsset(a));
 
+  // Only the newest list read may land. Switching apps starts a second read
+  // while the first is still in the air, and whichever answer arrives last is
+  // not the app the founder is looking at (ADR 0391).
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
     if (!activeProfileId) return;
+    const seq = (loadSeq.current += 1);
     setLoading(true);
     setError(null);
     try {
       const data = await api.getAssets(activeProfileId, {
         include_archived: includeArchived || undefined,
       });
+      if (seq !== loadSeq.current) return;
       // ADR 0326: embedded, this list IS the presenter photo section,
       // and that section is for faces only — the uploads split by job.
       // Every upload is typed server-side by kind (ADR 0274) and only
@@ -783,6 +789,7 @@ export default function AssetLibrary({
           : rows
       );
     } catch (err) {
+      if (seq !== loadSeq.current) return;
       // A profile that no longer exists, or belongs to someone else, arrives as
       // a 404 with a bare "App Profile not found". On the standalone page the
       // founder can fix that by picking another app, so say so instead of
@@ -797,7 +804,7 @@ export default function AssetLibrary({
         setError(getErrorMessage(err));
       }
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   }, [activeProfileId, includeArchived, embedded]);
 

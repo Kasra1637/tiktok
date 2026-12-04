@@ -23065,6 +23065,30 @@ async function runBrandSetupChecks() {
     );
   });
 
+  await check("the App Profile opens the app picked last, not the answer that arrived last (ADR 0391)", async (ctx) => {
+    const pending = {};
+    const answer = (key, value) => new Promise((resolve) => { pending[key] = () => resolve(value); });
+    await withApi(
+      {
+        getActiveBrand: async () => answer("active", researched),
+        getAppProfiles: async () => ({ profiles: [researched, handTyped] }),
+        getAppProfile: async (id) => answer(id, id === "p2" ? handTyped : researched),
+      },
+      async () => {
+        await mount(BrandSetup, {})(ctx);
+        if (!pending.active) throw new Error("the opening profile read never started");
+        await chooseOption(ctx, ctx.container.querySelector('[data-testid="app-profile-picker"]'), "p2");
+        if (!pending.p2) throw new Error("the picked app was never read");
+        await act(async () => { pending.p2(); });
+        await act(async () => { pending.active(); });
+        const name = ctx.container.querySelector('[data-testid="brand-name-field"]');
+        if (!name || name.value !== "Handmade") {
+          throw new Error(`the slower answer for the previous app won: ${name ? name.value : "no field"}`);
+        }
+      }
+    );
+  });
+
   await check("a failed profile load names the error and retries it", async (ctx) => {
     let fail = true;
     await withApi(
@@ -31630,6 +31654,35 @@ async function runDemoCtaChecks() {
     } finally {
       global.FormData = nodeFormData;
     }
+  });
+
+  await check("Assets shows the app picked last, not the answer that arrived last (ADR 0391)", async (ctx) => {
+    const AssetLibrary = load("pages/AssetLibrary.jsx").default;
+    const pending = {};
+    await withApi(
+      {
+        getAppProfiles: async () => ({
+          profiles: [{ id: "p1", brand_name: "One" }, { id: "p2", brand_name: "Two" }],
+        }),
+        getAssets: async (profileId) => new Promise((resolve) => { pending[profileId] = resolve; }),
+      },
+      async () => {
+        await mount(AssetLibrary, { profileId: "p1" })(ctx);
+        if (!pending.p1) throw new Error("the first app's list was never requested");
+        await mount(AssetLibrary, { profileId: "p2" })(ctx);
+        if (!pending.p2) throw new Error("the second app's list was never requested");
+        await act(async () => {
+          pending.p2({ assets: [{ id: "a2", kind: "character_reference", name: "second.png", label: "Second app photo", status: "active" }] });
+        });
+        await act(async () => {
+          pending.p1({ assets: [{ id: "a1", kind: "character_reference", name: "first.png", label: "First app photo", status: "active" }] });
+        });
+        const text = ctx.text();
+        if (!text.includes("Second app photo") || text.includes("First app photo")) {
+          throw new Error(`the slower answer for the previous app won: ${text.slice(0, 240)}`);
+        }
+      }
+    );
   });
 
   await check("the Assets page states its 200 MB cap and refuses a larger file before uploading (ADR 0389)", async (ctx) => {
