@@ -416,3 +416,4 @@ come from the architecture map and code, not an old record's UI description.
 | [0391](0391-only-the-newest-profile-read-may-land.md) | The Assets list and the App Profile page apply only the newest profile read; an answer for an app the founder has left is dropped. |
 | [0392](0392-sign-in-keeps-the-destination-unknown-addresses-say-so.md) | Sign-in returns the founder to the deep link they opened, validated to this origin, and an unknown address inside the app renders a not-found page. |
 | [0393](0393-the-deploy-waits-on-the-checks-for-the-same-revision.md) | CI carries the frontend gates, tests and build beside the backend suite, and the deploy workflow waits on them for the revision it deploys. |
+| [0394](0394-the-dashboards-narrow-column-cannot-widen-the-page.md) | The Dashboard's destination grid names its single narrow column, so a long hint can no longer widen the page on a phone. |

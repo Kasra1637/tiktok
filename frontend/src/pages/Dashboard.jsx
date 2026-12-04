@@ -292,7 +292,10 @@ export default function Dashboard() {
 
       <section className="space-y-4">
         <SectionHeading icon={Compass}>Where to Start Next</SectionHeading>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="dashboard-destinations">
+        {/* grid-cols-1 names the single narrow column as minmax(0, 1fr): an
+            implicit auto column is floored by the cards' longest hint and
+            pushed the page wider than a phone (ADR 0394). */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="dashboard-destinations">
           {DESTINATIONS.map((destination, index) => {
             const Icon = destination.icon;
             return (
@@ -300,7 +303,7 @@ export default function Dashboard() {
                 key={destination.to}
                 to={destination.to}
                 data-testid={destination.testId}
-                className="surface-compact surface-interactive card-enter group flex items-center gap-4"
+                className="surface-compact surface-interactive card-enter group flex min-w-0 items-center gap-4"
                 style={{ animationDelay: `${index * 60}ms` }}
               >
                 <IconTile icon={Icon} size="section" />
