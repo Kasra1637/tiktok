@@ -16,3 +16,8 @@ Inside the signed-in app, an address that matches no route renders a
 not-found page with links to the Dashboard and History. Before it, an unknown
 path rendered the shell with an empty stage, so a stale bookmark looked like a
 broken app.
+
+This supersedes ADR 0306's "a finished login lands on the Dashboard — always":
+the Dashboard is still where a login with no destination lands, and both auth
+pages still force the redirect, but a deep link the gate interrupted is now
+where the founder arrives.

@@ -35285,17 +35285,28 @@ await check(
     }
   });
 
-  // ADR 0306: a finished login lands on the Dashboard — always. Both
-  // auth pages force the redirect, so no return-to-page, stored path
-  // or Clerk default can land a signed-in user anywhere else.
-  await check("sign-in and sign-up land on the dashboard, always", async () => {
+  // ADR 0392 supersedes ADR 0306's "always the Dashboard" rule: both auth
+  // pages still force the redirect, so no Clerk default can land a signed-in
+  // user anywhere else, but the destination is the validated `redirect` the
+  // gate interrupted — and the Dashboard is what it falls back to.
+  await check("sign-in and sign-up force the validated destination, the dashboard by default", async () => {
+    const { DEFAULT_AUTH_REDIRECT, safeRedirectTarget } = load("lib/authRedirect.js");
+    if (DEFAULT_AUTH_REDIRECT !== "/dashboard") {
+      throw new Error("the auth pages' default landing is no longer the dashboard");
+    }
+    if (safeRedirectTarget(null) !== "/dashboard" || safeRedirectTarget("//evil.example") !== "/dashboard") {
+      throw new Error("a missing or off-origin destination does not fall back to the dashboard");
+    }
     for (const page of ["SignIn.jsx", "SignUp.jsx"]) {
       const src = fs.readFileSync(path.join(SRC, "pages", page), "utf8");
-      if (!src.includes('forceRedirectUrl="/dashboard"')) {
-        throw new Error(`${page} no longer forces the dashboard landing`);
+      if (!src.includes('safeRedirectTarget(searchParams.get("redirect"))')) {
+        throw new Error(`${page} no longer validates the destination it was opened with`);
       }
-      if (!src.includes('fallbackRedirectUrl="/dashboard"')) {
-        throw new Error(`${page} lost its dashboard fallback`);
+      if (!src.includes("forceRedirectUrl={redirectTo}")) {
+        throw new Error(`${page} no longer forces the validated landing`);
+      }
+      if (!src.includes("fallbackRedirectUrl={redirectTo}")) {
+        throw new Error(`${page} lost its validated fallback`);
       }
     }
   });

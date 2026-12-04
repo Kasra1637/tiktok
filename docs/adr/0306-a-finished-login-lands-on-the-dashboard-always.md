@@ -1,6 +1,7 @@
 # ADR 0306: A finished login lands on the Dashboard — always
 
-Status: accepted
+Status: accepted, superseded by ADR 0392 (the validated destination the
+gate interrupted; the Dashboard when there is none)
 
 ## Context
 
