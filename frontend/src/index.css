@@ -946,6 +946,18 @@ body {
     margin-bottom: 0;
 }
 
+/* The same row in its four-group spelling (Dec 4 2026, Kasra's
+   order): while the demo stands behind the character, the
+   Location group leaves the row and the row re-spells to the
+   quad — its remaining headings keep the one gap owner, so the
+   direction section's quad carries the same zeroing. The rule
+   is scoped to Create's direction section: HookSnap's own quad
+   row is a different surface and keeps the eyebrow's shared
+   margin. */
+[data-testid="visual-audio-direction"] .section-quad .eyebrow {
+    margin-bottom: 0;
+}
+
 /* Clickable chrome is never editable: clicking a nav label, page title,
    section heading, group label or button must not drop a blinking text
    caret or start a selection there. Real copy — hook lines, scripts,

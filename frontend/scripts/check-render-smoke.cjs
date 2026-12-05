@@ -1634,6 +1634,95 @@ async function main() {
     }
   });
 
+  await check("the Location pick hides while the demo stands behind the character", async (ctx) => {
+    // Kasra's order (Dec 4 2026): with the Backdrop toggle on, the
+    // render is made against the flat magenta screen and the demo
+    // is composited behind the character — the project's place
+    // never enters the render (the prompt assembly swaps the
+    // magenta statement in instead of the WHERE section). A live
+    // Location pick standing in the row would promise a choice
+    // the render ignores, so the group leaves the row whole
+    // while the demo stands: hidden, not greyed, and the row
+    // re-spells itself as the four-group quad on the same
+    // mechanism, so no empty cell stands where Location stood.
+    // Hiding is render-only — the stored place is never cleared
+    // or rewritten, and flipping the toggle off brings the group
+    // back with its pick intact.
+    global.__SMOKE_PARAMS = "?project=p1";
+    let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld", location: "Location one" };
+    try {
+      await withApi({
+        getStudioProject: async () => saved,
+        getDirectionOptions: async () => ({
+          group: "default",
+          location: ["Location one", "Location two", "Location three"],
+          wardrobe: ["Wardrobe one", "Wardrobe two", "Wardrobe three"],
+        }),
+        updateStudioProject: async (_id, patch) => {
+          saved = { ...saved, ...patch, strategy_is_current: false };
+          return saved;
+        },
+        markProjectReady: async () => saved,
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await openStep(ctx, "Audience & template");
+        const section = ctx.container.querySelector('[data-testid="visual-audio-direction"]');
+        if (!section) throw new Error("the direction section is gone");
+        // The place stands: the Location group is on the
+        // five-group row, showing the saved pick.
+        let row = section.querySelector(".section-trio.section-quint");
+        if (!row) throw new Error("the direction row lost its five-group spelling while the place stands");
+        if ([...row.children].length !== 5) throw new Error("the direction row does not hold five groups while the place stands");
+        let locationGroup = ctx.container.querySelector('[data-testid="review-location-direction"]');
+        if (!locationGroup) throw new Error("the Location group is missing while the place stands");
+        if (locationGroup.dataset.value !== "Location one") {
+          throw new Error(`the Location group does not show the saved pick, got ${locationGroup.dataset.value}`);
+        }
+        // Change the pick, so the round trip below proves THIS
+        // value survives the hide, not the fixture's.
+        await pickPairButton(ctx, "review-location-direction", "Location two");
+        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+        if (saved.location !== "Location two") throw new Error("the Location pick did not save before the hide");
+        // Flip the demo on: the Location group leaves the row
+        // whole, the row re-spells to four groups and Wardrobe
+        // closes it — no empty cell where Location stood.
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-mode-toggle"]'));
+        if (ctx.container.querySelector('[data-testid="review-location-direction"]')) {
+          throw new Error("the Location group still stands while the demo is behind the character");
+        }
+        row = section.querySelector(".section-trio.section-quad");
+        if (!row) throw new Error("the direction row does not re-spell to four groups while the demo stands");
+        const cells = [...row.children];
+        if (cells.length !== 4) throw new Error(`the direction row holds ${cells.length} groups while the demo stands, not four`);
+        if (!cells[3].querySelector('[data-testid="review-wardrobe"]')) {
+          throw new Error("the row's last group is not Wardrobe while the demo stands");
+        }
+        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+        if (saved.backdrop_mode !== "demo") throw new Error("flipping the toggle on did not save backdrop_mode=demo");
+        if (saved.location !== "Location two") {
+          throw new Error(`hiding the Location group rewrote the stored place: ${JSON.stringify(saved.location)}`);
+        }
+        // Flip back off: the group returns with its pick intact,
+        // and the stored place still never moved.
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-mode-toggle"]'));
+        locationGroup = ctx.container.querySelector('[data-testid="review-location-direction"]');
+        if (!locationGroup) throw new Error("the Location group did not return when the place came back");
+        if (locationGroup.dataset.value !== "Location two") {
+          throw new Error(`the Location group returned showing ${locationGroup.dataset.value}, not its pick`);
+        }
+        if (!section.querySelector(".section-trio.section-quint")) {
+          throw new Error("the direction row did not return to its five-group spelling");
+        }
+        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+        if (saved.location !== "Location two") {
+          throw new Error("restoring the Location group rewrote the stored place");
+        }
+      });
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
   await check("the demo picker tiles seek to a frame so the clip shows", async (ctx) => {
     // Kasra's live report (Dec 4 2026): the demo picker's tiles
     // stood as empty dark rectangles — the names showed, no frame

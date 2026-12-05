@@ -1789,3 +1789,18 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   now normalizes signed paths to the file they
   name (`_stable_history`); every other field
   still compares exact.
+- The Location pick hides while the demo stands
+  (Dec 4 2026, Kasra's order): with the Backdrop
+  toggle on, the render prompt swaps the magenta
+  statement in instead of the WHERE section, so
+  the project's place is unused in that mode —
+  Create's direction row no longer renders the
+  Location group at all while `backdrop_mode` is
+  "demo", and the row re-spells from the quint to
+  the quad on the same mechanism (the direction
+  section's quad carries the quint's eyebrow
+  zeroing too). Hiding is render-only: the stored
+  location is never cleared or rewritten, and
+  flipping the toggle off returns the group with
+  its pick intact. Frontend only; HookSnap has
+  no Backdrop toggle and is untouched.

@@ -2299,8 +2299,16 @@ export default function CreateVideo() {
                   own, icon at the left.
                   ADR 0363: the title's Optional chip is gone too —
                   the section explains itself, and the chip only
-                  repeated what the empty picks already say. */}
-              <div className="section-trio section-quint">
+                  repeated what the empty picks already say.
+                  While the demo stands behind the character the
+                  row carries four groups, not five (Dec 4 2026,
+                  Kasra's order): the Location group leaves the
+                  row whole (its pick is unused in that mode —
+                  see the group's own note below), and the row
+                  re-spells itself with the quad's four equal
+                  columns on the same mechanism, so no empty
+                  cell stands where Location stood. */}
+              <div className={backdropModeValue === "demo" ? "section-trio section-quad" : "section-trio section-quint"}>
               <div className="space-y-2">
                 <GroupLabel icon={Camera}>Camera setup</GroupLabel>
                 {/* The unified slider (Kasra's order, Nov 27 2026):
@@ -2419,7 +2427,19 @@ export default function CreateVideo() {
                   belong to — the saved-place warnings under
                   Location, the plan default under Wardrobe — and
                   a refresh error still names itself below the
-                  row. */}
+                  row.
+                  The Location group stands only while the place
+                  stands (Dec 4 2026, Kasra's order): with the
+                  demo behind the character, the render is made
+                  against the flat magenta screen and the place
+                  never enters it, so a live pick would promise
+                  a choice the render ignores. The group is not
+                  rendered at all in that mode — hidden, not
+                  greyed — and hiding is render-only: the stored
+                  place is never cleared or rewritten here, and
+                  flipping the toggle off brings the group back
+                  with its pick intact. */}
+              {backdropModeValue !== "demo" && (
               <div className="space-y-2">
                 <DirectionSelect
                   id="review-location-direction"
@@ -2448,6 +2468,7 @@ export default function CreateVideo() {
                   </p>
                 )}
               </div>
+              )}
               <div className="space-y-2">
                 <DirectionSelect
                   id="review-wardrobe"
