@@ -3360,7 +3360,20 @@ class TestStrategyBudget:
         # second from last, the last sentence only the open
         # wonder. The ceiling moves by a measured 2,950 to 55,700,
         # keeping ~660 of headroom.
-        CEILING = 55_700
+        # Kasra's question-generation order (Dec 5 2026) grows the
+        # shared block once more, measured: the block itself grows
+        # by exactly 900 (13,542 -> 14,442) for the WHEN THE HOOK IS
+        # A QUESTION bullet — HOOK FORM said when to choose a
+        # question but nothing said what a chosen question must do,
+        # so the bullet states it beside the choice rule: one real
+        # concern from the profile/angle's named pain, asked the
+        # way she asks it in the moment, built on the universal
+        # structure with the trying and its cost (ADR 0344), so the
+        # demo that follows lands as its answer. The fully
+        # populated prompt now measures 55,249, so the ceiling
+        # moves by a measured 150 to 55,850, keeping ~600 of
+        # headroom.
+        CEILING = 55_850
         assert len(prompt) <= CEILING, (
             f"fully-populated strategy prompt is {len(prompt)} chars "
             f"(~{len(prompt) // 4} tokens), over the {CEILING} ceiling. "

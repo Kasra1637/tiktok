@@ -2015,3 +2015,29 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   first clause answers with the hook's own
   object and no new body signal may open the
   script. The Craft evaluator is untouched.
+- Question hooks carry their concern, and the
+  plan bake-off carries the steering (Dec 5
+  2026, Kasra's order): HOOK FORM in the shared
+  spoken-line block said when to choose a
+  question but nothing said what a chosen
+  question must do, so WHEN THE HOOK IS A
+  QUESTION now stands beside it — one real
+  concern from the profile/angle's named pain,
+  asked the way she asks it in the moment,
+  built on the universal structure with the
+  trying and its cost (ADR 0344), so the demo
+  that follows lands as its answer; never a
+  quiz question, never a question about the
+  app, never one the demo cannot answer. The
+  formed-question gate is untouched. The
+  consistency audit found one seat rewriting
+  hook lines without the standing pick
+  steering: Create's bake-off passed the form
+  block alone while HookSnap's bake-off call
+  has always carried its steering block — the
+  plan's call now appends plan_steering, so
+  the bake-off's candidates and its correction
+  are written inside the picked Moment and
+  Shape; with no pick standing the prompt is
+  byte-identical. The strategy ceiling moves
+  measured to 55,850.

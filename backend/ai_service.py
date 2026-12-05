@@ -7329,6 +7329,22 @@ def _spoken_line_rules_block() -> str:
         "'I' is the goal, not a ration. Never a diary log of the day. "
         "Plain power words are fine (never, still, every time). No "
         "clickbait, hype or exaggeration.\n"
+        "- WHEN THE HOOK IS A QUESTION (the hook line only): the question "
+        "is one real concern, asked the way she asks it in the moment — "
+        "the pain the angle and the profile name, in her own words. "
+        "Never a quiz question, never a question about the app, and "
+        "never a question the demo that follows cannot answer. It is "
+        "built like every hook: a concrete body signal opens it, "
+        "grounded in time (never a place), a verb already in motion "
+        "carries the trying AND what the trying costs her (ADR 0344), "
+        "one object is named plainly and held to the end, and the line "
+        "ends on the live race — the catch undecided — so the demo "
+        "lands as the answer to this exact question. The shape that "
+        "earns it: 'Tight throat after dinner, am I racing for my "
+        "words before they vanish?' — the signal opens it, the racing "
+        "carries the trying and its cost, and the words are the one "
+        "object the question is still racing for when the demo "
+        "starts.\n"
         "- NAME THE PAIN, NOT THE ACTIVITY: the hook speaks to the pain "
         "the app resolves, never its activity. Talking about "
         "journaling is vague; nobody cares about writing a "
@@ -9974,7 +9990,16 @@ async def generate_creative_plan(
         certified_outcome=certified_outcome,
         story_context=bakeoff_context,
         rules_block=_spoken_line_rules_block(),
-        hook_form_block=_hook_form,
+        # The founder's steering rides the bake-off too (Kasra's
+        # consistency order, Dec 5 2026): the bake-off writes hook
+        # lines for this plan — its candidates and its own
+        # correction — so the picked Moment and Shape steer them
+        # exactly as they steer the draft, the seat HookSnap's
+        # bake-off call has always filled with its steering block.
+        # Without it a winning candidate could be written outside
+        # the picks the draft was written inside. No pick standing
+        # leaves plan_steering empty and this prompt byte-identical.
+        hook_form_block=_hook_form + plan_steering,
         promise_rule=promise_rule,
         cover_text=str(result.get("cover_text") or ""),
     )
