@@ -194,6 +194,28 @@ def test_export_requests_keep_the_original_account_during_a_session_switch(api):
         api.app.dependency_overrides.pop(api.get_current_user_id, None)
 
 
+def _stable_history(rows):
+    """History rows with signed media paths reduced to the file they name.
+
+    A signed path is minted fresh on every read (its expiry is the reading
+    second), so two reads of the same rows can differ by one second in the
+    exp/sig query alone — that straddle failed this file's hosted-export
+    test on the deploy run of Dec 4 2026 while 2,800 other tests passed.
+    The claim under test is which rows stand, so the comparison drops the
+    query and keeps every other field exact.
+    """
+    def stable(value):
+        if isinstance(value, dict):
+            return {k: stable(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [stable(v) for v in value]
+        if isinstance(value, str) and "?exp=" in value:
+            return value.split("?exp=")[0]
+        return value
+
+    return stable(rows)
+
+
 @pytest.mark.parametrize("failure", ["unconfigured", "no-acknowledgment", "exception"])
 def test_hosted_export_storage_failure_does_not_create_a_history_row(api, monkeypatch, failure):
     monkeypatch.setattr(api, "hosted_environment", lambda: True)
@@ -214,7 +236,7 @@ def test_hosted_export_storage_failure_does_not_create_a_history_row(api, monkey
         _run(api.save_demo_cta_export(file=_upload(), user_id=ANON))
     assert err.value.status_code == 503
     assert "Download" in err.value.detail and "try saving again" in err.value.detail
-    assert _run(api.generation_history(user_id=ANON))["generations"] == before
+    assert _stable_history(_run(api.generation_history(user_id=ANON))["generations"]) == _stable_history(before)
     assert set(api.pipeline.VIDEOS_DIR.iterdir()) == files
 
 

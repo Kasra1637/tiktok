@@ -1779,3 +1779,13 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   does. The Demo + CTA LibraryPicker and the
   Assets page tiles stand ready to consume the
   same field, unchanged in this round.
+- The hosted-export history check compares rows,
+  not signed links (Dec 4 2026): a signed media
+  path is minted fresh on every read, so the
+  before/after equality in
+  test_hosted_export_storage_failure straddled a
+  one-second expiry change and failed the deploy
+  run while 2,800 other tests passed. The test
+  now normalizes signed paths to the file they
+  name (`_stable_history`); every other field
+  still compares exact.
