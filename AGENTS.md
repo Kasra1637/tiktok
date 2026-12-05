@@ -1804,6 +1804,34 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   flipping the toggle off returns the group with
   its pick intact. Frontend only; HookSnap has
   no Backdrop toggle and is untouched.
+- The sticky bar mirrors the Regenerate plan
+  link (Dec 4 2026, Kasra's order): the bar's
+  button for that control is the same button —
+  "Regenerate plan" idle, "Regenerating plan"
+  while the flight runs, the refresh face, the
+  link's text pulse while busy, the invite glow
+  while the plan is empty, and the same
+  confirm-first click. No countdown rides the
+  mirror; every other flight keeps its count.
+  Over an empty plan the bar now carries the
+  idle mirror too, so its hint line no longer
+  says "above".
+- The sticky bar carries Rebuild strategy
+  whenever one is owed (Dec 4 2026, Kasra's
+  order): he met the stale-strategy refusal at
+  the render with no rebuild on the bar. The
+  owed state is now derived in CreateVideo from
+  the project itself, on the panels' three
+  measures — the server's currency flag, the
+  angle stamp, the direction snapshot — and
+  sits in the bar chain after Save edits and
+  ahead of the settled-state faces, on both
+  Review halves. Its click is the panel's own
+  rebuild path: the registered action when it
+  stands, the panel's own button pressed when
+  the registration never landed — suggestion
+  check, stale-discard confirm and all, never
+  a bare build of the bar's own.
 - The Voice way (Dec 4 2026, Kasra's order, approved from a
   mock): Create carries one "Voice way" switch over the wizard
   — no line under it, like every switch — and while it stands

@@ -45,6 +45,7 @@ import { signalSaved } from "../lib/saveSignal";
 import { useUnsavedChangesGuard } from "../lib/useUnsavedChangesGuard";
 import { templateComparison } from "../lib/templateComparison";
 import { BUSY_ETA_SECONDS } from "../lib/busyEta";
+import { directionDrifted } from "../lib/strategyStaleness";
 import { recordSignal, recordBehavior, classifyScriptEdit } from "../lib/feedback";
 import { readyRefusalMessage } from "../lib/readyRefusal";
 import { rememberDraft } from "../lib/recentDraft";
@@ -1820,7 +1821,9 @@ export default function CreateVideo() {
   } else if (planEmpty) {
     // The empty plan's own line (ADR 0290): not "generate a plan" —
     // one exists; it holds no words, and regenerating is the click.
-    footerHint = "The plan is empty — regenerate it above to write it.";
+    // The bar itself carries that click now (the mirror below), so
+    // the line no longer sends the founder above for it.
+    footerHint = "The plan is empty — regenerate it to write it.";
   } else if (activeStepState?.state === "todo") {
     footerHint = "Generate a plan above, read it, then render.";
   } else if (activeStepState?.state === "blocked") {
@@ -1844,6 +1847,27 @@ export default function CreateVideo() {
     // and the button beside it opens the render half.
     footerHint = "Ready \u2014 review the render below.";
   }
+  /* Whether a strategy rebuild is owed, measured here from the
+     project itself on the panels' own three measures (ADR 0142):
+     the server's currency flag, the strategy's angle stamp against
+     the project's angle, and the direction snapshot's drift. The
+     strategy panel registers its rebuild with the bar while it is
+     mounted, but the bar's seat cannot rest on that registration
+     alone — Kasra met the stale-strategy refusal at the render
+     with no rebuild on the bar (Dec 4 2026) — so the chain below
+     derives the seat from this state and only borrows the panel's
+     registered action, handler and all, when it stands. */
+  const strategyStale =
+    Boolean(project?.strategy) && project?.strategy_is_current === false;
+  const strategyAngleStale =
+    Boolean(project?.strategy?.hook_line) &&
+    (project?.strategy?.content_angle_id || "") !==
+      (project?.content_angle_id || "");
+  const strategyDirectionStale =
+    Boolean(project?.strategy?.hook_line) && directionDrifted(project);
+  const rebuildOwed =
+    strategyStale || strategyAngleStale || strategyDirectionStale;
+
   /* The sticky bar's primary slot (ADR 0133): the ONE action that unblocks
      the step in view, carried by the bar itself — the section's own button,
      same handler, same busy/countdown behavior — and the forward arrow
@@ -1912,16 +1936,52 @@ export default function CreateVideo() {
       // duplicate that rule exists to prevent. The locked arrow and the
       // hint line carry those states, as today.
     } else if (busy && planFlightStartedAt) {
+      // The bar's mirror of the section's Regenerate plan link
+      // (Kasra's order, Dec 4 2026): the same button in the bar —
+      // the link's own words, its refresh face, and the text-link
+      // pulse the link wears while it runs. No countdown rides it:
+      // the link counts nothing down, so its mirror does not
+      // either. Every other flight keeps its count, as below.
       barAction = {
         label: "Regenerating plan", busy: true, disabled: true,
-        etaSeconds: BUSY_ETA_SECONDS.planStrategy,
-        busyStartedAt: planFlightStartedAt,
+        icon: "refresh", pulse: true,
+      };
+    } else if (planEmpty && !busy) {
+      // The same mirror at rest: over an empty plan the link stands
+      // alone above the stood-down form — the section's one action —
+      // so the bar carries it too, with the generate-invite glow
+      // the link wears while the plan waits empty, and the same
+      // confirm-first click. The stored plan is untouched by the
+      // mirror; only the click runs, exactly as the link's does.
+      barAction = {
+        label: "Regenerate plan", icon: "refresh", invite: true,
+        onClick: confirmRegeneratePlan,
       };
     } else if (hasEdits) {
       barAction = {
         label: busy ? "Saving edits" : "Save edits",
         onClick: () => handleSaveEdits(),
         busy, disabled: busy,
+      };
+    } else if (rebuildOwed) {
+      // The rebuild seat (Kasra's order, Dec 4 2026): while a
+      // rebuild is owed, the bar's primary action is Rebuild
+      // strategy — the sparkle face, as the panel's button wears
+      // it — ahead of the forward arrow and of every settled-state
+      // face below. The panel's registered action stands when it
+      // is there (its own handler, busy anchor and confirm flow);
+      // when the registration never landed, the seat is derived
+      // from the project state and its click presses the panel's
+      // own button, so the rebuild that runs is the panel's path
+      // either way — suggestion check, stale-discard confirm and
+      // all — never a bare build of the bar's own.
+      barAction = strategyBarAction || {
+        label: "Rebuild strategy",
+        onClick: () => {
+          document
+            .querySelector('[data-testid="strategy-build-button"]')
+            ?.click();
+        },
       };
     } else if (strategyBarAction) {
       barAction = strategyBarAction;
@@ -4214,7 +4274,7 @@ export default function CreateVideo() {
             <Button
               variant="accent"
               size="sm"
-              className={`gap-1.5${barAction.invite ? " generate-invite" : ""}`}
+              className={`gap-1.5${barAction.invite ? " generate-invite" : ""}${barAction.pulse ? " text-link-busy" : ""}`}
               onClick={barAction.onClick}
               disabled={barAction.disabled}
               busy={barAction.busy}
@@ -4226,6 +4286,8 @@ export default function CreateVideo() {
                 <Clapperboard className="h-3.5 w-3.5" />
               ) : barAction.icon === "play" ? (
                 <Play className="h-3.5 w-3.5" />
+              ) : barAction.icon === "refresh" ? (
+                <RefreshCw className="h-3.5 w-3.5" />
               ) : (
                 <Sparkles className="h-3.5 w-3.5" />
               )}
