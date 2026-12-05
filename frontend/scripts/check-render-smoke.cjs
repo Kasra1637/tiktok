@@ -1323,16 +1323,17 @@ async function main() {
     }
   });
 
-  await check("the angle cards pull their right edge in: two-up grid, fit pill opens the row", async (ctx) => {
+  await check("the angle cards pull their right edge in: two-up grid, basis line under the title", async (ctx) => {
     // ADR 0328 (Kasra's report, Nov 24 2026): on a wide step the angle
     // rows stretched the panel's full width while their content stood
     // at the left — title, then a dead stretch, then the fit pill and
     // chevron stranded at the far right. The cards now stand two-up
     // from lg (the same grid rule as the step's goal cards and the
-    // template cards), each card keeps its own height, and inside a
-    // row the fit pill annotates the title directly instead of riding
-    // the row's far edge; only the pop-out icon — the popover
-    // affordance (ADR 0330) — stands at the right.
+    // template cards), each card keeps its own height, and only the
+    // pop-out icon — the popover affordance (ADR 0330) — stands at the
+    // right. Dec 4 2026 (Kasra's order): the Fit pill came off the
+    // angle cards whole — no Fit number stands on a card — and the
+    // scorer's basis line stands visible under the title instead.
     global.__SMOKE_PARAMS = "";
     try {
       await mount(CreateVideo, {})(ctx);
@@ -1353,17 +1354,26 @@ async function main() {
       const title = row.querySelector("span.truncate");
       if (!title) throw new Error("the angle row has no title span");
       if ((title.getAttribute("class") || "").includes("flex-1")) {
-        throw new Error("the title still stretches the row, stranding the fit pill at the far right");
+        throw new Error("the title still stretches the row, stranding the icon at the far right");
       }
-      const fit = row.querySelector('[data-testid="angle-row-fit-a1"]');
-      if (!fit) throw new Error("the angle row has no fit pill");
+      if (row.querySelector('[data-testid="angle-row-fit-a1"]')) {
+        throw new Error("the angle row still carries its fit pill");
+      }
+      if (/Fit \d+(\.\d+)?\/10/.test(row.textContent || "")) {
+        throw new Error(`a Fit number still stands on the angle card: ${JSON.stringify(row.textContent)}`);
+      }
+      const basis = row.querySelector('[data-testid="angle-row-basis-a1"]');
+      if (!basis) throw new Error("the angle row shows no basis line");
+      if (!(basis.textContent || "").includes("no results yet")) {
+        throw new Error(`the basis line does not carry the scorer's basis: ${JSON.stringify(basis.textContent)}`);
+      }
       const icon = [...row.querySelectorAll("svg")].pop();
       if (!icon) throw new Error("the angle row has no pop-out icon");
       if (row.getAttribute("aria-haspopup") !== "dialog") {
         throw new Error("the angle row does not say it opens a pop-up");
       }
-      if (!(fit.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING)) {
-        throw new Error("the fit pill does not open the row ahead of the title");
+      if (!(title.compareDocumentPosition(basis) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+        throw new Error("the basis line does not stand under the title");
       }
       if (!(title.compareDocumentPosition(icon) & Node.DOCUMENT_POSITION_FOLLOWING)) {
         throw new Error("the pop-out icon does not close the row after the title");
@@ -2354,7 +2364,7 @@ async function main() {
                 throw new Error("a resolved pick still lands behind the gate");
               }
               const line = ctx.container.querySelector('[data-testid="angle-set-freshness"]');
-              if (!line || !(line.textContent || "").includes("Refreshed 3d ago")) {
+              if (!line || !(line.textContent || "").includes("Angles refreshed 3d ago")) {
                 throw new Error(`the set does not date itself: ${line ? JSON.stringify(line.textContent) : "no line"}`);
               }
             }
@@ -2411,6 +2421,13 @@ async function main() {
         // are exactly as ADR 0372 left them — only the control's
         // seat and face changed — and the indoor note still stands
         // below the heading row, in the list.
+        // Dec 4 2026 (Kasra's order): the hint's words were
+        // backwards — the flow is angle first, then the goal
+        // fitted to the picked angle — so the hint now reads
+        // "Pick an angle first — the goal is fitted to your
+        // angle." (55 chars, still inside the budget), and the
+        // freshness stamp names what refreshed: "Angles
+        // refreshed". Placement, stamp and one-line shape stand.
         const threeDays = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
         const rows = [ANGLE, ANGLE_B].map((a) => ({ ...a, created_at: threeDays }));
         try {
@@ -2423,7 +2440,7 @@ async function main() {
               await passAngleGate(ctx);
               const hint = ctx.container.querySelector('[data-testid="angles-aim-hint"]');
               if (!hint) throw new Error("the aim hint is missing above Regenerate");
-              if ((hint.textContent || "").trim() !== "Pick your goal first — new angles will aim straight at it.") {
+              if ((hint.textContent || "").trim() !== "Pick an angle first — the goal is fitted to your angle.") {
                 throw new Error(`the aim hint does not carry its new words: ${JSON.stringify(hint.textContent)}`);
               }
               const button = ctx.container.querySelector('[data-testid="regenerate-angles-button"]');
@@ -11361,14 +11378,14 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
       const step = ctx.container.querySelector('[data-testid="audience-goal-step"]');
       // The founder's click is the viewing (Part 3): the picked row opens
       // with its fields immediately, and a closed row is still just its
-      // title and fit pill.
+      // title and basis line.
       await clickEl(ctx, step.querySelector('[data-testid="angle-option-a3"]'), "no first angle row to pick");
       const parked0 = step.querySelector('[data-testid="angle-option-a3"]');
       if (!parked0 || parked0.getAttribute("aria-pressed") !== "true") {
         throw new Error("the pick did not land on the first angle");
       }
       // A closed row shows no subtitle. The subtitle came off the bar (the
-      // row keeps its title and its fit pill), so the field that used to
+      // row keeps its title and its basis line), so the field that used to
       // summarize it must not be on screen before the pick — the open panel
       // is what shows it now.
       const detail = step.ownerDocument.querySelector('[data-testid="angle-details-a3"]');
@@ -11405,21 +11422,25 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     });
   });
 
-  // A row is its check mark, its uppercase title, and its fit pill — and
-  // nothing else. The subtitle, the kind badge and the founder verdict tally
-  // all came off the bar: three pieces of meta around the title made a list
-  // you scan into a paragraph you read, and the picked row still opens onto
-  // every field. Pinned on the rendered row, so any of the three drifting
-  // back is caught here. The title reads as a sentence-case 14px semibold
-  // name: it is the thing the founder scans, so it takes reading size rather
-  // than the 12px caps eyebrow token, which is chrome.
-  await check("angle rows show only check, sentence-case title and fit pill", async (ctx) => {
+  // A row is its sentence-case title and the scorer's basis line — and
+  // nothing else. The subtitle, the kind badge and the founder verdict
+  // tally all came off the bar as separate pieces of meta, and Dec 4
+  // 2026 (Kasra's order) the Fit pill came off too: no Fit number
+  // stands on a card, and the basis the pill used to hide in its
+  // tooltip stands visible under the title instead — for a tested
+  // angle that basis carries the kind's counts, because counts are
+  // the scorer's stated basis, not a score. Pinned on the rendered
+  // row, so any of the old chrome drifting back is caught here. The
+  // title reads as a sentence-case 14px semibold name: it is the
+  // thing the founder scans, so it takes reading size rather than
+  // the 12px caps eyebrow token, which is chrome.
+  await check("angle rows show only sentence-case title and the basis line", async (ctx) => {
     const PROVEN = { ...ANGLE, id: "a9", label: "Proven opener", evidence: { wins: 3, flops: 1 } };
     // Every row, not the first: the rule is the list's, and a row that kept
     // its old chrome would be the one a single-row fixture never looked at.
     const ROWS = [
-      ["a9", "Proven opener", ["Nothing gets finished", "wins", "flop"]],
-      ["a2", "One-tap timer", ["Starting takes too many steps", "Feature demonstration"]],
+      ["a9", "Proven opener", "3 wins in 4", ["Nothing gets finished"]],
+      ["a2", "One-tap timer", "no results yet", ["Starting takes too many steps", "Feature demonstration"]],
     ];
     await withApi({ getContentAngles: async () => ({ angles: [PROVEN, ANGLE_B] }), regenerateContentAngles: async () => ({ angles: [PROVEN, ANGLE_B] }) }, async () => {
       global.__SMOKE_PARAMS = "";
@@ -11432,21 +11453,30 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
         if (rendered.length !== ROWS.length) {
           throw new Error(`expected ${ROWS.length} angle rows, saw ${rendered.length}`);
         }
-        for (const [id, label, extras] of ROWS) {
+        for (const [id, label, basisBit, extras] of ROWS) {
           const row = step.querySelector(`[data-testid="angle-option-${id}"]`);
           if (!row) throw new Error(`no row for angle ${id}`);
-          // Title plus the one fit pill: the title carries the reading-size
-          // semibold name and the pill keeps its testid, so anything else is
-          // chrome.
+          // Title plus the one basis line: the title carries the
+          // reading-size semibold name and the basis keeps its testid,
+          // so anything else is chrome.
           const title = row.querySelector("span.text-sm.font-semibold");
           if (!title) throw new Error(`angle ${id} lost its sentence-case title`);
-          const pill = row.querySelector(`[data-testid="angle-row-fit-${id}"]`);
-          if (!pill) throw new Error(`angle ${id} lost its closed-row fit pill`);
+          if (row.querySelector(`[data-testid="angle-row-fit-${id}"]`)) {
+            throw new Error(`angle ${id} still carries its fit pill`);
+          }
+          if (/Fit \d+(\.\d+)?\/10/.test(row.textContent || "")) {
+            throw new Error(`angle ${id} still shows a Fit number: ${JSON.stringify(row.textContent)}`);
+          }
+          const basis = row.querySelector(`[data-testid="angle-row-basis-${id}"]`);
+          if (!basis) throw new Error(`angle ${id} shows no basis line`);
+          if (!(basis.textContent || "").includes(basisBit)) {
+            throw new Error(`angle ${id}'s basis line does not carry the scorer's basis: ${JSON.stringify(basis.textContent)}`);
+          }
           const stray = [...row.querySelectorAll("span")].filter(
-            (el) => el !== title && el !== pill && !pill.contains(el) && !el.contains(pill)
+            (el) => el !== title && el !== basis && !basis.contains(el) && !el.contains(basis) && !el.contains(title)
           );
           if (stray.length !== 0) {
-            throw new Error(`angle ${id} renders ${stray.length} extra spans beyond title and pill`);
+            throw new Error(`angle ${id} renders ${stray.length} extra spans beyond title and basis`);
           }
           if (/\beyebrow\b|\buppercase\b|\btracking-/.test(title.className)) {
             throw new Error(`angle ${id}'s title drifted back onto the caps eyebrow token: ${title.className}`);
@@ -11474,9 +11504,10 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
   });
 
   // No angle row carries a check mark (Kasra's ruling, Nov 25
-  // 2026): the fit pill opens every row in the seat the check used
-  // to hold, and the picked row reads by its wash and border.
-  await check("angle rows open with the fit pill and carry no check mark", async (ctx) => {
+  // 2026): the basis line stands under every row's title in the seat
+  // the fit pill used to hold (the pill itself is gone, Dec 4 2026),
+  // and the picked row reads by its wash and border.
+  await check("angle rows carry their basis line and no check mark", async (ctx) => {
     await withApi({ getContentAngles: async () => ({ angles: [ANGLE, ANGLE_B] }) }, async () => {
       global.__SMOKE_PARAMS = "";
       try {
@@ -11489,9 +11520,11 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
           if (row.querySelector('[data-testid="angle-row-check"]')) {
             throw new Error("an angle row still shows a check mark");
           }
-          const first = row.firstElementChild;
-          if (!first || !first.querySelector('[data-testid^="angle-row-fit-"]')) {
-            throw new Error("the fit pill does not open the angle row");
+          if (row.querySelector('[data-testid^="angle-row-fit-"]')) {
+            throw new Error("an angle row still shows its fit pill");
+          }
+          if (!row.querySelector('[data-testid^="angle-row-basis-"]')) {
+            throw new Error("an angle row shows no basis line");
           }
         }
         // The picked state reads on the row itself: picking a1
@@ -11511,12 +11544,13 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     });
   });
 
-  // Every angle row carries its fit pill, open or not: rank in this list
-  // plus the kind's own win share, with the kind caveat in the basis. The
-  // pill is the whole story now: a second badge beside the opened fields
-  // read one number as two findings, so picking keeps the row's own badge
-  // and repeats nothing.
-  await check("the closed angle row carries the fit badge; picking repeats nothing", async (ctx) => {
+  // Every angle row carries its basis line, open or not: the
+  // scorer's stated basis (the kind's counts for a tested angle),
+  // standing visible on the card since Dec 4 2026 (Kasra's order)
+  // where the fit pill used to carry it hidden in a tooltip. The
+  // basis is the whole story now: picking an angle repeats nothing —
+  // no second basis stands beside the opened fields.
+  await check("the closed angle row carries its basis line; picking repeats nothing", async (ctx) => {
     const PROVEN = { ...ANGLE, evidence: { wins: 2, flops: 1 } };
     await withApi({ getContentAngles: async () => ({ angles: [PROVEN, ANGLE_B] }), regenerateContentAngles: async () => ({ angles: [PROVEN, ANGLE_B] }) }, async () => {
       global.__SMOKE_PARAMS = "";
@@ -11524,31 +11558,31 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
         await mount(CreateVideo, {})(ctx);
         await openStep(ctx, "Audience & template");
         await passAngleGate(ctx);
-        const closed = ctx.container.querySelector('[data-testid="angle-row-fit-a1"]');
+        const closed = ctx.container.querySelector('[data-testid="angle-row-basis-a1"]');
         if (!closed) {
-          throw new Error("a closed angle row shows no fit badge");
+          throw new Error("a closed angle row shows no basis line");
         }
-        if (closed.textContent.trim() !== "Fit 7/10") {
-          throw new Error(`closed angle badge is not the shared pill: ${closed.textContent}`);
+        if (!(closed.textContent || "").includes("2 wins in 3") || !(closed.textContent || "").includes("at this angle kind")) {
+          throw new Error(`the basis line names no kind basis: ${JSON.stringify(closed.textContent)}`);
+        }
+        if (ctx.container.querySelector('[data-testid="angle-row-fit-a1"]')) {
+          throw new Error("the closed angle row still carries its fit pill");
         }
         await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-option-a1"]'), "no angle row to pick");
         if (ctx.container.querySelector('[data-testid="angle-fit-score-a1"]')) {
           throw new Error("picking an angle renders a second fit badge");
         }
-        const badge = ctx.container.querySelector('[data-testid="angle-row-fit-a1"]');
-        if (!badge) throw new Error("the picked angle row lost its fit badge");
-        // The basis rides the shared tooltip since ADR 0140 (the native
-        // title is gone): focus the badge and read the tooltip in the
-        // document, where Radix portals it.
-        if (badge.getAttribute("title")) {
-          throw new Error("the angle badge still carries a native title");
+        const bases = ctx.container.querySelectorAll('[data-testid="angle-row-basis-a1"]');
+        if (bases.length !== 1) {
+          throw new Error(`picking an angle repeats its basis line: saw ${bases.length}`);
         }
-        await act(async () => { badge.focus(); });
-        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 900)); });
-        const basis = [...ctx.container.ownerDocument.querySelectorAll('[role="tooltip"]')]
-          .map((n) => n.textContent).join(" ");
-        if (!basis.includes("2 wins in 3") || !basis.includes("at this angle kind")) {
-          throw new Error(`angle badge names no kind basis: ${basis}`);
+        // The basis stands as plain visible text — no tooltip, no
+        // native title carrying it a second time.
+        if (closed.getAttribute("title")) {
+          throw new Error("the angle basis still rides a native title");
+        }
+        if (closed.getAttribute("aria-label")) {
+          throw new Error("the angle basis is hidden in an aria-label instead of standing visible");
         }
       } finally {
         global.__SMOKE_PARAMS = "";
@@ -12244,9 +12278,9 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
           if (glyphs.length !== 0) {
             throw new Error(`the fresh rows still carry check marks: saw ${glyphs.length}`);
           }
-          const fits = rows.reduce((n, r) => n + r.querySelectorAll('[data-testid^="angle-row-fit-"]').length, 0);
-          if (fits !== 4) {
-            throw new Error(`the four fresh rows do not each open with their fit pill: saw ${fits}`);
+          const bases = rows.reduce((n, r) => n + r.querySelectorAll('[data-testid^="angle-row-basis-"]').length, 0);
+          if (bases !== 4) {
+            throw new Error(`the four fresh rows do not each carry their basis line: saw ${bases}`);
           }
         } finally {
           global.__SMOKE_PARAMS = "";
@@ -12283,6 +12317,41 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
           await act(async () => {});
           if (ctx.container.querySelector('[data-testid="angles-aim-hint"]')) {
             throw new Error("the aim hint lingers after a goal is picked");
+          }
+        } finally {
+          global.__SMOKE_PARAMS = "";
+        }
+      }
+    );
+  });
+
+  // With an angle picked and no goal yet, the step's guidance names
+  // the goal as the next pick without pointing at a picker that is
+  // not on screen from that spot: the goal cards stand inside the
+  // direction section, so the line used to say "Pick a goal above"
+  // pointed at a hidden control (Dec 4 2026, Kasra's order — the
+  // copy must point where the goal actually is, or not point).
+  await check("the goal guidance names the next pick without pointing above", async (ctx) => {
+    await withApi(
+      {
+        getContentAngles: async () => ({ angles: [ANGLE, ANGLE_B], objective_evidence: {} }),
+        regenerateContentAngles: async () => ({ angles: [ANGLE, ANGLE_B], objective_evidence: {} }),
+      },
+      async () => {
+        global.__SMOKE_PARAMS = "";
+        try {
+          await mount(CreateVideo, {})(ctx);
+          await openStep(ctx, "Audience & template");
+          await passAngleGate(ctx);
+          await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-option-a1"]'), "no angle row to pick");
+          await act(async () => {});
+          const step = ctx.container.querySelector('[data-testid="audience-goal-step"]');
+          const lines = [...step.querySelectorAll("p")].map((p) => (p.textContent || "").trim());
+          if (!lines.includes("Pick a goal — tailored templates are one click away.")) {
+            throw new Error(`the goal guidance does not carry its new words: ${JSON.stringify(lines.filter((l) => l.includes("goal")))}`);
+          }
+          if (lines.some((l) => l.includes("Pick a goal above"))) {
+            throw new Error("the goal guidance still points above at a hidden control");
           }
         } finally {
           global.__SMOKE_PARAMS = "";

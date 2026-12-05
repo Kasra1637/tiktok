@@ -1739,3 +1739,22 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   hold words before they hide?"); the steering
   block states the same standard. Statement
   and command picks are untouched.
+- Angle cards drop the fit pill; the angle
+  section's copy follows the flow (Dec 4 2026,
+  Kasra's order): the audience angle cards carry
+  no Fit number — angle_content_fit still scores
+  in the code for internal grounding, and the
+  basis line the pill hid in its tooltip stands
+  visible under each card's title, once. The
+  words now match the flow (angle first, then
+  the goal fitted to the angle, then templates
+  ranked for the goal): the aim hint reads "Pick
+  an angle first — the goal is fitted to your
+  angle.", the freshness stamp names what
+  refreshed ("Angles refreshed …"), and the
+  goal guidance under the direction section no
+  longer points above at a hidden control ("Pick
+  a goal — tailored templates are one click
+  away."). Goal and template cards keep their
+  badges; selection, regeneration and the
+  progress percentages stand.

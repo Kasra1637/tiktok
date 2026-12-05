@@ -450,19 +450,21 @@ export function AngleSelector({
       <div className="pt-1">
         {/* ADR 0372 (Kasra's order): the freshness-and-hint line
             stands at the head of the list, right under the
-            "Audience angle (required)" heading, and the hint is
-            rewritten punchier and plainer — same meaning (pick a
-            goal first; regenerating aims the fresh angles at it),
-            58 chars inside the data-subtitle budget. The stamp,
+            "Audience angle (required)" heading. The stamp,
             the separator and the one-line shape (ADR 0291) are
             unchanged, and the fixed-camera indoor note still
             stands below the line. ADR 0382 moved the Regenerate
-            control itself up beside the heading, as a link. */}
+            control itself up beside the heading, as a link.
+            Dec 4 2026 (Kasra's order): the hint's words were
+            backwards — the flow is angle first, then the goal
+            fitted to the picked angle — so the hint now says so
+            (55 chars, inside the data-subtitle budget), and the
+            stamp names what refreshed: the angles. */}
         {(angleSetFreshness || !objective) && !generating && (
           <div className="flex flex-wrap items-baseline gap-x-2">
             {angleSetFreshness && (
               <p className="text-sm text-muted-foreground" data-testid="angle-set-freshness">
-                Refreshed {angleSetFreshness}
+                Angles refreshed {angleSetFreshness}
               </p>
             )}
             {angleSetFreshness && !objective && (
@@ -470,7 +472,7 @@ export function AngleSelector({
             )}
             {!objective && (
               <p className="text-sm text-muted-foreground" data-testid="angles-aim-hint" data-subtitle="">
-                Pick your goal first — new angles will aim straight at it.
+                Pick an angle first — the goal is fitted to your angle.
               </p>
             )}
           </div>
@@ -503,16 +505,16 @@ export function AngleSelector({
       )}
       {/* Selection opens the angle's details in a centered pop-up
           (ADR 0330). A closed row is its sentence-case title plus its
-          fit pill, so the set compares without opening: the list is
-          scanned by name, decided by score, and the pop-out icon at
-          the row's right edge says the details open as a pop-up —
-          audience, problem, promise, feature, the emotion it aims
-          at, and any claim bounding it — never as an inline
-          expansion, so no card grows and no row-mate is left with a
-          dead stretch beneath it. The pop-up itself renders after
-          the grid, below. */}
+          basis line, so the set compares without opening: the list is
+          scanned by name and read by the scorer's stated basis, and
+          the pop-out icon at the row's right edge says the details
+          open as a pop-up — audience, problem, promise, feature, the
+          emotion it aims at, and any claim bounding it — never as an
+          inline expansion, so no card grows and no row-mate is left
+          with a dead stretch beneath it. The pop-up itself renders
+          after the grid, below. */}
       {/* Two-up from lg (ADR 0328): a full-width row left a dead stretch
-          between the title and the fit pill stranded at its far right.
+          between the title and its meta stranded at its far right.
           The cards stand in the same two-up grid rule as the step's
           template cards, each keeping its own height. Below lg the
           stack stands. */}
@@ -560,25 +562,30 @@ export function AngleSelector({
                 setPopoverId((current) => (current === a.id ? null : a.id));
               }}
               data-testid={`angle-option-${a.id}`}
-              className={`flex w-full min-w-0 items-center gap-3 row-pad angle-option-row text-left transition-colors ${
+              className={`flex w-full min-w-0 items-start gap-3 row-pad angle-option-row text-left transition-colors ${
                 picked ? "bg-[color:var(--indigo-6)]" : ""
               }`}
             >
-              {/* The fit pill leads the row (Kasra's ruling, Nov 25
-                  2026): the check mark that used to open every row is
-                  gone, and the score stands in its seat, so the list
-                  is scanned by score first and name second. The
-                  picked row still reads by its indigo wash and
-                  border; only the pop-out icon stands at the right. */}
-              <span className="shrink-0">
-                <FitBadge
-                  score={angleFit.score}
-                  basis={angleFitBasis}
-                  testId={`angle-row-fit-${a.id}`}
-                />
-              </span>
-              <span className="min-w-0 truncate text-sm font-semibold">
-                {sentenceCase(a.label).replace(/\.\s*$/, "")}
+              {/* Dec 4 2026 (Kasra's order): the fit pill is gone
+                  from the angle cards — no Fit number stands on a
+                  card, so the set is scanned by name and read by its
+                  basis. The scorer still scores in the code
+                  (angle_content_fit grounds the generation), and
+                  the basis line the pill used to hide in its
+                  tooltip stands visible under the title instead,
+                  in plain words, shown once. The picked row still
+                  reads by its indigo wash and border; only the
+                  pop-out icon stands at the right. */}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold">
+                  {sentenceCase(a.label).replace(/\.\s*$/, "")}
+                </span>
+                <span
+                  className="mt-0.5 block text-sm leading-relaxed text-muted-foreground"
+                  data-testid={`angle-row-basis-${a.id}`}
+                >
+                  {angleFitBasis}
+                </span>
               </span>
               <Maximize2
                 aria-hidden="true"
@@ -587,10 +594,11 @@ export function AngleSelector({
               />
             </button>
             </div>
-            {/* The picked angle's fields above are read against the same fit
-                pill the closed row already carries. Repeating the score in a
-                second, titled row below the fields made one number look like
-                two findings and added a whole block to the tallest card. */}
+            {/* The picked angle's fields stand in the pop-up alone.
+                A second score row below the fields once made one
+                number look like two findings and added a whole block
+                to the tallest card; the card's basis line is the one
+                statement of it now. */}
           </div>
         );
       })}

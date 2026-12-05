@@ -2539,7 +2539,7 @@ export default function CreateVideo() {
                 choice ranks. */}
             {!objective && angle && (
               <p className="text-sm text-muted-foreground">
-                Pick a goal above — tailored templates are one click away.
+                Pick a goal — tailored templates are one click away.
               </p>
             )}
             {/* The flight owns the screen: the sticky bar's button is the
