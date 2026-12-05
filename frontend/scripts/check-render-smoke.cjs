@@ -1602,6 +1602,61 @@ async function main() {
     }
   });
 
+  await check("the demo picker tiles seek to a frame so the clip shows", async (ctx) => {
+    // Kasra's live report (Dec 4 2026): the demo picker's tiles
+    // stood as empty dark rectangles — the names showed, no frame
+    // did. A tile's <video> preloads metadata only and assets
+    // carry no server poster, so nothing ever paints the frame at
+    // time zero; the tile must seek a breath into the clip once
+    // its metadata lands and hold that frame, paused. The seek
+    // stays inside the clip: a recording shorter than the offset
+    // lands near its own end instead of past it.
+    global.__SMOKE_PARAMS = "?project=p1";
+    let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld" };
+    try {
+      await withApi({
+        getStudioProject: async () => saved,
+        updateStudioProject: async (_id, patch) => {
+          saved = { ...saved, ...patch, strategy_is_current: false };
+          return saved;
+        },
+        markProjectReady: async () => saved,
+        getAssets: async () => ({
+          assets: [
+            { id: "demo-clip-1", kind: "screen_recording", status: "active", label: "App tour recording", media_url: "/media/app-tour.mp4" },
+            { id: "demo-clip-2", kind: "screen_recording", status: "active", label: "Short capture", media_url: "/media/short-capture.mp4" },
+          ],
+        }),
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await openStep(ctx, "Audience & template");
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-mode-toggle"]'));
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-demo-pick"]'));
+        const doc = dom.window.document;
+        const cases = [
+          ["demo-clip-1", 12, 0.5],
+          ["demo-clip-2", 0.3, 0.25],
+        ];
+        for (const [assetId, duration, expected] of cases) {
+          const tile = doc.querySelector(`[data-testid="backdrop-demo-picker-asset-${assetId}"]`);
+          if (!tile) throw new Error(`the ${assetId} tile is missing from the demo picker`);
+          const video = tile.querySelector("video");
+          if (!video) throw new Error(`the ${assetId} tile carries no video to paint a frame from`);
+          Object.defineProperty(video, "duration", { configurable: true, value: duration });
+          await act(async () => {
+            video.dispatchEvent(new dom.window.Event("loadedmetadata"));
+          });
+          if (Math.abs(video.currentTime - expected) > 0.001) {
+            throw new Error(`the ${assetId} tile never sought to a frame (playhead at ${video.currentTime}s, expected ${expected}s)`);
+          }
+          if (!video.paused) throw new Error(`the ${assetId} tile's preview is playing instead of holding its frame`);
+        }
+      });
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
   await check("the direction section leads with the goal, and the sticky bar carries the Generate button", async (ctx) => {
     // Kasra's order (Nov 28 2026, approved from mock v3): the goal
     // and the direction picks feed the tailored template, so they

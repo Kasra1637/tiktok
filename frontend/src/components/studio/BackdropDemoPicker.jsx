@@ -21,6 +21,23 @@ import { api, getErrorMessage, mediaUrl } from "../../lib/api";
  * are not listed at all. Picking reports the asset and closes; the
  * page stores the pick on the project through its draft edit.
  */
+
+// A tile's frame (Dec 4 2026, Kasra's live report): assets carry
+// no server poster and a metadata-only preload never paints the
+// frame at time zero — the tile stood as an empty dark rectangle
+// with only its name showing. Once the metadata lands, the tile
+// seeks a breath into the clip and holds that frame, paused; the
+// offset clamps inside the clip, so a recording shorter than the
+// offset lands near its own end instead of past it.
+function paintTileFrame(video) {
+  const duration = Number(video?.duration);
+  if (!Number.isFinite(duration) || duration <= 0) return;
+  try {
+    video.currentTime = Math.min(0.5, Math.max(0, duration - 0.05));
+  } catch {
+    /* the tile is gone; its frame no longer matters */
+  }
+}
 export function BackdropDemoPicker({ open, profileId, selectedAssetId = "", onPick, onClose }) {
   const [assets, setAssets] = useState([]);
   const [loadSettled, setLoadSettled] = useState(false);
@@ -151,6 +168,7 @@ export function BackdropDemoPicker({ open, profileId, selectedAssetId = "", onPi
                               className="h-full w-full object-cover"
                               muted
                               preload="metadata"
+                              onLoadedMetadata={(event) => paintTileFrame(event.currentTarget)}
                             />
                           ) : (
                             <div className="flex h-full w-full items-center justify-center text-muted-foreground" aria-hidden="true">
