@@ -1577,7 +1577,10 @@ class TestGeneratedPlanEditorialFlow:
         # Dec 2 2026: the canned reply carries no verdicts, so
         # the judge cannot speak and the hook stands — the same
         # contract).
-        assert len(rec.payloads) == 8
+        # + 1 script answer check on the accepted plan (Dec 5 2026:
+        # the canned reply carries no verdict, so the judge cannot
+        # speak and the script stands — the same contract).
+        assert len(rec.payloads) == 9
 
     def test_generation_uses_project_hook_length_not_template_length(self, api, monkeypatch):
         from models import GeneratePlanRequest, UpdateStudioProjectRequest
@@ -2431,9 +2434,10 @@ class TestPlanRewriteAvoidsBannedClaims:
         # One craft retry may run for this weak pair, but it is not a wording
         # correction: the accepted claim is returned exactly as written. The
         # hook candidates call (ADR 0130) runs before that retry, and the
-        # script shift check runs after it (the fake's plan reply carries no
-        # verdict, so the judge cannot speak and the script stands).
-        assert len(calls) == 4
+        # script shift and answer checks run after it (the fake's plan reply
+        # carries no verdict, so neither judge can speak and the script
+        # stands).
+        assert len(calls) == 5
         assert "CRAFT CORRECTION" in calls[2]
         assert "EDITORIAL CORRECTION" not in calls[2]
         assert "cures anxiety" in result["script"].lower()

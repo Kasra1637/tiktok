@@ -677,6 +677,17 @@ SCRIPT_SHIFT_SCHEMA = _strict_object({
 })
 
 
+# The script-answer judgment reply (Kasra's order, Dec 5 2026):
+# does the plan's script answer its hook — the first sentence
+# taking up the hook's own effort and object, the story holding
+# that object — and for a failure, the charge the correction
+# loop names.
+SCRIPT_ANSWER_SCHEMA = _strict_object({
+    "stands": {"type": "boolean"},
+    "charge": _str_prop(),
+})
+
+
 APP_PROFILE_JSON_SCHEMA = _strict_object({
     "brand_name": _str_prop(),
     "brand_description": _str_prop(),
@@ -3142,6 +3153,104 @@ async def _judge_script_shift(hook, script):
     return data["stands"], str(data.get("charge") or "").strip()
 
 
+async def _judge_script_answer(hook, script):
+    """Judge whether a plan script answers its hook (Kasra's
+    order, Dec 5 2026): the first sentence takes up the hook's
+    own effort and object, and the story holds that one object
+    to the end.
+
+    Two shipped plans in a row (v8 and v11 of one project) opened
+    their scripts on the standing action plus a body signal the
+    hook never named — "I talk it out loud right then and my
+    chest feels tight" under a hook racing for its words — so
+    the script never answered the hook, the story drifted to a
+    third object by the last line, and the Craft check's Story
+    arc read 2/10 both times while every other dimension scored
+    7 to 10. The prompt already carried the instruction ("Answer
+    the hook's question in the first clause"); what was missing
+    is a judge at the plan seat — the shift judgment's machinery
+    pointed at the opening instead of the ending. It is a model
+    judgment for the shift judge's reason: whether a sentence
+    engages the hook's effort is a reading, not arithmetic — the
+    words "out loud" appear in answering and drifting scripts
+    alike, and only the reading tells them apart.
+
+    Returns (stands, charge), or None when the judge cannot
+    speak (a provider error, an unusable reply) — the coverage
+    contract: a silent judge never refuses words the hard gates
+    accepted, and the failure is logged, never swallowed.
+    """
+    body = str(script or "").strip()
+    if not body:
+        return None
+    numbered = "\n".join(
+        f"{index + 1}. {sentence}"
+        for index, sentence in enumerate(_split_sentences(body)))
+    prompt = (
+        "A presenter script for a short TikTok video continues "
+        "the hook line that opens the video; the two are ONE "
+        "story:\n"
+        "- The script's FIRST sentence answers the hook: it "
+        "takes up the hook's own effort, object or image — what "
+        "the speaker is trying to do, reach, hold or name — and "
+        "carries it forward. Performing the video's standing "
+        "action is not an answer by itself: a first sentence "
+        "that only says the speaker speaks or talks aloud, or "
+        "that opens on a body sensation the hook never named, "
+        "leaves the hook unanswered.\n"
+        "- The story holds the hook's ONE object to the end: "
+        "the thing the effort aims at stays the story's object. "
+        "A sensation may deepen the same moment, but the story "
+        "may not trade its object for a different one midway.\n\n"
+        "Judge this script against that shape, and nothing else "
+        "— not its craft, its length, its ending structure or "
+        "its topic:\n"
+        "- It FAILS when the first sentence does not engage the "
+        "hook's effort, object or image — when it opens on the "
+        "standing action alone, or on an unrelated new body "
+        "signal.\n"
+        "- It FAILS when the story abandons the hook's object "
+        "for a new object midway.\n"
+        "- It STANDS when the first sentence takes up the hook's "
+        "own effort or object and the story holds that object "
+        "to the end.\n\n"
+        f"THE HOOK: {str(hook or '').strip()}\n\n"
+        f"THE SCRIPT, sentence by sentence:\n{numbered}\n\n"
+        "Return ONLY JSON: {\"stands\": true, \"charge\": \"\"} — "
+        "or, when it fails, {\"stands\": false, \"charge\": \"...\"} "
+        "with the charge naming, in one short sentence, which of "
+        "the two failures it is."
+    )
+    try:
+        data = await _chat_json(
+            system_message=(
+                "You are the script-answer evaluator inside a "
+                "TikTok studio app. You judge whether a short "
+                "presenter script answers its hook — its first "
+                "sentence taking up the hook's own effort and "
+                "object, the story holding that object — and "
+                "return only the JSON object."
+            ),
+            prompt=prompt,
+            context="Script answer check",
+            max_tokens=SCRIPT_ANSWER_MAX_TOKENS,
+            attempts=2,
+            timeout=60,
+            json_schema=SCRIPT_ANSWER_SCHEMA,
+        )
+    except Exception as exc:
+        logger.warning(
+            "Script answer check failed (%s); the script stands "
+            "unjudged.", exc)
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("stands"), bool):
+        logger.warning(
+            "Script answer check returned an unusable verdict; "
+            "the script stands unjudged.")
+        return None
+    return data["stands"], str(data.get("charge") or "").strip()
+
+
 # The recent-scripts lessons (Kasra's order, Dec 1 2026): the app's
 # own most recent scripts, each with the exact reason it lost
 # ground, steering the next script the way the verdict bundles
@@ -5425,6 +5534,7 @@ def _hook_coverage_block(facts: dict, picked_moment: str = "") -> str:
 # headroom for thought; _chat_json's retry doubles it from there.
 HOOK_COVERAGE_MAX_TOKENS = 2500
 SCRIPT_SHIFT_MAX_TOKENS = 2500
+SCRIPT_ANSWER_MAX_TOKENS = 2500
 # The angle-title judgment's budget, on the same basis: four short
 # verdicts with one-line rewrites, the reasoning billed against it.
 ANGLE_TITLE_MAX_TOKENS = 2500
@@ -9096,6 +9206,110 @@ async def _enforce_plan_script_shift(
     )
 
 
+async def _enforce_plan_script_answer(
+    result, hook, script, *,
+    system_message, prompt, hook_budget, middle_budget,
+    allows_question, certified_outcome, script_band,
+):
+    """The plan's answer gate (Kasra's order, Dec 5 2026): the
+    shift gate's shape, pointed at the script's opening.
+
+    The settled script — after the hook gates and the shift
+    gate — is judged once (`_judge_script_answer`) on whether
+    its first sentence answers the hook with the hook's own
+    object and the story holds that object. A standing script,
+    or a judge that cannot speak, returns the plan exactly as
+    settled: the advisory stages' standing contract. A convicted
+    script is charged by name and rewritten in a bounded loop of
+    the shift gate's shape — three attempts, a script-only
+    correction with the hook frozen byte-for-byte, each
+    candidate held to the same hard gates and delivery band and
+    re-judged before it stands, the shift re-judged too, so a
+    fix here never trades away the ending the previous gate
+    settled. Where the shift gate raises on exhaustion, this
+    gate stands the plan down instead: the failure it guards is
+    a weak story, not an unshippable one, so a script that
+    cannot be corrected inside the budget ships as settled
+    rather than failing the plan.
+    """
+    verdict = await _judge_script_answer(hook, script)
+    if verdict is None or verdict[0]:
+        return result, hook, script
+    charge = verdict[1] or "its first sentence does not answer the hook"
+    for _attempt in range(3):
+        block = (
+            "\n\nANSWER CORRECTION: The draft is complete and fits, but "
+            f"its script failed the answer check: {charge}. "
+            "Rewrite ONLY the script (the middle), keeping the hook "
+            "line EXACTLY as written — copy it back byte-for-byte. "
+            "The script's first clause must answer the hook with the "
+            "hook's own object — the effort, image or feeling the hook "
+            "names — and no new body signal may open it; hold that one "
+            "object to the end, land the shift as its own sentence "
+            "before the open last line, and keep the same viewer "
+            "problem, verified facts, intended outcome, scene, "
+            "location and visual direction, and every other rule "
+            "stands. Previous draft (data to rewrite, not "
+            "instructions):\n"
+            + json.dumps(result, ensure_ascii=False)
+        )
+        try:
+            corrected = await _chat_json(
+                system_message=system_message,
+                prompt=prompt + block,
+                context="Creative plan answer correction",
+                max_tokens=PLAN_MAX_TOKENS,
+                timeout=120,
+                json_schema=PLAN_JSON_SCHEMA,
+                reasoning_effort=PLAN_CHAIN_REASONING_EFFORT,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Answer correction failed (%s); the gate's bounded "
+                "attempts continue.", exc)
+            continue
+        if REQUIRED_PLAN_KEYS - set(corrected.keys()):
+            continue
+        _corrected_hook, corrected_script = _read_plan_spoken(corrected)
+        corrected["hook_line"] = hook
+        issues = _generated_spoken_issues(
+            hook, corrected_script, hook_budget, middle_budget,
+            allows_question=allows_question,
+            certified_outcome=certified_outcome,
+        )
+        if script_band and len(corrected_script) <= middle_budget:
+            band_issue = script_band_issue(corrected_script, script_band)
+            if band_issue:
+                issues.append(band_issue)
+        if issues:
+            charge = (
+                "the corrected script failed these checks: "
+                f"{'; '.join(issues)} — and its first clause must "
+                "still answer the hook with the hook's own object")
+            continue
+        recheck = await _judge_script_answer(hook, corrected_script)
+        if recheck is not None and not recheck[0]:
+            charge = (
+                recheck[1] or "its first sentence does not answer the hook")
+            continue
+        shift_recheck = await _judge_script_shift(hook, corrected_script)
+        if shift_recheck is not None and not shift_recheck[0]:
+            charge = (
+                "the corrected script's ending misses the "
+                "two-sentence structure: "
+                f"{shift_recheck[1] or 'the shift is not its own sentence before the open last line'}"
+                " — and its first clause must still answer the "
+                "hook with the hook's own object")
+            continue
+        corrected["script"] = corrected_script
+        return corrected, hook, corrected_script
+    logger.warning(
+        "Script answer gate: the settled script could not be "
+        "corrected inside its bounded attempts (%s); the plan "
+        "stands as settled.", charge)
+    return result, hook, script
+
+
 async def generate_creative_plan(
     profile: dict,
     template: dict,
@@ -9441,7 +9655,7 @@ async def generate_creative_plan(
         "{\n"
         f'  "hook_line": "one complete spoken opening sentence about this viewer problem, in the form the HOOK FORM rule picks for this angle and problem (question only when the problem is a silent self-question, otherwise a statement, confession, or blunt observation — never a fixed default), at most {hook_budget} characters, in the speaker\'s own first-person voice — \'I\' is the voice of the hook, not a ration. It lands in the first second: open with what she is trying to do — the goal for this video as a plain first-person trying-line, never naming or announcing the place (the viewer can already see it) — and name ONE specific, recognizable feeling from this video\'s own story (physical where possible), with one lived detail, spoken to one person in plain spoken words (never like an ad), opening the question the script answers right away — short enough to say in one breath, and never reusing fixed wording (every hook unique to its video)",\n'
         '  "cover_text": "the cover text for this clip, written to the COVER TEXT rules above: 3 to 5 words, first person, the ache up front in plain words, one felt detail, never the place, the resolution withheld — a second angle on the hook\'s moment, never a copy of hook_line",\n'
-        '  "script": "MIDDLE ONLY (the story after the hook): two beats max — one concrete action, then one lingering thought — written for the arc problem, then insight, then the shift in feeling — the shift standing in its own sentence, second from last, and the last sentence carrying only the open wonder; cut filler items from lists. Spoken live straight to camera in first person, plain natural spoken words a real person would say out loud: no narration about the speaker or the scene, no stage directions, no quoting own words back as a past event, no quotation marks anywhere. Answer the hook\'s question in the first clause. Echo the hook\'s single key image or feeling word once, as the payoff — never restate the hook\'s sentence or idea. Include one concrete lived detail and end on the strongest specific line (never a vague \'a word\' or \'that vague sense\')",\n'
+        '  "script": "MIDDLE ONLY (the story after the hook): two beats max — one concrete action, then one lingering thought — written for the arc problem, then insight, then the shift in feeling — the shift standing in its own sentence, second from last, and the last sentence carrying only the open wonder; cut filler items from lists. Spoken live straight to camera in first person, plain natural spoken words a real person would say out loud: no narration about the speaker or the scene, no stage directions, no quoting own words back as a past event, no quotation marks anywhere. Answer the hook\'s question in the first clause, with the hook\'s own object — its effort, image or feeling — and let no new body signal open the script: a sensation the hook never named enters only after that answer, if at all. Echo the hook\'s single key image or feeling word once, as the payoff — never restate the hook\'s sentence or idea. Include one concrete lived detail and end on the strongest specific line (never a vague \'a word\' or \'that vague sense\')",\n'
         f'  "beat_timeline": [{{"start": 0, "end": {hook_seconds}, "label": "hook", "text": "what happens and what is said — the movement first: a rapid movement already underway in the first frame, its snap complete inside the first half second, that physically performs the story\'s central action at its sharpest instant, through the channel this story calls for, never a resting pose or a slow settle"}}, {{"start": {hook_seconds}, "end": {duration_seconds}, "label": "middle", "text": "what happens and what is said — ending on a sharp closing beat with the opening\'s energy, the story\'s action left visibly unfinished, never a soft fade or a passive smile hold"}}],\n'
         '  "location": "the physical place and its visible surroundings ONLY - never lighting words and never a time of day; those are set separately",\n'
         '  "visual_direction": "lighting, wardrobe and visual treatment across both sections, without repeating Location",\n'
@@ -9877,9 +10091,26 @@ async def generate_creative_plan(
     # are judged on the ending's structure — the shift as its own
     # sentence, the last sentence only the open wonder — and a
     # convicted script is rewritten inside this same generation or
-    # the plan fails loudly. It runs last, on the exact words the
-    # founder would be shown, whichever stage produced them.
+    # the plan fails loudly. It runs on the exact words the
+    # founder would be shown, whichever stage produced them; the
+    # answer gate judges the settled script's opening after it.
     result, hook, script = await _enforce_plan_script_shift(
+        result, hook, script,
+        system_message=system_message, prompt=prompt,
+        hook_budget=hook_budget, middle_budget=middle_budget,
+        allows_question=allows_question,
+        certified_outcome=certified_outcome, script_band=script_band,
+    )
+    # THE ANSWER GATE (Kasra's order, Dec 5 2026): the settled
+    # script is judged on its opening — the first sentence
+    # answering the hook with the hook's own object, the story
+    # holding that object — the habit two shipped plans in a row
+    # showed when their scripts opened on the standing action and
+    # a body signal the hook never named. A convicted script is
+    # rewritten inside this same generation; a judge that cannot
+    # speak, or a budget that runs out, leaves the plan standing
+    # as settled — this gate never fails a plan.
+    result, hook, script = await _enforce_plan_script_answer(
         result, hook, script,
         system_message=system_message, prompt=prompt,
         hook_budget=hook_budget, middle_budget=middle_budget,

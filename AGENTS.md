@@ -1990,3 +1990,28 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   exactly as it was. Pinned in the logic checks
   (matching, hint, engine fallback) and the
   smoke suite (the Moment refresh end to end).
+- The plan script answers its hook, judged
+  (Dec 5 2026, Kasra's order): two shipped plans
+  in a row (v8, v11) opened their scripts on the
+  standing action plus a body signal the hook
+  never named, so the hook's effort went
+  unanswered, the story drifted to a third
+  object, and Craft's Story arc read 2/10 while
+  every other dimension scored 7 to 10. The
+  plan seat now carries an answer gate of the
+  shift gate's shape (`_judge_script_answer` +
+  `_enforce_plan_script_answer`, after the shift
+  gate): the settled script is judged on its
+  first sentence taking up the hook's own
+  effort and object and the story holding that
+  object; a convicted script is rewritten in a
+  bounded script-only loop (hook frozen, hard
+  gates and band held, the shift re-judged so
+  the settled ending is never traded away). A
+  silent judge — or a budget that runs out —
+  leaves the plan standing as settled: this
+  gate never fails a plan. The plan prompt's
+  script schema line is sharpened to match: the
+  first clause answers with the hook's own
+  object and no new body signal may open the
+  script. The Craft evaluator is untouched.
