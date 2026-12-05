@@ -10,12 +10,17 @@
  * check-frontend-logic.cjs) and the thin browser-speech layer under
  * them.
  *
- * Speech is the browser's own, both ways — `speechSynthesis` to ask,
- * `SpeechRecognition` where the browser offers it to hear — so no
- * text or audio leaves the device, no service is called and nothing
- * is recorded: a recognition result drives a pick and is gone. The
- * helpers read `window` lazily, at call time, so importing this
- * module can never crash a surface the walk never runs on.
+ * Hearing is the browser's own — `SpeechRecognition` where the
+ * browser offers it — and nothing is recorded: a recognition result
+ * drives a pick and is gone. Speaking prefers the made voice: when
+ * the page has registered a speech provider, each turn's text goes
+ * to the app's own server, which makes the turn's audio with a
+ * speech model and hands back sound to play. Any failure in that
+ * path — no provider, a refusal, a silence — falls back to the
+ * device's own `speechSynthesis` voice for that turn, so the walk
+ * can never be left without a voice. The helpers read `window`
+ * lazily, at call time, so importing this module can never crash a
+ * surface the walk never runs on.
  */
 
 const NUMBER_WORDS = {
@@ -133,10 +138,41 @@ export function missVerdict(misses) {
 }
 
 /**
+ * Whether a spoken answer asks for a fresh set of choices rather
+ * than naming one — the refresh the on-screen New options link
+ * fires, asked for out loud (Dec 5 2026, Kasra's order).
+ *
+ * Pure. The phrases are the ones the walk itself teaches in its
+ * hint line, plus the natural neighbours a founder would say. A
+ * pick label never carries them, so hearing one is unambiguous:
+ * it is a request for new options, never a pick.
+ */
+const REFRESH_PHRASES = [
+  "new options",
+  "fresh choices",
+  "fresh options",
+  "new choices",
+  "new variation",
+  "new variations",
+  "new generation",
+  "different options",
+];
+
+export function isRefreshRequest(transcripts) {
+  const heard = (Array.isArray(transcripts) ? transcripts : [transcripts])
+    .map((t) => normalizeForMatch(t))
+    .filter(Boolean);
+  return heard.some(
+    (said) => said === "new ones" || REFRESH_PHRASES.some((phrase) => said.includes(phrase))
+  );
+}
+
+/**
  * The queue the walk asks, from the page's step descriptors.
  *
  * Pure. A descriptor is `{ id, question, options, currentValue,
- * satisfied, pending, applicable, reading, final, sectionTarget }`.
+ * satisfied, pending, applicable, reading, final, sectionTarget,
+ * refreshable, onRefresh }`.
  * A question whose section does not apply in the project's current
  * state (the Location pick while the demo backdrop stands) is
  * never queued. Order is the descriptors' own — the page lists
@@ -169,6 +205,11 @@ function spokenSentence(text) {
  * What the founder hears for one question: its reading first (the
  * Review step reads the hook and the script before it asks), then
  * the question, then the choices numbered in the bar's own order.
+ * A question whose pick carries a refresh ends with the one hint
+ * line that teaches the refresh's spoken form (Dec 5 2026, Kasra's
+ * ruling): the walk never stops to ask whether the founder wants
+ * fresh choices — it names the way once, at the question where the
+ * way exists, and the founder uses it or not.
  */
 export function questionSpeechText(question) {
   const parts = [];
@@ -182,6 +223,9 @@ export function questionSpeechText(question) {
     const label = spokenSentence(option?.label || "");
     if (label) parts.push(`${SPOKEN_NUMBERS[index] || index + 1}: ${label}`);
   });
+  if (question?.refreshable) {
+    parts.push(spokenSentence("You can say new options to hear fresh choices"));
+  }
   return parts.join(" ");
 }
 
@@ -236,25 +280,47 @@ function pickSpeechVoice() {
 
 let speakRun = 0;
 
-/**
- * Speak lines in order, then call `onDone`. A newer speak or a stop
- * retires the run: late end events from a cancelled line can never
- * advance a walk that has already moved on.
- */
-export function speakVoiceLines(lines, onDone) {
-  const done = typeof onDone === "function" ? onDone : () => {};
-  if (!voiceSpeechSupported()) {
-    done();
-    return;
+// ---------------------------------------------------------------------------
+// The made voice (Dec 5 2026, Kasra's order).
+//
+// The page may register a speech provider: a function that takes
+// one turn's whole text and returns its audio (a Blob, or a promise
+// of one) made by the app's own server. speakVoiceLines prefers it
+// — one call per turn, never line by line — and falls back to the
+// device voice for the turn on ANY failure: no provider, a refusal,
+// a timeout, an empty or unplayable answer. The walk's contract is
+// unchanged either way: the turn is spoken, then `onDone` fires.
+// ---------------------------------------------------------------------------
+
+let speechProvider = null;
+
+/** Register (or clear, with null) the made-voice speech provider. */
+export function setVoiceSpeechProvider(provider) {
+  speechProvider = typeof provider === "function" ? provider : null;
+}
+
+const MADE_VOICE_TIMEOUT_MS = 6000;
+
+let turnAudio = null;
+
+function stopTurnAudio() {
+  if (!turnAudio) return;
+  const { audio, url } = turnAudio;
+  turnAudio = null;
+  try {
+    audio.pause();
+  } catch {
+    // A pause failure cannot matter: the run guard retires its events.
   }
-  const texts = (Array.isArray(lines) ? lines : [lines])
-    .map((line) => String(line ?? "").trim())
-    .filter(Boolean);
-  if (texts.length === 0) {
-    done();
-    return;
+  try {
+    URL.revokeObjectURL(url);
+  } catch {
+    // Revoking is housekeeping; the browser reclaims the URL regardless.
   }
-  const run = ++speakRun;
+}
+
+/** The device voice speaks the turn, line by line in order. */
+function speakBuiltinLines(texts, run, done) {
   try {
     window.speechSynthesis.cancel();
   } catch {
@@ -280,9 +346,118 @@ export function speakVoiceLines(lines, onDone) {
   });
 }
 
+/**
+ * Speak lines in order, then call `onDone`. A newer speak or a stop
+ * retires the run: late end events from a cancelled line can never
+ * advance a walk that has already moved on.
+ */
+export function speakVoiceLines(lines, onDone) {
+  const done = typeof onDone === "function" ? onDone : () => {};
+  if (!voiceSpeechSupported()) {
+    done();
+    return;
+  }
+  const texts = (Array.isArray(lines) ? lines : [lines])
+    .map((line) => String(line ?? "").trim())
+    .filter(Boolean);
+  if (texts.length === 0) {
+    done();
+    return;
+  }
+  const run = ++speakRun;
+  stopTurnAudio();
+  if (!speechProvider) {
+    speakBuiltinLines(texts, run, done);
+    return;
+  }
+  let settled = false;
+  let timer = null;
+  const clearTimer = () => {
+    if (timer === null) return;
+    try {
+      clearTimeout(timer);
+    } catch {
+      // No timer surface: the run guard still retires late events.
+    }
+    timer = null;
+  };
+  const fallBack = () => {
+    if (settled || run !== speakRun) return;
+    settled = true;
+    clearTimer();
+    stopTurnAudio();
+    speakBuiltinLines(texts, run, done);
+  };
+  const playBlob = (blob) => {
+    if (settled || run !== speakRun) return;
+    if (
+      !blob ||
+      typeof blob.size !== "number" ||
+      blob.size < 64 ||
+      typeof URL === "undefined" ||
+      typeof URL.createObjectURL !== "function" ||
+      typeof Audio === "undefined"
+    ) {
+      fallBack();
+      return;
+    }
+    let url;
+    let audio;
+    try {
+      url = URL.createObjectURL(blob);
+      audio = new Audio(url);
+    } catch {
+      fallBack();
+      return;
+    }
+    turnAudio = { audio, url };
+    audio.onended = () => {
+      if (turnAudio && turnAudio.audio === audio) stopTurnAudio();
+      if (settled || run !== speakRun) return;
+      settled = true;
+      clearTimer();
+      done();
+    };
+    audio.onerror = () => {
+      fallBack();
+    };
+    let played;
+    try {
+      played = audio.play();
+    } catch {
+      fallBack();
+      return;
+    }
+    // The wait is over: the timeout guards only the provider's
+    // answer, never the playback — a long turn may play past it.
+    clearTimer();
+    if (played && typeof played.catch === "function") {
+      played.catch(() => fallBack());
+    }
+  };
+  try {
+    timer = setTimeout(fallBack, MADE_VOICE_TIMEOUT_MS);
+  } catch {
+    timer = null;
+  }
+  let attempt;
+  try {
+    attempt = speechProvider(texts.join(" "));
+  } catch {
+    fallBack();
+    return;
+  }
+  if (attempt && typeof attempt.then === "function") {
+    attempt.then(playBlob, fallBack);
+  } else {
+    playBlob(attempt);
+  }
+}
+
 /** Stop whatever the walk is saying, at once. */
 export function stopVoiceSpeech() {
   speakRun += 1;
+  stopTurnAudio();
   if (!voiceSpeechSupported()) return;
   try {
     window.speechSynthesis.cancel();

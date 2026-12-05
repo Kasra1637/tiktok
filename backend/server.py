@@ -211,6 +211,13 @@ from routers.hook_cta import (
 )
 api_router.include_router(hook_cta_router)
 
+# The Voice way's made voice: one speaking turn's text in, its audio
+# out (single owner in routers.voice_speech; the synthesis itself is
+# ai_service.synthesize_speech, behind the app's own key).
+from routers.voice_speech import router as voice_speech_router
+
+api_router.include_router(voice_speech_router)
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",

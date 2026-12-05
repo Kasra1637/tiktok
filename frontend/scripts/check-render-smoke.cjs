@@ -1584,6 +1584,105 @@ async function main() {
     }
   });
 
+  await check("the voice walk refreshes the Moment choices when the founder asks out loud", async (ctx) => {
+    // Refresh by voice (Dec 5 2026, Kasra's order): at a pick that
+    // carries the New options refresh, the walk's question ends
+    // with the one hint line that teaches the spoken form; saying
+    // it fires the very refresh the on-screen link fires, the walk
+    // waits on its working face, then asks the same question again
+    // with the fresh choices — and the founder's spoken pick after
+    // the refresh is the pick that saves, over the refresh's own
+    // first-choice takeover.
+    const MOMENTS = ["Lying awake at night", "Right after a hard conversation", "On the train home after a long shift", "Waking up with a tight chest"];
+    const FRESH = ["Just home from the night shift", "Coffee in hand at sunrise", "Right after the school run", "Sitting in the parked car"];
+    global.__SMOKE_PARAMS = "?project=p1";
+    let saved = {
+      ...BASE_PROJECT,
+      camera_setup: "fixed",
+      voice_mode: "silent",
+      location: "Location one",
+      wardrobe: "Wardrobe one",
+    };
+    const refreshCalls = [];
+    const stub = stubVoiceApis();
+    try {
+      await withApi({
+        getStudioProject: async () => saved,
+        getAppProfile: async () => ({ ...PROFILE, usage_moments: MOMENTS }),
+        getDirectionOptions: async () => ({
+          group: "default",
+          location: ["Location one", "Location two", "Location three"],
+          wardrobe: ["Wardrobe one", "Wardrobe two", "Wardrobe three"],
+        }),
+        refreshDirectionOptions: async (_id, payload) => {
+          refreshCalls.push(payload);
+          return { options: FRESH };
+        },
+        updateStudioProject: async (_id, patch) => {
+          saved = { ...saved, ...patch };
+          return saved;
+        },
+        markProjectReady: async () => saved,
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await openStep(ctx, "Audience & template");
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-way-toggle"]'), "no Voice way switch to turn on");
+        const askIndex = await walkToQuestion(ctx, stub, "Which moment should the hook build on?");
+        const asked = stub.spoken[askIndex].text;
+        if (!asked.includes("You can say new options to hear fresh choices.")) {
+          throw new Error(`the Moment question carries no refresh hint: ${JSON.stringify(asked)}`);
+        }
+        await endSpokenLine(stub, askIndex);
+        if (!ctx.container.querySelector('[data-testid="voice-way-listening"]')) {
+          throw new Error("the bar shows no listening pill at the Moment question");
+        }
+        await sayToWalk(stub, "new options");
+        // The refresh fires through the direction endpoint with the
+        // moment field, exactly as the on-screen link sends it.
+        for (let i = 0; i < 50 && refreshCalls.length === 0; i++) {
+          await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+        }
+        if (refreshCalls.length !== 1 || refreshCalls[0].field !== "moment") {
+          throw new Error(`the spoken refresh never reached the direction endpoint: ${JSON.stringify(refreshCalls)}`);
+        }
+        // The walk asks the same question again, with the fresh set.
+        let reaskIndex = -1;
+        for (let i = 0; i < 120 && reaskIndex === -1; i++) {
+          reaskIndex = stub.spoken.findIndex((u, idx) => idx > askIndex && u.text.includes(FRESH[0]));
+          if (reaskIndex !== -1) break;
+          const pending = stub.spoken.length - 1;
+          if (pending > askIndex && stub.spoken[pending].text.includes("Working")) {
+            await endSpokenLine(stub, pending);
+          }
+          await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+        }
+        if (reaskIndex === -1) {
+          throw new Error("the walk never re-asked the Moment question with the fresh choices");
+        }
+        const reasked = stub.spoken[reaskIndex].text;
+        if (!reasked.includes(`Two: ${FRESH[1]}.`)) {
+          throw new Error(`the re-asked moments are not the fresh set in order: ${JSON.stringify(reasked)}`);
+        }
+        await endSpokenLine(stub, reaskIndex);
+        if (!ctx.container.querySelector('[data-testid="voice-way-listening"]')) {
+          throw new Error("the bar shows no listening pill at the re-asked Moment question");
+        }
+        await sayToWalk(stub, "two");
+        const heard = ctx.container.querySelector('[data-testid="voice-way-heard"]');
+        if (!heard || (heard.textContent || "").trim() !== `You picked: ${FRESH[1]}`) {
+          throw new Error("the heard line does not name the spoken fresh moment");
+        }
+        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+        if (saved.hook_moment !== FRESH[1]) {
+          throw new Error(`the spoken fresh moment never saved as hook_moment: ${JSON.stringify(saved.hook_moment)}`);
+        }
+      });
+    } finally {
+      stub.restore();
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
   await check("the voice walk asks the Moment question while the demo stands, and never asks Location", async (ctx) => {
     // The mirror seat (Dec 5 2026): with the demo behind the
     // character the Location group leaves the row and its question

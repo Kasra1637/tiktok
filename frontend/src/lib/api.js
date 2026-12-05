@@ -322,6 +322,13 @@ export const api = {
       backdrop_mode: backdropMode || undefined,
     }, { timeout: AI_CALL_TIMEOUT }).then((r) => r.data),
 
+  // The Voice way's made voice (Dec 5 2026, Kasra's order): one
+  // speaking turn's text in, its audio out (a Blob). Any failure
+  // rejects, and the walk's standing answer to a failed turn is the
+  // device voice — this call is never the walk's only way to speak.
+  voiceWaySpeech: (text) =>
+    client.post("/voice-way/speech", { text }, { responseType: "blob", timeout: 20000 }).then((r) => r.data),
+
   // A fresh outcome layer for the profile (ADR 0288): one text model
   // call written from the profile's stored facts, saved over the old
   // outcome_statements and desired_outcomes. Returns the updated

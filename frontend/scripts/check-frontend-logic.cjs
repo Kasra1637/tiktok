@@ -1552,6 +1552,92 @@ check("a reading is spoken before its question",
 check("the heard line names the pick and nothing else",
   VW.heardSpeechText("One-tap timer") === "You picked: One-tap timer.");
 
+console.log("\nisRefreshRequest - the refresh asked for out loud");
+check("the taught phrase asks for fresh choices", VW.isRefreshRequest("new options") === true);
+check("the phrase rides inside a sentence", VW.isRefreshRequest("give me new options please") === true);
+check("fresh choices asks too", VW.isRefreshRequest(["fresh choices"]) === true);
+check("a later alternative can carry the request",
+  VW.isRefreshRequest(["banana", "new options"]) === true);
+check("a spoken number is a pick, not a refresh", VW.isRefreshRequest("two") === false);
+check("a label is not a refresh request", VW.isRefreshRequest("One-tap timer") === false);
+check("empty speech is not a refresh request", VW.isRefreshRequest("") === false);
+
+console.log("\nquestionSpeechText - the refresh hint line");
+const VW_HINTED = VW.questionSpeechText({
+  question: "Which moment should the hook build on?",
+  options: [{ value: "m1", label: "Lying awake at night" }],
+  refreshable: true,
+});
+check("a refreshable question ends with the hint line",
+  VW_HINTED.endsWith("You can say new options to hear fresh choices."), VW_HINTED);
+check("a question without a refresh carries no hint",
+  !VW_SPEECH.includes("new options"), VW_SPEECH);
+
+console.log("\nspeakVoiceLines - the made voice first, the device voice behind it");
+// The made voice's engine contract, at the level it lives: a
+// registered provider is called ONCE for the whole turn (never
+// line by line), its audio is what plays, and any failure — a
+// refusal, a throw, no provider at all — speaks the turn with the
+// device voice instead, so a turn is always spoken exactly once.
+const VW_SPOKEN = [];
+const VW_AUDIOS = [];
+class VWFakeAudio {
+  constructor(url) {
+    this.url = url;
+    this.onended = null;
+    this.onerror = null;
+    VW_AUDIOS.push(this);
+  }
+  play() { return Promise.resolve(); }
+  pause() {}
+}
+const VW2 = loadModule(path.resolve(__dirname, "..", "src", "lib", "voiceWay.js"), {
+  window: {
+    speechSynthesis: {
+      speak: (utterance) => { VW_SPOKEN.push(utterance); },
+      cancel: () => {},
+      getVoices: () => [{ lang: "en-US", localService: true, default: true }],
+    },
+    SpeechSynthesisUtterance: class {
+      constructor(text) { this.text = text; }
+    },
+  },
+  setTimeout,
+  clearTimeout,
+  URL: { createObjectURL: () => "blob:turn", revokeObjectURL: () => {} },
+  Audio: VWFakeAudio,
+});
+const vwProviderCalls = [];
+let vwDoneCount = 0;
+VW2.setVoiceSpeechProvider((text) => {
+  vwProviderCalls.push(text);
+  return { size: 2048 };
+});
+VW2.speakVoiceLines(["Which angle should lead?", "One: Too many lists."], () => { vwDoneCount += 1; });
+check("the provider is called once for the whole turn", vwProviderCalls.length === 1, vwProviderCalls.length);
+check("the turn's lines go up joined as one text",
+  vwProviderCalls[0] === "Which angle should lead? One: Too many lists.", vwProviderCalls[0]);
+check("the made voice plays instead of the device voice",
+  VW_AUDIOS.length === 1 && VW_SPOKEN.length === 0);
+VW_AUDIOS[0].onended();
+check("the turn ends when its audio ends", vwDoneCount === 1, vwDoneCount);
+VW2.setVoiceSpeechProvider(() => null);
+let vwFallbackDone = 0;
+VW2.speakVoiceLines(["Make it, or change it?"], () => { vwFallbackDone += 1; });
+check("a failed provider falls back to the device voice",
+  VW_SPOKEN.length === 1 && VW_SPOKEN[0].text === "Make it, or change it?",
+  VW_SPOKEN.map((u) => u.text).join(" | "));
+VW_SPOKEN[0].onend();
+check("the fallback turn still ends", vwFallbackDone === 1, vwFallbackDone);
+VW2.setVoiceSpeechProvider(() => { throw new Error("no route"); });
+VW2.speakVoiceLines(["Once more?"], () => {});
+check("a throwing provider falls back too", VW_SPOKEN.length === 2, VW_SPOKEN.length);
+VW2.setVoiceSpeechProvider(null);
+VW2.speakVoiceLines(["A plain device turn"], () => {});
+check("with no provider the device voice speaks as before",
+  VW_SPOKEN.length === 3 && VW_SPOKEN[2].text === "A plain device turn",
+  VW_SPOKEN.map((u) => u.text).join(" | "));
+
 // ---------------------------------------------------------------------------
 console.log("\n" + "=".repeat(70));
 if (failures.length === 0) {

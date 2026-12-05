@@ -3,15 +3,18 @@ import { Check, Volume2 } from "lucide-react";
 import {
   buildQuestions,
   heardSpeechText,
+  isRefreshRequest,
   listenVoiceOnce,
   matchOptionIndex,
   missVerdict,
   questionSpeechText,
+  setVoiceSpeechProvider,
   speakVoiceLines,
   stopVoiceSpeech,
   voiceRecognitionSupported,
   voiceSpeechSupported,
 } from "../lib/voiceWay";
+import { api } from "../lib/api";
 
 /**
  * The Voice way's speaking bar (Dec 4 2026, Kasra's order, approved
@@ -55,16 +58,36 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
   const [misses, setMisses] = useState(0);
   const [heardLabel, setHeardLabel] = useState("");
   const [noHearNote, setNoHearNote] = useState(() => !voiceRecognitionSupported());
+  const [refreshCount, setRefreshCount] = useState(0);
+  const [reaskId, setReaskId] = useState(null);
   const sessionRef = useRef({ key: "" });
   const stopListenRef = useRef(null);
   const cycleBaseRef = useRef({ value: "", satisfied: false });
   const exhaustedRef = useRef(false);
+  const refreshingRef = useRef(false);
   const handlersRef = useRef({ onApply, onExhausted, onStop });
   handlersRef.current = { onApply, onExhausted, onStop };
 
+  // The made voice (Dec 5 2026, Kasra's order): while the walk
+  // stands, the app's own speech route is the voice the turns are
+  // made in; the engine falls back to the device voice on any
+  // failure, so registering the provider can only improve the
+  // voice, never lose it. Cleared on unmount, like every sound
+  // the walk makes.
+  useEffect(() => {
+    if (typeof api.voiceWaySpeech === "function") {
+      setVoiceSpeechProvider((text) => api.voiceWaySpeech(text).catch(() => null));
+    }
+    return () => setVoiceSpeechProvider(null);
+  }, []);
+
   const active = queue.find((q) => q.id === activeId) || null;
+  const reask = reaskId ? queue.find((q) => q.id === reaskId) : null;
   const current =
-    active || queue.find((q) => !q.satisfied && !consumed.includes(q.id)) || null;
+    active ||
+    reask ||
+    queue.find((q) => !q.satisfied && !consumed.includes(q.id)) ||
+    null;
 
   const stopListening = () => {
     if (stopListenRef.current) {
@@ -114,8 +137,47 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
     speakVoiceLines(["I did not catch that — tap your pick."], () => {});
   };
 
+  // A refresh asked for out loud (Dec 5 2026, Kasra's order): the
+  // walk fires the very refresh the on-screen New options link
+  // fires, waits on the bar's working face while it lands, then
+  // asks the same question again with the fresh choices. The
+  // refresh itself may move the pick (the standing takeover seats
+  // the first fresh choice); the re-ask is the founder's real
+  // answer, and its cycle base is recorded fresh, so the takeover
+  // is never mistaken for a tap.
+  const handleRefresh = (question, cycleKey) => {
+    if (sessionRef.current.key !== cycleKey) return;
+    stopListening();
+    sessionRef.current.key = "";
+    refreshingRef.current = true;
+    setPhase("waiting");
+    let attempt = null;
+    try {
+      attempt = typeof question.onRefresh === "function" ? question.onRefresh() : null;
+    } catch {
+      attempt = null;
+    }
+    Promise.resolve(attempt)
+      .catch(() => {})
+      .finally(() => {
+        refreshingRef.current = false;
+        setMisses(0);
+        setRefreshCount((count) => count + 1);
+        setReaskId(question.id);
+        setPhase("idle");
+      });
+  };
+
   const handleAnswer = (question, cycleKey, cycleMisses, transcripts) => {
     if (sessionRef.current.key !== cycleKey) return;
+    if (
+      question.refreshable &&
+      typeof question.onRefresh === "function" &&
+      isRefreshRequest(transcripts)
+    ) {
+      handleRefresh(question, cycleKey);
+      return;
+    }
     const index = matchOptionIndex(
       transcripts,
       question.options.map((option) => option.label)
@@ -133,15 +195,17 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
   // retired cycle can never act.
   useEffect(() => {
     if (!current) return;
+    if (refreshingRef.current) return;
     if (!current.ready) {
       if (phase !== "waiting") setPhase("waiting");
       return;
     }
     if (phase === "heard" || phase === "missed" || phase === "tapwait") return;
-    const key = `${current.id}|${misses}`;
+    const key = `${current.id}|${misses}|${refreshCount}`;
     if (sessionRef.current.key === key) return;
     sessionRef.current.key = key;
     setActiveId(current.id);
+    if (reaskId === current.id) setReaskId(null);
     cycleBaseRef.current = { value: current.currentValue, satisfied: current.satisfied };
     if (current.single && misses === 0) {
       // One possible choice: state it as the pick and move on.
@@ -168,11 +232,11 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
         onMiss: () => handleMiss(current, key, misses),
       });
     });
-    // The cycle's inputs are the question's identity, its readiness
-    // and the miss count; the phase gate and the session key keep
-    // every other render out of the conversation.
+    // The cycle's inputs are the question's identity, its readiness,
+    // the miss count and the refresh count; the phase gate and the
+    // session key keep every other render out of the conversation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current?.id, current?.ready, misses, phase]);
+  }, [current?.id, current?.ready, misses, refreshCount, phase]);
 
   // The tap watch: in the missed and tap-wait states — and while a
   // question is being asked, if the founder simply taps — a pick
@@ -221,6 +285,10 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
   // the page, which owns moving to the next step.
   useEffect(() => {
     if (current || queue.length === 0 || exhaustedRef.current) return;
+    // A refresh in flight is not the end of the step: its question
+    // is about to stand again with fresh choices, even when the
+    // refresh's own takeover made it read as answered.
+    if (refreshingRef.current) return;
     exhaustedRef.current = true;
     handlersRef.current.onExhausted();
   }, [current, queue.length]);

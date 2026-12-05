@@ -2426,6 +2426,12 @@ export default function CreateVideo() {
         currentValue: dirSel.location || "",
         satisfied: Boolean(dirSel.location),
         pending: !directionOptions,
+        // The pick carries the New options refresh (the direction
+        // hook's own per-field refresh, the on-screen link's very
+        // function), so the walk can fire it by voice and read the
+        // fresh set back (Dec 5 2026, Kasra's order).
+        refreshable: true,
+        onRefresh: refreshDirectionField("location"),
         sectionTarget: '[data-testid="review-location-direction"]',
       },
       {
@@ -2443,6 +2449,11 @@ export default function CreateVideo() {
         currentValue: momentValue,
         satisfied: Boolean(momentValue),
         pending: !profileDetail,
+        // The Moment refresh rides along too: the page's own
+        // refreshMomentOptions, the very call the slider's New
+        // options link makes.
+        refreshable: true,
+        onRefresh: refreshMomentOptions,
         sectionTarget: '[data-testid="create-moment"]',
       },
       {
@@ -2452,6 +2463,8 @@ export default function CreateVideo() {
         currentValue: dirSel.wardrobe || "",
         satisfied: Boolean(dirSel.wardrobe),
         pending: !directionOptions,
+        refreshable: true,
+        onRefresh: refreshDirectionField("wardrobe"),
         sectionTarget: '[data-testid="review-wardrobe"]',
       },
     ];

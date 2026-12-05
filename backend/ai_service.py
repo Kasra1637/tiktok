@@ -314,6 +314,77 @@ def _headers():
     }
 
 
+# ---------------------------------------------------------------------------
+# The Voice way's made voice (Dec 5 2026, Kasra's order).
+#
+# The walk's speaking turns can be made by a speech model instead of
+# borrowed from the device: one call per turn to OpenRouter's speech
+# endpoint, behind the same key every other call here uses. The model
+# is a free-listed one by default, so the walk's voice costs the
+# founder nothing, and the choice lives in this one seat (env wins),
+# so swapping the voice is a one-line change. Any failure raises: the
+# client's standing answer to a failed turn is the device's own
+# voice, so a dead speech service can never silence the walk.
+# ---------------------------------------------------------------------------
+
+VOICE_SPEECH_MODEL = os.environ.get("VOICE_WAY_SPEECH_MODEL", "fish-audio/s3-pro:free")
+VOICE_SPEECH_VOICE = os.environ.get("VOICE_WAY_SPEECH_VOICE", "")
+VOICE_SPEECH_MAX_CHARS = 1200
+
+
+async def synthesize_speech(text: str) -> tuple[bytes, str]:
+    """Make one speaking turn's audio. Returns (audio bytes, media type).
+
+    Raises on any failure — a refusal, a transport error, an empty or
+    unusable body — because the caller's answer to every failure is
+    the same: the device voice speaks the turn instead.
+    """
+    clean = " ".join(str(text or "").split())
+    if not clean:
+        raise ValueError("nothing to say")
+    if len(clean) > VOICE_SPEECH_MAX_CHARS:
+        raise ValueError("speaking turn too long")
+    payload = {
+        "model": VOICE_SPEECH_MODEL,
+        "input": clean,
+        "response_format": "mp3",
+    }
+    if VOICE_SPEECH_VOICE:
+        payload["voice"] = VOICE_SPEECH_VOICE
+    async with httpx.AsyncClient(timeout=30) as client:
+        resp = await client.post(
+            f"{OPENROUTER_BASE}/audio/speech", headers=_headers(), json=payload
+        )
+    if resp.status_code != 200:
+        raise RuntimeError(f"speech service answered {resp.status_code}")
+    media_type = (resp.headers.get("content-type") or "").split(";")[0].strip().lower()
+    if media_type == "application/json":
+        # Some speech models answer with a JSON envelope carrying the
+        # audio as base64 instead of raw bytes; both shapes are the
+        # same turn's audio, so unwrap rather than refuse.
+        try:
+            body = resp.json()
+        except Exception:
+            body = None
+        encoded = None
+        if isinstance(body, dict):
+            for key in ("audio", "data", "b64_json"):
+                if isinstance(body.get(key), str) and body[key]:
+                    encoded = body[key]
+                    break
+        if not encoded:
+            raise RuntimeError("speech service returned no audio")
+        audio = base64.b64decode(encoded)
+        media_type = "audio/mpeg"
+    else:
+        audio = resp.content or b""
+        if not media_type.startswith("audio/"):
+            media_type = "audio/mpeg"
+    if len(audio) < 64:
+        raise RuntimeError("speech service returned no audio")
+    return audio, media_type
+
+
 # The sampling temperature sent to the chat models — the ONE temperature
 # for every text generation in the app (founder's ruling, Nov 17 2026,
 # ADR 0199). 0.4 is low enough that structured output stays stable and

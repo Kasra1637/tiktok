@@ -1967,3 +1967,26 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   from unset). Every other question's behavior
   stands; smoke-pinned both modes, the trigger
   order, and the untouched walk.
+- The Voice way gains a made voice and refresh
+  by voice (Dec 5 2026, Kasra's order): speaking
+  turns prefer audio made by a speech model
+  behind the app's own key (POST /api/voice-way/
+  speech, ai_service.synthesize_speech, one call
+  per turn, the model in one config seat —
+  VOICE_WAY_SPEECH_MODEL, a free-listed model by
+  default), and any failure falls back to the
+  device voice for that turn, so the walk never
+  goes silent; hearing is unchanged and nothing
+  is recorded. At a pick carrying the New options
+  refresh (Location, Wardrobe, Moment on Create)
+  the spoken question ends with the one hint line
+  "You can say new options to hear fresh
+  choices."; saying it fires the pick's own
+  on-screen refresh, the walk waits on its
+  working face, then re-asks the question with
+  the fresh choices, and the spoken answer after
+  the refresh is the pick that saves. Every
+  on-screen toggle and New options link stands
+  exactly as it was. Pinned in the logic checks
+  (matching, hint, engine fallback) and the
+  smoke suite (the Moment refresh end to end).
