@@ -249,6 +249,15 @@ def _looks_like_image(head: bytes) -> bool:
     return head.startswith(b"RIFF") and head[8:12] == b"WEBP"
 
 
+def _looks_like_video(head: bytes) -> bool:
+    """Magic bytes of the video containers the library accepts for a screen
+    recording: the ISO-BMFF family (.mp4/.mov) carries an `ftyp` box after
+    its 4-byte size, and WebM opens with the EBML header."""
+    if len(head) >= 8 and head[4:8] == b"ftyp":
+        return True
+    return head.startswith(b"\x1a\x45\xdf\xa3")
+
+
 def upload_asset(user_id: str, asset_id: str, source_path: Path) -> bool:
     """
     Upload a library asset to R2 so it survives deploys.
@@ -294,9 +303,13 @@ def download_asset(user_id: str, asset_id: str, target: Path) -> bool:
     """
     Download a library asset from R2 to `target`.
 
-    The object is validated as one of the image formats the library accepts
-    before it is installed, so a truncated or wrong object can never take the
-    place of a photograph.
+    The object is validated as one of the formats the library accepts —
+    an image for a photograph or screenshot, a video container for a
+    screen recording — before it is installed, so a truncated or wrong
+    object can never take the place of the founder's file. The video
+    half matters: this check once knew images only, so every recording's
+    restore was refused and its route answered "Asset not found" while
+    photographs served.
     """
     client = _get_client()
     if client is None:
@@ -311,7 +324,7 @@ def download_asset(user_id: str, asset_id: str, target: Path) -> bool:
                 return False
             with temp.open("rb") as fh:
                 head = fh.read(12)
-            if not _looks_like_image(head):
+            if not (_looks_like_image(head) or _looks_like_video(head)):
                 return False
         except OSError:
             return False

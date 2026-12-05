@@ -39,6 +39,11 @@ ANON = "anonymous"
 PORTRAIT_BYTES = (BACKEND_DIR / "storage" / "samples" / "test_portrait.jpg").read_bytes()
 # Past download_asset's size floor but not an image of any format it accepts.
 JUNK_BYTES = b"definitely not an image " * 16
+# A screen recording's head: an ISO-BMFF ftyp box (the .mp4/.mov family the
+# library accepts), then payload — past the size floor, and not an image.
+VIDEO_BYTES = b"\x00\x00\x00\x18ftypisom\x00\x00\x00\x00isomiso2" + b"\x00" * 96
+# A WebM recording's head: the EBML magic, then payload.
+WEBM_BYTES = b"\x1a\x45\xdf\xa3" + b"\x00" * 96
 
 
 def _run(coro):
@@ -124,6 +129,40 @@ def _photo(api, tmp_root, name="portrait.jpg"):
     src = tmp_root / name
     src.write_bytes(PORTRAIT_BYTES)
     return src
+
+
+def _upload_video(api, profile_id, filename, src: Path):
+    """Call upload_asset for a screen recording with plain values."""
+    from fastapi import UploadFile
+    with open(src, "rb") as fh:
+        return _run(api.upload_asset(
+            profile_id=profile_id,
+            kind="screen_recording",
+            file=UploadFile(filename=filename, file=fh),
+            label="",
+            notes="",
+            rights_confirmed=True,
+            user_id=ANON,
+        ))
+
+
+class _InMemoryR2:
+    """A fake R2 client holding objects in a dict, keyed as the real one is."""
+
+    def __init__(self):
+        self.objects = {}
+
+    def upload_file(self, filename, bucket, key, ExtraArgs=None):
+        self.objects[key] = Path(filename).read_bytes()
+
+    def download_file(self, bucket, key, filename):
+        if key not in self.objects:
+            raise ClientError(
+                {"Error": {"Code": "NoSuchKey", "Message": "gone"}}, "GetObject")
+        Path(filename).write_bytes(self.objects[key])
+
+    def delete_object(self, Bucket=None, Key=None):
+        self.objects.pop(Key, None)
 
 
 def _signed_query(asset_id):
@@ -294,6 +333,34 @@ class TestServingRestoresFromTheCloud:
         assert calls == []
 
 
+class TestVideoAssetsRestoreAndServe:
+    """The photo-works/video-404 split, end to end through the real storage
+    layer: a screen recording uploads, its durable copy lands in R2, the
+    container's disk goes away (a deploy), and the media route must restore
+    and serve it exactly like a photograph. Kasra's live library hit this:
+    three recordings answered "Asset not found" while photos served."""
+
+    def test_a_recording_restores_and_serves_after_its_disk_is_gone(
+        self, api, tmp_root, monkeypatch
+    ):
+        profile = _profile(api, "Video Restore On Serve")
+        store = _InMemoryR2()
+        monkeypatch.setattr(api.storage_service, "_get_client", lambda: store)
+        monkeypatch.setattr(api.storage_service, "is_configured", lambda: True)
+        src = tmp_root / "clip.mp4"
+        src.write_bytes(VIDEO_BYTES)
+        created = _upload_video(api, profile["id"], "clip.mp4", src)
+        # The upload really did land a durable copy under the asset's key.
+        assert store.objects.get(
+            api.storage_service._asset_key(ANON, created["id"])) == VIDEO_BYTES
+
+        Path(created["file_path"]).unlink()
+        response = _serve(api, created["id"])
+
+        assert Path(response.path).is_file()
+        assert Path(response.path).read_bytes() == VIDEO_BYTES
+
+
 class TestAttachingRestoresBeforeRefusing:
     def _attach(self, api, profile, asset_id):
         from models import AttachAssetRequest, CreateStudioProjectRequest
@@ -402,6 +469,27 @@ class TestTheStorageLayerContract:
         assert storage_service.download_asset("u", "a", target) is True
         assert target.read_bytes() == PORTRAIT_BYTES
         assert list(tmp_root.iterdir()) == [target]
+
+    def test_a_download_of_a_real_mp4_installs_it(self, monkeypatch, tmp_root):
+        class Client:
+            def download_file(self, bucket, key, filename):
+                Path(filename).write_bytes(VIDEO_BYTES)
+
+        monkeypatch.setattr(storage_service, "_get_client", lambda: Client())
+        target = tmp_root / "restored.mp4"
+        assert storage_service.download_asset("u", "a", target) is True
+        assert target.read_bytes() == VIDEO_BYTES
+        assert list(tmp_root.iterdir()) == [target]
+
+    def test_a_download_of_a_webm_recording_installs_it(self, monkeypatch, tmp_root):
+        class Client:
+            def download_file(self, bucket, key, filename):
+                Path(filename).write_bytes(WEBM_BYTES)
+
+        monkeypatch.setattr(storage_service, "_get_client", lambda: Client())
+        target = tmp_root / "restored.webm"
+        assert storage_service.download_asset("u", "a", target) is True
+        assert target.read_bytes() == WEBM_BYTES
 
     def test_a_missing_object_is_false_not_a_crash(self, monkeypatch, tmp_root):
         class Client:

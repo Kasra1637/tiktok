@@ -1933,3 +1933,15 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   bar's derived rebuild seat uses. Smoke-pinned:
   the remedy click brings the panel's own button
   into view, where its confirm flow runs.
+- Screen recordings restore from R2 again (Dec 5
+  2026, Kasra's live report): the asset restore's
+  byte check knew image magic only — a check from
+  the photographs-only library — so after any
+  deploy every recording's restore was refused,
+  its media route answered "Asset not found", no
+  poster could be made, and its tiles stood blank
+  in the picker and on Assets while photos served.
+  The restore now accepts the video containers
+  the library takes (ftyp family, WebM) beside
+  the image formats; junk is still refused.
+  Persistence-pinned end to end.
