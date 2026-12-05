@@ -4427,7 +4427,7 @@ from routers.media import (
     router as media_router,
     configure_media,
     serve_frame, serve_template_thumbnail, serve_video, download_video_clip,
-    serve_poster, serve_asset,
+    serve_poster, serve_asset, serve_asset_poster,
     _parse_byte_range, _iter_file_range, _iter_r2_object,
     _VIDEO_FILENAME_RE, _POSTER_FILENAME_RE,
 )

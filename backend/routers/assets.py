@@ -32,6 +32,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 import media_signing
 import overlays
 import pipeline
+import posters
 import storage_service
 import template_library
 from auth import get_current_user_id
@@ -92,6 +93,8 @@ def _public_asset(row: dict) -> dict:
     out["rights_confirmed"] = bool(out.get("rights_confirmed"))
     if out.get("file_path"):
         out["media_url"] = media_signing.build_signed_asset_path(out["id"])
+    if out.get("poster_path"):
+        out["poster_url"] = media_signing.build_signed_asset_poster_path(out["id"])
     return out
 
 
@@ -211,6 +214,68 @@ async def _ensure_asset_file(row: dict) -> Path | None:
     return target
 
 
+def _asset_poster_path(row: dict) -> Path:
+    """A video asset's poster file: beside the library's own files, named
+    from the asset id alone so any seat can find it from the row."""
+    return _asset_dir(str(row.get("brand_profile_id") or "")) / f"{row['id']}.poster.jpg"
+
+
+async def _ensure_asset_poster(row: dict) -> dict:
+    """
+    The row with its server poster recorded, making it first if it can be.
+
+    A video asset's poster is one JPEG extracted on the server — the
+    History generations' answer to the same blank tile. A clip the
+    founder's browser will not decode in a picker seat still shows its
+    picture, because the picture no longer asks the browser to decode
+    anything. The work happens once per asset: a row that already
+    records a poster is returned untouched, and the recorded path is
+    what the serializer turns into `poster_url`.
+
+    This is the lazy backfill seat as well as the upload path's: clips
+    uploaded before posters existed carry media and no poster, so the
+    first read that serves one produces and records its poster here.
+    Best-effort by contract, like the face count at upload: any failure
+    — no file, an undecodable clip, a storage error — returns the row
+    exactly as it was, poster-less, and never fails the read or the
+    upload that asked.
+    """
+    if ASSET_MEDIA_TYPES.get(row.get("kind") or "") != "video":
+        return row
+    if row.get("poster_path") or not row.get("file_path"):
+        return row
+    try:
+        poster = _asset_poster_path(row)
+        if not posters.is_usable_poster(poster):
+            source = await _ensure_asset_file(row)
+            if source is None:
+                return row
+            # generate_poster runs ffmpeg synchronously under its own
+            # process-wide lock; thread it off the event loop like
+            # every other encode in this app.
+            if not await asyncio.to_thread(posters.generate_poster, source, poster):
+                return row
+            try:
+                await asyncio.to_thread(
+                    storage_service.upload_asset_poster,
+                    row.get("user_id") or "", row["id"], poster,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Asset poster R2 upload failed for %s (%s)",
+                    row["id"], type(exc).__name__)
+        await _cfg("_execute")(
+            "UPDATE assets SET poster_path = ? WHERE id = ?", (str(poster), row["id"])
+        )
+        out = dict(row)
+        out["poster_path"] = str(poster)
+        return out
+    except Exception as exc:
+        logger.warning(
+            "Asset poster skipped for %s (%s)", row.get("id"), type(exc).__name__)
+        return row
+
+
 @router.get("/app-profiles/{profile_id}/assets")
 async def list_assets(
     profile_id: str,
@@ -237,9 +302,14 @@ async def list_assets(
     )
     # One index for the whole page rather than a lookup per asset.
     index = await _asset_usage_index(profile_id, user_id)
-    return {
-        "assets": [_attach_usage(_public_asset(r), index) for r in rows]
-    }
+    # A video asset from before posters existed gains its poster on
+    # this first read that serves it (see _ensure_asset_poster); a row
+    # that already records one costs nothing here.
+    assets = []
+    for r in rows:
+        r = await _ensure_asset_poster(r)
+        assets.append(_attach_usage(_public_asset(r), index))
+    return {"assets": assets}
 
 
 @router.get("/assets/{asset_id}/usage")
@@ -255,6 +325,7 @@ async def get_asset_usage(asset_id: str, user_id: str = Depends(get_current_user
     )
     if not asset:
         raise HTTPException(status_code=404, detail="Asset not found")
+    asset = await _ensure_asset_poster(asset)
 
     index = await _asset_usage_index(asset.get("brand_profile_id"), user_id)
     uses = index.get(asset_id, [])
@@ -401,6 +472,15 @@ async def _store_asset_file(
         await asyncio.to_thread(storage_service.upload_asset, user_id, asset_id, target)
     except Exception as exc:
         logger.warning("Asset R2 upload failed for %s (%s)", asset_id, type(exc).__name__)
+    # A clip gets its server poster at the same moment it is filed, so
+    # the picker never has to ask a browser to decode a frame for its
+    # tile. Best-effort inside the helper: a poster that cannot be made
+    # leaves the upload exactly as successful, only poster-less.
+    if ASSET_MEDIA_TYPES.get(asset_kind) == "video":
+        await _ensure_asset_poster({
+            "id": asset_id, "brand_profile_id": profile_id, "kind": asset_kind,
+            "file_path": str(target), "user_id": user_id,
+        })
     created = _public_asset(await _cfg("_fetch_one")("SELECT * FROM assets WHERE id = ?", (asset_id,)))
     if face_count is not None and face_count != 1:
         created["face_warning"] = (
@@ -755,6 +835,19 @@ async def _delete_one_asset(asset_id: str, user_id: str) -> dict:
         await asyncio.to_thread(storage_service.delete_asset, user_id, asset_id)
     except Exception as e:
         logger.warning(f"Could not remove asset object from R2 for {asset_id}: {e}")
+    # The poster goes with its clip, on both disks, for the same reason.
+    poster = Path(row.get("poster_path") or "")
+    try:
+        if row.get("poster_path") and poster.is_file() \
+                and pipeline.ASSETS_DIR.resolve() in poster.resolve().parents:
+            poster.unlink()
+    except OSError as e:
+        logger.warning(f"Could not remove asset poster file {poster}: {e}")
+    if row.get("poster_path"):
+        try:
+            await asyncio.to_thread(storage_service.delete_asset_poster, user_id, asset_id)
+        except Exception as e:
+            logger.warning(f"Could not remove asset poster from R2 for {asset_id}: {e}")
     return {
         "deleted": asset_id,
         "usage_count": len(still_used),

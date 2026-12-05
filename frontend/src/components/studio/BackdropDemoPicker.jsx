@@ -22,13 +22,18 @@ import { api, getErrorMessage, mediaUrl } from "../../lib/api";
  * page stores the pick on the project through its draft edit.
  */
 
-// A tile's frame (Dec 4 2026, Kasra's live report): assets carry
-// no server poster and a metadata-only preload never paints the
-// frame at time zero — the tile stood as an empty dark rectangle
-// with only its name showing. Once the metadata lands, the tile
-// seeks a breath into the clip and holds that frame, paused; the
-// offset clamps inside the clip, so a recording shorter than the
-// offset lands near its own end instead of past it.
+// A tile's frame (Dec 4 2026, Kasra's live report): the tile stood
+// as an empty dark rectangle with only its name showing — a
+// metadata-only preload never paints the frame at time zero, and
+// some clips never paint one in this seat at all, because the
+// browser will not decode a frame from them here. A video asset
+// therefore carries a server poster now, and the tile shows it as
+// a plain image whenever one stands. For a clip with no poster
+// yet, the seek below is the fallback face: once the metadata
+// lands, the tile seeks a breath into the clip and holds that
+// frame, paused; the offset clamps inside the clip, so a recording
+// shorter than the offset lands near its own end instead of past
+// it.
 function paintTileFrame(video) {
   const duration = Number(video?.duration);
   if (!Number.isFinite(duration) || duration <= 0) return;
@@ -162,7 +167,13 @@ export function BackdropDemoPicker({ open, profileId, selectedAssetId = "", onPi
                         }`}
                       >
                         <div className="relative aspect-[3/4] w-full bg-secondary/20">
-                          {asset.media_url ? (
+                          {asset.poster_url ? (
+                            <img
+                              src={mediaUrl(asset.poster_url)}
+                              alt=""
+                              className="h-full w-full object-cover"
+                            />
+                          ) : asset.media_url ? (
                             <video
                               src={mediaUrl(asset.media_url)}
                               className="h-full w-full object-cover"

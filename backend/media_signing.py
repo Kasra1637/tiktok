@@ -123,6 +123,19 @@ def build_signed_asset_path(asset_id: str, ttl_seconds: int = DEFAULT_TTL_SECOND
     return f"/api/media/assets/{asset_id}?{_EXP_PARAM}={expires_at}&{_SIG_PARAM}={make_signature(asset_id, expires_at)}"
 
 
+def build_signed_asset_poster_path(asset_id: str, ttl_seconds: int = DEFAULT_TTL_SECONDS) -> str:
+    """
+    The poster path for a video asset, carrying its own signature and expiry.
+
+    An asset's poster is a frame of the founder's own clip, so it is
+    signed like the asset itself (an <img src> cannot carry an
+    Authorization header either). The signature scheme is identical
+    (filename:expiry); only the route prefix differs.
+    """
+    expires_at = int(time.time()) + int(ttl_seconds)
+    return f"/api/media/asset-posters/{asset_id}?{_EXP_PARAM}={expires_at}&{_SIG_PARAM}={make_signature(asset_id, expires_at)}"
+
+
 def sign_stored_path(stored: str | None, ttl_seconds: int = DEFAULT_TTL_SECONDS) -> str | None:
     """
     Re-sign a media path that was persisted unsigned.

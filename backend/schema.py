@@ -1404,6 +1404,26 @@ async def _migration_0018_project_backdrop(conn):
     await conn.commit()
 
 
+async def _migration_0019_asset_poster(conn):
+    """A video asset's server poster (Dec 4 2026, Kasra's live
+    report): the demo picker's tiles stood blank because a browser
+    that will not decode a frame from a clip in that seat paints
+    nothing, and assets carried no poster of their own. A video
+    asset now records the local path of a JPEG extracted once on
+    the server (poster_path), served signed as the asset's
+    poster_url — the History generations' poster pattern, carried
+    to the library. Nullable with no default: rows from before
+    this step carry none, and the asset read produces and records
+    one lazily for a video asset that has media, so old libraries
+    heal without a backfill job. Added only when missing, so a
+    database that already has it passes through untouched."""
+    cursor = await conn.execute("PRAGMA table_info(assets)")
+    cols = {row[1] for row in await cursor.fetchall()}
+    if "poster_path" not in cols:
+        await conn.execute("ALTER TABLE assets ADD COLUMN poster_path TEXT")
+    await conn.commit()
+
+
 MIGRATION_STEPS = (
     (2, "jobs queue for post-render persistence", _migration_0002_jobs),
     (3, "whole-video verdicts with frozen bundles", _migration_0003_video_verdicts),
@@ -1422,6 +1442,7 @@ MIGRATION_STEPS = (
     (16, "project hook moment", _migration_0016_project_hook_moment),
     (17, "project hook location pick", _migration_0017_project_hook_location_pick),
     (18, "project backdrop picks", _migration_0018_project_backdrop),
+    (19, "asset poster", _migration_0019_asset_poster),
 )
 
 

@@ -328,6 +328,103 @@ def download_asset(user_id: str, asset_id: str, target: Path) -> bool:
             pass
 
 
+def _asset_poster_key(user_id: str, asset_id: str) -> str:
+    """Build the R2 object key for a library asset's poster: {user_id}/assets/{asset_id}.poster.jpg"""
+    return f"{user_id}/assets/{asset_id}.poster.jpg"
+
+
+def upload_asset_poster(user_id: str, asset_id: str, poster_path: Path) -> bool:
+    """
+    Upload a library asset's poster JPEG to R2 for durability across deploys.
+
+    The poster is a frame of the founder's own clip, so it rides the
+    asset's namespace and the asset's private cache treatment, not the
+    generation posters' public one. Returns True on success, False
+    otherwise. Never raises for service errors: the local poster still
+    serves this instance.
+    """
+    if not is_configured():
+        return False
+    try:
+        if not poster_path or not Path(poster_path).is_file():
+            return False
+    except OSError:
+        return False
+    client = _get_client()
+    if not client:
+        return False
+    key = _asset_poster_key(user_id, asset_id)
+    try:
+        client.upload_file(
+            str(poster_path),
+            R2_BUCKET_NAME,
+            key,
+            ExtraArgs={
+                "ContentType": "image/jpeg",
+                "CacheControl": "private, max-age=31536000, immutable",
+            },
+        )
+        logger.info(f"Uploaded asset poster to R2: {key}")
+        return True
+    except ClientError as e:
+        logger.error(f"R2 asset poster upload failed for {key}: {e}")
+        return False
+    except Exception as e:
+        logger.error(f"Unexpected error uploading asset poster to R2 {key}: {e}")
+        return False
+
+
+def download_asset_poster(user_id: str, asset_id: str, target: Path) -> bool:
+    """Download a library asset's poster from R2 to `target`. Validates it is a JPEG."""
+    client = _get_client()
+    if client is None:
+        return False
+    target = Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temp = target.with_name(f".{target.name}.{uuid.uuid4().hex}.poster")
+    try:
+        client.download_file(R2_BUCKET_NAME, _asset_poster_key(user_id, asset_id), str(temp))
+        try:
+            if not temp.is_file() or temp.stat().st_size < 512:
+                return False
+            with temp.open("rb") as fh:
+                head = fh.read(2)
+            if head != b"\xff\xd8":
+                return False
+        except OSError:
+            return False
+        temp.replace(target)
+        return True
+    except ClientError as error:
+        if _missing_object(error):
+            return False
+        raise
+    finally:
+        try:
+            temp.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def delete_asset_poster(user_id: str, asset_id: str) -> bool:
+    """Delete a library asset's poster from R2. True if deleted or absent, False on error."""
+    if not is_configured():
+        return False
+    client = _get_client()
+    if not client:
+        return False
+    key = _asset_poster_key(user_id, asset_id)
+    try:
+        client.delete_object(Bucket=R2_BUCKET_NAME, Key=key)
+        return True
+    except ClientError as e:
+        logger.error(f"R2 asset poster delete failed for {key}: {e}")
+        return False
+    except Exception as e:
+        logger.error(f"Unexpected error deleting asset poster from R2 {key}: {e}")
+        return False
+
+
 def delete_asset(user_id: str, asset_id: str) -> bool:
     """Delete a library asset from R2. True if deleted or absent, False on error."""
     if not is_configured():

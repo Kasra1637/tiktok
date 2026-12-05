@@ -559,3 +559,75 @@ async def serve_asset(asset_id: str, request: Request, sig: str = "", exp: str =
         media_type=row.get("content_type") or "image/jpeg",
         headers={"Cache-Control": "private, max-age=31536000, immutable"},
     )
+
+
+@router.get("/media/asset-posters/{asset_id}")
+async def serve_asset_poster(asset_id: str, sig: str = "", exp: str = ""):
+    """
+    Serve a video asset's server poster so a picker tile can render it
+    as a plain image.
+
+    The asset read extracts and records the poster (see
+    routers.assets._ensure_asset_poster); this route is the durable
+    half of that promise, mirroring the generation poster route: the
+    local JPEG serves when it stands, the R2 copy restores it on a
+    fresh container, and a poster lost from both is rebuilt from the
+    restored clip rather than 404ing a tile back to blank. Signed like
+    the asset itself — the id in the URL IS the asset id, and a poster
+    is a frame of the founder's own clip. A row with no recorded
+    poster is a plain 404: the serializer only mints this URL for a
+    recorded one.
+    """
+    _require_configured()
+    if not _generated_id_re.match(asset_id or ""):
+        raise HTTPException(status_code=404, detail="Poster not found")
+    if not media_signing.verify(asset_id, exp, sig):
+        raise HTTPException(status_code=404, detail="Poster not found")
+
+    row = await _fetch_one(
+        "SELECT id, brand_profile_id, user_id, file_path, poster_path "
+        "FROM assets WHERE id = ?",
+        (asset_id,),
+    )
+    if not row or not row.get("poster_path"):
+        raise HTTPException(status_code=404, detail="Poster not found")
+
+    poster = Path(row["poster_path"])
+    if posters.is_usable_poster(poster):
+        return FileResponse(
+            str(poster),
+            media_type="image/jpeg",
+            headers={"Cache-Control": "private, max-age=31536000, immutable"},
+        )
+
+    if storage_service.is_configured():
+        try:
+            restored = await asyncio.to_thread(
+                storage_service.download_asset_poster, row["user_id"], row["id"], poster)
+            if restored and posters.is_usable_poster(poster):
+                return FileResponse(
+                    str(poster),
+                    media_type="image/jpeg",
+                    headers={"Cache-Control": "private, max-age=31536000, immutable"},
+                )
+        except Exception as error:
+            logger.warning("Cloud asset poster read failed for %s (%s)", asset_id, type(error).__name__)
+
+    source = await _ensure_asset_file(row)
+    if source is not None:
+        # Gated like the generation poster route: a lazy rebuild queues
+        # behind an in-flight save encode rather than stacking on it.
+        async with _ffmpeg_slot:
+            generated = await asyncio.to_thread(posters.generate_poster, source, poster)
+        if generated and posters.is_usable_poster(poster):
+            try:
+                await asyncio.to_thread(
+                    storage_service.upload_asset_poster, row["user_id"], row["id"], poster)
+            except Exception as error:
+                logger.warning("Asset poster upload failed for %s (%s)", asset_id, type(error).__name__)
+            return FileResponse(
+                str(poster),
+                media_type="image/jpeg",
+                headers={"Cache-Control": "private, max-age=31536000, immutable"},
+            )
+    raise HTTPException(status_code=404, detail="Poster not found")

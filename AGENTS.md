@@ -1758,3 +1758,24 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   away."). Goal and template cards keep their
   badges; selection, regeneration and the
   progress percentages stand.
+- Video assets carry a server poster (Dec 4 2026,
+  Kasra's order): the seek fix above is deployed
+  and his clips still paint nothing — his browser
+  does not decode a frame from those files in that
+  seat. A video asset now gets the History
+  generations' treatment: one JPEG extracted on
+  the server at the standing 0.5s frame
+  (`posters.generate_poster`), stored through the
+  asset's own storage path (local file beside the
+  clip, R2 under the asset's namespace), recorded
+  on the row (migration step 19, `poster_path`)
+  and served signed as `poster_url`. Upload makes
+  it eagerly; a legacy clip gains it lazily on the
+  first asset read that serves it, once, and a
+  poster that cannot be made never fails the
+  upload or the read. The demo picker tile shows
+  the poster as a plain image when one stands and
+  keeps the seek-painted video face when none
+  does. The Demo + CTA LibraryPicker and the
+  Assets page tiles stand ready to consume the
+  same field, unchanged in this round.

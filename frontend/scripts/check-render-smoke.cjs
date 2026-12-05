@@ -1689,6 +1689,61 @@ async function main() {
     }
   });
 
+  await check("the demo picker tiles show the server poster when the asset carries one", async (ctx) => {
+    // Kasra's follow-up report (Dec 4 2026): the seek fix above is
+    // deployed and his clips still paint nothing — his browser does
+    // not decode a frame from those files in this seat. A video
+    // asset now carries a server poster (a JPEG extracted on the
+    // server), and a tile that has one shows it as a plain image:
+    // no video element, nothing left for the browser to decode.
+    // A clip with no poster yet keeps the seek-painted video face
+    // whole — the check above pins that face on poster-less assets.
+    global.__SMOKE_PARAMS = "?project=p1";
+    let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld" };
+    try {
+      await withApi({
+        getStudioProject: async () => saved,
+        updateStudioProject: async (_id, patch) => {
+          saved = { ...saved, ...patch, strategy_is_current: false };
+          return saved;
+        },
+        markProjectReady: async () => saved,
+        getAssets: async () => ({
+          assets: [
+            { id: "demo-clip-1", kind: "screen_recording", status: "active", label: "App tour recording", media_url: "/media/app-tour.mp4", poster_url: "/api/media/asset-posters/demo-clip-1?exp=1&sig=x" },
+            { id: "demo-clip-2", kind: "screen_recording", status: "active", label: "Short capture", media_url: "/media/short-capture.mp4" },
+          ],
+        }),
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await openStep(ctx, "Audience & template");
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-mode-toggle"]'));
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-demo-pick"]'));
+        const doc = dom.window.document;
+        const posterTile = doc.querySelector('[data-testid="backdrop-demo-picker-asset-demo-clip-1"]');
+        if (!posterTile) throw new Error("the demo-clip-1 tile is missing from the demo picker");
+        const img = posterTile.querySelector("img");
+        if (!img) throw new Error("the tile whose asset carries a server poster shows no image");
+        if (!(img.getAttribute("src") || "").includes("/api/media/asset-posters/demo-clip-1")) {
+          throw new Error("the tile's image is not the asset's server poster");
+        }
+        if (posterTile.querySelector("video")) {
+          throw new Error("the tile with a server poster still mounts the video it cannot paint");
+        }
+        const plainTile = doc.querySelector('[data-testid="backdrop-demo-picker-asset-demo-clip-2"]');
+        if (!plainTile) throw new Error("the demo-clip-2 tile is missing from the demo picker");
+        if (!plainTile.querySelector("video")) {
+          throw new Error("the tile without a poster lost its seek-painted video face");
+        }
+        if (plainTile.querySelector("img")) {
+          throw new Error("the tile without a poster grew an image it has no source for");
+        }
+      });
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
   await check("the direction section leads with the goal, and the sticky bar carries the Generate button", async (ctx) => {
     // Kasra's order (Nov 28 2026, approved from mock v3): the goal
     // and the direction picks feed the tailored template, so they
