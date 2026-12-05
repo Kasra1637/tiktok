@@ -25937,6 +25937,26 @@ async function runDemoCtaChecks() {
         }
       }
     };
+    const boxMatches = (box, want) => {
+      if (!box) return false;
+      const got = { dx: box[1], dy: box[2], dw: box[3], dh: box[4] };
+      return ["dx", "dy", "dw", "dh"].every((key) => near(got[key], want[key]));
+    };
+    // A slow runner can take longer than one flush to land the paint
+    // a seek asks for, so a single read can come back empty or still
+    // carrying the box from before the change. Poll the same paint
+    // read until the painted box is the expected one or a generous
+    // deadline passes, then let expectBox judge the final read
+    // exactly as it does today — a paint that never settles still
+    // fails, with the same numbers named.
+    const expectBoxSettled = async (paint, want, label) => {
+      const deadline = Date.now() + 5000;
+      let box = await paint();
+      while (!boxMatches(box, want) && Date.now() < deadline) {
+        box = await paint();
+      }
+      expectBox(box, want, label);
+    };
     // Section children unmount while their group is closed, so every
     // control below is re-queried at the moment it is driven.
     const cropBlock = () => ctx.container.querySelector('[data-testid="append-video-crop"]');
@@ -25998,21 +26018,21 @@ async function runDemoCtaChecks() {
       };
 
       // Defaults: each clip covers, on its own geometry.
-      expectBox(await paintBase(), { dx: -1166.7, dy: 0, dw: 3413.3, dh: 1920 }, "base at its default cover");
-      expectBox(await paintAppend(), { dx: -420, dy: 0, dw: 1920, dh: 1920 }, "second clip at its default cover");
+      await expectBoxSettled(paintBase, { dx: -1166.7, dy: 0, dw: 3413.3, dh: 1920 }, "base at its default cover");
+      await expectBoxSettled(paintAppend, { dx: -420, dy: 0, dw: 1920, dh: 1920 }, "second clip at its default cover");
 
       // The added clip takes Contain: its box changes, the base's does not.
       await chooseOption(ctx, appendFit(), "contain");
       if (appendFit().getAttribute("data-value") !== "contain") throw new Error("the second clip's fit did not take the Contain pick");
-      expectBox(await paintAppend(), { dx: 0, dy: 420, dw: 1080, dh: 1080 }, "second clip at its own contain");
-      expectBox(await paintBase(), { dx: -1166.7, dy: 0, dw: 3413.3, dh: 1920 }, "base unmoved by the second clip's fit");
+      await expectBoxSettled(paintAppend, { dx: 0, dy: 420, dw: 1080, dh: 1080 }, "second clip at its own contain");
+      await expectBoxSettled(paintBase, { dx: -1166.7, dy: 0, dw: 3413.3, dh: 1920 }, "base unmoved by the second clip's fit");
 
       // Its Zoom is its own too: End runs the slider to 3x and the
       // painted box follows — the base's sliders never moved.
       await act(async () => zoomThumb().dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "End", bubbles: true })));
       await clip.flush();
       if (zoomThumb().getAttribute("aria-valuenow") !== "3") throw new Error("the second clip's Zoom slider did not take the End press");
-      expectBox(await paintAppend(), { dx: -1080, dy: -660, dw: 3240, dh: 3240 }, "second clip at its own 3x zoom");
+      await expectBoxSettled(paintAppend, { dx: -1080, dy: -660, dw: 3240, dh: 3240 }, "second clip at its own 3x zoom");
 
       // Export paints through the same paintFrame with the segment
       // named, so the added segment must carry its own crop into the
@@ -26041,8 +26061,8 @@ async function runDemoCtaChecks() {
         await clickEl(ctx, sourceToggle, "reopen the base group");
       }
       await chooseOption(ctx, ctx.container.querySelector('[aria-label="Video fit"]'), "fill");
-      expectBox(await paintBase(), { dx: 0, dy: 0, dw: 1080, dh: 1920 }, "base at its own fill");
-      expectBox(await paintAppend(), { dx: -1080, dy: -660, dw: 3240, dh: 3240 }, "second clip unmoved by the base's fit");
+      await expectBoxSettled(paintBase, { dx: 0, dy: 0, dw: 1080, dh: 1920 }, "base at its own fill");
+      await expectBoxSettled(paintAppend, { dx: -1080, dy: -660, dw: 3240, dh: 3240 }, "second clip unmoved by the base's fit");
 
       // Reset returns the added clip's block to Cover at 1x, offsets zero.
       await clickEl(ctx, ctx.container.querySelector('[data-testid="demo-cta-second"] button'), "reopen the second clip group");
@@ -26050,7 +26070,7 @@ async function runDemoCtaChecks() {
       await clip.flush();
       if (appendFit().getAttribute("data-value") !== "cover") throw new Error("reset did not return the second clip's fit to Cover");
       if (zoomThumb().getAttribute("aria-valuenow") !== "1") throw new Error("reset did not return the second clip's Zoom to 1x");
-      expectBox(await paintAppend(), { dx: -420, dy: 0, dw: 1920, dh: 1920 }, "second clip back at cover after reset");
+      await expectBoxSettled(paintAppend, { dx: -420, dy: 0, dw: 1920, dh: 1920 }, "second clip back at cover after reset");
     } finally {
       encoder.exportTikTok = originalEncode;
       global.fetch = originalFetch;
@@ -26158,6 +26178,20 @@ async function runDemoCtaChecks() {
         const hits = draws.filter((a) => a[0] === overlay);
         return hits[hits.length - 1];
       };
+      // The same settle rule as the crop check above: a slow runner
+      // can take longer than one flush to land the paint a seek asks
+      // for. Poll the paint read until the painted state the check
+      // measures stands, or a generous deadline passes; the
+      // assertions below then judge the final read exactly as they
+      // do today, so a paint that never settles still fails.
+      const pollPaint = async (paint, settled) => {
+        const deadline = Date.now() + 5000;
+        let box = await paint();
+        while (!settled(box) && Date.now() < deadline) {
+          box = await paint();
+        }
+        return box;
+      };
 
       // Floating: the added clip's own Phone size. Its painted phone
       // grows by exactly the slider's ratio; the base's full-frame
@@ -26165,17 +26199,19 @@ async function runDemoCtaChecks() {
       await clickEl(ctx, ctx.container.querySelector('[data-testid="append-mode-floating"]'), "float the second clip");
       if (!thumb("append-phone-size-slider")) throw new Error("the second clip's floating framing has no Phone size slider");
       if (value("append-phone-size-slider") !== 0.82) throw new Error("the second clip's Phone size does not start at the base's default");
-      const baseBox0 = await paintBase();
-      const appendBox0 = await paintAppend();
+      const baseBox0 = await pollPaint(paintBase, (b) => Boolean(b));
+      const appendBox0 = await pollPaint(paintAppend, (b) => Boolean(b));
       if (!baseBox0 || !appendBox0) throw new Error("a segment never painted in Floating");
       await press("append-phone-size-slider", "End");
       if (value("append-phone-size-slider") !== 1) throw new Error("the second clip's Phone size slider did not take the End press");
-      const appendBox1 = await paintAppend();
+      const appendBox1 = await pollPaint(paintAppend, (b) => Boolean(b)
+        && Math.abs(b[3] / appendBox0[3] - 1 / 0.82) <= (1 / 0.82) * 0.05);
       const grew = appendBox1[3] / appendBox0[3];
       if (Math.abs(grew - 1 / 0.82) > (1 / 0.82) * 0.05) {
         throw new Error(`the second clip's phone grew by ${grew.toFixed(3)}x, expected the slider's ${(1 / 0.82).toFixed(3)}x`);
       }
-      const baseBox1 = await paintBase();
+      const baseBox1 = await pollPaint(paintBase, (b) => Boolean(b)
+        && b[3] === baseBox0[3] && b[4] === baseBox0[4]);
       if (baseBox1[3] !== baseBox0[3] || baseBox1[4] !== baseBox0[4]) throw new Error("the base's picture moved with the second clip's Phone size");
 
       // Mockup height is the added clip's own too, and its Reset
@@ -26247,7 +26283,7 @@ async function runDemoCtaChecks() {
       await openAppendFraming();
       if (!thumb("append-phone-size-slider")) throw new Error("the propped second clip's framing has no Phone size slider");
       if (thumb("append-hand-zoom-slider")) throw new Error("hand framing leaked into the propped framing");
-      const proppedBox = await paintAppend();
+      const proppedBox = await pollPaint(paintAppend, (b) => Boolean(b));
       if (!proppedBox) throw new Error("the propped second clip never painted its phone");
       // The export path prepares the propped room plate and the
       // painter carries the branch — source pins, the harness's

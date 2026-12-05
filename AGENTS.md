@@ -1860,6 +1860,17 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   shared error/refresh path), and keeps the video
   element when none stands. Smoke-pinned both
   ways. The LibraryPicker tile is unchanged.
+- Second-clip paint checks poll to settle (Dec 5
+  2026): the Demo + CTA crop and fine-tune smoke
+  checks read a segment's painted box after one
+  fixed flush; on a slow runner the paint lands
+  after the read and the checks failed as "never
+  painted" on unchanged app code (deploy runs
+  #731/#734). Both checks now poll the same paint
+  read until the painted state they measure
+  stands, or a 5s deadline passes, and then
+  assert exactly as before — no tolerance,
+  message or coverage changed.
 - The render panel's rebuild remedy reaches the
   strategy panel's button (Dec 5 2026, Kasra's
   report): the remedy's jump looked the panel's
