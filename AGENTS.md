@@ -1697,6 +1697,22 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   bound it and exhaustion fails loudly. A silent
   judge leaves the set standing. Stored sets keep
   their titles until regenerated.
+- Audit fixes, second pass (Dec 4 2026): Demo + CTA
+  drafts carry a revision — a write names the
+  revision it was based on and a stale tab's write
+  is refused with a named conflict, never a silent
+  overwrite of a confirmed save. HookSnap's
+  profile-loaded resets the draft when it names a
+  different app than the open draft's. The Assets
+  page keys its no-app skeleton on the profile
+  read, and switching apps on a per-app route
+  moves the route. Dashboard's finish action skips
+  Demo + CTA exports. Hook retries run the hook
+  flow's own gates and submit preparation
+  (`_submit_hook_render`). Profile saves send
+  cleared URL fields as empty strings. The preview
+  loop pauses before parking the image sequence at
+  its trim end.
 - Demo picker tiles paint a frame (Dec 4 2026,
   Kasra's live report): the BackdropDemoPicker
   tiles stood as empty dark rectangles — assets

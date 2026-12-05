@@ -411,47 +411,28 @@ async def generate_hook_cta_hook(
     return payload
 
 
-@router.post("/hook-cta/projects/{project_id}/generate", status_code=202)
-async def generate_hook_cta(
-    project_id: str, payload: GenerateHookRequest,
-    user_id: str = Depends(get_current_user_id),
-    request: Request = None,
+async def _submit_hook_render(
+    row, profile, *, user_id, model, segment_index, generate_audio,
+    resolution, attempt=1, segment_role="primary", idempotency_key="",
+    request_id="",
 ):
     """
-    Render ONE hook as ONE job, through the only render path.
+    Submit a hook project's render: the five-second single pass with
+    the stored strategy rebound to the project's current words.
 
-    The hook has no ready-marking gate: its readiness is the hook line
-    itself — no line, no render — plus the same model, resolution and
-    single-pass checks every submit makes. The hook submits at its own
-    seconds (exact_duration: the hook-video clamp floors at 8 and
-    would silently rewrite a 4-second hook), with the stored strategy
-    rebound to the project's current words, so an edit made after the
-    hook was written is what renders.
+    Shared by the generate endpoint and History's retry. A retry is
+    the same render submitted again, so it must prepare the submit
+    exactly as the endpoint does — the rebind, the resolved Location
+    and Moment, the exact duration — and differ only in the attempt
+    number and the idempotency key it carries. The endpoint's gates
+    (approved profile, retired assets, a hook line standing, a usable
+    model) stay with the callers: the retry runs the same gates in
+    its own seat before calling this.
     """
-    require_ai_configured()
-    row = await _hook_cta_project_row(project_id, user_id)
-    profile = await _require_profile_for_studio(row.get("brand_profile_id"), user_id)
-    _refuse_retired_project_assets(row.get("assets"))
-
-    if not (row.get("hook_line") or "").strip():
-        raise HTTPException(
-            status_code=409,
-            detail="Generate the hook first — the render speaks its line.",
-        )
-
-    _assert_model_usable(payload.model or "")
-    _assert_resolution_offered(payload.model or "", payload.resolution)
-
-    requested = int(payload.duration_seconds or row.get("duration_seconds") or 0)
-    if requested not in SHORT_HOOK_SECONDS:
-        raise HTTPException(
-            status_code=400,
-            detail="A hook runs five seconds.",
-        )
     # ADR 0351: the render is always five seconds on this surface.
     seconds = 5
     _assert_within_single_pass_cap(
-        video_providers.resolve(payload.model or None)[0], seconds)
+        video_providers.resolve(model or None)[0], seconds)
 
     # The Location resolves ONCE here, from the row's CURRENT
     # pick state (Nov 30 2026): the scene rebind below takes it
@@ -538,18 +519,69 @@ async def generate_hook_cta(
         profile=profile,
         template={},
         user_id=user_id,
-        model=payload.model or "",
+        model=model,
         duration=seconds,
+        segment_role=segment_role,
+        segment_index=segment_index,
+        attempt=attempt,
+        generate_audio=generate_audio,
+        resolution=resolution,
+        strategy=strategy or None,
+        exact_duration=True,
+        idempotency_key=idempotency_key,
+        request_id=request_id or _request_id(),
+    )
+    generation["provider_reason"] = video_providers.resolve(model or None)[1]
+    return generation
+
+
+@router.post("/hook-cta/projects/{project_id}/generate", status_code=202)
+async def generate_hook_cta(
+    project_id: str, payload: GenerateHookRequest,
+    user_id: str = Depends(get_current_user_id),
+    request: Request = None,
+):
+    """
+    Render ONE hook as ONE job, through the only render path.
+
+    The hook has no ready-marking gate: its readiness is the hook line
+    itself — no line, no render — plus the same model, resolution and
+    single-pass checks every submit makes. The hook submits at its own
+    seconds (exact_duration: the hook-video clamp floors at 8 and
+    would silently rewrite a 4-second hook), with the stored strategy
+    rebound to the project's current words, so an edit made after the
+    hook was written is what renders.
+    """
+    require_ai_configured()
+    row = await _hook_cta_project_row(project_id, user_id)
+    profile = await _require_profile_for_studio(row.get("brand_profile_id"), user_id)
+    _refuse_retired_project_assets(row.get("assets"))
+
+    if not (row.get("hook_line") or "").strip():
+        raise HTTPException(
+            status_code=409,
+            detail="Generate the hook first — the render speaks its line.",
+        )
+
+    _assert_model_usable(payload.model or "")
+    _assert_resolution_offered(payload.model or "", payload.resolution)
+
+    requested = int(payload.duration_seconds or row.get("duration_seconds") or 0)
+    if requested not in SHORT_HOOK_SECONDS:
+        raise HTTPException(
+            status_code=400,
+            detail="A hook runs five seconds.",
+        )
+    return await _submit_hook_render(
+        row, profile,
+        user_id=user_id,
+        model=payload.model or "",
         segment_index=payload.segment_index,
         generate_audio=payload.generate_audio,
         resolution=payload.resolution,
-        strategy=strategy or None,
-        exact_duration=True,
         idempotency_key=payload.idempotency_key or "",
-        request_id=(request.state.request_id if request is not None and getattr(request, "state", None) else "") or _request_id(),
+        request_id=(request.state.request_id if request is not None and getattr(request, "state", None) else ""),
     )
-    generation["provider_reason"] = video_providers.resolve(payload.model or None)[1]
-    return generation
 
 
 @router.post("/hook-cta/projects/{project_id}/caption-preview")

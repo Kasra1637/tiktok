@@ -112,4 +112,29 @@ describe("pickDashboardAction", () => {
     expect(pickDashboardAction().kind).toBe("profile");
     expect(pickDashboardAction({ profilesCount: 1, generations: null }).kind).toBe("create");
   });
+
+  // A finished Demo + CTA export is a completed row of the same list,
+  // wearing segment_role "demo_cta" and newer than the render it was
+  // built from. It is the finishing step's OUTPUT, never the render:
+  // pointing the finish action at it would open the editor on the
+  // assembled export as its own source.
+  test("a newer Demo + CTA export never becomes the finish action's source", () => {
+    const action = pickDashboardAction({
+      profilesCount: 1,
+      generations: [
+        { id: "exp-1", status: "completed", segment_role: "demo_cta" },
+        { id: "render-1", status: "completed", segment_role: "primary" },
+      ],
+    });
+    expect(action.kind).toBe("finish");
+    expect(action.to).toBe("/demo-cta/render-1");
+  });
+
+  test("an export alone is not a finish action — Create is", () => {
+    const action = pickDashboardAction({
+      profilesCount: 1,
+      generations: [{ id: "exp-1", status: "completed", segment_role: "demo_cta" }],
+    });
+    expect(action).toBe(CREATE_ACTION);
+  });
 });

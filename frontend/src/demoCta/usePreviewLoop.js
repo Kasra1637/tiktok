@@ -461,8 +461,14 @@ export function usePreviewLoop(settings) {
       const end = active === added ? appendWindow.end : baseWindow.end;
       if (active.currentTime < end - 0.001) return false;
       if (active === added) {
-        active.currentTime = end;
+        // Pause BEFORE parking the playhead at the end: the image
+        // sequence player emits "timeupdate" synchronously from its
+        // currentTime setter, so setting the time first re-enters
+        // this handler while the player still reads as playing and
+        // recurses without bound at the Out point. Paused first, the
+        // re-entered handler stands down on the guard above.
         finish();
+        active.currentTime = end;
       } else if (sequence) advance();
       else {
         base.currentTime = baseWindow.start;

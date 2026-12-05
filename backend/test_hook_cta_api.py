@@ -975,6 +975,72 @@ class TestGenerateHook:
         assert mine and mine[0]["project_kind"] == "video"
 
 
+# ------------------------------------------------------------------ retry
+
+class TestHookRetry:
+    """
+    Retry on a HookSnap render. The shared retry path gated on the
+    wizard's readiness — a project marked ready_for_generation, with
+    a template and a current strategy — which a hook project never
+    has, so every hook retry was refused before the provider. It now
+    runs the hook flow's own gates and submit preparation.
+    """
+
+    def _failed_hook(self, api, monkeypatch, name):
+        from models import GenerateHookRequest, GenerateHookLineRequest
+        project, _ = _hook_cta(api, name)
+        _stub_hook_model(api, monkeypatch)
+        _run(api.generate_hook_cta_hook(
+            project["id"], GenerateHookLineRequest(), ANON))
+        _attach_face(api, project)
+        calls = _mock_submit(api, monkeypatch)
+        _silence_poster(api, monkeypatch)
+        gen = _run(api.generate_hook_cta(
+            project["id"], GenerateHookRequest(), ANON))
+        # Derive retryability the same way the poll path does, like
+        # the wizard retry tests.
+        import generation_planning as gp
+        _run(api._execute(
+            "UPDATE generations SET status = 'failed', error = ?, retryable = ? WHERE id = ?",
+            ("HTTP 503 overloaded",
+             1 if gp.is_recoverable_error("HTTP 503 overloaded") else 0,
+             gen["id"])))
+        return gen, calls, project
+
+    def test_retry_reaches_the_provider_and_creates_a_child(self, api, monkeypatch):
+        gen, calls, _project = self._failed_hook(api, monkeypatch, "Hook Retry Child")
+        replacement = _run(api.retry_generation(gen["id"], ANON))
+        assert replacement["id"] != gen["id"]
+        assert replacement["attempt"] == 2
+        # The provider was called again — the retry got past every
+        # gate, which is the behaviour that could never happen while
+        # the wizard readiness gate stood in front of this surface.
+        assert len(calls) == 2
+        original = _run(api.get_generation(gen["id"], ANON))
+        assert original["status"] == "failed"
+
+    def test_retry_without_a_hook_line_is_refused_before_the_provider(self, api, monkeypatch):
+        gen, calls, project = self._failed_hook(api, monkeypatch, "Hook Retry No Line")
+        _run(api._execute(
+            "UPDATE studio_projects SET hook_line = '' WHERE id = ?",
+            (project["id"],)))
+        with pytest.raises(HTTPException) as err:
+            _run(api.retry_generation(gen["id"], ANON))
+        assert err.value.status_code == 409
+        assert "hook" in err.value.detail.lower()
+        assert len(calls) == 1
+
+    def test_retry_is_refused_when_the_profile_is_no_longer_approved(self, api, monkeypatch):
+        gen, calls, project = self._failed_hook(api, monkeypatch, "Hook Retry Unapproved")
+        _run(api._execute(
+            "UPDATE brand_profiles SET status = 'draft' WHERE id = ?",
+            (project["brand_profile_id"],)))
+        with pytest.raises(HTTPException) as err:
+            _run(api.retry_generation(gen["id"], ANON))
+        assert err.value.status_code == 409
+        assert len(calls) == 1
+
+
 # ------------------------------------------------------------- voice mode
 
 class TestVoiceMode:

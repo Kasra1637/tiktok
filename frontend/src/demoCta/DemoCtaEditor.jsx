@@ -90,7 +90,7 @@ import { sourceErrorMessage, useHistorySource } from "./useHistorySource";
 import { useOpeningMessages } from "./useOpeningMessages";
 import { TRANSITIONS } from "./transitions";
 import { useEditSession } from "./editSession";
-import { readDraft } from "./draftStorage";
+import { readDraftRecord, readDraftRev } from "./draftStorage";
 import { uploadEntryToLibrary } from "./libraryUpload";
 import { IMAGE_MOTIONS, IMAGE_SECONDS, DEFAULT_IMAGE_MOTION, clampImageSeconds, composeImageFrame, imageSequenceDuration, normalizeImageMotion } from "./imageSequence";
 import { createImageSequencePlayer } from "./imagePlayer";
@@ -1692,6 +1692,8 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   restoreEditRef.current = restoreEdit;
   const resetSessionRef = useRef(session.reset);
   resetSessionRef.current = session.reset;
+  const adoptBaseRevRef = useRef(session.adoptBaseRev);
+  adoptBaseRevRef.current = session.adoptBaseRev;
   const [draftLoadAttempt, setDraftLoadAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
@@ -1705,20 +1707,33 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     // A pinned workspace (/demo-cta/:id) keeps restoring — that draft
     // belongs to the render on screen.
     if (!generation?.id && !sourceUrl) {
-      setDraftLoadError(null);
-      setDraftReady(true);
-      return undefined;
+      // The document is not restored, but its revision still is: the
+      // session's saves are measured against the draft that stands
+      // here, so a first save can never silently overwrite a draft
+      // another tab confirmed after this page loaded — it is refused
+      // and named instead (draftStorage.js).
+      readDraftRev(draftKey).then((rev) => {
+        if (cancelled) return;
+        adoptBaseRevRef.current(rev);
+        setDraftLoadError(null);
+        setDraftReady(true);
+      }).catch(() => {
+        if (cancelled) return;
+        setDraftLoadError(null);
+        setDraftReady(true);
+      });
+      return () => { cancelled = true; };
     }
-    readDraft(draftKey).then((edit) => {
+    readDraftRecord(draftKey).then((record) => {
       if (cancelled) return;
-      if (edit) {
+      if (record) {
         restoredDraftRef.current = true;
         // Migrate before the session seeds from the stored edit, so
         // the history's present and the restored state agree on the
         // sequence shape from the first snapshot on.
-        const migrated = migrateAppendEdit(edit);
+        const migrated = migrateAppendEdit(record.edit);
         restoreEditRef.current(migrated);
-        resetSessionRef.current(migrated);
+        resetSessionRef.current(migrated, record.rev);
       }
       setDraftLoadError(null);
       setDraftReady(true);

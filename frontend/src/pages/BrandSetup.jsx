@@ -527,9 +527,14 @@ export default function BrandSetup() {
   // autosave send the same row, so an autosaved profile is never a thinner
   // record than a manually saved one.
   const buildPayload = () => ({
-    website_url: websiteUrl.trim() || undefined,
-    appstore_url: appstoreUrl.trim() || undefined,
-    play_url: playUrl.trim() || undefined,
+    // The URL fields send their trimmed text verbatim — "" when the
+    // founder cleared the field. The update endpoint writes what it
+    // is sent (exclude_unset), so "" clears the stored URL; sending
+    // undefined instead would drop the key from the request and the
+    // old URL would silently stand while the save reported success.
+    website_url: websiteUrl.trim(),
+    appstore_url: appstoreUrl.trim(),
+    play_url: playUrl.trim(),
     support_urls: textToProducts(supportUrls),
     notes: notes.trim(),
     brand_name: form.brand_name,

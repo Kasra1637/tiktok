@@ -73,8 +73,17 @@ export function pickDashboardAction({ profilesCount = 0, draft = null, draftLink
   }
 
   // (4) The newest finished render: its next step in the one journey
-  // is the finishing step, Demo + CTA, on that render itself.
-  const newestFinished = rows.find((row) => row && FINISHED.has(row.status) && row.id);
+  // is the finishing step, Demo + CTA, on that render itself. A
+  // finished Demo + CTA export stands in these rows as a completed
+  // row wearing segment_role "demo_cta" (ADR 0388): it is the
+  // finishing step's OUTPUT, never a render — opening the editor on
+  // it would edit the assembled export as its own source — so it is
+  // skipped here and the newest real render under it is what the
+  // action names. Rows with no role recorded still count as renders,
+  // as ADR 0388 holds.
+  const newestFinished = rows.find(
+    (row) => row && FINISHED.has(row.status) && row.id && row.segment_role !== "demo_cta",
+  );
   if (newestFinished) {
     return {
       kind: "finish",

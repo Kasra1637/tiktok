@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Badge } from "../components/ui/badge";
@@ -604,6 +604,7 @@ export default function AssetLibrary({
   // the sidebar at plain /assets — where nothing supplied a profile at all and
   // the page dead-ended. The standalone case resolves its own below.
   const params = useParams();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [profiles, setProfiles] = useState([]);
   const [rememberedId, setRememberedId] = useState(() => readCurrentAppId());
@@ -818,9 +819,17 @@ export default function AssetLibrary({
   // An empty list here also means "you have no apps", so a failed fetch
   // must not collapse into the empty state: it names itself with a retry.
   const [profilesError, setProfilesError] = useState(null);
+  // Whether the app list itself is still being discovered. The assets
+  // `loading` flag cannot carry this state: with no app at all there is
+  // no profile to load assets for, `load` returns early, and `loading`
+  // would stand forever — the page sat on "Loading your apps" with the
+  // "No app yet" setup state unreachable behind it. The no-profile
+  // branch below keys its skeleton on this flag instead.
+  const [profilesPending, setProfilesPending] = useState(!embedded);
   const loadProfiles = useCallback(() => {
     if (embedded) return;
     setProfilesError(null);
+    setProfilesPending(true);
     api
       .getAppProfiles()
       .then((d) => {
@@ -829,6 +838,9 @@ export default function AssetLibrary({
       .catch((err) => {
         setProfiles([]);
         setProfilesError(getErrorMessage(err));
+      })
+      .finally(() => {
+        setProfilesPending(false);
       });
   }, [embedded]);
   useEffect(() => {
@@ -850,6 +862,15 @@ export default function AssetLibrary({
     exitSelectMode();
     rememberCurrentAppId(nextId);
     setRememberedId(nextId);
+    if (!embedded && params.profileId) {
+      // On the per-app route the URL's id outranks the ?profile=
+      // query (profileSelection), so remembering the pick alone
+      // would leave the page — and every upload it makes — on the
+      // URL's app while the picker shows the new one. Move the
+      // route itself to the picked app.
+      navigate(`/app-profiles/${nextId}/assets`);
+      return;
+    }
     setSearchParams(nextId ? { profile: nextId } : {}, { replace: true });
   };
 
@@ -1094,7 +1115,7 @@ export default function AssetLibrary({
             title="Assets"
           />
         )}
-        {loading ? (
+        {profilesPending ? (
           <Skeleton className="h-48 w-full rounded-2xl" aria-label="Loading your apps" />
         ) : profilesError ? (
           <EmptyState

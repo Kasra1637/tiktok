@@ -17,6 +17,11 @@ export function useEditSession({ draftKey, snapshot, restore, enabled }) {
   const [saveStatus, setSaveStatus] = useState("Loading draft…");
   const queue = useRef(Promise.resolve());
   const dirty = useRef(false);
+  // The draft revision this session's copy is based on. A write is
+  // refused by the store when the stored revision has moved past it —
+  // another tab saved meanwhile — and the refusal is surfaced, never
+  // silently overwritten (see draftStorage.js).
+  const revRef = useRef(0);
   const mounted = useRef(true);
   const timer = useRef(null);
   const saveNow = useCallback(() => {
@@ -25,12 +30,17 @@ export function useEditSession({ draftKey, snapshot, restore, enabled }) {
     const edit = latest.current;
     dirty.current = false;
     // Serialize writes so a slow save can never overwrite a newer document.
-    queue.current = queue.current.catch(() => {}).then(() => writeDraft(draftKey, edit));
-    return queue.current.then(() => {
+    queue.current = queue.current.catch(() => {}).then(() => writeDraft(draftKey, edit, revRef.current));
+    return queue.current.then((rev) => {
+      if (typeof rev === "number") revRef.current = rev;
       if (mounted.current && keyOf(edit) === keyOf(latest.current)) { setSaveStatus(""); signalSaved(); }
-    }, () => {
+    }, (error) => {
       dirty.current = true;
-      if (mounted.current) setSaveStatus("Draft not saved. Browser storage may be full; retry or free space.");
+      if (mounted.current) {
+        setSaveStatus(error?.name === "DraftConflictError"
+          ? "Draft not saved. This draft changed in another tab — reload to load the newest copy."
+          : "Draft not saved. Browser storage may be full; retry or free space.");
+      }
     });
   }, [draftKey, enabled]);
   const signature = keyOf(snapshot);
@@ -79,10 +89,17 @@ export function useEditSession({ draftKey, snapshot, restore, enabled }) {
     restoreRef.current(next);
     render((n) => n + 1);
   }, []);
-  const reset = useCallback((edit) => {
+  const reset = useCallback((edit, rev) => {
     history.current = { past: [], present: edit, future: [], group: "", at: 0 };
+    if (typeof rev === "number") revRef.current = rev;
     render((n) => n + 1);
   }, []);
+  // A caller that restored no document (the standalone route starts
+  // blank) still adopts the stored revision it read, so its first
+  // save is measured against the draft that actually stands there.
+  const adoptBaseRev = useCallback((rev) => {
+    if (typeof rev === "number") revRef.current = rev;
+  }, []);
   return { undo: () => travel(false), redo: () => travel(true), canUndo: history.current.past.length > 0,
-    canRedo: history.current.future.length > 0, saveStatus, saveNow, reset };
+    canRedo: history.current.future.length > 0, saveStatus, saveNow, reset, adoptBaseRev };
 }

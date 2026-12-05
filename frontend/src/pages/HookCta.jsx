@@ -36,6 +36,7 @@ import {
   describeUnapprovedCount,
   partitionProfiles,
 } from "../lib/profileSelection";
+import { createHookCtaDraft, hookCtaDraftReducer } from "./hookCtaDraft";
 
 /**
  * The Hook + CTA page (ADR 0244), built where the Stories page stood
@@ -74,96 +75,6 @@ import {
 
 // The hook's length pick (ADR 0244): the backend's SHORT_HOOK_SECONDS,
 // mirrored — the pick is the whole set, there is no third length.
-
-function createHookCtaDraft({ profileId = "" } = {}) {
-  return { profileId, project: null, edits: {}, picks: {} };
-}
-
-function hookCtaDraftReducer(state, action) {
-  switch (action.type) {
-    case "profile-selected":
-      // A different app is a different draft: the saved row belongs
-      // to the profile it was created under, so the draft resets and
-      // the create effect starts the new app's draft.
-      return createHookCtaDraft({ profileId: action.id });
-    case "profile-loaded":
-      return { ...state, profileId: action.id };
-    case "edit-field": {
-      // The wizard draft's field-edit shape (wizardDraft.js), which
-      // is what the shared direction hook dispatches: a pick is a
-      // local edit until the autosave lands it, and a pick that
-      // restates the saved value is no edit at all. The fallback
-      // stands in for the saved value only when the row carries
-      // none — it is not a second value a pick can restate. This
-      // reducer once deleted any edit equal to the fallback even
-      // when the saved row held the other value, so a draft saved
-      // silent could never be switched back to talking: the tap
-      // produced no edit, no save, and no visible change (Kasra's
-      // live report, Nov 21 2026 — the repair in ADR 0248). The
-      // editors ride the same action, so every unsaved change on
-      // the page lives in one edits object and one autosave
-      // carries them all.
-      const edits = { ...state.edits, [action.field]: action.value };
-      if (
-        action.omitDefault &&
-        action.value === (state.project?.[action.field] || action.fallback || "") &&
-        !Object.prototype.hasOwnProperty.call(action.saving || {}, action.field)
-      ) {
-        delete edits[action.field];
-      }
-      // The pick record (ADR 0373, the wizard draft's own rule
-      // carried over): a pick-shaped edit is remembered as a pick
-      // even when it restates the saved value and stores no edit
-      // above — the click happened, and editPick below reads the
-      // record first. Without it the Character stays silent tap
-      // on a draft standing silent since its creation changed
-      // nothing anywhere and the pill read as dead, exactly as
-      // on Create. Save adoptions keep the record; opening a
-      // draft or switching apps clears it, so an untouched draft
-      // still shows no pick (ADR 0364).
-      //
-      // The record — and the restatement test above — key on the
-      // pick's presence, never its truthiness (Kasra's live
-      // report, Nov 28 2026): a pick whose value is "" (the
-      // Focus slider's left stop, "Let the app choose") is a
-      // choice the founder made, distinct from no pick at all.
-      // The old shape recorded nothing for a falsy value and
-      // deleted its edit outright, so over a saved focus line
-      // the left stop could never take — no edit stood, the
-      // clear never saved, and the read fell back to the saved
-      // line and snapped the knob back to it. Now a "" pick
-      // restates only when the saved value is itself "", stands
-      // as a real edit over a saved line, and is remembered.
-      const picks = action.omitDefault
-        ? { ...state.picks, [action.field]: action.value }
-        : state.picks;
-      return { ...state, edits, picks };
-    }
-    case "draft-opened":
-      return {
-        profileId: action.project.brand_profile_id || "",
-        project: action.project,
-        edits: {},
-        picks: {},
-      };
-    case "project-received":
-      return { ...state, project: action.project };
-    case "picks-saved": {
-      // A save flight snapshots `edits` when it starts; a pick that
-      // lands while the flight is in the air is newer than the
-      // snapshot and must survive the adoption (the wizardDraft
-      // plan-accepted rule, carried over).
-      const saved = action.savedEdits || {};
-      const edits = {};
-      for (const [field, value] of Object.entries(state.edits || {})) {
-        if (!(field in saved) || saved[field] !== value) edits[field] = value;
-      }
-      return { ...state, project: action.project, edits };
-    }
-    default:
-      throw new Error(`Unknown hook-cta draft transition: ${action.type}`);
-  }
-}
 
 function isHookCtaProject(project) {
   return (project?.kind || "video") === "video" && (project?.surface || "") === "hook_cta";

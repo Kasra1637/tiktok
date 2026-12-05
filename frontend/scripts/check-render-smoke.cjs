@@ -816,10 +816,32 @@ function load(relPath) {
     }
     if (spec === "./draftStorage") {
       // IndexedDB is the persistence boundary; mounts start without a saved
-      // document unless a recovery check explicitly supplies one.
+      // document unless a recovery check explicitly supplies one. Revisions
+      // ride on the drafts map itself, so checks keep reading plain edits
+      // from __SMOKE_DRAFTS and a fresh map starts every draft at rev 0.
+      const revOf = (key) => global.__SMOKE_DRAFTS?.__revs?.get(key) || 0;
       return {
         readDraft: async (key) => global.__SMOKE_DRAFTS?.get(key) || null,
-        writeDraft: async (key, edit) => { global.__SMOKE_DRAFTS?.set(key, edit); },
+        readDraftRecord: async (key) => {
+          const edit = global.__SMOKE_DRAFTS?.get(key);
+          return edit ? { edit, rev: revOf(key) } : null;
+        },
+        readDraftRev: async (key) => revOf(key),
+        writeDraft: async (key, edit, baseRev) => {
+          const base = typeof baseRev === "number" ? baseRev : 0;
+          if (revOf(key) !== base) {
+            const error = new Error("This draft was changed in another tab.");
+            error.name = "DraftConflictError";
+            throw error;
+          }
+          const drafts = global.__SMOKE_DRAFTS;
+          if (drafts) {
+            drafts.__revs = drafts.__revs || new Map();
+            drafts.__revs.set(key, base + 1);
+            drafts.set(key, edit);
+          }
+          return base + 1;
+        },
       };
     }
     if (spec === "sonner") {
@@ -23162,6 +23184,48 @@ async function runBrandSetupChecks() {
     );
   });
 
+  await check("clearing a stored Website URL saves the clear instead of restoring the old URL", async (ctx) => {
+    // The payload builder used to send a cleared URL field as
+    // undefined, which drops the key from the request — the update
+    // endpoint writes only what it is sent, so the stored URL
+    // silently stood while the save reported success. The cleared
+    // field must arrive as an empty string; untouched URL fields
+    // keep their values.
+    const withSite = { ...researched, website_url: "https://threadly.example" };
+    const saves = [];
+    await withApi(
+      {
+        getActiveBrand: async () => withSite,
+        getAppProfiles: async () => ({ profiles: [withSite] }),
+        updateAppProfile: async (id, payload) => {
+          saves.push({ id, payload });
+          return { ...withSite, ...payload };
+        },
+      },
+      async () => {
+        await mount(BrandSetup, {})(ctx);
+        await act(async () => {});
+        const site = ctx.container.querySelector('[data-testid="website-url-input"]');
+        if (!site || site.value !== "https://threadly.example") {
+          throw new Error("the stored Website URL did not load into its field");
+        }
+        await typeInto(ctx, site, "", "no Website URL field to clear");
+        await act(async () => { ctx.root.unmount(); });
+        await act(async () => {});
+        const save = saves[saves.length - 1];
+        if (!save) throw new Error("leaving the page saved nothing");
+        if (!("website_url" in save.payload) || save.payload.website_url !== "") {
+          throw new Error(
+            `the cleared Website URL was not sent as a clear: ${JSON.stringify(save.payload.website_url)}`
+          );
+        }
+        if (save.payload.appstore_url !== "https://apps.apple.com/threadly") {
+          throw new Error("the untouched App Store URL did not keep its value");
+        }
+      }
+    );
+  });
+
   await check("the App Profile opens the app picked last, not the answer that arrived last (ADR 0391)", async (ctx) => {
     const pending = {};
     const answer = (key, value) => new Promise((resolve) => { pending[key] = () => resolve(value); });
@@ -31816,6 +31880,77 @@ async function runDemoCtaChecks() {
       );
     } finally {
       global.FormData = nodeFormData;
+    }
+  });
+
+  await check("the Assets page with no apps reaches its setup state instead of loading forever", async (ctx) => {
+    // First run, zero apps: the list read answers 200 with no records,
+    // and the page used to sit on "Loading your apps" forever — the
+    // assets load never runs without a profile, so its loading flag
+    // never cleared, and the "No app yet" setup state behind it was
+    // unreachable.
+    const AssetLibrary = load("pages/AssetLibrary.jsx").default;
+    await withApi(
+      {
+        getAppProfiles: async () => ({ profiles: [] }),
+        getAssets: async () => ({ assets: [] }),
+      },
+      async () => {
+        await mount(AssetLibrary, {})(ctx);
+        if (ctx.container.querySelector('[aria-label="Loading your apps"]')) {
+          throw new Error("the page is still on its loading skeleton with no apps to load");
+        }
+        if (!ctx.text().includes("No app yet")) {
+          throw new Error("the no-app setup state never appears");
+        }
+        const setup = [...ctx.container.querySelectorAll("a")].find(
+          (a) => (a.getAttribute("href") || "") === "/brand"
+        );
+        if (!setup) throw new Error("the setup state offers no way to create an app");
+      }
+    );
+  });
+
+  await check("switching apps on a per-app Assets route moves the route, so uploads follow the picker", async (ctx) => {
+    // On /app-profiles/:id/assets the URL's id outranks the ?profile=
+    // query (profileSelection), so a switch that only rewrote the
+    // query left the page — and every upload it made — on the URL's
+    // app while the picker showed the new one. The switch must move
+    // the route itself.
+    const AssetLibrary = load("pages/AssetLibrary.jsx").default;
+    const previousParams = global.__SMOKE_ROUTE_PARAMS;
+    global.__SMOKE_ROUTE_PARAMS = { profileId: "p1" };
+    global.__SMOKE_NAVIGATIONS = [];
+    const assetReads = [];
+    try {
+      await withApi(
+        {
+          getAppProfiles: async () => ({
+            profiles: [
+              { id: "p1", brand_name: "Threadly", status: "approved" },
+              { id: "p2", brand_name: "Pocket Timer", status: "approved" },
+            ],
+          }),
+          getAssets: async (id) => {
+            assetReads.push(id);
+            return { assets: [] };
+          },
+        },
+        async () => {
+          await mount(AssetLibrary, {})(ctx);
+          if (!assetReads.includes("p1")) throw new Error("the route's app was never read");
+          const picker = ctx.container.querySelector('[data-testid="asset-profile-picker"]');
+          if (!picker) throw new Error("the page has no app picker");
+          await chooseOption(ctx, picker, "p2");
+          if (!global.__SMOKE_NAVIGATIONS.includes("/app-profiles/p2/assets")) {
+            throw new Error(
+              `switching apps did not move the route; navigations: ${JSON.stringify(global.__SMOKE_NAVIGATIONS)}`
+            );
+          }
+        }
+      );
+    } finally {
+      global.__SMOKE_ROUTE_PARAMS = previousParams;
     }
   });
 

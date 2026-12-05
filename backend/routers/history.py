@@ -573,6 +573,52 @@ async def retry_generation(generation_id: str, user_id: str = Depends(get_curren
                 status_code=409, detail=_with_request_id("Cannot retry: this generation is not tied to a studio project.")
             )
 
+    project_row = await _fetch_one(
+        "SELECT * FROM studio_projects WHERE id = ? AND user_id = ?",
+        (project_id, user_id))
+    if project_row and (project_row.get("surface") or "") == "hook_cta":
+        # A HookSnap render has no wizard readiness to demand: no
+        # ready_for_generation status, no template row, no current
+        # strategy — its readiness is its hook line, so the gate below
+        # refused every hook retry before the provider. The retry
+        # answers the hook flow's own questions instead (an approved
+        # profile, no retired assets, a hook line standing, the
+        # recorded model still usable) and submits through the hook
+        # flow's own preparation, so the retry renders exactly what a
+        # fresh Generate on that page would.
+        profile = await _cfg("_require_profile_for_studio")(
+            project_row.get("brand_profile_id"), user_id)
+        _cfg("_refuse_retired_project_assets")(project_row.get("assets"))
+        if not (project_row.get("hook_line") or "").strip():
+            raise HTTPException(
+                status_code=409,
+                detail=_with_request_id(
+                    "Generate the hook first — the render speaks its line."),
+            )
+        model_key = row.get("model") or ""
+        if model_key:
+            resolved, reason = video_providers.resolve(model_key)
+            if resolved != model_key:
+                raise HTTPException(
+                    status_code=409,
+                    detail=_with_request_id(
+                        f"This retry was recorded on {model_key!r}, which is no longer usable "
+                        f"({reason}). Pick a model and generate again rather than retrying, "
+                        "so you know what the render will use."
+                    ),
+                )
+        return await _cfg("_submit_hook_render")(
+            project_row, profile,
+            user_id=user_id,
+            model=model_key,
+            segment_index=int(row.get("segment_index") or 0),
+            generate_audio=None,
+            resolution=None,
+            attempt=int(row.get("attempt") or 1) + 1,
+            segment_role=row.get("segment_role") or "primary",
+            request_id=(request.state.request_id if request is not None and getattr(request, "state", None) else ""),
+        )
+
     # Same gates as a fresh render, and for the same reason. This path used to
     # load the project, profile and template by id and call _submit_generation
     # directly, so it inherited none of the submit checks: a project edited back
