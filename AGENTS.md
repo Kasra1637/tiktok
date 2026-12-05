@@ -2041,3 +2041,21 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   Shape; with no pick standing the prompt is
   byte-identical. The strategy ceiling moves
   measured to 55,850.
+- The save's three encodes ride one pass
+  (Dec 5 2026, Kasra's order): a fresh save
+  ran the head cut, the camera move and the
+  canvas rescale as three serial full encodes,
+  which was the minutes behind "the save is
+  just slow". When nothing stands between
+  them (no length trim pending, no backdrop
+  composite, the move at native size), they
+  run as one encode (`overlays.apply_move_and_canvas`):
+  the head cut as the pass's input seek, the
+  move's geq graph shared verbatim with the
+  standalone seat (`camera_move_graph`), the
+  canvas fit chain, and the rescale's encode
+  settings as the single final encode. A
+  failure falls back to the sequential steps
+  untouched; backdrop rows, length-trim rows
+  and above-canvas renders keep the sequential
+  chain whole.

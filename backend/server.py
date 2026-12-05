@@ -3224,6 +3224,79 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
                 finally:
                     head_temp.unlink(missing_ok=True)
 
+            # The combined save pass (Dec 5 2026, Kasra's order: the
+            # finished video must reach History fast, with the video
+            # itself unchanged). The steps below used to run as three
+            # full encodes in a row — the head cut, the camera move and
+            # the canvas rescale — each decoding and re-encoding every
+            # frame the previous one had just written, and that serial
+            # chain is the minutes the panel names "the save is just
+            # slow". When nothing stands between the three (no length
+            # trim pending — a beat composition above already landed
+            # counts as landed — no backdrop composite, and the move,
+            # when it applies, runs at native size, the standing order),
+            # they run as ONE encode through overlays.apply_move_and_canvas:
+            # the same head cut as the pass's seek, the move's own geq
+            # graph, the same canvas fit chain, and the rescale's encode
+            # settings, which are the final encode's settings today.
+            # Only the repeated encodes between the steps are gone.
+            # A failure falls back to the sequential steps below,
+            # untouched, with their own soft failures — so a clip the
+            # combined pass cannot handle is saved exactly as before.
+            processing_composed = False
+            head_trim = _MODEL_HEAD_TRIM_SECONDS.get(row.get("model") or "", 0)
+            compose_head = (
+                head_trim if (head_trim > 0 and not beat_cut_applied) else 0.0
+            )
+            if not backdrop_marked and (trim_to == 0 or beat_cut_applied):
+                try:
+                    compose_move_at = overlays.camera_beat_seconds(
+                        (project_row or {}).get("hook_seconds"),
+                    )
+                except (TypeError, ValueError):
+                    compose_move_at = 0.0
+                compose_want_move = (
+                    compose_move_at > 0
+                    and (row.get("camera_setup") or "handheld") != "fixed"
+                )
+                compose_move_first = False
+                if compose_want_move:
+                    native_w, native_h = await asyncio.to_thread(
+                        overlays.probe_video_dims, local_path)
+                    compose_move_first = not (
+                        native_w > overlays.CANVAS_WIDTH
+                        or native_h > overlays.CANVAS_HEIGHT
+                    )
+                if (compose_head > 0 or compose_want_move) and (
+                        not compose_want_move or compose_move_first):
+                    composed_path, compose_warnings = (
+                        await overlays.apply_move_and_canvas(
+                            local_path,
+                            compose_move_at if compose_want_move else None,
+                            head_offset=compose_head,
+                        )
+                    )
+                    if composed_path:
+                        local_path = composed_path
+                        processing_composed = True
+                        if compose_head > 0:
+                            head_trim_applied = True
+                            logger.info(
+                                f"Generation {generation_id}: cut the first "
+                                f"{compose_head:g}s (the model's blurry head) "
+                                f"inside the combined save pass"
+                            )
+                        logger.info(
+                            f"Generation {generation_id}: the head cut, "
+                            f"camera move and canvas rescale ran as one encode"
+                        )
+                    elif compose_warnings:
+                        logger.warning(
+                            f"Generation {generation_id}: the combined save "
+                            f"pass did not run ({compose_warnings[0]}); the "
+                            f"sequential steps below run instead."
+                        )
+
             # Cut the model's blurry head FIRST, before the hook trim and
             # the rescale, so every later step works on the clip the
             # founder will actually get (ADR 0181). In place, like the
@@ -3233,7 +3306,7 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
             # delivered as rendered, because losing the video over
             # 0.2s of blur would be the worse failure by far.
             head_trim = _MODEL_HEAD_TRIM_SECONDS.get(row.get("model") or "", 0)
-            if head_trim > 0 and not beat_cut_applied:
+            if head_trim > 0 and not beat_cut_applied and not processing_composed:
                 head_cut = await pipeline.replace_with_head_trimmed(local_path, head_trim)
                 if head_cut:
                     local_path = head_cut
@@ -3365,6 +3438,12 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
                 # zoom would move the demo and the presenter together.
                 and not backdrop_marked
             )
+            if processing_composed:
+                # The combined pass above already cut the head, baked
+                # the move and put the clip on the canvas: none of the
+                # three runs again here — a second zoom on a canonical
+                # clip is the one outcome this whole block refuses.
+                want_move = False
 
             async def _apply_move(path):
                 moved, move_warnings = await overlays.apply_camera_move(path, move_at)
@@ -3404,7 +3483,7 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
             # A demo-backdrop row skips the rescale: the composite's
             # output is already the 1080x1920 canvas (Dec 2 2026).
             rescaled, rescale_warnings = (
-                (None, []) if backdrop_marked
+                (None, []) if (backdrop_marked or processing_composed)
                 else await overlays.rescale_to_canvas(local_path)
             )
             if rescaled:

@@ -756,8 +756,16 @@ class TestPersistBackdrop:
             calls["rescale"].append(path)
             return None, []
 
+        async def fake_combined_refused(path, at, head_offset=0.0):
+            return None, ["combined pass refused in the stub"]
+
         uploads = []
         monkeypatch.setattr("server._download_generation_video", fake_download)
+        # These tests pin the backdrop seats on the sequential save
+        # chain; the combined pass (test_save_speed.py's subject) is
+        # refused here so the sequence below is the one exercised.
+        monkeypatch.setattr(
+            "server.overlays.apply_move_and_canvas", fake_combined_refused)
         monkeypatch.setattr("server.overlays.composite_over_demo", fake_composite)
         monkeypatch.setattr("server.overlays.rescale_to_canvas", fake_rescale)
         monkeypatch.setattr(

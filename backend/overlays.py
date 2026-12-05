@@ -627,6 +627,40 @@ async def composite_over_demo(
     )
 
 
+def camera_move_graph(
+    at_seconds: float,
+    magnification: float = TRANSITION_MAGNIFICATION,
+) -> str:
+    """The camera move's filter graph, ending at the [outv] label.
+
+    One definition for both seats that run the move — the standalone
+    pass (build_camera_move_command) and the combined save pass
+    (build_move_canvas_command) — so the zoom's math can never drift
+    between them. Smoothstep starts with zero velocity and ends with
+    zero velocity; time is relative to the post-start half, not the
+    original file clock. Every destination pixel maps back into a
+    centered source window: W/H refer to each plane, so chroma follows
+    exactly the same geometry as luma. No lateral offset, extra
+    magnification, face anchor or integer crop step.
+    """
+    magnification = float(magnification)
+    if not 1.08 <= magnification <= 1.12:
+        raise ValueError("Camera zoom must be a total magnification from 1.08 to 1.12.")
+    cut_at = float(at_seconds)
+    ramp = f"min(max(T/{TRANSITION_RAMP_SECONDS},0),1)"
+    ease = f"({ramp})*({ramp})*(3-2*({ramp}))"
+    grow = f"(1+({magnification!r}-1)*{ease})"
+    coordinates = f"(X-W/2)/{grow}+W/2,(Y-H/2)/{grow}+H/2"
+    return ";".join([
+        "[0:v]split=2[pre0][post0]",
+        f"[pre0]trim=end={cut_at:.3f},setpts=PTS-STARTPTS[pre]",
+        f"[post0]trim=start={cut_at:.3f},setpts=PTS-STARTPTS,"
+        f"geq=lum='lum({coordinates})':cb='cb({coordinates})'"
+        f":cr='cr({coordinates})':interpolation=bilinear[post]",
+        "[pre][post]concat=n=2:v=1:a=0,format=yuv420p[outv]",
+    ])
+
+
 def build_camera_move_command(
     source: Path,
     output_path: Path,
@@ -647,27 +681,7 @@ def build_camera_move_command(
     centered crop preserves them. Processing cannot recover already-missing
     pixels or guarantee safe framing for arbitrary older source clips.
     """
-    magnification = float(magnification)
-    if not 1.08 <= magnification <= 1.12:
-        raise ValueError("Camera zoom must be a total magnification from 1.08 to 1.12.")
-    cut_at = float(at_seconds)
-    # Smoothstep starts with zero velocity and ends with zero velocity.
-    # Time is relative to the post-start half, not the original file clock.
-    ramp = f"min(max(T/{TRANSITION_RAMP_SECONDS},0),1)"
-    ease = f"({ramp})*({ramp})*(3-2*({ramp}))"
-    grow = f"(1+({magnification!r}-1)*{ease})"
-    # Map every destination pixel back into a centered source window. W/H
-    # refer to each plane, so chroma follows exactly the same geometry as luma.
-    # No lateral offset, extra magnification, face anchor or integer crop step.
-    coordinates = f"(X-W/2)/{grow}+W/2,(Y-H/2)/{grow}+H/2"
-    graph = ";".join([
-        "[0:v]split=2[pre0][post0]",
-        f"[pre0]trim=end={cut_at:.3f},setpts=PTS-STARTPTS[pre]",
-        f"[post0]trim=start={cut_at:.3f},setpts=PTS-STARTPTS,"
-        f"geq=lum='lum({coordinates})':cb='cb({coordinates})'"
-        f":cr='cr({coordinates})':interpolation=bilinear[post]",
-        "[pre][post]concat=n=2:v=1:a=0,format=yuv420p[outv]",
-    ])
+    graph = camera_move_graph(at_seconds, magnification)
     return [
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
         # Single-threaded for the same reason as every other call site here:
@@ -755,4 +769,146 @@ async def apply_camera_move(
     """Async wrapper so the poll path can await this alongside its other work."""
     return await asyncio.to_thread(
         apply_camera_move_sync, video_path, at_seconds, timeout,
+    )
+
+
+def build_move_canvas_command(
+    source: Path,
+    output_path: Path,
+    at_seconds,
+    duration: float,
+    head_offset: float = 0.0,
+) -> list:
+    """
+    ffmpeg argv for the durable save's combined pass (Dec 5 2026).
+
+    The save used to run the head cut, the camera move and the canvas
+    rescale as three full encodes in a row, each decoding and
+    re-encoding every frame the previous one had just written — most
+    of the minutes between "render finished" and the video standing
+    in History. This argv runs the same three steps as ONE pass: the
+    head cut as the pass's input seek (the decoder discards up to the
+    exact offset, so the graph downstream sees the post-cut timeline
+    and the move starts at the same delivered second as it does when
+    it runs on the already-cut file), the move's own geq graph
+    unchanged, then the canvas fit chain unchanged, encoded once with
+    the rescale's settings — veryfast, CRF 20 — which are the final
+    encode's settings in the sequential chain too. No filter, setting
+    or geometry differs; only the two repeated encodes between the
+    steps are gone.
+
+    `at_seconds` is the move's start on the post-cut timeline, or
+    None when no move applies (the pass is then the head cut and the
+    canvas fit alone). `duration` is the post-cut length, carried as
+    the move graph's bound exactly as build_camera_move_command
+    carries it.
+    """
+    if at_seconds is not None:
+        graph = ";".join([
+            camera_move_graph(at_seconds).replace("[outv]", "[moved]"),
+            *canvas_fit_chain("moved", "outv"),
+        ])
+    else:
+        graph = ";".join(canvas_fit_chain("0:v", "outv"))
+    argv = [
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        # Single-threaded for the same reason as every other call site
+        # here: per-thread decode buffers are the largest thing ffmpeg
+        # allocates on a small host.
+        "-threads", "1",
+    ]
+    if head_offset and float(head_offset) > 0:
+        argv += ["-ss", f"{float(head_offset):g}"]
+    argv += [
+        "-i", str(source),
+        "-filter_complex", graph,
+        "-map", "[outv]", "-map", "0:a?",
+    ]
+    if at_seconds is not None:
+        argv += ["-t", str(float(duration))]
+    argv += [
+        # The rescale's own encode settings (build_upscale_command):
+        # they are the save's final encode today, so the combined
+        # pass's output carries exactly them.
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+        "-pix_fmt", "yuv420p", "-c:a", "aac",
+        "-movflags", "+faststart",
+        str(output_path),
+    ]
+    return argv
+
+
+def apply_move_and_canvas_sync(
+    video_path: Path,
+    at_seconds,
+    head_offset: float = 0.0,
+    timeout: int = 600,
+) -> tuple:
+    """
+    Run the save's combined pass in place: head cut, camera move and
+    canvas rescale as one encode (build_move_canvas_command).
+
+    Returns (path_or_None, warnings) with the standing seats'
+    contract: a failure is soft and always says so, because the
+    caller falls back to the sequential steps, whose own soft
+    failures then decide what is delivered — this pass must never be
+    the reason a finished render is lost. The move's edge guard is
+    the standalone seat's own: a start with no room on either side
+    for the ramp skips the move inside the pass, exactly as
+    apply_camera_move_sync skips it, rather than refusing the pass.
+
+    Written to a sibling temp file and swapped, like every other
+    in-place pass here.
+    """
+    source = Path(video_path)
+    if not source.is_file():
+        return None, ["Source clip is missing; the combined save pass was skipped."]
+    duration = probe_duration(source)
+    if duration <= 0:
+        return None, ["Could not read the base clip's duration; the combined save pass was skipped."]
+    try:
+        head = max(0.0, float(head_offset or 0))
+    except (TypeError, ValueError):
+        head = 0.0
+    remaining = duration - head
+    if remaining <= 0:
+        return None, ["The head cut leaves nothing; the combined save pass was skipped."]
+    move_at = None
+    if at_seconds is not None:
+        try:
+            cut_at = float(at_seconds or 0)
+        except (TypeError, ValueError):
+            cut_at = 0
+        latest = remaining - TRANSITION_EDGE_MARGIN
+        if TRANSITION_EDGE_MARGIN < cut_at < latest:
+            move_at = cut_at
+    temp = source.with_name(f".{source.stem}_movecanvas_{uuid.uuid4().hex}{source.suffix}")
+    try:
+        argv = build_move_canvas_command(source, temp, move_at, remaining, head_offset=head)
+        try:
+            proc = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return None, [f"Combined save pass timed out after {timeout}s."]
+        except FileNotFoundError as e:
+            return None, [f"ffmpeg is not available: {e}"]
+        if proc.returncode != 0 or not temp.exists():
+            detail = (proc.stderr or "").strip().splitlines()
+            tail = detail[-1] if detail else "unknown error"
+            logger.warning("Combined save pass failed: %s", tail)
+            return None, [f"ffmpeg failed during the combined save pass: {tail[:200]}"]
+        temp.replace(source)
+        return source, []
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+async def apply_move_and_canvas(
+    video_path: Path,
+    at_seconds,
+    head_offset: float = 0.0,
+    timeout: int = 600,
+) -> tuple:
+    """Async wrapper so the persist path can await this alongside its other work."""
+    return await asyncio.to_thread(
+        apply_move_and_canvas_sync, video_path, at_seconds, head_offset, timeout,
     )
