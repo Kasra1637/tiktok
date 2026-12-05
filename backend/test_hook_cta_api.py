@@ -1795,6 +1795,145 @@ class TestGenerateHookLineCompleteThought:
         assert not check("I'm trying to keep count and I keep losing it.")
 
 
+# --------------------------- formed as a question (Kasra, Dec 4 2026)
+
+# Kasra's live screenshot (Dec 4 2026): the shape pick stood on
+# Question, and the generation returned a main hook and two
+# runner-ups that were plain statements in statement order with a
+# question mark hung on the end — none of them formed as a question.
+WITNESSED_STATEMENT_QUESTIONS = [
+    "I'm racing to talk after lunch before thoughts slip away?",
+    "I'm trying to talk, not type, before my thoughts vanish?",
+    "I'm racing to get thoughts out loud before they slip away?",
+]
+for _line in WITNESSED_STATEMENT_QUESTIONS:
+    assert len(_line) <= 60  # inside the cap: form is their only defect
+INVERTED_QUESTION = "Queasy at lunch, am I trying to hold words before they hide?"
+assert len(INVERTED_QUESTION) == 60  # exactly Kasra's cap, and 12 words
+OPENER_QUESTION = "Can I say this thought aloud before it slips away?"
+
+
+class TestFormedQuestion:
+    """A question pick must yield lines FORMED as questions (Kasra's
+    order, Dec 4 2026, from his live screenshot above).
+
+    The shape enforcement required a line under a question pick to
+    end in "?", and the finished-sentence gate reads punctuation —
+    so a declarative statement with a question mark appended passed
+    every check while asking nothing. The conviction is lexical,
+    the dangling check's kind: a formed question opens with a
+    question word or an auxiliary, or turns an auxiliary back on
+    its subject inside the line. It is wired only where a question
+    is the picked shape, inside the same _line_issues the draft
+    loop, the bake-off, the craft correction and the coverage
+    correction all enforce — so the runner-ups face it too.
+    """
+
+    def test_the_check_convicts_the_witnessed_lines(self):
+        import ai_service
+        check = ai_service._unformed_question_issue
+        for line in WITNESSED_STATEMENT_QUESTIONS:
+            assert check(line), line
+
+    def test_the_check_spares_formed_questions(self):
+        import ai_service
+        check = ai_service._unformed_question_issue
+        # The inversion carried inside the line (Kasra's settled form).
+        assert not check(INVERTED_QUESTION)
+        # The opener forms.
+        assert not check(OPENER_QUESTION)
+        assert not check(COMPLETE_QUESTION)
+        assert not check(QUESTION_HOOK)
+        assert not check("How do I stop losing count?")
+        assert not check("What sets it off?")
+
+    def test_the_check_judges_only_question_marked_lines(self):
+        import ai_service
+        check = ai_service._unformed_question_issue
+        # A statement ending in a period is not this check's
+        # business — the shape wiring owns whether a question was
+        # owed at all.
+        assert not check(HOOK)
+        # A question-word tail is a question attempt, however
+        # broken: the dangling check owns its charge, not this one.
+        assert not check(DANGLING_QUESTION)
+
+    def test_a_question_pick_corrects_a_statement_wearing_a_question_mark(
+            self, monkeypatch):
+        import ai_service
+        calls = _stub_chat(monkeypatch, [
+            _hook_reply(hook_line=WITNESSED_STATEMENT_QUESTIONS[0]),
+            _hook_reply(hook_line=QUESTION_HOOK)])
+        out = _run(ai_service.generate_hook_line(
+            _hook_project(hook_shape="question"), STEERING_PROFILE))
+        assert out["hook_line"] == QUESTION_HOOK
+        assert len(_draft_calls(calls)) == 2
+        # The correction names the defect, so the rewrite knows to
+        # re-form the line, not merely to re-punctuate it.
+        assert "wearing a question mark" in str(calls[1]["prompt"])
+
+    def test_a_question_pick_refuses_a_persistent_statement_question(
+            self, monkeypatch):
+        import ai_service
+        _stub_chat(monkeypatch, [
+            _hook_reply(hook_line=WITNESSED_STATEMENT_QUESTIONS[0]),
+            _hook_reply(hook_line=WITNESSED_STATEMENT_QUESTIONS[0]),
+            _hook_reply(hook_line=WITNESSED_STATEMENT_QUESTIONS[0])])
+        with pytest.raises(RuntimeError):
+            _run(ai_service.generate_hook_line(
+                _hook_project(hook_shape="question"), STEERING_PROFILE))
+
+    def test_an_inverted_question_passes_first_try(self, monkeypatch):
+        import ai_service
+        calls = _stub_chat(monkeypatch, [
+            _hook_reply(hook_line=INVERTED_QUESTION)])
+        out = _run(ai_service.generate_hook_line(
+            _hook_project(hook_shape="question"), STEERING_PROFILE))
+        assert out["hook_line"] == INVERTED_QUESTION
+        assert len(_draft_calls(calls)) == 1
+
+    def test_a_statement_pick_never_carries_the_charge(self, monkeypatch):
+        import ai_service
+        # Under a statement pick the spoken gate refuses a
+        # question-marked line in its own words; the formed-question
+        # charge belongs to the question pick alone and never joins
+        # the correction.
+        calls = _stub_chat(monkeypatch, [
+            _hook_reply(hook_line=WITNESSED_STATEMENT_QUESTIONS[0]),
+            _hook_reply(hook_line=HOOK)])
+        out = _run(ai_service.generate_hook_line(
+            _statement_project(), STEERING_PROFILE))
+        assert out["hook_line"] == HOOK
+        assert len(_draft_calls(calls)) == 2
+        assert "wearing a question mark" not in str(calls[1]["prompt"])
+
+    def test_the_runner_ups_face_the_same_conviction(self, monkeypatch):
+        import ai_service
+        # The runner-ups come from the bake-off, whose candidates
+        # are filtered by the same _line_issues — a statement
+        # wearing a question mark can neither win nor stand as a
+        # swap under a question pick.
+        _stub_chat_by_context(monkeypatch, {
+            "Hook line": _hook_reply(hook_line=QUESTION_HOOK),
+            "Creative plan hook candidates": {"hooks": [
+                WITNESSED_STATEMENT_QUESTIONS[0], INVERTED_QUESTION]},
+        })
+        out = _run(ai_service.generate_hook_line(
+            _hook_project(hook_shape="question"), STEERING_PROFILE))
+        shipped = [out["hook_line"], *out["hook_alternates"]]
+        assert WITNESSED_STATEMENT_QUESTIONS[0] not in shipped
+        assert INVERTED_QUESTION in shipped
+
+    def test_the_question_steering_demands_a_formed_question(self, monkeypatch):
+        import ai_service
+        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
+        _run(ai_service.generate_hook_line(
+            _hook_project(hook_shape="question"), STEERING_PROFILE))
+        prompt = calls[0]["prompt"]
+        assert "SHAPE: a question" in prompt
+        assert "FORMED as a question" in prompt
+
+
 # --------------------------------------------------------- handheld only
 
 class TestHandheldOnly:

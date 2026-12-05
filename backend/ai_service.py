@@ -4363,6 +4363,80 @@ def _dangling_question_issue(line):
     return None
 
 
+# The negated auxiliaries: a contraction still turns the verb back
+# on its subject ("can't I"), so it forms a question the same way
+# its plain auxiliary does.
+_NEGATED_QUESTION_AUXILIARIES = frozenset({
+    "can't", "won't", "don't", "doesn't", "didn't", "isn't",
+    "aren't", "wasn't", "weren't", "couldn't", "wouldn't",
+    "shouldn't", "haven't", "hasn't", "hadn't", "mustn't",
+})
+_QUESTION_FORM_OPENERS = (
+    _DANGLING_QUESTION_OPENERS | _QUESTION_AUXILIARIES
+    | _NEGATED_QUESTION_AUXILIARIES)
+# The subjects an inversion turns the auxiliary back onto: the
+# pronouns, and the possessives that head a subject phrase
+# ("does my mood…"). Articles are deliberately absent — "are the"
+# runs inside plain statements ("the words that are the hardest"),
+# so an article after an auxiliary proves nothing.
+_QUESTION_INVERSION_SUBJECTS = frozenset({
+    "i", "you", "he", "she", "it", "we", "they",
+    "my", "your", "his", "her", "our", "their",
+})
+
+
+def _unformed_question_issue(line):
+    """A statement wearing a question mark (Kasra's live catch, Dec 4 2026).
+
+    The shape enforcement under a question pick required the line
+    to end in "?", and the finished-sentence gate reads
+    punctuation — so a declarative statement in statement order
+    with a question mark appended passed every check while asking
+    nothing: "I'm racing to talk after lunch before thoughts slip
+    away?" What word arithmetic can honestly see: a line FORMED
+    as a question opens with a question word or an auxiliary, or
+    carries a subject–auxiliary inversion inside it — an
+    auxiliary (a negated contraction counts) turned back on a
+    pronoun or possessive subject ("…, am I trying to hold words
+    before they hide?"). A line with none of those runs in
+    statement order, however it is punctuated. A question-word
+    tail after a comma is a question attempt, however broken —
+    the dangling check above owns its charge, so this one stands
+    down there. Returns the issue text, or None. Judged only on a
+    line ending in a question mark, and wired only where a
+    question is the picked shape.
+    """
+    text = " ".join(str(line or "").split()).strip().rstrip('"\u201d\u2019')
+    if not text.endswith("?"):
+        return None
+    words = re.findall(r"[a-z]+(?:'[a-z]+)?", text.lower())
+    if not words:
+        return None
+    if words[0] in _QUESTION_FORM_OPENERS:
+        return None
+    auxiliaries = _QUESTION_AUXILIARIES | _NEGATED_QUESTION_AUXILIARIES
+    if any(
+        word in auxiliaries
+        and words[index + 1] in _QUESTION_INVERSION_SUBJECTS
+        for index, word in enumerate(words[:-1])
+    ):
+        return None
+    segment = re.split(r"[,.!;]", text[:-1])[-1].strip()
+    segment_words = re.findall(r"[a-z]+(?:'[a-z]+)?", segment.lower())
+    if segment_words and segment_words[0] in _DANGLING_QUESTION_OPENERS:
+        return None
+    return (
+        "the founder picked a question hook, but the line is a "
+        "statement wearing a question mark — it runs in statement "
+        "order and nothing in it asks. Form it as a question: "
+        "open with a question word or an auxiliary, or turn the "
+        "verb back on its subject inside the line ('…, am I "
+        "trying to hold the words before they hide?'), keeping "
+        "the trying and what it costs her (ADR 0344) — never a "
+        "statement with a question mark hung on its end"
+    )
+
+
 def _cover_gate_issues(cover):
     """The finished-sentence gate judged for a cover (ADR 0231).
 
@@ -5025,7 +5099,14 @@ def _hook_steering_block(project: dict, profile: dict) -> str:
             "trying and what it costs her (ADR 0344, Kasra's rule): "
             "she asks from inside the struggle, mid-attempt — never "
             "a bare 'can I' ask that drops the effort and asks about "
-            "the act instead."
+            "the act instead. The question is FORMED as a question "
+            "in its grammar: it opens with a question word or an "
+            "auxiliary, or turns the verb back on its subject "
+            "inside the line ('…, am I trying to hold the words "
+            "before they hide?'). A statement in statement order "
+            "does not become a question by ending in '?' — never "
+            "hand back a statement with a question mark hung on "
+            "its end."
         )
     elif shape == "statement":
         lines.append(
@@ -5625,8 +5706,13 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     prompt as one steering block (`_hook_steering_block`) and the
     shape is enforced beside the budgets in the loop below: a
     question pick opens the gate's question charge and requires the
-    line to ask; a statement pick leaves the gate as it is, which
-    already refuses a question. Unpicked, the block is empty and the
+    line to ask — and, since Kasra's live catch on Dec 4 2026, to
+    be FORMED as a question (`_unformed_question_issue`): a
+    statement in statement order wearing a question mark is
+    charged by name beside the dangling charge, on every line the
+    generation returns, runner-ups included; a statement pick
+    leaves the gate as it is, which already refuses a question.
+    Unpicked, the block is empty and the
     prompt is byte-for-byte the one this function has always built.
 
     Since ADR 0323 the accepted draft is not the answer — the page
@@ -5886,6 +5972,18 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
             dangling = _dangling_question_issue(hook)
             if dangling:
                 issues.append(dangling)
+            # Formed as a question, not only punctuated as one
+            # (Kasra's live catch, Dec 4 2026): a statement in
+            # statement order passes the same terminator check
+            # while asking nothing at all, so the unformed shape
+            # is charged here, by name, beside the dangling
+            # charge. Because this list is the one list the
+            # bake-off, the craft correction and the coverage
+            # correction all enforce, the runner-ups face the
+            # conviction too.
+            unformed = _unformed_question_issue(hook)
+            if unformed:
+                issues.append(unformed)
         if shape == "command" and re.match(
                 r"(?i)^(i\b|i'm\b|i am\b)", hook.strip()):
             # A command dares the viewer; a first-person opener is a

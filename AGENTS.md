@@ -1722,3 +1722,20 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   clamped inside the clip, and holds that frame
   paused. The Demo + CTA LibraryPicker carries
   the same construction, unchanged for now.
+- A question pick requires a question FORMED
+  as one (Dec 4 2026, Kasra's order): the shape
+  enforcement under Question required only a
+  trailing "?", so statements wearing a
+  question mark shipped as hooks ("I'm racing
+  to talk after lunch before thoughts slip
+  away?"). `_unformed_question_issue` now
+  convicts that shape beside the dangling
+  charge, inside the one `_line_issues` the
+  draft loop, bake-off, craft correction and
+  coverage correction all enforce — the
+  runner-ups face it too. A formed question
+  opens with a question word or an auxiliary,
+  or carries an inversion ("…, am I trying to
+  hold words before they hide?"); the steering
+  block states the same standard. Statement
+  and command picks are untouched.
