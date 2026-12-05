@@ -3784,8 +3784,13 @@ export default function CreateVideo() {
                               .getElementById("review-submit")
                               ?.scrollIntoView?.({ behavior: "smooth", block: "start" });
                           } else if (action === "rebuild-strategy") {
+                            // The panel's button carries a
+                            // data-testid, not an id — the same
+                            // lookup the bar's derived rebuild seat
+                            // uses above. An id lookup finds nothing
+                            // and the remedy click lands nowhere.
                             document
-                              .getElementById("strategy-build-button")
+                              .querySelector('[data-testid="strategy-build-button"]')
                               ?.scrollIntoView?.({ behavior: "smooth", block: "center" });
                           } else if (action === "goto-review") {
                             setReviewTab("plan");

@@ -1860,3 +1860,13 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   shared error/refresh path), and keeps the video
   element when none stands. Smoke-pinned both
   ways. The LibraryPicker tile is unchanged.
+- The render panel's rebuild remedy reaches the
+  strategy panel's button (Dec 5 2026, Kasra's
+  report): the remedy's jump looked the panel's
+  build button up by id, but the button carries
+  only a data-testid, so the click scrolled
+  nowhere and read as dead. The jump now finds
+  it by its data-testid — the same lookup the
+  bar's derived rebuild seat uses. Smoke-pinned:
+  the remedy click brings the panel's own button
+  into view, where its confirm flow runs.

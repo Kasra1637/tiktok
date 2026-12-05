@@ -8091,6 +8091,64 @@ async function main() {
     }
   });
 
+  await check("the render panel's rebuild remedy reaches the strategy panel's button", async (ctx) => {
+    // The render panel's remedy is a jump, not a second rebuild: its
+    // click scrolls the strategy panel's own build button into view,
+    // and that button — with its confirm flow — is where the rebuild
+    // runs. The panel's button carries only a data-testid, no id, so
+    // the jump has to find it by that testid; an id lookup finds
+    // nothing and the click lands nowhere (Kasra's dead remedy,
+    // Dec 4 2026). jsdom has no scrollIntoView, so the pin installs
+    // one and watches who it is called on.
+    global.__SMOKE_PARAMS = "?project=p1";
+    const stale = {
+      ...PROJECT_WITH_STRATEGY,
+      strategy_version: 2,
+      strategy_script_version: 1,
+      script_version: 3,
+      strategy_is_current: false,
+    };
+    const seen = [];
+    const proto = dom.window.Element.prototype;
+    const had = Object.prototype.hasOwnProperty.call(proto, "scrollIntoView");
+    const prev = proto.scrollIntoView;
+    proto.scrollIntoView = function () { seen.push(this); };
+    try {
+      await withApi(
+        {
+          getStudioProject: async () => stale,
+          getGenerations: async () => ({ generations: [] }),
+        },
+        async () => {
+          await mount(CreateVideo, {})(ctx);
+          await openStep(ctx, "Review & submit");
+          await act(async () => {});
+          const renderTab = ctx.container.querySelector('[data-testid="review-tab-render"]');
+          if (!renderTab) throw new Error("the render half tab is missing");
+          await clickEl(ctx, renderTab, "the render half tab does nothing");
+          await act(async () => {});
+          const build = ctx.container.querySelector('[data-testid="strategy-build-button"]');
+          if (!build) throw new Error("the strategy panel offers no build button while a rebuild is owed");
+          const remediesRow = ctx.container.querySelector('[data-testid="render-remedies"]');
+          if (!remediesRow) throw new Error("the render panel shows no remedies while a rebuild is owed");
+          const remedy = [...remediesRow.querySelectorAll("button")]
+            .find((b) => (b.textContent || "").includes("Rebuild strategy"));
+          if (!remedy) throw new Error("the render panel's rebuild remedy did not render");
+          seen.length = 0;
+          await clickEl(ctx, remedy, "the rebuild remedy does nothing");
+          await act(async () => {});
+          if (!seen.includes(build)) {
+            throw new Error("the rebuild remedy never brought the strategy panel's button into view");
+          }
+        }
+      );
+    } finally {
+      if (had) proto.scrollIntoView = prev; else delete proto.scrollIntoView;
+      global.__SMOKE_PARAMS = "";
+      apiCalls.length = 0;
+    }
+  });
+
   await check("the bar narrates a render in flight and offers neither Generate nor the arrow", async (ctx) => {
     global.__SMOKE_PARAMS = "?project=p1";
     try {
