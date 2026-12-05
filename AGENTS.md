@@ -1945,3 +1945,25 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   the library takes (ftyp family, WebM) beside
   the image formats; junk is still refused.
   Persistence-pinned end to end.
+- The Voice way learns the Moment and Shape
+  picks (Dec 5 2026): the walk asks the Moment
+  question in the direction row's seat — after
+  Location when Location is asked, before
+  Wardrobe — with the Moment slider's own shown
+  stops as its choices, in both backdrop modes
+  (the pick steers the spoken line, not the
+  backdrop), and the spoken answer lands through
+  the slider's own dispatch. On Review the Shape
+  question stands ahead of the plan trigger with
+  the closed shape set as its choices, landing
+  through the Shape slider's own dispatch; the
+  trigger waits for the answer's save to land,
+  because generation reads the stored row — so
+  a plan fired in the same walk is built on the
+  spoken shape. A deliberate Question pick reads
+  as answered through the page's own session
+  record beside the draft pick record (the read
+  heal makes a stored "question" indistinguishable
+  from unset). Every other question's behavior
+  stands; smoke-pinned both modes, the trigger
+  order, and the untouched walk.

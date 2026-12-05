@@ -1510,6 +1510,282 @@ async function main() {
     }
   });
 
+  await check("the voice walk asks the Moment question in the direction row and the spoken answer saves the pick", async (ctx) => {
+    // The Voice way follow-up (Dec 5 2026): the Moment pick joined
+    // Create's direction row in the picks round, standing between
+    // Location and Wardrobe, and the walk asks it in that seat —
+    // with the slider's own stops (the profile's recorded moments,
+    // whole lines) as its choices, and the spoken answer landing
+    // through the slider's own dispatch, so the pick the slider
+    // shows is the pick that saves. The fixture pre-answers the
+    // row's other picks the way a returning project would, so the
+    // walk walks the row to its one open question.
+    const MOMENTS = ["Lying awake at night", "Right after a hard conversation", "On the train home after a long shift", "Waking up with a tight chest"];
+    global.__SMOKE_PARAMS = "?project=p1";
+    let saved = {
+      ...BASE_PROJECT,
+      camera_setup: "fixed",
+      voice_mode: "silent",
+      location: "Location one",
+      wardrobe: "Wardrobe one",
+    };
+    const stub = stubVoiceApis();
+    try {
+      await withApi({
+        getStudioProject: async () => saved,
+        getAppProfile: async () => ({ ...PROFILE, usage_moments: MOMENTS }),
+        getDirectionOptions: async () => ({
+          group: "default",
+          location: ["Location one", "Location two", "Location three"],
+          wardrobe: ["Wardrobe one", "Wardrobe two", "Wardrobe three"],
+        }),
+        updateStudioProject: async (_id, patch) => {
+          saved = { ...saved, ...patch };
+          return saved;
+        },
+        markProjectReady: async () => saved,
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await openStep(ctx, "Audience & template");
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-way-toggle"]'), "no Voice way switch to turn on");
+        const askIndex = await walkToQuestion(ctx, stub, "Which moment should the hook build on?");
+        const bar = ctx.container.querySelector('[data-testid="voice-way-bar"]');
+        if (!bar) throw new Error("the speaking bar is gone at the Moment question");
+        for (const line of MOMENTS) {
+          if (!(bar.textContent || "").includes(line)) {
+            throw new Error(`the bar does not name the moment choice ${JSON.stringify(line)}`);
+          }
+        }
+        const asked = stub.spoken[askIndex].text;
+        if (!asked.includes("One: Lying awake at night.") || !asked.includes("Two: Right after a hard conversation.")) {
+          throw new Error(`the spoken moments are not numbered in the slider's order: ${JSON.stringify(asked)}`);
+        }
+        await endSpokenLine(stub, askIndex);
+        if (!ctx.container.querySelector('[data-testid="voice-way-listening"]')) {
+          throw new Error("the bar shows no listening pill at the Moment question");
+        }
+        await sayToWalk(stub, "two");
+        const heard = ctx.container.querySelector('[data-testid="voice-way-heard"]');
+        if (!heard || (heard.textContent || "").trim() !== "You picked: Right after a hard conversation") {
+          throw new Error("the heard line does not name the spoken moment");
+        }
+        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+        if (saved.hook_moment !== "Right after a hard conversation") {
+          throw new Error(`the spoken moment never saved as hook_moment: ${JSON.stringify(saved.hook_moment)}`);
+        }
+        const momentGroup = ctx.container.querySelector('[data-testid="create-moment"]');
+        if (!momentGroup || momentGroup.dataset.value !== "Right after a hard conversation") {
+          throw new Error("the Moment slider does not show the spoken pick");
+        }
+      });
+    } finally {
+      stub.restore();
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
+  await check("the voice walk asks the Moment question while the demo stands, and never asks Location", async (ctx) => {
+    // The mirror seat (Dec 5 2026): with the demo behind the
+    // character the Location group leaves the row and its question
+    // is never asked — but the Moment group stands in both modes,
+    // because the pick steers the spoken line, not the backdrop.
+    // The walk must match the row exactly: no Location question,
+    // the Moment question in its seat, and the spoken answer
+    // saving through the same dispatch as in the place mode.
+    const MOMENTS = ["Lying awake at night", "Right after a hard conversation", "On the train home after a long shift", "Waking up with a tight chest"];
+    global.__SMOKE_PARAMS = "?project=p1";
+    let saved = {
+      ...BASE_PROJECT,
+      camera_setup: "fixed",
+      voice_mode: "silent",
+      backdrop_mode: "demo",
+      backdrop_demo_asset_id: "demo-clip-1",
+      wardrobe: "Wardrobe one",
+    };
+    const stub = stubVoiceApis();
+    try {
+      await withApi({
+        getStudioProject: async () => saved,
+        getAppProfile: async () => ({ ...PROFILE, usage_moments: MOMENTS }),
+        getDirectionOptions: async () => ({
+          group: "default",
+          location: ["Location one", "Location two", "Location three"],
+          wardrobe: ["Wardrobe one", "Wardrobe two", "Wardrobe three"],
+        }),
+        getAssets: async () => ({
+          assets: [
+            { id: "demo-clip-1", kind: "screen_recording", status: "active", label: "App tour recording", media_url: "/media/app-tour.mp4" },
+          ],
+        }),
+        updateStudioProject: async (_id, patch) => {
+          saved = { ...saved, ...patch };
+          return saved;
+        },
+        markProjectReady: async () => saved,
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await openStep(ctx, "Audience & template");
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-way-toggle"]'), "no Voice way switch to turn on");
+        const askIndex = await walkToQuestion(ctx, stub, "Which moment should the hook build on?");
+        if (stub.spoken.some((u) => u.text.includes("Which location fits?"))) {
+          throw new Error("the walk asked the Location question while the demo stands");
+        }
+        await endSpokenLine(stub, askIndex);
+        await sayToWalk(stub, "one");
+        const heard = ctx.container.querySelector('[data-testid="voice-way-heard"]');
+        if (!heard || (heard.textContent || "").trim() !== "You picked: Lying awake at night") {
+          throw new Error("the heard line does not name the spoken moment");
+        }
+        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+        if (saved.hook_moment !== "Lying awake at night") {
+          throw new Error(`the spoken moment never saved as hook_moment in demo mode: ${JSON.stringify(saved.hook_moment)}`);
+        }
+      });
+    } finally {
+      stub.restore();
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
+  await check("the voice walk asks the Shape question before the plan trigger and the plan is built on the answer", async (ctx) => {
+    // The Review half of the follow-up (Dec 5 2026): the Shape
+    // question stands ahead of the walk's plan trigger, so the
+    // plan the trigger fires is built on the founder's spoken
+    // shape — the answer lands through the slider's own dispatch
+    // and its save lands first, because generation reads the
+    // stored row; the order of the two recorded calls is the
+    // proof. Only then does the walk read the fresh plan aloud
+    // and ask its last question.
+    global.__SMOKE_PARAMS = "?project=p1";
+    const events = [];
+    let saved = { ...BASE_PROJECT };
+    const stub = stubVoiceApis();
+    try {
+      await withApi({
+        getStudioProject: async () => saved,
+        getGenerations: async () => ({ generations: [] }),
+        updateStudioProject: async (_id, patch) => {
+          saved = { ...saved, ...patch };
+          if (patch && "hook_shape" in patch) events.push(`shape-saved:${patch.hook_shape}`);
+          return saved;
+        },
+        generatePlanAndStrategy: async () => {
+          events.push(`plan-generated:${saved.hook_shape || ""}`);
+          saved = {
+            ...saved,
+            script_version: 1,
+            hook_line: "Tight chest at dawn, I am racing to name it.",
+            script: "I press my palm to my chest and breathe out slowly.",
+          };
+          return saved;
+        },
+        markProjectReady: async () => saved,
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await openStep(ctx, "Review & submit");
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-way-toggle"]'), "no Voice way switch to turn on");
+        const askIndex = await walkToQuestion(ctx, stub, "Which shape should the hook take?");
+        if (events.some((e) => e.startsWith("plan-generated"))) {
+          throw new Error("the plan trigger fired before the Shape question was answered");
+        }
+        const asked = stub.spoken[askIndex].text;
+        if (!asked.includes("One: Question.") || !asked.includes("Two: Statement.") || !asked.includes("Three: Command.")) {
+          throw new Error(`the spoken shapes are not the closed set in order: ${JSON.stringify(asked)}`);
+        }
+        await endSpokenLine(stub, askIndex);
+        await sayToWalk(stub, "two");
+        const heard = ctx.container.querySelector('[data-testid="voice-way-heard"]');
+        if (!heard || (heard.textContent || "").trim() !== "You picked: Statement") {
+          throw new Error("the heard line does not name the spoken shape");
+        }
+        // The save lands, then the trigger fires on the saved
+        // row: the generation must read the answer, in that order.
+        let generated = "";
+        for (let i = 0; i < 80 && !generated; i++) {
+          generated = events.find((e) => e.startsWith("plan-generated")) || "";
+          if (!generated) await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
+        }
+        if (!generated) throw new Error("the plan trigger never fired after the Shape answer");
+        if (generated !== "plan-generated:statement") {
+          throw new Error(`the plan was generated on ${JSON.stringify(generated)}, not on the spoken shape`);
+        }
+        if (events.indexOf("shape-saved:statement") === -1 || events.indexOf("shape-saved:statement") > events.indexOf(generated)) {
+          throw new Error("the plan was generated before the shape save landed");
+        }
+        if (saved.hook_shape !== "statement") {
+          throw new Error(`the spoken shape never saved as hook_shape: ${JSON.stringify(saved.hook_shape)}`);
+        }
+        // The walk reads the fresh plan and asks its last
+        // question — after the Shape question, never before it.
+        const finalIndex = await walkToQuestion(ctx, stub, "Make it, or change it?");
+        if (finalIndex < askIndex) throw new Error("the final question was asked before the Shape question");
+        if (!stub.spoken[finalIndex].text.includes("Tight chest at dawn")) {
+          throw new Error("the final question does not read the generated plan");
+        }
+      });
+    } finally {
+      stub.restore();
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
+  await check("the voice walk asks neither new question when both picks already stand", async (ctx) => {
+    // The untouched walk (Dec 5 2026): a project whose Moment and
+    // Shape picks already stand has nothing new to be asked — the
+    // walk runs the questions it ran before the follow-up, in
+    // their order, and reaches the Review step's last question
+    // without either new question being spoken.
+    const MOMENTS = ["Lying awake at night", "Right after a hard conversation", "On the train home after a long shift", "Waking up with a tight chest"];
+    global.__SMOKE_PARAMS = "?project=p1";
+    let saved = {
+      ...PROJECT_WITH_STRATEGY,
+      camera_setup: "fixed",
+      voice_mode: "silent",
+      backdrop_mode: "demo",
+      backdrop_demo_asset_id: "demo-clip-1",
+      wardrobe: "Wardrobe one",
+      hook_moment: MOMENTS[1],
+      hook_shape: "statement",
+    };
+    const stub = stubVoiceApis();
+    try {
+      await withApi({
+        getStudioProject: async () => saved,
+        getAppProfile: async () => ({ ...PROFILE, usage_moments: MOMENTS }),
+        getDirectionOptions: async () => ({
+          group: "default",
+          location: ["Location one", "Location two", "Location three"],
+          wardrobe: ["Wardrobe one", "Wardrobe two", "Wardrobe three"],
+        }),
+        getAssets: async () => ({
+          assets: [
+            { id: "demo-clip-1", kind: "screen_recording", status: "active", label: "App tour recording", media_url: "/media/app-tour.mp4" },
+          ],
+        }),
+        getGenerations: async () => ({ generations: [] }),
+        updateStudioProject: async (_id, patch) => {
+          saved = { ...saved, ...patch };
+          return saved;
+        },
+        markProjectReady: async () => saved,
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await openStep(ctx, "Audience & template");
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-way-toggle"]'), "no Voice way switch to turn on");
+        await walkToQuestion(ctx, stub, "Make it, or change it?");
+        if (stub.spoken.some((u) => u.text.includes("Which moment should the hook build on?"))) {
+          throw new Error("the walk asked the Moment question over a standing pick");
+        }
+        if (stub.spoken.some((u) => u.text.includes("Which shape should the hook take?"))) {
+          throw new Error("the walk asked the Shape question over a standing pick");
+        }
+      });
+    } finally {
+      stub.restore();
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
   await check("angle details open in a popover over the grid, never as an inline expansion", async (ctx) => {
     // ADR 0330 (Kasra's ruling, Nov 25 2026): the two-up cards keep
     // their height — picking a row selects the angle and floats its
@@ -36968,6 +37244,36 @@ async function sayToWalk(stub, transcript) {
     }
   });
   await act(async () => {});
+}
+
+/** Drive the walk to the question `questionText`, the way a
+ *  founder answering aloud would: end each spoken line as it
+ *  lands, answer each listening pill from `answers` (a map from a
+ *  fragment of the question being asked to the transcript to
+ *  speak; anything unlisted answers "one"), and wait out the
+ *  walk's working faces in between. Returns the index of the
+ *  spoken line that asked the target question. */
+async function walkToQuestion(ctx, stub, questionText, answers = {}) {
+  let cursor = 0;
+  for (let i = 0; i < 120; i++) {
+    const spokenIndex = stub.spoken.findIndex((u) => u.text.includes(questionText));
+    if (spokenIndex !== -1) return spokenIndex;
+    if (cursor < stub.spoken.length) {
+      const index = cursor;
+      cursor += 1;
+      await endSpokenLine(stub, index);
+      continue;
+    }
+    const bar = ctx.container.querySelector('[data-testid="voice-way-bar"]');
+    const text = bar ? (bar.textContent || "") : "";
+    if (ctx.container.querySelector('[data-testid="voice-way-listening"]')) {
+      const asked = Object.keys(answers).find((fragment) => text.includes(fragment));
+      await sayToWalk(stub, asked ? answers[asked] : "one");
+      continue;
+    }
+    await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+  }
+  throw new Error(`the walk never spoke the question: ${questionText}`);
 }
 
 /** Click through to a wizard step the way a founder would, then settle. */

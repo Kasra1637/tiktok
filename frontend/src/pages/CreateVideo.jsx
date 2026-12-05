@@ -1523,6 +1523,26 @@ export default function CreateVideo() {
   const applyBackdropMode = (value) => {
     dispatchDraft({ type: "edit-field", field: "backdrop_mode", value, omitDefault: true, fallback: "place" });
   };
+  const applyHookMoment = (value) => {
+    dispatchDraft({ type: "edit-field", field: "hook_moment", value, omitDefault: true, fallback: "" });
+  };
+  // The Shape pick's write (the picks round's rule, Dec 4 2026):
+  // NO omitDefault, deliberately — the read path heals an unset
+  // hook_shape to "question", so a restated-default edit could
+  // never store a deliberate Question pick, and plan generation
+  // reads the raw stored value. Every deliberate pick therefore
+  // writes through the project update, Question included. The
+  // pick is also recorded here, on the page, for the Voice way:
+  // the served value reads "question" whether or not a pick
+  // stands, so the walk's Shape question — and the plan trigger
+  // it stands before — key on this record to know the question
+  // has been answered for this project (see the review
+  // descriptors and the voice plan trigger below).
+  const [voiceShapePick, setVoiceShapePick] = useState(null);
+  const applyHookShape = (value) => {
+    dispatchDraft({ type: "edit-field", field: "hook_shape", value });
+    setVoiceShapePick({ projectId: project?.id || "", value });
+  };
 
   // The live script budget: the count that follows the field, and whether it
   // has outgrown what the middle's seconds can speak. The ceiling is the
@@ -2166,7 +2186,11 @@ export default function CreateVideo() {
      each carrying the section it lives in for the missed-twice
      light. A question whose section does not apply in the current
      state is never asked — the Location pick while the demo
-     backdrop stands, whose place in the flow the demo pick takes. */
+     backdrop stands, whose place in the flow the demo pick takes.
+     The Moment pick is the mirror case: its section stands in
+     both backdrop modes, so its question is asked in both. On
+     Review the Shape question stands ahead of the plan trigger,
+     so the plan the walk fires is built on its answer. */
   const [voiceWayOn, setVoiceWayOn] = useState(false);
   const voiceStepKey = STEPS[step].key;
 
@@ -2262,6 +2286,32 @@ export default function CreateVideo() {
   })();
 
   const voiceDemoMode = backdropModeValue === "demo";
+  // The Moment question's choices: the very stops the on-screen
+  // slider shows for the project's current state — MomentSelect's
+  // own computation (the standing set capped at four, a stored
+  // pick outside it taking the fourth seat), read off the same
+  // options and value the slider renders from, so the walk names
+  // exactly what the screen offers.
+  const voiceMomentStops = (() => {
+    let shown = momentOptions.slice(0, 4);
+    if (momentValue && momentOptions.includes(momentValue) && !shown.includes(momentValue)) {
+      shown = [...momentOptions.slice(0, 3), momentValue];
+    }
+    return shown;
+  })();
+  // Whether the walk's Shape question stands answered for this
+  // project: a stored non-default shape is a standing pick (the
+  // editPick rule every direction question reads), and a pick
+  // made this session — by voice or by tap, through the shared
+  // applyHookShape — is recorded on the page, because the served
+  // value heals to "question" either way and cannot tell the two
+  // apart. The review descriptors and the plan trigger below
+  // both read this one answer.
+  const voiceShapeAnswered =
+    Boolean(editPick("hook_shape", "question")) ||
+    (voiceShapePick !== null &&
+      Boolean(project?.id) &&
+      voiceShapePick.projectId === project.id);
   let voiceQuestions = [];
   if (voiceStepKey === "profile") {
     const { approved } = partitionProfiles(profiles);
@@ -2379,6 +2429,23 @@ export default function CreateVideo() {
         sectionTarget: '[data-testid="review-location-direction"]',
       },
       {
+        // The Moment pick (Dec 5 2026, the Voice way follow-up):
+        // it stands in the direction row between Location and
+        // Wardrobe, and the walk asks it in that seat — after
+        // Location when Location is asked, before Wardrobe. It
+        // applies in BOTH backdrop modes, like the group itself:
+        // the pick steers the spoken line, not the backdrop, so
+        // the demo mode that retires the Location question leaves
+        // this one standing.
+        id: "moment",
+        question: "Which moment should the hook build on?",
+        options: voiceMomentStops.map((line) => ({ value: line, label: line })),
+        currentValue: momentValue,
+        satisfied: Boolean(momentValue),
+        pending: !profileDetail,
+        sectionTarget: '[data-testid="create-moment"]',
+      },
+      {
         id: "wardrobe",
         question: "Which wardrobe fits?",
         options: (directionOptions?.wardrobe || []).map((label) => ({ value: label, label })),
@@ -2390,6 +2457,26 @@ export default function CreateVideo() {
     ];
   } else if (voiceStepKey === "review") {
     voiceQuestions = [
+      {
+        // The Shape pick (Dec 5 2026, the Voice way follow-up):
+        // the walk asks it ahead of the plan trigger below, so
+        // the plan the trigger fires is built on the founder's
+        // answer — the spoken pick lands through applyHookShape,
+        // the very dispatch the on-screen slider's change makes,
+        // and its save lands before the trigger can fire (the
+        // trigger reads voiceShapeAnswered and the pending edit).
+        // The options are the pick's closed set, in its order.
+        id: "shape",
+        question: "Which shape should the hook take?",
+        options: [
+          { value: "question", label: "Question" },
+          { value: "statement", label: "Statement" },
+          { value: "command", label: "Command" },
+        ],
+        currentValue: editValue("hook_shape", "question"),
+        satisfied: voiceShapeAnswered,
+        sectionTarget: '[data-testid="plan-shape-slider"]',
+      },
       {
         id: "review",
         final: true,
@@ -2421,7 +2508,9 @@ export default function CreateVideo() {
     else if (question.id === "backdrop") applyBackdropMode(option.value);
     else if (question.id === "demo") applyBackdropDemoPick(option.asset);
     else if (question.id === "location") pickScenePart("location")(option.value);
+    else if (question.id === "moment") applyHookMoment(option.value);
     else if (question.id === "wardrobe") pickScenePart("wardrobe")(option.value);
+    else if (question.id === "shape") applyHookShape(option.value);
     else if (question.id === "review") {
       if (option.value === "make") handleVoiceMakeIt();
       else setVoiceWayOn(false);
@@ -2478,12 +2567,22 @@ export default function CreateVideo() {
       voicePlanTriggerRef.current = false;
       return;
     }
+    // The Shape question stands before this trigger in the walk
+    // (Dec 5 2026): the plan it fires is built on the shape pick,
+    // so the trigger holds while the pick is still owed — no
+    // standing pick and the walk's question unanswered — and
+    // while the answer's own save is still in flight, because
+    // generation reads the stored row: firing early would build
+    // the plan on the healed default and the plan's adoption
+    // would clear the founder's pending pick unsaved.
     if (
       canGenerate &&
       effectiveObjective &&
       angle &&
       !busy &&
       !planFailed &&
+      voiceShapeAnswered &&
+      edits.hook_shape === undefined &&
       !voicePlanTriggerRef.current
     ) {
       voicePlanTriggerRef.current = true;
@@ -2491,7 +2590,7 @@ export default function CreateVideo() {
     }
     // Same arming pattern as the tailoring trigger above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [voiceWayOn, voiceStepKey, project?.script_version, canGenerate, effectiveObjective, angle?.id, busy, planFailed]);
+  }, [voiceWayOn, voiceStepKey, project?.script_version, canGenerate, effectiveObjective, angle?.id, busy, planFailed, voiceShapeAnswered, edits.hook_shape]);
 
   function renderStep() {
     if (step === 0) {
@@ -2981,9 +3080,7 @@ export default function CreateVideo() {
                   label="Moment"
                   labelIcon={Clock}
                   value={momentValue}
-                  onPick={(value) => {
-                    dispatchDraft({ type: "edit-field", field: "hook_moment", value, omitDefault: true, fallback: "" });
-                  }}
+                  onPick={applyHookMoment}
                   options={profileDetail ? momentOptions : undefined}
                   disabled={busy}
                   refresh={{ onRefresh: refreshMomentOptions, refreshing: momentRefreshing, refreshTestId: "create-moment-refresh" }}
@@ -3306,9 +3403,7 @@ export default function CreateVideo() {
         <div className={effectiveReviewTab === "plan" ? "" : "hidden"}>
           <HookShapeSelect
             shape={editValue("hook_shape", "question")}
-            onShapeChange={(value) => {
-              dispatchDraft({ type: "edit-field", field: "hook_shape", value });
-            }}
+            onShapeChange={applyHookShape}
             disabled={busy}
             testId="plan-shape"
           />
