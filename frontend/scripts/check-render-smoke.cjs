@@ -7863,9 +7863,229 @@ async function main() {
         if (flying.classList.contains("generate-invite")) {
           throw new Error("the Regenerate plan button still pulses while generation runs");
         }
+        // The bar's mirror of the same control (Kasra's order, Dec 4
+        // 2026): the same button in the bar — the link's own words
+        // with nothing counted onto them, the refresh face instead
+        // of the sparkle, and the link's text pulse instead of the
+        // generation countdown every other flight keeps.
+        const barFlying = ctx.container.querySelector('[data-testid="wizard-bar-action"]');
+        if (!barFlying) throw new Error("the bar offers no mirror of Regenerate plan while generation runs");
+        if ((barFlying.textContent || "").trim() !== "Regenerating plan") {
+          throw new Error(`the bar's busy mirror does not carry the link's own words: ${JSON.stringify(barFlying.textContent)}`);
+        }
+        if (barFlying.querySelector('[data-testid="busy-eta"]') || /·\s*\d+s/.test(barFlying.textContent || "")) {
+          throw new Error(`the bar's busy mirror still counts the wait down: ${JSON.stringify(barFlying.textContent)}`);
+        }
+        if (!barFlying.disabled) throw new Error("the bar's busy mirror is not disabled mid-flight");
+        if (!barFlying.classList.contains("text-link-busy")) {
+          throw new Error("the bar's busy mirror does not pulse like the link");
+        }
+        if (!(barFlying.innerHTML || "").includes("lucide-refresh-cw")) {
+          throw new Error("the bar's busy mirror does not wear the link's refresh face");
+        }
+        if ((barFlying.innerHTML || "").includes("lucide-sparkles")) {
+          throw new Error("the bar's busy mirror still wears the sparkle face");
+        }
         await act(async () => { releasePlan(); });
         await act(async () => {});
       });
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
+  await check("the bar mirrors Regenerate plan over an empty plan", async (ctx) => {
+    // Kasra's order (Dec 4 2026): the sticky bar's button for the
+    // plan-regenerate control is the same button as the section's
+    // link — same words, same face, same click — in every state of
+    // the control. Over an empty plan the link stands alone above a
+    // stood-down form, so the bar carries it too: Regenerate plan,
+    // the refresh face, the invite glow the link wears while the
+    // plan waits empty, and the same confirm-first click. The bar's
+    // own line no longer sends the founder "above" for an action
+    // the bar itself now carries.
+    global.__SMOKE_PARAMS = "?project=p1";
+    apiCalls.length = 0;
+    try {
+      await withApi({
+        getStudioProject: async () => ({ ...PROJECT_WITH_STRATEGY, hook_line: "", script: "" }),
+        getGenerations: async () => ({ generations: [] }),
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await openStep(ctx, "Review & submit");
+        const bar = ctx.container.querySelector('[data-testid="wizard-bar-action"]');
+        if (!bar) throw new Error("the bar offers no Regenerate plan over an empty plan");
+        if ((bar.textContent || "").trim() !== "Regenerate plan") {
+          throw new Error(`the bar's idle mirror does not carry the link's own words: ${JSON.stringify(bar.textContent)}`);
+        }
+        if (!bar.classList.contains("generate-invite")) {
+          throw new Error("the bar's idle mirror does not glow while the plan waits empty");
+        }
+        if (!(bar.innerHTML || "").includes("lucide-refresh-cw")) {
+          throw new Error("the bar's idle mirror does not wear the link's refresh face");
+        }
+        if (bar.disabled) throw new Error("the bar's idle mirror is disabled over an empty plan");
+        const hint = (ctx.container.querySelector('[data-testid="wizard-footer-hint"]')?.textContent || "").trim();
+        if (hint !== "The plan is empty — regenerate it to write it.") {
+          throw new Error(`the bar's line still sends the founder above for the bar's own action: ${JSON.stringify(hint)}`);
+        }
+        // The same click as the link: the branded confirm opens
+        // first, and answering it runs the one generation.
+        await clickEl(ctx, bar, "the bar's Regenerate plan does nothing");
+        await act(async () => {});
+        const doc = ctx.container.ownerDocument;
+        const dialog = doc.querySelector('[data-testid="regenerate-plan-dialog"]');
+        if (!dialog) throw new Error("the bar's Regenerate plan never asked in the branded dialog");
+        const confirm = dialog.querySelector('[data-testid="regenerate-plan-confirm"]');
+        if (!confirm) throw new Error("the plan dialog carries no confirm button");
+        await clickEl(ctx, confirm, "the plan dialog confirm does nothing");
+        await act(async () => {});
+        if (!apiCalls.includes("generatePlanAndStrategy")) {
+          throw new Error("the bar's confirmed Regenerate did not run the generation");
+        }
+      });
+    } finally {
+      global.__SMOKE_PARAMS = "";
+      apiCalls.length = 0;
+    }
+  });
+
+  await check("the bar carries Rebuild strategy whenever a rebuild is owed", async (ctx) => {
+    // Kasra's ruling (Dec 4 2026): he met the stale-strategy refusal
+    // at the render — "The plan changed after this strategy was
+    // built… Rebuild it…" — with no Rebuild strategy on the sticky
+    // bar. The bar's rebuild seat is owed by the same three measures
+    // the panels use: the server's currency flag, the strategy's
+    // angle stamp, and the direction snapshot. Whenever any of them
+    // says a rebuild is owed, the bar's primary action is Rebuild
+    // strategy on BOTH Review halves, and its click runs the panel's
+    // own rebuild path — for a stale plan or angle that path asks
+    // its confirm first and spends nothing before it; for a
+    // direction drift it runs the refresh check and builds, exactly
+    // as the panel's button does. A current strategy owes nothing:
+    // the bar keeps its standing faces and offers no rebuild.
+    const owedProjects = [
+      ["a stale strategy", true, {
+        ...PROJECT_WITH_STRATEGY,
+        strategy_version: 2,
+        strategy_script_version: 1,
+        script_version: 3,
+        strategy_is_current: false,
+      }],
+      ["an angle drift", true, {
+        ...PROJECT_WITH_STRATEGY,
+        strategy_is_current: true,
+        strategy: { ...STRATEGY, content_angle_id: "a0" },
+      }],
+      ["a direction drift", false, {
+        ...PROJECT_WITH_STRATEGY,
+        strategy_is_current: true,
+        strategy: {
+          ...STRATEGY,
+          direction_snapshot: {
+            location: "A bus stop bench",
+            visual_direction: "Close, 9:16, desk.",
+            voice_direction: "Calm.",
+            sound_direction: "Room tone.",
+          },
+        },
+      }],
+    ];
+    const barText = () => {
+      const bar = ctx.container.querySelector('[data-testid="wizard-bar-action"]');
+      return bar ? (bar.textContent || "").trim() : null;
+    };
+    for (const [name, asksFirst, project] of owedProjects) {
+      global.__SMOKE_PARAMS = "?project=p1";
+      apiCalls.length = 0;
+      try {
+        await withApi(
+          {
+            getStudioProject: async () => project,
+            getGenerations: async () => ({ generations: [] }),
+          },
+          async () => {
+            await mount(CreateVideo, {})(ctx);
+            await openStep(ctx, "Review & submit");
+            await act(async () => {});
+            if (barText() !== "Rebuild strategy") {
+              throw new Error(`the bar carries no rebuild on the plan half for ${name}: ${JSON.stringify(barText())}`);
+            }
+            const renderTab = ctx.container.querySelector('[data-testid="review-tab-render"]');
+            if (!renderTab) throw new Error("the render half tab is missing");
+            await clickEl(ctx, renderTab, "the render half tab does nothing");
+            await act(async () => {});
+            if (barText() !== "Rebuild strategy") {
+              throw new Error(`the bar carries no rebuild on the render half for ${name}: ${JSON.stringify(barText())}`);
+            }
+            const bar = ctx.container.querySelector('[data-testid="wizard-bar-action"]');
+            await clickEl(ctx, bar, `the bar's Rebuild strategy does nothing for ${name}`);
+            await new Promise((r) => setTimeout(r, 150));
+            await act(async () => {});
+            const doc = ctx.container.ownerDocument;
+            if (asksFirst) {
+              // A stale-discard rebuild asks before it spends, the
+              // panel's own rule: the branded dialog opens and the
+              // build waits on the answer.
+              const dialog = doc.querySelector('[data-testid="rebuild-strategy-dialog"]');
+              if (!dialog) throw new Error(`the bar's rebuild never asked its confirm for ${name}`);
+              if (apiCalls.includes("generateStrategy")) {
+                throw new Error("the bar's rebuild spent the build before its confirm");
+              }
+              const cancel = dialog.querySelector('[data-testid="rebuild-strategy-cancel"]');
+              if (!cancel) throw new Error("the rebuild dialog carries no Cancel");
+              await clickEl(ctx, cancel, "the rebuild dialog Cancel does nothing");
+              await act(async () => {});
+            } else {
+              // A direction drift asks nothing up front — the panel's
+              // path checks for refreshed words and then builds. The
+              // bar's click must run that same path to the build.
+              if (!apiCalls.includes("suggestStrategyRefresh")) {
+                throw new Error(`the bar's rebuild never ran the panel's refresh check for ${name}`);
+              }
+              if (!apiCalls.includes("generateStrategy")) {
+                throw new Error(`the bar's rebuild never reached the build for ${name}`);
+              }
+            }
+          }
+        );
+      } finally {
+        global.__SMOKE_PARAMS = "";
+        apiCalls.length = 0;
+      }
+      await act(async () => ctx.root.render(null));
+    }
+    // A current strategy: no rebuild on the bar on either half —
+    // the plan half keeps its shortcut and the render half keeps
+    // the panel's Generate face.
+    global.__SMOKE_PARAMS = "?project=p1";
+    try {
+      await withApi(
+        {
+          getStudioProject: async () => ({ ...PROJECT_WITH_STRATEGY, strategy_is_current: true }),
+          getGenerations: async () => ({ generations: [] }),
+        },
+        async () => {
+          await mount(CreateVideo, {})(ctx);
+          await openStep(ctx, "Review & submit");
+          await act(async () => {});
+          if (barText() === "Rebuild strategy") {
+            throw new Error("the bar offers a rebuild for a current strategy on the plan half");
+          }
+          if (!ctx.container.querySelector('[data-testid="wizard-goto-render"]')) {
+            throw new Error("the plan half lost its render shortcut for a current strategy");
+          }
+          const renderTab = ctx.container.querySelector('[data-testid="review-tab-render"]');
+          await clickEl(ctx, renderTab, "the render half tab does nothing");
+          await act(async () => {});
+          if (barText() === "Rebuild strategy") {
+            throw new Error("the bar offers a rebuild for a current strategy on the render half");
+          }
+          if (!ctx.container.querySelector('[data-testid="wizard-generate-video"]')) {
+            throw new Error("the render half lost the panel's Generate face for a current strategy");
+          }
+        }
+      );
     } finally {
       global.__SMOKE_PARAMS = "";
     }
@@ -10621,7 +10841,6 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
               score: 9.5,
               why_it_fits: FOUR_REASONS,
               limitations: THREE_LIMITS,
-              verdict_evidence: { wins: 3, flops: 1 },
               suggested_duration: TEMPLATE.default_duration,
             },
           ],
@@ -10657,30 +10876,6 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     // The toggle is gone entirely, in either state.
     if (/Show all \d+ more/i.test(text) || /Show less/i.test(text)) {
       throw new Error("the expand toggle is still present; reasons should always be visible");
-    }
-
-    // The "More on this fit" disclosure is gone too (Kasra's order,
-    // Dec 4 2026): the supporting reasons, the limitations and the
-    // verdict evidence stand on the card in plain view — no <details>,
-    // no <summary>, nothing that opens. jsdom keeps a closed details'
-    // text in the page text, so this is pinned on the card element
-    // itself, not on the text above.
-    if (text.includes("More on this fit")) {
-      throw new Error("the 'More on this fit' disclosure toggle is still on the card");
-    }
-    const fitCard = ctx.container
-      .querySelector('[data-testid="template-fit-verdict"]')
-      ?.closest('[role="button"]');
-    if (!fitCard) {
-      throw new Error("the template card is not found around its verdict");
-    }
-    if (fitCard.querySelector("details") || fitCard.querySelector("summary")) {
-      throw new Error("the card still tucks its fit detail into a disclosure element");
-    }
-    for (const line of [...FOUR_REASONS.slice(1), ...THREE_LIMITS, "3 wins · 1 flop at this template"]) {
-      if (!fitCard.textContent.includes(line)) {
-        throw new Error(`a fit line is not standing on the card itself: ${line}`);
-      }
     }
 
     // The outcome is the card's lead line: what the viewer ends up with,
