@@ -1,0 +1,364 @@
+/**
+ * The Voice way's engine room (Dec 4 2026, Kasra's order).
+ *
+ * One switch on the Create page walks the whole flow by voice: the
+ * app asks each question out loud with the same choices the screen
+ * shows, the founder answers out loud, the app says the pick back
+ * and applies it through the standing handlers, and the walk moves
+ * to the next question. This module is everything that walk needs
+ * that is not React: the pure matching and queue helpers (pinned in
+ * check-frontend-logic.cjs) and the thin browser-speech layer under
+ * them.
+ *
+ * Speech is the browser's own, both ways — `speechSynthesis` to ask,
+ * `SpeechRecognition` where the browser offers it to hear — so no
+ * text or audio leaves the device, no service is called and nothing
+ * is recorded: a recognition result drives a pick and is gone. The
+ * helpers read `window` lazily, at call time, so importing this
+ * module can never crash a surface the walk never runs on.
+ */
+
+const NUMBER_WORDS = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7,
+  eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+  first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6,
+  seventh: 7, eighth: 8, ninth: 9, tenth: 10, eleventh: 11, twelfth: 12,
+};
+
+const SPOKEN_NUMBERS = [
+  "One", "Two", "Three", "Four", "Five", "Six",
+  "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve",
+];
+
+/**
+ * The number a spoken answer names, or null when it names none.
+ *
+ * Pure. Digits, cardinal words and ordinals all count, anywhere in
+ * the phrase ("option three", "the second one"). The trailing word
+ * "one" in "the second one" is the pronoun, not a second number:
+ * when an earlier candidate stands and the last token is that word,
+ * it is dropped rather than read as the pick.
+ */
+export function parseSpokenNumber(text) {
+  if (typeof text !== "string") return null;
+  const tokens = text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  const found = [];
+  tokens.forEach((token, index) => {
+    if (/^\d+$/.test(token)) {
+      found.push({ value: Number(token), index, token });
+    } else if (Object.prototype.hasOwnProperty.call(NUMBER_WORDS, token)) {
+      found.push({ value: NUMBER_WORDS[token], index, token });
+    }
+  });
+  if (found.length === 0) return null;
+  const last = found[found.length - 1];
+  if (found.length > 1 && last.token === "one" && last.index === tokens.length - 1) {
+    found.pop();
+  }
+  return found[0].value;
+}
+
+/** A label or transcript reduced to what matching may compare. */
+export function normalizeForMatch(text) {
+  return String(text ?? "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Which option a spoken answer picks, or -1 for a miss.
+ *
+ * Pure. `transcripts` is one transcript or the recognition's
+ * alternatives, best first. The label itself, spoken whole, wins
+ * first — an exact match, or the whole label inside the founder's
+ * sentence (reading a card aloud) — because a label can itself
+ * carry a number word ("One-tap timer" is a name, not seat one).
+ * Then a spoken number picks its seat: the bar numbers every
+ * choice, so "two" and "the second one" both mean the second.
+ * Last, the label containing the whole answer (a shortened reading
+ * of a long card). A miss is always -1, never a guess at the
+ * nearest option: a wrong pick applied silently is worse than
+ * asking again.
+ */
+export function matchOptionIndex(transcripts, labels) {
+  const list = (Array.isArray(labels) ? labels : [])
+    .map((label) => String(label ?? ""));
+  if (list.length === 0) return -1;
+  const heard = (Array.isArray(transcripts) ? transcripts : [transcripts])
+    .map((t) => String(t ?? ""))
+    .filter((t) => t.trim());
+  const normalizedLabels = list.map(normalizeForMatch);
+  for (const transcript of heard) {
+    const said = normalizeForMatch(transcript);
+    if (!said) continue;
+    const exact = normalizedLabels.indexOf(said);
+    if (exact !== -1) return exact;
+    let best = -1;
+    normalizedLabels.forEach((label, index) => {
+      if (label.length >= 3 && said.includes(label)) {
+        if (best === -1 || label.length > normalizedLabels[best].length) best = index;
+      }
+    });
+    if (best !== -1) return best;
+  }
+  for (const transcript of heard) {
+    const number = parseSpokenNumber(transcript);
+    if (number !== null && number >= 1 && number <= list.length) {
+      return number - 1;
+    }
+  }
+  for (const transcript of heard) {
+    const said = normalizeForMatch(transcript);
+    if (!said || said.length < 3) continue;
+    const contained = normalizedLabels.findIndex((label) => label.includes(said));
+    if (contained !== -1) return contained;
+  }
+  return -1;
+}
+
+/**
+ * What a miss earns: the first miss re-asks the question, the
+ * second hands the pick to the founder's tap. `misses` counts the
+ * miss that just happened.
+ */
+export function missVerdict(misses) {
+  return Number(misses) >= 2 ? "missed" : "retry";
+}
+
+/**
+ * The queue the walk asks, from the page's step descriptors.
+ *
+ * Pure. A descriptor is `{ id, question, options, currentValue,
+ * satisfied, pending, applicable, reading, final, sectionTarget }`.
+ * A question whose section does not apply in the project's current
+ * state (the Location pick while the demo backdrop stands) is
+ * never queued. Order is the descriptors' own — the page lists
+ * them in the order it presents them.
+ */
+export function buildQuestions(descriptors) {
+  return (Array.isArray(descriptors) ? descriptors : [])
+    .filter((d) => d && d.id && d.applicable !== false)
+    .map((d) => {
+      const options = Array.isArray(d.options) ? d.options : [];
+      return {
+        ...d,
+        options,
+        currentValue: d.currentValue ?? "",
+        satisfied: Boolean(d.satisfied),
+        ready: !d.pending && options.length > 0,
+        single: options.length === 1,
+      };
+    });
+}
+
+/** One spoken line, always a finished sentence. */
+function spokenSentence(text) {
+  const clean = String(text ?? "").replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  return /[.!?]$/.test(clean) ? clean : `${clean}.`;
+}
+
+/**
+ * What the founder hears for one question: its reading first (the
+ * Review step reads the hook and the script before it asks), then
+ * the question, then the choices numbered in the bar's own order.
+ */
+export function questionSpeechText(question) {
+  const parts = [];
+  for (const line of question?.reading || []) {
+    const sentence = spokenSentence(line);
+    if (sentence) parts.push(sentence);
+  }
+  const asked = spokenSentence(question?.question || "");
+  if (asked) parts.push(asked);
+  (question?.options || []).forEach((option, index) => {
+    const label = spokenSentence(option?.label || "");
+    if (label) parts.push(`${SPOKEN_NUMBERS[index] || index + 1}: ${label}`);
+  });
+  return parts.join(" ");
+}
+
+/** The say-back after a pick lands. No save wording, ever: the green check is the only save signal. */
+export function heardSpeechText(label) {
+  return `You picked: ${spokenSentence(label)}`;
+}
+
+// ---------------------------------------------------------------------------
+// The browser speech layer. Guarded everywhere: a browser without a
+// surface simply reports so, and the walk's bar says what that means.
+// ---------------------------------------------------------------------------
+
+/** True when this browser can speak at all; checked before the walk starts. */
+export function voiceSpeechSupported() {
+  return (
+    typeof window !== "undefined" &&
+    "speechSynthesis" in window &&
+    typeof window.SpeechSynthesisUtterance === "function"
+  );
+}
+
+/** True when this browser can hear answers; the walk taps instead when it cannot. */
+export function voiceRecognitionSupported() {
+  return (
+    typeof window !== "undefined" &&
+    (typeof window.SpeechRecognition === "function" ||
+      typeof window.webkitSpeechRecognition === "function")
+  );
+}
+
+/**
+ * The best English voice the device already has: a local,
+ * natural-sounding one first, then the platform's default English
+ * voice, then any English voice. Free by construction — these are
+ * the voices the browser ships, never a service.
+ */
+function pickSpeechVoice() {
+  try {
+    const voices = window.speechSynthesis.getVoices() || [];
+    const english = voices.filter((voice) => /^en/i.test(voice.lang || ""));
+    return (
+      english.find((voice) => voice.localService) ||
+      english.find((voice) => voice.default) ||
+      english[0] ||
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+
+let speakRun = 0;
+
+/**
+ * Speak lines in order, then call `onDone`. A newer speak or a stop
+ * retires the run: late end events from a cancelled line can never
+ * advance a walk that has already moved on.
+ */
+export function speakVoiceLines(lines, onDone) {
+  const done = typeof onDone === "function" ? onDone : () => {};
+  if (!voiceSpeechSupported()) {
+    done();
+    return;
+  }
+  const texts = (Array.isArray(lines) ? lines : [lines])
+    .map((line) => String(line ?? "").trim())
+    .filter(Boolean);
+  if (texts.length === 0) {
+    done();
+    return;
+  }
+  const run = ++speakRun;
+  try {
+    window.speechSynthesis.cancel();
+  } catch {
+    // A cancel failure cannot matter: the fresh utterances queue behind it.
+  }
+  const voice = pickSpeechVoice();
+  texts.forEach((text, index) => {
+    const utterance = new window.SpeechSynthesisUtterance(text);
+    utterance.lang = "en-US";
+    if (voice) utterance.voice = voice;
+    const last = index === texts.length - 1;
+    utterance.onend = () => {
+      if (run === speakRun && last) done();
+    };
+    utterance.onerror = () => {
+      if (run === speakRun && last) done();
+    };
+    try {
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      if (run === speakRun && last) done();
+    }
+  });
+}
+
+/** Stop whatever the walk is saying, at once. */
+export function stopVoiceSpeech() {
+  speakRun += 1;
+  if (!voiceSpeechSupported()) return;
+  try {
+    window.speechSynthesis.cancel();
+  } catch {
+    // Cancel on an idle engine is a no-op on every browser we target.
+  }
+}
+
+/**
+ * Listen once for one answer. `onResult` receives the recognition's
+ * alternatives, best first; `onMiss` fires when the hearing ends
+ * with nothing usable — silence, an error, a refusal — because the
+ * walk's retry machine, not this layer, decides what a miss earns.
+ * Returns the stop function; stopping never reports a miss.
+ */
+export function listenVoiceOnce({ onResult, onMiss } = {}) {
+  if (!voiceRecognitionSupported()) {
+    if (typeof onMiss === "function") onMiss();
+    return () => {};
+  }
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  let settled = false;
+  let stopped = false;
+  const settle = (fn) => {
+    if (settled || stopped) return;
+    settled = true;
+    if (typeof fn === "function") fn();
+  };
+  try {
+    recognition = new Recognition();
+  } catch {
+    if (typeof onMiss === "function") onMiss();
+    return () => {};
+  }
+  recognition.lang = "en-US";
+  recognition.interimResults = false;
+  recognition.continuous = false;
+  try {
+    recognition.maxAlternatives = 3;
+  } catch {
+    // A recognition that refuses the count still hears the best one.
+  }
+  recognition.onresult = (event) => {
+    const result = event?.results?.[event?.resultIndex || 0];
+    const transcripts = [];
+    if (result) {
+      for (let i = 0; i < result.length; i += 1) {
+        const text = result[i]?.transcript;
+        if (text) transcripts.push(text);
+      }
+    }
+    if (transcripts.length > 0) {
+      settle(() => { if (typeof onResult === "function") onResult(transcripts); });
+    } else {
+      settle(() => { if (typeof onMiss === "function") onMiss(); });
+    }
+  };
+  recognition.onerror = () => {
+    settle(() => { if (typeof onMiss === "function") onMiss(); });
+  };
+  recognition.onend = () => {
+    settle(() => { if (typeof onMiss === "function") onMiss(); });
+  };
+  try {
+    recognition.start();
+  } catch {
+    settle(() => { if (typeof onMiss === "function") onMiss(); });
+  }
+  return () => {
+    stopped = true;
+    if (!recognition) return;
+    try {
+      recognition.stop();
+    } catch {
+      // Already ended: nothing to stop.
+    }
+  };
+}

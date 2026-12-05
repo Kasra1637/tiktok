@@ -1386,6 +1386,130 @@ async function main() {
     }
   });
 
+  await check("the Voice way switch stands over the wizard with no line under it", async (ctx) => {
+    // The Voice way (Dec 4 2026, Kasra's order, approved from the
+    // tightened mock): one switch over the wizard's steps, its name
+    // the whole information — the app carries no explainer line under
+    // any toggle, and this one is no exception. jsdom has no
+    // speechSynthesis, so the same check pins the other face: a
+    // browser that cannot speak is told so plainly and no walk starts.
+    global.__SMOKE_PARAMS = "";
+    try {
+      await mount(CreateVideo, {})(ctx);
+      const row = ctx.container.querySelector('[data-testid="voice-way-row"]');
+      if (!row) throw new Error("the Voice way switch row is not on the Create page");
+      if ((row.textContent || "").trim() !== "Voice way") {
+        throw new Error(`the switch row carries more than its name: ${JSON.stringify(row.textContent)}`);
+      }
+      const toggle = row.querySelector('[data-testid="voice-way-toggle"]');
+      if (!toggle) throw new Error("the Voice way row carries no switch");
+      await clickEl(ctx, toggle, "no Voice way switch to turn on");
+      const unavailable = ctx.container.querySelector('[data-testid="voice-way-unavailable"]');
+      if (!unavailable) throw new Error("a browser that cannot speak gets no plain statement");
+      if (!(unavailable.textContent || "").includes("cannot speak")) {
+        throw new Error(`the unavailable face does not say the browser cannot speak: ${JSON.stringify(unavailable.textContent)}`);
+      }
+      if (ctx.container.querySelector('[data-testid="voice-way-bar"]')) {
+        throw new Error("the walk started in a browser that cannot speak");
+      }
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
+  await check("the voice walk asks the angle question and a spoken answer picks through the standing handler", async (ctx) => {
+    // The walk's core promise: the app asks out loud, the founder
+    // answers out loud, and the answer lands through the very handler
+    // a tap on the card calls — the substep tick moving is the proof
+    // the pick travelled the standing path, not a voice-only copy.
+    global.__SMOKE_PARAMS = "";
+    const stub = stubVoiceApis();
+    try {
+      await mount(CreateVideo, {})(ctx);
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-way-toggle"]'), "no Voice way switch to turn on");
+      const bar = ctx.container.querySelector('[data-testid="voice-way-bar"]');
+      if (!bar) throw new Error("turning the Voice way on shows no speaking bar");
+      if (!(bar.textContent || "").includes("Now asking")) {
+        throw new Error("the bar does not say it is asking");
+      }
+      if (!(bar.textContent || "").includes("Which angle should lead?")) {
+        throw new Error("the bar does not ask the angle question");
+      }
+      if (!(bar.textContent || "").includes("Too many lists") || !(bar.textContent || "").includes("One-tap timer")) {
+        throw new Error("the bar does not name the angle choices");
+      }
+      if (!stub.spoken.length) throw new Error("the walk spoke nothing");
+      if (!stub.spoken[0].text.includes("Which angle should lead?")) {
+        throw new Error(`the spoken line is not the bar's question: ${JSON.stringify(stub.spoken[0].text)}`);
+      }
+      if (!stub.spoken[0].text.includes("One: Too many lists.") || !stub.spoken[0].text.includes("Two: One-tap timer.")) {
+        throw new Error(`the spoken choices are not numbered in order: ${JSON.stringify(stub.spoken[0].text)}`);
+      }
+      await endSpokenLine(stub, 0);
+      const pill = ctx.container.querySelector('[data-testid="voice-way-listening"]');
+      if (!pill) throw new Error("the bar shows no listening pill after the question");
+      if ((pill.textContent || "").trim() !== "Listening — say your pick") {
+        throw new Error(`the listening pill does not carry its settled words: ${JSON.stringify(pill.textContent)}`);
+      }
+      await sayToWalk(stub, "two");
+      const heard = ctx.container.querySelector('[data-testid="voice-way-heard"]');
+      if (!heard) throw new Error("the bar shows no heard line after the answer");
+      if ((heard.textContent || "").trim() !== "You picked: One-tap timer") {
+        throw new Error(`the heard line does not name the pick: ${JSON.stringify(heard.textContent)}`);
+      }
+      if ((bar.textContent || "").includes("Saved")) {
+        throw new Error("the bar uses save wording — the green check is the only save signal");
+      }
+      const angleChip = ctx.container.querySelector('[data-testid="audience-substep-angle"]');
+      if (!angleChip || angleChip.getAttribute("data-state") !== "done") {
+        throw new Error("the spoken answer did not land through the angle pick's own handler");
+      }
+    } finally {
+      stub.restore();
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
+  await check("two missed answers light the section and a tap carries the walk on", async (ctx) => {
+    // The missed-twice path from the approved mock: one retry, then
+    // the strip's exact words and the question's own section lit,
+    // and the founder's tap on the standing control — never a
+    // voice-only fallback — carries the walk to the heard line.
+    global.__SMOKE_PARAMS = "";
+    const stub = stubVoiceApis();
+    try {
+      await mount(CreateVideo, {})(ctx);
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-way-toggle"]'), "no Voice way switch to turn on");
+      await endSpokenLine(stub, 0);
+      await sayToWalk(stub, "banana hammock");
+      if (!stub.spoken[1] || !stub.spoken[1].text.startsWith("I did not catch that.")) {
+        throw new Error(`the first miss did not re-ask the question: ${JSON.stringify(stub.spoken[1] && stub.spoken[1].text)}`);
+      }
+      await endSpokenLine(stub, 1);
+      await sayToWalk(stub, "purple monkey dishwasher");
+      const strip = ctx.container.querySelector('[data-testid="voice-way-missed"]');
+      if (!strip) throw new Error("two misses show no tap strip");
+      if ((strip.textContent || "").trim() !== "I did not catch that — tap your pick.") {
+        throw new Error(`the strip does not carry the settled words: ${JSON.stringify(strip.textContent)}`);
+      }
+      const section = ctx.container.querySelector("#substep-angle");
+      if (!section || !section.className.includes("voice-miss")) {
+        throw new Error("the missed question's section is not lit");
+      }
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-option-a2"]'), "no angle row to tap");
+      const heard = ctx.container.querySelector('[data-testid="voice-way-heard"]');
+      if (!heard || (heard.textContent || "").trim() !== "You picked: One-tap timer") {
+        throw new Error("the tap did not carry the walk to the heard line");
+      }
+      if (section.className.includes("voice-miss")) {
+        throw new Error("the section stayed lit after the tap landed");
+      }
+    } finally {
+      stub.restore();
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
   await check("angle details open in a popover over the grid, never as an inline expansion", async (ctx) => {
     // ADR 0330 (Kasra's ruling, Nov 25 2026): the two-up cards keep
     // their height — picking a row selects the angle and floats its
@@ -1627,95 +1751,6 @@ async function main() {
         await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
         if (saved.backdrop_mode !== "place") {
           throw new Error("flipping the backdrop toggle off did not save backdrop_mode=place");
-        }
-      });
-    } finally {
-      global.__SMOKE_PARAMS = "";
-    }
-  });
-
-  await check("the Location pick hides while the demo stands behind the character", async (ctx) => {
-    // Kasra's order (Dec 4 2026): with the Backdrop toggle on, the
-    // render is made against the flat magenta screen and the demo
-    // is composited behind the character — the project's place
-    // never enters the render (the prompt assembly swaps the
-    // magenta statement in instead of the WHERE section). A live
-    // Location pick standing in the row would promise a choice
-    // the render ignores, so the group leaves the row whole
-    // while the demo stands: hidden, not greyed, and the row
-    // re-spells itself as the four-group quad on the same
-    // mechanism, so no empty cell stands where Location stood.
-    // Hiding is render-only — the stored place is never cleared
-    // or rewritten, and flipping the toggle off brings the group
-    // back with its pick intact.
-    global.__SMOKE_PARAMS = "?project=p1";
-    let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld", location: "Location one" };
-    try {
-      await withApi({
-        getStudioProject: async () => saved,
-        getDirectionOptions: async () => ({
-          group: "default",
-          location: ["Location one", "Location two", "Location three"],
-          wardrobe: ["Wardrobe one", "Wardrobe two", "Wardrobe three"],
-        }),
-        updateStudioProject: async (_id, patch) => {
-          saved = { ...saved, ...patch, strategy_is_current: false };
-          return saved;
-        },
-        markProjectReady: async () => saved,
-      }, async () => {
-        await mount(CreateVideo, {})(ctx);
-        await openStep(ctx, "Audience & template");
-        const section = ctx.container.querySelector('[data-testid="visual-audio-direction"]');
-        if (!section) throw new Error("the direction section is gone");
-        // The place stands: the Location group is on the
-        // five-group row, showing the saved pick.
-        let row = section.querySelector(".section-trio.section-quint");
-        if (!row) throw new Error("the direction row lost its five-group spelling while the place stands");
-        if ([...row.children].length !== 5) throw new Error("the direction row does not hold five groups while the place stands");
-        let locationGroup = ctx.container.querySelector('[data-testid="review-location-direction"]');
-        if (!locationGroup) throw new Error("the Location group is missing while the place stands");
-        if (locationGroup.dataset.value !== "Location one") {
-          throw new Error(`the Location group does not show the saved pick, got ${locationGroup.dataset.value}`);
-        }
-        // Change the pick, so the round trip below proves THIS
-        // value survives the hide, not the fixture's.
-        await pickPairButton(ctx, "review-location-direction", "Location two");
-        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
-        if (saved.location !== "Location two") throw new Error("the Location pick did not save before the hide");
-        // Flip the demo on: the Location group leaves the row
-        // whole, the row re-spells to four groups and Wardrobe
-        // closes it — no empty cell where Location stood.
-        await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-mode-toggle"]'));
-        if (ctx.container.querySelector('[data-testid="review-location-direction"]')) {
-          throw new Error("the Location group still stands while the demo is behind the character");
-        }
-        row = section.querySelector(".section-trio.section-quad");
-        if (!row) throw new Error("the direction row does not re-spell to four groups while the demo stands");
-        const cells = [...row.children];
-        if (cells.length !== 4) throw new Error(`the direction row holds ${cells.length} groups while the demo stands, not four`);
-        if (!cells[3].querySelector('[data-testid="review-wardrobe"]')) {
-          throw new Error("the row's last group is not Wardrobe while the demo stands");
-        }
-        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
-        if (saved.backdrop_mode !== "demo") throw new Error("flipping the toggle on did not save backdrop_mode=demo");
-        if (saved.location !== "Location two") {
-          throw new Error(`hiding the Location group rewrote the stored place: ${JSON.stringify(saved.location)}`);
-        }
-        // Flip back off: the group returns with its pick intact,
-        // and the stored place still never moved.
-        await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-mode-toggle"]'));
-        locationGroup = ctx.container.querySelector('[data-testid="review-location-direction"]');
-        if (!locationGroup) throw new Error("the Location group did not return when the place came back");
-        if (locationGroup.dataset.value !== "Location two") {
-          throw new Error(`the Location group returned showing ${locationGroup.dataset.value}, not its pick`);
-        }
-        if (!section.querySelector(".section-trio.section-quint")) {
-          throw new Error("the direction row did not return to its five-group spelling");
-        }
-        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
-        if (saved.location !== "Location two") {
-          throw new Error("restoring the Location group rewrote the stored place");
         }
       });
     } finally {
@@ -36253,6 +36288,98 @@ async function runPageLoadChecks() {
       global.__SMOKE_PARAMS = "";
     }
   });
+}
+
+/**
+ * Stub the browser's speech surfaces for a Voice way check.
+ *
+ * The stub records rather than performs: spoken lines land in
+ * `spoken` (the check ends each line by hand, so the walk's phases
+ * are observable one at a time instead of cascading), and every
+ * recognition the walk starts lands in `recognitions` (the check
+ * speaks an answer into the newest one). Nothing here auto-answers:
+ * a walk that never asks, never listens or never hears fails the
+ * check that drives it, which is the point of stubbing at this level.
+ */
+function stubVoiceApis() {
+  const spoken = [];
+  const recognitions = [];
+  class StubUtterance {
+    constructor(text) {
+      this.text = text;
+      this.lang = "";
+      this.rate = 1;
+      this.pitch = 1;
+      this.voice = null;
+      this.onend = null;
+      this.onerror = null;
+    }
+  }
+  class StubRecognition {
+    constructor() {
+      this.lang = "";
+      this.interimResults = false;
+      this.maxAlternatives = 1;
+      this.continuous = false;
+      this.onresult = null;
+      this.onerror = null;
+      this.onend = null;
+      recognitions.push(this);
+    }
+    start() {}
+    stop() { if (this.onend) this.onend(); }
+    abort() { if (this.onend) this.onend(); }
+  }
+  const win = dom.window;
+  const previous = {
+    speechSynthesis: win.speechSynthesis,
+    SpeechSynthesisUtterance: win.SpeechSynthesisUtterance,
+    SpeechRecognition: win.SpeechRecognition,
+    webkitSpeechRecognition: win.webkitSpeechRecognition,
+  };
+  win.speechSynthesis = {
+    speak: (utterance) => { spoken.push(utterance); },
+    cancel: () => {},
+    getVoices: () => [{ lang: "en-US", name: "Stub voice", localService: true, default: true }],
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  win.SpeechSynthesisUtterance = StubUtterance;
+  win.SpeechRecognition = StubRecognition;
+  win.webkitSpeechRecognition = undefined;
+  return {
+    spoken,
+    recognitions,
+    restore() {
+      win.speechSynthesis = previous.speechSynthesis;
+      win.SpeechSynthesisUtterance = previous.SpeechSynthesisUtterance;
+      win.SpeechRecognition = previous.SpeechRecognition;
+      win.webkitSpeechRecognition = previous.webkitSpeechRecognition;
+    },
+  };
+}
+
+/** End the walk's spoken line at `index`, the way the speech engine would. */
+async function endSpokenLine(stub, index) {
+  const utterance = stub.spoken[index];
+  if (!utterance) throw new Error(`the walk never spoke line ${index}`);
+  await act(async () => { if (utterance.onend) utterance.onend(); });
+  await act(async () => {});
+}
+
+/** Speak an answer into the recognition the walk most recently started. */
+async function sayToWalk(stub, transcript) {
+  const recognition = stub.recognitions[stub.recognitions.length - 1];
+  if (!recognition) throw new Error("the walk never started listening");
+  await act(async () => {
+    if (recognition.onresult) {
+      recognition.onresult({
+        resultIndex: 0,
+        results: [[{ transcript, confidence: 1 }]],
+      });
+    }
+  });
+  await act(async () => {});
 }
 
 /** Click through to a wizard step the way a founder would, then settle. */

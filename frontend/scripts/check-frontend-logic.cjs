@@ -1474,6 +1474,85 @@ check("the future reads as just now, never negative",
   AF.angleSetAge([{ created_at: ageAt(-60 * 1000) }], AGE_NOW) === "just now");
 
 // ---------------------------------------------------------------------------
+// voiceWay - the Voice way's pure helpers
+// ---------------------------------------------------------------------------
+// The walk matches a spoken answer against the options the page offers.
+// A wrong match applies a pick the founder never made, so the matching
+// rules are pinned here at the level they live: the label itself when
+// it is spoken whole (a label can carry a number word — "One-tap
+// timer" is a name, not seat one), then the spoken number the bar's
+// numbering invites, then a forgiving partial match — and a miss is
+// always a miss, never a guess at the nearest option.
+const VW = loadModule(path.resolve(__dirname, "..", "src", "lib", "voiceWay.js"));
+console.log("\n" + "=".repeat(70));
+console.log("frontend/src/lib/voiceWay.js");
+console.log("=".repeat(70));
+
+console.log("\nparseSpokenNumber - number words, digits and ordinals");
+check("a cardinal word parses", VW.parseSpokenNumber("two") === 2, VW.parseSpokenNumber("two"));
+check("a digit parses", VW.parseSpokenNumber("1") === 1, VW.parseSpokenNumber("1"));
+check("an ordinal parses", VW.parseSpokenNumber("third") === 3, VW.parseSpokenNumber("third"));
+check("a number rides inside a phrase", VW.parseSpokenNumber("option three") === 3);
+check("the trailing pronoun in 'the second one' is not a second number",
+  VW.parseSpokenNumber("the second one") === 2, VW.parseSpokenNumber("the second one"));
+check("a bare 'one' is the number one", VW.parseSpokenNumber("one") === 1);
+check("no number is null, never a guess", VW.parseSpokenNumber("banana hammock") === null);
+check("empty speech is null", VW.parseSpokenNumber("") === null);
+check("non-string input is null", VW.parseSpokenNumber(null) === null);
+
+console.log("\nmatchOptionIndex - the label spoken whole, then its number");
+const VW_LABELS = ["Too many lists", "One-tap timer", "A private space to talk alone"];
+check("a spoken number picks its seat", VW.matchOptionIndex("two", VW_LABELS) === 1);
+check("a spoken ordinal picks its seat", VW.matchOptionIndex("the third one", VW_LABELS) === 2);
+check("an exact label matches", VW.matchOptionIndex("One-tap timer", VW_LABELS) === 1);
+check("case and punctuation do not matter",
+  VW.matchOptionIndex("one-tap timer!", VW_LABELS) === 1);
+check("a label spoken inside a sentence matches",
+  VW.matchOptionIndex("I want the one-tap timer please", VW_LABELS) === 1);
+check("a number past the list is a miss, not the last seat",
+  VW.matchOptionIndex("seven", VW_LABELS) === -1);
+check("unrelated speech is a miss", VW.matchOptionIndex("banana hammock", VW_LABELS) === -1);
+check("a later recognition alternative can still match",
+  VW.matchOptionIndex(["banana", "too many lists"], VW_LABELS) === 0);
+check("an empty label list matches nothing", VW.matchOptionIndex("one", []) === -1);
+
+console.log("\nmissVerdict - one retry, then the tap");
+check("the first miss earns a retry", VW.missVerdict(1) === "retry", VW.missVerdict(1));
+check("the second miss goes to the tap", VW.missVerdict(2) === "missed", VW.missVerdict(2));
+check("further misses stay at the tap", VW.missVerdict(3) === "missed");
+
+console.log("\nbuildQuestions - the queue the walk asks, in order");
+const VW_DESCRIPTORS = [
+  { id: "angle", question: "Which angle should lead?", options: [{ value: "a1", label: "Too many lists" }, { value: "a2", label: "One-tap timer" }] },
+  { id: "location", question: "Which location fits?", applicable: false, options: [{ value: "x", label: "X" }] },
+  { id: "photo", question: "Which photo should present?", pending: true, options: [] },
+  { id: "camera", question: "Which camera setup?", options: [{ value: "handheld", label: "Handheld selfie" }] },
+];
+const VW_QUEUE = VW.buildQuestions(VW_DESCRIPTORS);
+check("a question whose section does not apply is never queued",
+  VW_QUEUE.map((q) => q.id).join() === "angle,photo,camera", VW_QUEUE.map((q) => q.id));
+check("a pending question is not ready", VW_QUEUE[1].ready === false);
+check("a question with options is ready", VW_QUEUE[0].ready === true);
+check("a one-option question reads as single", VW_QUEUE[2].single === true);
+check("a multi-option question is not single", VW_QUEUE[0].single === false);
+
+console.log("\nquestionSpeechText - what the founder hears");
+const VW_SPEECH = VW.questionSpeechText(VW_QUEUE[0]);
+check("the question leads", VW_SPEECH.startsWith("Which angle should lead?"), VW_SPEECH);
+check("the choices are numbered in order",
+  VW_SPEECH.includes("One: Too many lists.") && VW_SPEECH.includes("Two: One-tap timer."), VW_SPEECH);
+const VW_REVIEW_SPEECH = VW.questionSpeechText({
+  question: "Make it, or change it?",
+  reading: ["You do not have a focus problem.", "You have too many lists."],
+  options: [{ value: "make", label: "Make it" }, { value: "change", label: "Change it" }],
+});
+check("a reading is spoken before its question",
+  VW_REVIEW_SPEECH.indexOf("You do not have a focus problem.") < VW_REVIEW_SPEECH.indexOf("Make it, or change it?"),
+  VW_REVIEW_SPEECH);
+check("the heard line names the pick and nothing else",
+  VW.heardSpeechText("One-tap timer") === "You picked: One-tap timer.");
+
+// ---------------------------------------------------------------------------
 console.log("\n" + "=".repeat(70));
 if (failures.length === 0) {
   console.log("All frontend length/section logic behaves correctly.");

@@ -1789,18 +1789,19 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   now normalizes signed paths to the file they
   name (`_stable_history`); every other field
   still compares exact.
-- The Location pick hides while the demo stands
-  (Dec 4 2026, Kasra's order): with the Backdrop
-  toggle on, the render prompt swaps the magenta
-  statement in instead of the WHERE section, so
-  the project's place is unused in that mode —
-  Create's direction row no longer renders the
-  Location group at all while `backdrop_mode` is
-  "demo", and the row re-spells from the quint to
-  the quad on the same mechanism (the direction
-  section's quad carries the quint's eyebrow
-  zeroing too). Hiding is render-only: the stored
-  location is never cleared or rewritten, and
-  flipping the toggle off returns the group with
-  its pick intact. Frontend only; HookSnap has
-  no Backdrop toggle and is untouched.
+- The Voice way (Dec 4 2026, Kasra's order, approved from a
+  mock): Create carries one "Voice way" switch over the wizard
+  — no line under it, like every switch — and while it stands
+  on, a speaking bar (`components/VoiceWayBar.jsx`, engine in
+  `lib/voiceWay.js`) walks the step in view by voice: the app
+  asks each question out loud with the screen's own choices,
+  the founder answers out loud, and the pick lands through the
+  standing handlers, so the draft, the autosave and the green
+  check behave exactly as for a tap. Speech is the browser's
+  own (speechSynthesis + SpeechRecognition), nothing recorded
+  or stored; a question whose section does not apply (Location
+  while the demo backdrop stands) is never asked, a missed
+  answer retries once and then lights its section
+  (`.voice-miss`) and waits for the tap, and Review reads the
+  hook and script aloud before asking "Make it, or change
+  it?" — "make it" clicks the render panel's own Generate.

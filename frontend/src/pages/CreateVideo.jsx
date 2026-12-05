@@ -2,6 +2,7 @@ import { RecommendationCard, AngleSelector, AngleGoalPicker, PresenterPhotoContr
 import { DirectionSelect, PlanPhaseLine } from "../components/studio/ReviewPanels";
 import HookLineEditor from "../components/studio/HookLineEditor";
 import VoiceModeControl from "../components/studio/VoiceModeControl";
+import VoiceWayBar from "../components/VoiceWayBar";
 import { PickSlider } from "../components/studio/HookPicksControl";
 import { BackdropDemoPicker } from "../components/studio/BackdropDemoPicker";
 import CoverTextEditor from "../components/studio/CoverTextEditor";
@@ -1509,6 +1510,19 @@ export default function CreateVideo() {
     return value === standingDefault ? "" : value;
   };
 
+  // The direction picks' own write paths, named once so the controls
+  // below and the Voice way's walk apply a pick through the very same
+  // dispatch — a spoken pick and a tapped pick are one pick.
+  const applyCameraSetup = (value) => {
+    dispatchDraft({ type: "edit-field", field: "camera_setup", value, omitDefault: true, fallback: "handheld" });
+  };
+  const applyVoiceMode = (value) => {
+    dispatchDraft({ type: "edit-field", field: "voice_mode", value, omitDefault: true, fallback: "talking" });
+  };
+  const applyBackdropMode = (value) => {
+    dispatchDraft({ type: "edit-field", field: "backdrop_mode", value, omitDefault: true, fallback: "place" });
+  };
+
   // The live script budget: the count that follows the field, and whether it
   // has outgrown what the middle's seconds can speak. The ceiling is the
   // server's own (spoken_check.script), so the warning agrees with the clamp
@@ -1557,6 +1571,13 @@ export default function CreateVideo() {
   const [backdropDemoLabel, setBackdropDemoLabel] = useState("");
   const backdropModeValue = editValue("backdrop_mode", "place");
   const backdropDemoAssetId = String(editValue("backdrop_demo_asset_id", "") || "").trim();
+  // The demo pick's own write path, named once so the picker below
+  // and the Voice way's walk store a spoken pick exactly as a tap.
+  const applyBackdropDemoPick = (asset) => {
+    if (!asset?.id) return;
+    setBackdropDemoLabel(asset.label || asset.name || "Screen recording");
+    dispatchDraft({ type: "edit-field", field: "backdrop_demo_asset_id", value: asset.id, omitDefault: true, fallback: "" });
+  };
   useEffect(() => {
     if (backdropModeValue !== "demo" || !backdropDemoAssetId || !profileId) {
       return undefined;
@@ -2000,6 +2021,344 @@ export default function CreateVideo() {
       100
   );
 
+  /* The Voice way (Dec 4 2026, Kasra's order): one switch walks this
+     whole flow by voice — the app asks each question out loud with
+     the same choices the screen shows, the founder answers out
+     loud, and the pick lands through the standing handlers below,
+     so the draft, the autosave and the green check behave exactly
+     as they do for a tap. The bar (components/VoiceWayBar.jsx) owns
+     the conversation; this page owns the questions: descriptors
+     built from live state, in the order the page presents them,
+     each carrying the section it lives in for the missed-twice
+     light. A question whose section does not apply in the current
+     state is never asked — the Location pick while the demo
+     backdrop stands, whose place in the flow the demo pick takes. */
+  const [voiceWayOn, setVoiceWayOn] = useState(false);
+  const voiceStepKey = STEPS[step].key;
+
+  // The photo and demo lists the walk names as choices. Both are
+  // the reads their sections already make — the library's faces for
+  // the photo, the picker's screen recordings for the demo — read
+  // here only while the way is on and the question stands.
+  const [voicePhotos, setVoicePhotos] = useState(null);
+  useEffect(() => {
+    if (!voiceWayOn || voiceStepKey !== "angle" || !profileId || !templateId || missingIdentity.length === 0) {
+      setVoicePhotos(null);
+      return undefined;
+    }
+    let cancelled = false;
+    api
+      .getAssets(profileId)
+      .then((data) => {
+        if (!cancelled) {
+          setVoicePhotos((data.assets || []).filter((a) => a && a.kind === "character_reference"));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setVoicePhotos([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [voiceWayOn, voiceStepKey, profileId, templateId, missingIdentity.length]);
+
+  const [voiceDemoAssets, setVoiceDemoAssets] = useState(null);
+  useEffect(() => {
+    if (!voiceWayOn || backdropModeValue !== "demo" || !profileId) {
+      setVoiceDemoAssets(null);
+      return undefined;
+    }
+    let cancelled = false;
+    api
+      .getAssets(profileId)
+      .then((data) => {
+        if (!cancelled) {
+          setVoiceDemoAssets(
+            (data.assets || []).filter((a) => a && a.status === "active" && a.kind === "screen_recording")
+          );
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setVoiceDemoAssets([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [voiceWayOn, backdropModeValue, profileId]);
+
+  // The photo pick through the library's own attach path: the same
+  // endpoint the section's Attach calls, its answer adopted the
+  // same way the section's host adopts it, then the standing
+  // re-read as the backstop — the section shows the result exactly
+  // as it does for a tap.
+  const applyVoicePhotoPick = async (asset) => {
+    if (!asset?.id) return;
+    const ready = project?.id ? project : await ensureProject();
+    if (!ready?.id) return;
+    try {
+      const result = await api.attachAsset(ready.id, { asset_id: asset.id });
+      if (Array.isArray(result?.assets)) {
+        dispatchDraft({ type: "project-received", project: { ...ready, assets: result.assets } });
+      }
+      api.getStudioProject(ready.id).then(receiveProject).catch(() => {});
+    } catch {
+      // The photo section names its own attach errors; the walk
+      // leaves the question standing for the founder's tap.
+    }
+  };
+
+  // The goal cards the picker shows, in its own order (the live
+  // three when they exist, else the angle's suggestions, else the
+  // facet ranking — the featured computation AngleGoalPicker and
+  // handleGoalPick both read), so the walk names exactly the cards
+  // on screen.
+  const voiceGoalOptions = (() => {
+    const knownGoals = objectiveOptions;
+    const liveOrdered =
+      Array.isArray(liveGoals) && liveGoals.length > 0
+        ? liveGoals.map((g) => g?.name).filter((goal) => goal && knownGoals.includes(goal))
+        : [];
+    const rankedGoals =
+      liveOrdered.length > 0
+        ? liveOrdered
+        : Array.isArray(angle?.goal_suggestions) && angle.goal_suggestions.length > 0
+          ? angle.goal_suggestions.filter((goal) => knownGoals.includes(goal))
+          : (recommendedObjectives || []).filter((goal) => knownGoals.includes(goal));
+    return [...new Set([...rankedGoals, ...knownGoals])].slice(0, 3);
+  })();
+
+  const voiceDemoMode = backdropModeValue === "demo";
+  let voiceQuestions = [];
+  if (voiceStepKey === "profile") {
+    const { approved } = partitionProfiles(profiles);
+    voiceQuestions = [
+      {
+        id: "profile",
+        question: "Which app is this video for?",
+        options: approved.map((p) => ({ value: p.id, label: profileLabel(p) })),
+        currentValue: profileId || "",
+        satisfied: Boolean(profileId),
+        pending: loading || profiles.length === 0,
+        sectionTarget: '[data-testid="app-profile-picker"]',
+      },
+    ];
+  } else if (voiceStepKey === "angle") {
+    voiceQuestions = [
+      {
+        id: "angle",
+        question: "Which angle should lead?",
+        options: angles.map((a) => ({ value: a.id, label: a.label || "" })),
+        currentValue: angleId || "",
+        satisfied: Boolean(angleId),
+        pending: generatingAngles,
+        sectionTarget: "#substep-angle",
+      },
+      {
+        id: "goal",
+        question: "Which goal should lead?",
+        options: voiceGoalOptions.map((goal) => ({ value: goal, label: humanize(goal) })),
+        currentValue: objective || "",
+        satisfied: Boolean(objective),
+        pending: !angle || !facets,
+        sectionTarget: "#substep-goal",
+      },
+      {
+        id: "template",
+        question: "Which template should carry it?",
+        options: visibleRecommendations
+          .slice(0, 3)
+          .map((r) => ({ value: r.template.id, label: r.template.name || "" })),
+        currentValue: templateId || "",
+        satisfied: templateChosenByHand.current,
+        pending: !objective || tailoring || !recommendationsVisible,
+        sectionTarget: "#substep-template",
+      },
+      {
+        id: "photo",
+        question: "Which photo should present?",
+        options: (voicePhotos || []).map((a) => ({
+          value: a.id,
+          label: a.label || a.name || "Presenter photo",
+          asset: a,
+        })),
+        currentValue:
+          (project?.assets || []).find((a) => a?.kind === "character_reference")?.asset_id || "",
+        satisfied: Boolean(templateId) && missingIdentity.length === 0,
+        pending: !templateId || (missingIdentity.length > 0 && voicePhotos === null),
+        sectionTarget: "#template-photo",
+      },
+      {
+        id: "camera",
+        question: "Which camera setup?",
+        options: [
+          { value: "handheld", label: "Handheld selfie" },
+          { value: "fixed", label: "Fixed camera" },
+        ],
+        currentValue: editValue("camera_setup", "handheld"),
+        satisfied: Boolean(editPick("camera_setup", "handheld")),
+        sectionTarget: '[data-testid="camera-setup"]',
+      },
+      {
+        id: "voice",
+        question: "Which voice should the character use?",
+        options: [
+          { value: "talking", label: "Character talks" },
+          { value: "silent", label: "Character stays silent" },
+        ],
+        currentValue: editValue("voice_mode", "talking"),
+        satisfied: Boolean(editPick("voice_mode", "talking")),
+        sectionTarget: '[data-testid="voice-mode-slider"]',
+      },
+      {
+        id: "backdrop",
+        question: "What stands behind the character?",
+        options: [
+          { value: "place", label: "Real place behind the character" },
+          { value: "demo", label: "App demo behind the character" },
+        ],
+        currentValue: backdropModeValue,
+        satisfied: Boolean(editPick("backdrop_mode", "place")),
+        sectionTarget: '[data-testid="backdrop-mode"]',
+      },
+      {
+        id: "demo",
+        applicable: voiceDemoMode,
+        question: "Which demo clip should play behind the character?",
+        options: (voiceDemoAssets || []).map((a) => ({
+          value: a.id,
+          label: a.label || a.name || "Screen recording",
+          asset: a,
+        })),
+        currentValue: backdropDemoAssetId || "",
+        satisfied: Boolean(backdropDemoAssetId),
+        pending: voiceDemoAssets === null,
+        sectionTarget: '[data-testid="backdrop-demo-pick"]',
+      },
+      {
+        id: "location",
+        applicable: !voiceDemoMode,
+        question: "Which location fits?",
+        options: (directionOptions?.location || []).map((label) => ({ value: label, label })),
+        currentValue: dirSel.location || "",
+        satisfied: Boolean(dirSel.location),
+        pending: !directionOptions,
+        sectionTarget: '[data-testid="review-location-direction"]',
+      },
+      {
+        id: "wardrobe",
+        question: "Which wardrobe fits?",
+        options: (directionOptions?.wardrobe || []).map((label) => ({ value: label, label })),
+        currentValue: dirSel.wardrobe || "",
+        satisfied: Boolean(dirSel.wardrobe),
+        pending: !directionOptions,
+        sectionTarget: '[data-testid="review-wardrobe"]',
+      },
+    ];
+  } else if (voiceStepKey === "review") {
+    voiceQuestions = [
+      {
+        id: "review",
+        final: true,
+        question: "Make it, or change it?",
+        reading: [project?.hook_line, project?.script].filter((line) => String(line || "").trim()),
+        options: [
+          { value: "make", label: "Make it" },
+          { value: "change", label: "Change it" },
+        ],
+        currentValue: "",
+        satisfied: Boolean(finishedGeneration) || Boolean(renderBarAction?.flight),
+        pending: !project?.script_version,
+        sectionTarget: "#review-submit",
+      },
+    ];
+  }
+
+  // Every answer lands through the pick's own handler — the same
+  // functions the controls call, with the same arguments a tap
+  // passes. The walk adds no write path of its own.
+  const handleVoiceApply = (question, option) => {
+    if (question.id === "profile") selectProfile(option.value);
+    else if (question.id === "angle") handleAnglePick(option.value);
+    else if (question.id === "goal") handleGoalPick(option.value);
+    else if (question.id === "template") handleTemplatePick(option.value);
+    else if (question.id === "photo") applyVoicePhotoPick(option.asset);
+    else if (question.id === "camera") applyCameraSetup(option.value);
+    else if (question.id === "voice") applyVoiceMode(option.value);
+    else if (question.id === "backdrop") applyBackdropMode(option.value);
+    else if (question.id === "demo") applyBackdropDemoPick(option.asset);
+    else if (question.id === "location") pickScenePart("location")(option.value);
+    else if (question.id === "wardrobe") pickScenePart("wardrobe")(option.value);
+    else if (question.id === "review") {
+      if (option.value === "make") handleVoiceMakeIt();
+      else setVoiceWayOn(false);
+    }
+  };
+
+  // "Make it" is the render panel's own Generate — the same button
+  // the founder clicks, found where the panel stands and clicked
+  // once the render half is in view. The walk fires nothing of its
+  // own: the panel's gates decide, exactly as they do for a tap.
+  const handleVoiceMakeIt = () => {
+    setReviewTab("render");
+    requestAnimationFrame(() => {
+      document.querySelector('[data-testid="render-generate-button"]')?.click();
+    });
+  };
+
+  // A step's questions all answered: the walk hands back to the
+  // wizard, which moves the way its own states allow.
+  const handleVoiceExhausted = () => {
+    if (voiceStepKey === "profile") {
+      setStep(STEPS.findIndex((s) => s.key === "angle"));
+    } else if (voiceStepKey === "angle") {
+      setStep(STEPS.findIndex((s) => s.key === "review"));
+    }
+  };
+
+  // The two generations the walk waits on, fired by voice: the
+  // tailored templates when the template question stands empty
+  // (the sticky bar's own action, run once per standing), and the
+  // plan when Review stands without one (the bar's Generate your
+  // plan, under its own gates). Each fires through the standing
+  // handler, once, and the bar's waiting face carries the wait.
+  const voiceTailorTriggerRef = useRef(false);
+  useEffect(() => {
+    if (!voiceWayOn || voiceStepKey !== "angle") return;
+    if (recommendationsVisible) {
+      voiceTailorTriggerRef.current = false;
+      return;
+    }
+    if (angle && objective && profileId && !tailoring && !voiceTailorTriggerRef.current) {
+      voiceTailorTriggerRef.current = true;
+      runTailoring(false);
+    }
+    // The trigger reads the standing flight state; its deps are
+    // the conditions that arm it, named once each.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voiceWayOn, voiceStepKey, angle?.id, objective, profileId, tailoring, recommendationsVisible]);
+
+  const voicePlanTriggerRef = useRef(false);
+  useEffect(() => {
+    if (!voiceWayOn || voiceStepKey !== "review") return;
+    if (project?.script_version) {
+      voicePlanTriggerRef.current = false;
+      return;
+    }
+    if (
+      canGenerate &&
+      effectiveObjective &&
+      angle &&
+      !busy &&
+      !planFailed &&
+      !voicePlanTriggerRef.current
+    ) {
+      voicePlanTriggerRef.current = true;
+      handleGeneratePlan();
+    }
+    // Same arming pattern as the tailoring trigger above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voiceWayOn, voiceStepKey, project?.script_version, canGenerate, effectiveObjective, angle?.id, busy, planFailed]);
+
   function renderStep() {
     if (step === 0) {
       // The gate and the explanation come from one place, so the picker can
@@ -2299,16 +2658,8 @@ export default function CreateVideo() {
                   own, icon at the left.
                   ADR 0363: the title's Optional chip is gone too —
                   the section explains itself, and the chip only
-                  repeated what the empty picks already say.
-                  While the demo stands behind the character the
-                  row carries four groups, not five (Dec 4 2026,
-                  Kasra's order): the Location group leaves the
-                  row whole (its pick is unused in that mode —
-                  see the group's own note below), and the row
-                  re-spells itself with the quad's four equal
-                  columns on the same mechanism, so no empty
-                  cell stands where Location stood. */}
-              <div className={backdropModeValue === "demo" ? "section-trio section-quad" : "section-trio section-quint"}>
+                  repeated what the empty picks already say. */}
+              <div className="section-trio section-quint">
               <div className="space-y-2">
                 <GroupLabel icon={Camera}>Camera setup</GroupLabel>
                 {/* The unified slider (Kasra's order, Nov 27 2026):
@@ -2336,9 +2687,7 @@ export default function CreateVideo() {
                     ]}
                     current={editPick("camera_setup", "handheld")}
                     restValue={editValue("camera_setup", "handheld")}
-                    onChange={(value) => {
-                      dispatchDraft({ type: "edit-field", field: "camera_setup", value, omitDefault: true, fallback: "handheld" });
-                    }}
+                    onChange={applyCameraSetup}
                     disabled={busy}
                     testId="camera-setup"
                     ariaLabel="Camera setup"
@@ -2362,9 +2711,7 @@ export default function CreateVideo() {
                   value={editValue("voice_mode", "talking")}
                   pickedValue={editPick("voice_mode", "talking")}
                   asSlider
-                  onChange={(value) => {
-                    dispatchDraft({ type: "edit-field", field: "voice_mode", value, omitDefault: true, fallback: "talking" });
-                  }}
+                  onChange={applyVoiceMode}
                   disabled={busy}
                 />
               </div>
@@ -2405,9 +2752,7 @@ export default function CreateVideo() {
                     <Switch
                       data-testid="backdrop-mode-toggle"
                       checked={editValue("backdrop_mode", "place") === "demo"}
-                      onCheckedChange={(next) => {
-                        dispatchDraft({ type: "edit-field", field: "backdrop_mode", value: next ? "demo" : "place", omitDefault: true, fallback: "place" });
-                      }}
+                      onCheckedChange={(next) => applyBackdropMode(next ? "demo" : "place")}
                       disabled={busy}
                       aria-label={editValue("backdrop_mode", "place") === "demo" ? "App demo behind the character" : "Real place behind the character"}
                     />
@@ -2427,19 +2772,7 @@ export default function CreateVideo() {
                   belong to — the saved-place warnings under
                   Location, the plan default under Wardrobe — and
                   a refresh error still names itself below the
-                  row.
-                  The Location group stands only while the place
-                  stands (Dec 4 2026, Kasra's order): with the
-                  demo behind the character, the render is made
-                  against the flat magenta screen and the place
-                  never enters it, so a live pick would promise
-                  a choice the render ignores. The group is not
-                  rendered at all in that mode — hidden, not
-                  greyed — and hiding is render-only: the stored
-                  place is never cleared or rewritten here, and
-                  flipping the toggle off brings the group back
-                  with its pick intact. */}
-              {backdropModeValue !== "demo" && (
+                  row. */}
               <div className="space-y-2">
                 <DirectionSelect
                   id="review-location-direction"
@@ -2468,7 +2801,6 @@ export default function CreateVideo() {
                   </p>
                 )}
               </div>
-              )}
               <div className="space-y-2">
                 <DirectionSelect
                   id="review-wardrobe"
@@ -2521,10 +2853,7 @@ export default function CreateVideo() {
                     open={backdropPickerOpen}
                     profileId={profileId}
                     selectedAssetId={backdropDemoAssetId}
-                    onPick={(asset) => {
-                      setBackdropDemoLabel(asset.label || asset.name || "Screen recording");
-                      dispatchDraft({ type: "edit-field", field: "backdrop_demo_asset_id", value: asset.id, omitDefault: true, fallback: "" });
-                    }}
+                    onPick={applyBackdropDemoPick}
                     onClose={() => setBackdropPickerOpen(false)}
                   />
                 </div>
@@ -3663,6 +3992,32 @@ export default function CreateVideo() {
           </AlertDescription>
         </Alert>
       )}
+
+      {/* The Voice way's switch, over the steps it walks: its name
+          is the whole information, like every switch in the app —
+          no line stands under it. The speaking bar stands under
+          the switch while the way is on, at the top of the step in
+          view, and leaves with the switch. */}
+      <div className="space-y-3">
+        <div className="flex items-center gap-2" data-testid="voice-way-row">
+          <Switch
+            data-testid="voice-way-toggle"
+            checked={voiceWayOn}
+            onCheckedChange={(next) => setVoiceWayOn(Boolean(next))}
+            aria-label="Voice way"
+          />
+          <span className="text-sm">Voice way</span>
+        </div>
+        {voiceWayOn && voiceStepKey !== "finish" && (
+          <VoiceWayBar
+            key={voiceStepKey}
+            questions={voiceQuestions}
+            onApply={handleVoiceApply}
+            onExhausted={handleVoiceExhausted}
+            onStop={() => setVoiceWayOn(false)}
+          />
+        )}
+      </div>
 
       {/* The canvas, in its two shapes. Below lg every step stands on the
           page as a section, the one in view expanded and the rest collapsed
