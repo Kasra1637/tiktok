@@ -1758,6 +1758,193 @@ async function main() {
     }
   });
 
+  await check("the Location pick hides while the demo stands behind the character", async (ctx) => {
+    // Kasra's order (Dec 4 2026): with the Backdrop toggle on, the
+    // render is made against the flat magenta screen and the demo
+    // is composited behind the character — the project's place
+    // never enters the render (the prompt assembly swaps the
+    // magenta statement in instead of the WHERE section). A live
+    // Location pick standing in the row would promise a choice
+    // the render ignores, so the group leaves the row whole
+    // while the demo stands: hidden, not greyed, and the row
+    // re-spells itself on the same mechanism, so no empty cell
+    // stands where Location stood. Hiding is render-only — the
+    // stored place is never cleared or rewritten, and flipping
+    // the toggle off brings the group back with its pick intact.
+    // The Moment pick joined the row the same night (Kasra's
+    // order): it steers the spoken line, not the backdrop, so it
+    // stands in BOTH modes — the row is six groups while the
+    // place stands (the sext) and five while the demo stands
+    // (the quint), Moment in its seat either way.
+    global.__SMOKE_PARAMS = "?project=p1";
+    let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld", location: "Location one" };
+    try {
+      await withApi({
+        getStudioProject: async () => saved,
+        getAppProfile: async () => ({ ...PROFILE, usage_moments: ["Lying awake at night", "Right after a hard conversation"] }),
+        getDirectionOptions: async () => ({
+          group: "default",
+          location: ["Location one", "Location two", "Location three"],
+          wardrobe: ["Wardrobe one", "Wardrobe two", "Wardrobe three"],
+        }),
+        updateStudioProject: async (_id, patch) => {
+          saved = { ...saved, ...patch, strategy_is_current: false };
+          return saved;
+        },
+        markProjectReady: async () => saved,
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await openStep(ctx, "Audience & template");
+        const section = ctx.container.querySelector('[data-testid="visual-audio-direction"]');
+        if (!section) throw new Error("the direction section is gone");
+        // The place stands: the Location group is on the
+        // six-group row, showing the saved pick.
+        let row = section.querySelector(".section-trio.section-sext");
+        if (!row) throw new Error("the direction row lost its six-group spelling while the place stands");
+        if ([...row.children].length !== 6) throw new Error("the direction row does not hold six groups while the place stands");
+        let locationGroup = ctx.container.querySelector('[data-testid="review-location-direction"]');
+        if (!locationGroup) throw new Error("the Location group is missing while the place stands");
+        if (locationGroup.dataset.value !== "Location one") {
+          throw new Error(`the Location group does not show the saved pick, got ${locationGroup.dataset.value}`);
+        }
+        // Change the pick, so the round trip below proves THIS
+        // value survives the hide, not the fixture's.
+        await pickPairButton(ctx, "review-location-direction", "Location two");
+        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+        if (saved.location !== "Location two") throw new Error("the Location pick did not save before the hide");
+        // Flip the demo on: the Location group leaves the row
+        // whole, the row re-spells to five groups and Wardrobe
+        // closes it — no empty cell where Location stood. The
+        // Moment group stands through it: it steers the spoken
+        // line, not the backdrop.
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-mode-toggle"]'));
+        if (ctx.container.querySelector('[data-testid="review-location-direction"]')) {
+          throw new Error("the Location group still stands while the demo is behind the character");
+        }
+        row = section.querySelector(".section-trio.section-quint");
+        if (!row) throw new Error("the direction row does not re-spell to five groups while the demo stands");
+        const cells = [...row.children];
+        if (cells.length !== 5) throw new Error(`the direction row holds ${cells.length} groups while the demo stands, not five`);
+        if (!cells[3].querySelector('[data-testid="create-moment"]')) {
+          throw new Error("the Moment group does not stand while the demo is behind the character");
+        }
+        if (!cells[4].querySelector('[data-testid="review-wardrobe"]')) {
+          throw new Error("the row's last group is not Wardrobe while the demo stands");
+        }
+        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+        if (saved.backdrop_mode !== "demo") throw new Error("flipping the toggle on did not save backdrop_mode=demo");
+        if (saved.location !== "Location two") {
+          throw new Error(`hiding the Location group rewrote the stored place: ${JSON.stringify(saved.location)}`);
+        }
+        // Flip back off: the group returns with its pick intact,
+        // and the stored place still never moved.
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-mode-toggle"]'));
+        locationGroup = ctx.container.querySelector('[data-testid="review-location-direction"]');
+        if (!locationGroup) throw new Error("the Location group did not return when the place came back");
+        if (locationGroup.dataset.value !== "Location two") {
+          throw new Error(`the Location group returned showing ${locationGroup.dataset.value}, not its pick`);
+        }
+        if (!section.querySelector(".section-trio.section-sext")) {
+          throw new Error("the direction row did not return to its six-group spelling");
+        }
+        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+        if (saved.location !== "Location two") {
+          throw new Error("restoring the Location group rewrote the stored place");
+        }
+      });
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
+  await check("the Moment and Shape picks stand on Create and save through the project update", async (ctx) => {
+    // Kasra's order (Dec 4 2026): two of HookSnap's four steering
+    // picks join Create — Moment in the Direction step's row, in
+    // HookSnap's own slider face with the profile's recorded
+    // moments as its stops (full situation lines, four standing),
+    // and Shape in the Review step's plan area, standing before
+    // the first generation and every regeneration, with
+    // HookSnap's exact closed set. Result and Opening stay off
+    // Create on purpose: the plan's goal does Result's job and
+    // the template carries the opening. Both picks write through
+    // the existing project update like every other pick — and
+    // the Shape pick writes even when it lands on Question, the
+    // value the read path heals an unset row to: the pick is
+    // deliberate, so it stores, or plan generation (which reads
+    // the raw stored value) would never see it.
+    const MOMENTS = ["Lying awake at night", "Right after a hard conversation", "On the train home after a long shift", "Waking up with a tight chest"];
+    global.__SMOKE_PARAMS = "?project=p1";
+    let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld" };
+    try {
+      await withApi({
+        getStudioProject: async () => saved,
+        getAppProfile: async () => ({ ...PROFILE, usage_moments: MOMENTS }),
+        getDirectionOptions: async () => ({
+          group: "default",
+          location: ["Location one", "Location two", "Location three"],
+          wardrobe: ["Wardrobe one", "Wardrobe two", "Wardrobe three"],
+        }),
+        updateStudioProject: async (_id, patch) => {
+          saved = { ...saved, ...patch };
+          return saved;
+        },
+        markProjectReady: async () => saved,
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await openStep(ctx, "Audience & template");
+        // Moment: the slider stands in the direction row with the
+        // profile's moments as stops, whole lines.
+        const momentGroup = ctx.container.querySelector('[data-testid="create-moment"]');
+        if (!momentGroup) throw new Error("the Moment group is missing from Create's direction row");
+        if (!momentGroup.querySelector(".pick-slider")) {
+          throw new Error("the Moment group carries no slider");
+        }
+        const momentStops = [...momentGroup.querySelectorAll("button[data-value]")].map((b) => b.dataset.value);
+        if (JSON.stringify(momentStops) !== JSON.stringify(MOMENTS)) {
+          throw new Error(`the Moment slider's stops are ${JSON.stringify(momentStops)}, not the profile's recorded moments`);
+        }
+        if (momentGroup.dataset.value !== "") {
+          throw new Error("the Moment group shows a pick on a project that stored none");
+        }
+        // Picking a stop writes hook_moment through the update.
+        await pickPairButton(ctx, "create-moment", "Right after a hard conversation");
+        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+        if (saved.hook_moment !== "Right after a hard conversation") {
+          throw new Error(`picking a moment did not save hook_moment, got ${JSON.stringify(saved.hook_moment)}`);
+        }
+        // Shape: the slider stands in the Review plan area, ahead
+        // of the Regenerate plan link, with the closed set.
+        await openStep(ctx, "Review & submit");
+        const shapeGroup = ctx.container.querySelector('[data-testid="plan-shape-slider"]');
+        if (!shapeGroup) throw new Error("the Shape slider is missing from the Review plan area");
+        const shapeStops = [...shapeGroup.querySelectorAll("button[data-value]")].map((b) => b.dataset.value);
+        if (shapeStops.join(",") !== "question,statement,command") {
+          throw new Error(`the Shape slider's stops are ${shapeStops.join(",") || "none"}, not HookSnap's closed set in order`);
+        }
+        const regen = ctx.container.querySelector('[data-testid="plan-regenerate-button"]');
+        if (!regen) throw new Error("the Regenerate plan link is gone from the plan area");
+        if (!(shapeGroup.compareDocumentPosition(regen) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+          throw new Error("the Shape slider does not stand before the Regenerate plan link");
+        }
+        // Picking Statement writes hook_shape; picking Question
+        // after it writes too — the deliberate pick stores even
+        // on the healed default's own value.
+        await pickPairButton(ctx, "plan-shape-slider", "statement");
+        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+        if (saved.hook_shape !== "statement") {
+          throw new Error(`picking Statement did not save hook_shape, got ${JSON.stringify(saved.hook_shape)}`);
+        }
+        await pickPairButton(ctx, "plan-shape-slider", "question");
+        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+        if (saved.hook_shape !== "question") {
+          throw new Error(`picking Question did not save hook_shape, got ${JSON.stringify(saved.hook_shape)}`);
+        }
+      });
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
   await check("the demo picker tiles seek to a frame so the clip shows", async (ctx) => {
     // Kasra's live report (Dec 4 2026): the demo picker's tiles
     // stood as empty dark rectangles — the names showed, no frame
@@ -1873,8 +2060,9 @@ async function main() {
     // and the direction picks feed the tailored template, so they
     // must be decided before it is generated — Create's Visual &
     // audio direction section reads in that decision order: the
-    // video goal stands at the section's top, and the five
-    // direction groups stand under it on their one row. The
+    // video goal stands at the section's top, and the direction
+    // groups stand under it on their one row (six since the
+    // Moment pick joined, Dec 4 2026). The
     // Generate tailored templates button stood last inside the
     // section until Kasra ordered it out (Dec 2 2026): the
     // wizard's sticky bar is the only way forward on this step
@@ -1893,8 +2081,8 @@ async function main() {
       if (!section.querySelector("#video-goal-label")) {
         throw new Error("the goal group lost its Video goal heading inside the section");
       }
-      const row = section.querySelector(".section-trio.section-quint");
-      if (!row) throw new Error("the direction section lost its five-group row");
+      const row = section.querySelector(".section-trio.section-sext");
+      if (!row) throw new Error("the direction section lost its six-group row");
       if (!(goal.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)) {
         throw new Error("the goal does not lead the direction section — the direction row stands above it");
       }
@@ -1911,23 +2099,29 @@ async function main() {
     }
   });
 
-  await check("the five direction groups stand on one row inside the direction section", async (ctx) => {
+  await check("the six direction groups stand on one row inside the direction section", async (ctx) => {
     // The direction row (Dec 2 2026, Kasra's order): inside
     // Create's Visual & audio direction section — the section
     // itself untouched, no new section or container card — the
-    // five direction groups stand on one line as the reusable
-    // .section-trio.section-quint: Camera setup, Voice, Backdrop,
-    // Location and Wardrobe in that order, five equal columns
-    // divided by hairlines on wide widths and stacked on narrow
-    // ones. The groups stood as two .section-pairs before (ADRs
-    // 0360/0362); their picks, their wiring and their order are
-    // exactly as the pairs held them, and this check supersedes
-    // the pair-composition pin those ADRs carried here.
+    // direction groups stand on one line as the reusable
+    // .section-trio spellings: five equal columns on the quint
+    // until the Moment pick joined the row (Dec 4 2026, Kasra's
+    // order — it stands on HookSnap's direction row already, and
+    // Create's row is its home here too), so the place mode now
+    // stands six on the sext: Camera setup, Voice, Backdrop,
+    // Location, Moment and Wardrobe in that order, six equal
+    // columns divided by hairlines on wide widths and stacked
+    // on narrow ones. The groups stood as two .section-pairs
+    // before (ADRs 0360/0362); their picks, their wiring and
+    // their order are exactly as the pairs held them, and this
+    // check supersedes the pair-composition pin those ADRs
+    // carried here.
     global.__SMOKE_PARAMS = "?project=p1";
     let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld" };
     try {
       await withApi({
         getStudioProject: async () => saved,
+        getAppProfile: async () => ({ ...PROFILE, usage_moments: ["Lying awake at night", "Right after a hard conversation"] }),
         updateStudioProject: async (_id, patch) => {
           saved = { ...saved, ...patch };
           return saved;
@@ -1937,15 +2131,16 @@ async function main() {
         await clickEl(ctx, stepPill(ctx, "Audience & template"));
         const section = ctx.container.querySelector('[data-testid="visual-audio-direction"]');
         if (!section) throw new Error("the direction section is gone");
-        const row = section.querySelector(".section-trio.section-quint");
-        if (!row) throw new Error("the direction section does not stand its five groups on one row");
+        const row = section.querySelector(".section-trio.section-sext");
+        if (!row) throw new Error("the direction section does not stand its six groups on one row");
         const cells = [...row.children];
-        if (cells.length !== 5) throw new Error(`the direction row holds ${cells.length} groups, not five`);
+        if (cells.length !== 6) throw new Error(`the direction row holds ${cells.length} groups, not six`);
         const seats = [
           ["camera-setup", "Camera setup"],
           ["voice-mode-slider", "Voice"],
           ["backdrop-mode", "Backdrop"],
           ["review-location-direction", "Location"],
+          ["create-moment", "Moment"],
           ["review-wardrobe", "Wardrobe"],
         ];
         seats.forEach(([testId, name], i) => {
@@ -1954,11 +2149,11 @@ async function main() {
           }
         });
         const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
-        const quintAt = css.indexOf(".section-trio.section-quint");
-        if (quintAt < 0) throw new Error("index.css carries no .section-quint layout (Dec 2 2026)");
-        const quintCss = css.slice(quintAt, quintAt + 1200);
-        if (!quintCss.includes("grid-template-columns: repeat(5, minmax(0, 1fr))")) {
-          throw new Error("the quint never stands five columns on a wide width (Dec 2 2026)");
+        const sextAt = css.indexOf(".section-trio.section-sext");
+        if (sextAt < 0) throw new Error("index.css carries no .section-sext layout (Dec 4 2026)");
+        const sextCss = css.slice(sextAt, sextAt + 1200);
+        if (!sextCss.includes("grid-template-columns: repeat(6, minmax(0, 1fr))")) {
+          throw new Error("the sext never stands six columns on a wide width (Dec 4 2026)");
         }
         if (!css.includes("border-left: 1px solid var(--hairline)")) {
           throw new Error("the direction row's groups are not divided by the hairline");
@@ -2310,10 +2505,11 @@ async function main() {
     // headings, buttons and separators. ADR 0363: the title's
     // Optional chip is removed too — Kasra's word was "What's the
     // point of having that button there?" — so the word stands
-    // nowhere in the section. The five groups stood as two
+    // nowhere in the section. The groups stood as two
     // .section-pairs when this check was written; since Dec 2 2026
-    // they stand on the one .section-quint row (Camera setup,
-    // Voice, Backdrop, Location, Wardrobe), and the Backdrop group
+    // they stand on the one row (the quint then; the sext since
+    // the Moment pick joined, Dec 4 2026 — Camera setup, Voice,
+    // Backdrop, Location, Moment, Wardrobe), and every group
     // wears the same face. The shared controls' hideNote prop
     // stays Create-only: HookSnap passes it never, so its voice
     // note keeps its face (the HookSnap checks pin the note there;
@@ -2328,14 +2524,15 @@ async function main() {
     // nested groups (Voice inside VoiceModeControl, Location and
     // Wardrobe inside DirectionSelect) collapsed to the one gap.
     // One scoped rule zeroes the eyebrow's own margin inside the
-    // quint, so the space-y-2 rhythm is the single gap owner for
-    // all five groups — pinned here as stylesheet arithmetic,
-    // because jsdom lays nothing out.
+    // row spellings, so the space-y-2 rhythm is the single gap
+    // owner for all six groups — pinned here as stylesheet
+    // arithmetic, because jsdom lays nothing out.
     global.__SMOKE_PARAMS = "?project=p1";
     let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld", voice_mode: "silent" };
     try {
       await withApi({
         getStudioProject: async () => saved,
+        getAppProfile: async () => ({ ...PROFILE, usage_moments: ["Lying awake at night", "Right after a hard conversation"] }),
         getDirectionOptions: async () => ({
           group: "default",
           location: ["Location one", "Location two", "Location three"],
@@ -2350,22 +2547,25 @@ async function main() {
         await clickEl(ctx, stepPill(ctx, "Audience & template"));
         const section = ctx.container.querySelector('[data-testid="visual-audio-direction"]');
         if (!section) throw new Error("the direction section is gone");
-        // The five groups stand on the one row, in order.
-        const row = section.querySelector(".section-trio.section-quint");
-        if (!row) throw new Error("the direction section does not stand its five-group row (Dec 2 2026)");
+        // The six groups stand on the one row, in order.
+        const row = section.querySelector(".section-trio.section-sext");
+        if (!row) throw new Error("the direction section does not stand its six-group row (Dec 4 2026)");
         const cells = [...row.children];
-        if (cells.length !== 5) throw new Error(`the direction row holds ${cells.length} groups, not five`);
+        if (cells.length !== 6) throw new Error(`the direction row holds ${cells.length} groups, not six`);
         if (!cells[3].querySelector('[data-testid="review-location-direction"]')) {
           throw new Error("the row's fourth group is not Location");
         }
-        if (!cells[4].querySelector('[data-testid="review-wardrobe"]')) {
-          throw new Error("the row's fifth group is not Wardrobe");
+        if (!cells[4].querySelector('[data-testid="create-moment"]')) {
+          throw new Error("the row's fifth group is not Moment");
         }
-        // One heading face for all five groups: the shared eyebrow,
+        if (!cells[5].querySelector('[data-testid="review-wardrobe"]')) {
+          throw new Error("the row's sixth group is not Wardrobe");
+        }
+        // One heading face for all six groups: the shared eyebrow,
         // an icon at its left — and the umbrella heading is gone.
         const headings = [...section.querySelectorAll(".eyebrow")];
         const byText = new Map(headings.map((el) => [el.textContent.trim(), el]));
-        for (const name of ["Camera setup", "Voice", "Backdrop", "Location", "Wardrobe"]) {
+        for (const name of ["Camera setup", "Voice", "Backdrop", "Location", "Moment", "Wardrobe"]) {
           const heading = byText.get(name);
           if (!heading) throw new Error(`the ${name} group does not wear the shared eyebrow heading`);
           if (!heading.querySelector("svg")) throw new Error(`the ${name} heading carries no icon`);
@@ -2373,12 +2573,12 @@ async function main() {
         if (byText.has("Location & wardrobe")) {
           throw new Error("the umbrella Location & wardrobe heading still stands");
         }
-        // One title-to-toggle gap for all five groups: the quint's
+        // One title-to-toggle gap for all six groups: the row's
         // eyebrows carry no bottom margin of their own, so the one
         // space-y-2 rhythm owns the gap everywhere in the row.
         const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
-        if (!/\.section-quint \.eyebrow\s*\{[^}]*margin-bottom:\s*0/.test(css)) {
-          throw new Error("the quint's headings still carry their own bottom margin — the title-to-toggle gap varies by group (Dec 2 2026)");
+        if (!/\.section-sext \.eyebrow\s*\{[^}]*margin-bottom:\s*0/.test(css)) {
+          throw new Error("the sext's headings still carry their own bottom margin — the title-to-toggle gap varies by group (Dec 4 2026)");
         }
         // Every descriptive line is out of the section, in the face
         // the untouched project renders.
@@ -19347,11 +19547,15 @@ async function runHookCtaChecks() {
         }
       }
     );
-    // Create does not carry the pick: no Moment control and no
-    // hook_moment anywhere in the wizard page's source.
+    // Create carries the pick too since Dec 4 2026 (Kasra's
+    // order): the same MomentSelect stands in the wizard's
+    // direction row — pinned by the Create picks check, which
+    // also pins the one deliberate difference (Create's page
+    // shows the raw stored pick; HookSnap's heal above stands
+    // untouched).
     const createSource = fs.readFileSync(path.join(SRC, "pages", "CreateVideo.jsx"), "utf8");
-    if (createSource.includes("MomentSelect") || createSource.includes("hook_moment")) {
-      throw new Error("Create carries the Moment pick — it is HookSnap's alone");
+    if (!createSource.includes("MomentSelect") || !createSource.includes("hook_moment")) {
+      throw new Error("Create lost the Moment pick — it stands on both surfaces since Dec 4 2026");
     }
   });
 

@@ -946,6 +946,26 @@ body {
     margin-bottom: 0;
 }
 
+/* The same row in its four-group spelling (Dec 4 2026, Kasra's
+   order): while the demo stands behind the character, the
+   Location group leaves the row and the row re-spells to the
+   quad — its remaining headings keep the one gap owner, so the
+   direction section's quad carries the same zeroing. The rule
+   is scoped to Create's direction section: HookSnap's own quad
+   row is a different surface and keeps the eyebrow's shared
+   margin. */
+[data-testid="visual-audio-direction"] .section-quad .eyebrow {
+    margin-bottom: 0;
+}
+
+/* The same row in its six-group spelling (later Dec 4 2026):
+   the Moment pick joined the row, so the place mode stands on
+   the sext — its headings keep the one gap owner the same way,
+   under the same scoping as the quad's rule above. */
+[data-testid="visual-audio-direction"] .section-sext .eyebrow {
+    margin-bottom: 0;
+}
+
 /* Clickable chrome is never editable: clicking a nav label, page title,
    section heading, group label or button must not drop a blinking text
    caret or start a selection there. Real copy — hook lines, scripts,
@@ -2725,6 +2745,19 @@ h1,
        the pair mechanism byte for byte. */
     .section-trio.section-quint {
         grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    /* The sext (Dec 4 2026, Kasra's order): the Moment pick joins
+       Create's direction row — Camera setup, Voice, Backdrop,
+       Location, Moment and Wardrobe — so the trio mechanism gains
+       a six-column spelling on the same terms as the quint: six
+       equal columns, the dividers and the symmetric padding
+       below unchanged, so each divider still stands exactly
+       between its two neighbouring groups. The quint keeps its
+       own seat: it is the row's spelling while the demo stands
+       behind the character and Location hides. The trio's, the
+       quad's and the quint's own columns are untouched. */
+    .section-trio.section-sext {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
     }
     .section-trio > :first-child {
         padding-right: 2rem;

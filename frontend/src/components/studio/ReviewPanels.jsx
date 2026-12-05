@@ -305,8 +305,9 @@ export function qualifyLocationLabel(place, moment) {
  * different situation. The standing stops cap at four, and a
  * saved pick outside the four takes the fourth seat beside the
  * first three, exactly as the direction sliders rule. The pick
- * is slider-only: it exists on HookSnap alone, where every pick
- * wears the slider.
+ * is slider-only. It stood on HookSnap alone until Dec 4 2026,
+ * when Kasra ordered it onto Create's direction row too — the
+ * same component, the same face, on both surfaces.
  */
 export function MomentSelect({
   id,

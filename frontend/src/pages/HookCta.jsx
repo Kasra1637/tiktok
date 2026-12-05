@@ -511,7 +511,9 @@ export default function HookCta() {
   // which is also the moment generation resolves to, so the page
   // and the prompt always name the same situation. The pick is
   // its own: it combines freely with any location, wardrobe and
-  // hook, and Create does not carry it.
+  // hook. (Create carries the pick too since Dec 4 2026, with the
+  // opposite display rule — its page shows the raw stored pick,
+  // because plan generation reads the raw value; see CreateVideo.)
   const profileMoments = profileMomentOptions(profileDetail);
   const [momentOptionsOverride, setMomentOptionsOverride] = useState(null);
   useEffect(() => {

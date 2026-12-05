@@ -185,6 +185,36 @@ const SHAPE_OPTIONS = [
   { value: "command", label: "Command" },
 ];
 
+/**
+ * The Shape pick's group — the heading with its hint and the
+ * slider under it — shared by every surface that carries the
+ * pick (Kasra's order, Dec 4 2026: Create's Review step carries
+ * it beside HookSnap's own). One component, so the two surfaces
+ * can never drift apart in face or in the heal: a value outside
+ * the closed set reads as Question, the set's first pick, the
+ * read path's own heal. `testId` is the slider's own testid
+ * base — the stops hang under it, the hint beside it.
+ */
+export function HookShapeSelect({ shape = "question", onShapeChange, disabled = false, testId = "hook-shape" }) {
+  const shapeValue = SHAPE_OPTIONS.some((option) => option.value === shape) ? shape : "question";
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-1.5">
+        <GroupLabel icon={Shapes}>Shape</GroupLabel>
+        <PickInfoHint label="Shape" text={PICK_INFO.shape} testId={`${testId}-info`} />
+      </div>
+      <PickSlider
+        options={SHAPE_OPTIONS}
+        current={shapeValue}
+        onChange={onShapeChange}
+        disabled={disabled}
+        testId={testId}
+        ariaLabel="Hook shape"
+      />
+    </div>
+  );
+}
+
 // The third pick (Kasra's order, Nov 27 2026): how the hook opens —
 // on the verb in motion (Action, the racing form), on the concrete
 // felt sensation (Feeling), or on the presenter's reaction. It
@@ -605,20 +635,12 @@ export default function HookPicksControl({
             )}
           </div>
 
-          <div className="space-y-2">
-            <div className="flex items-center gap-1.5">
-              <GroupLabel icon={Shapes}>Shape</GroupLabel>
-              <PickInfoHint label="Shape" text={PICK_INFO.shape} testId={`${testId}-shape-info`} />
-            </div>
-            <PickSlider
-              options={SHAPE_OPTIONS}
-              current={shapeValue}
-              onChange={onShapeChange}
-              disabled={disabled}
-              testId={`${testId}-shape`}
-              ariaLabel="Hook shape"
-            />
-          </div>
+          <HookShapeSelect
+            shape={shapeValue}
+            onShapeChange={onShapeChange}
+            disabled={disabled}
+            testId={`${testId}-shape`}
+          />
 
           <div className="space-y-2">
             <div className="flex items-center gap-1.5">

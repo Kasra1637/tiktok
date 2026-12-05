@@ -2026,15 +2026,22 @@ def _cover_failure_http(exc: Exception) -> HTTPException:
 
 
 def _hook_cta_steering(row: dict) -> dict:
-    """The Hook + CTA steering picks as rewrite kwargs (ADR 0247).
+    """The steering picks as rewrite kwargs (ADR 0247).
 
     The clearer-hook surfaces hand the rewrite the picks from the row
-    the founder saved them on — a hook_cta row only. A wizard
-    project's rewrite keeps its own rules, so its kwargs stay empty
-    and the rewrite's defaults govern, exactly as before the picks
-    existed.
+    the founder saved them on. A hook_cta row hands over its Focus
+    and Shape picks. A wizard row hands over its Shape pick alone
+    (Kasra's order, Dec 4 2026: Create carries the pick now, and its
+    clearer-hook rewrite falls out of the same wiring) — the RAW
+    stored value, only inside the standing closed set, so a wizard
+    row that never stored a pick keeps empty kwargs and the rewrite's
+    defaults govern, exactly as before the picks existed. Focus
+    stays hook_cta's: Create's goal already does its job there.
     """
     if (row.get("surface") or "") != "hook_cta":
+        shape = str(row.get("hook_shape") or "").strip().lower()
+        if shape in ai_service.HOOK_SHAPE_PICKS:
+            return {"hook_shape": shape}
         return {}
     return {
         # Focus stays the raw stored pick: this helper carries no
@@ -2423,6 +2430,11 @@ async def generate_plan(
                 recent_hooks=recent_hooks,
                 recent_scripts=recent_scripts,
                 goal_rationale=goal_rationale,
+                # The founder's Moment and Shape picks, raw off the
+                # row (Dec 4 2026): unset, they steer nothing and
+                # the plan is generated exactly as before.
+                hook_moment=row.get("hook_moment") or "",
+                hook_shape=row.get("hook_shape") or "",
             ),
             user_id,
             brand_profile_id=row.get("brand_profile_id"),
@@ -3125,6 +3137,8 @@ async def suggest_strategy_refresh(
                 recent_hooks=recent_hooks,
                 recent_scripts=recent_scripts,
                 goal_rationale=goal_rationale,
+                hook_moment=row.get("hook_moment") or "",
+                hook_shape=row.get("hook_shape") or "",
             ),
             user_id,
             brand_profile_id=row.get("brand_profile_id"),

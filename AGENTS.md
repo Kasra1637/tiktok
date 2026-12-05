@@ -1804,6 +1804,48 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   flipping the toggle off returns the group with
   its pick intact. Frontend only; HookSnap has
   no Backdrop toggle and is untouched.
+- Create carries the Moment and Shape picks
+  (Dec 4 2026, Kasra's order): two of HookSnap's
+  four steering picks join the Create flow —
+  Result stays off (the plan's goal does its job)
+  and Opening stays off (the template carries
+  it). Moment stands in the direction row between
+  Location and Wardrobe (HookSnap's MomentSelect
+  whole, profile detail read and refresh wiring
+  mirrored); the row re-spells to the sext in
+  place mode and the quint while the demo stands,
+  Moment standing in both modes — it steers the
+  spoken line, not the backdrop. Shape stands in
+  the Review plan area ahead of every plan state
+  (the shared HookShapeSelect, extracted from
+  HookPicksControl so both surfaces render the
+  one group). Both write through the project
+  update; Shape's write carries no omitDefault,
+  because the read heal makes an unset hook_shape
+  read "question" and a restated edit could never
+  store a deliberate Question pick.
+- The picks steer plan generation from the RAW
+  stored values (Dec 4 2026): generate_creative_plan
+  takes hook_moment/hook_shape from the studio
+  router's row; the prompt gains the hook
+  surface's own MOMENT/SHAPE steering lines under
+  the same FOUNDER'S STEERING header (extracted
+  `_moment_steering_line`/`_shape_steering_line`
+  helpers — one dialect, HookSnap's block
+  byte-identical), the coverage judge hears the
+  founder's moment ahead of the angle's, and the
+  shape settles allows_question and is enforced
+  in `_plan_hook_line_issues` with HookSnap's
+  charges (formed questions under a question
+  pick, the Dec 4 standard). Neither pick set ⇒
+  the plan prompt is byte-identical to before.
+  Create's page shows the RAW moment pick (the
+  resting face until picked) — the opposite of
+  HookSnap's heal-to-first display, because the
+  plan reads the raw value. The clearer-hook
+  rewrite takes a wizard row's stored shape
+  through `_hook_cta_steering`; Focus stays
+  HookSnap's alone there.
 - Template fit detail stands on the card (Dec 4
   2026, Kasra's order): the "More on this fit"
   disclosure on Create's template cards is

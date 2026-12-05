@@ -5034,6 +5034,94 @@ def _hook_opening_pick(project: dict) -> str:
     return opening if opening in HOOK_OPENING_PICKS else HOOK_OPENING_PICKS[0]
 
 
+def _moment_steering_line(moment: str) -> str:
+    """The Moment pick's steering line, shared by both hook
+    surfaces: the hook line's steering block below and the plan's
+    steering block state the pick in the same words (Kasra's
+    order, Dec 4 2026 — one dialect, never a second phrasing)."""
+    return (
+        f"- MOMENT: the founder picked the situation this hook "
+        f"is built on: \"{moment}\". The line happens inside "
+        "that exact moment — she is in it as she speaks: its "
+        "felt pressure is the line's situation, and the effort "
+        "and the object belong to it, in the app's own words "
+        "above. Build the line on this moment; do not swap in "
+        "a different situation."
+    )
+
+
+def _shape_steering_line(shape: str) -> str:
+    """The Shape pick's steering line, shared the Moment line's
+    way. Empty for a value outside the standing set."""
+    if shape == "question":
+        return (
+            "- SHAPE: a question — the hook is ONE finished question. "
+            "It names the feeling or the pain point and asks it, "
+            "first person and goal-first as above (she asks what she "
+            "is trying to fix), and it holds the answer back: the "
+            "demo that follows is the answer. The question keeps the "
+            "trying and what it costs her (ADR 0344, Kasra's rule): "
+            "she asks from inside the struggle, mid-attempt — never "
+            "a bare 'can I' ask that drops the effort and asks about "
+            "the act instead. The question is FORMED as a question "
+            "in its grammar: it opens with a question word or an "
+            "auxiliary, or turns the verb back on its subject "
+            "inside the line ('…, am I trying to hold the words "
+            "before they hide?'). A statement in statement order "
+            "does not become a question by ending in '?' — never "
+            "hand back a statement with a question mark hung on "
+            "its end."
+        )
+    if shape == "statement":
+        return (
+            "- SHAPE: a statement — the hook is a bold first-person "
+            "statement, never a question. It names the feeling or the "
+            "pain point outright and holds the answer back: the demo "
+            "that follows is the answer."
+        )
+    if shape == "command":
+        return (
+            "- SHAPE: a command — the hook is a direct imperative "
+            "dare aimed at the viewer: it orders her to try the "
+            "thing, second person, verb first, the pain it answers "
+            "named inside the dare. Never a question, never a "
+            "first-person report — a challenge she feels dared to "
+            "take, and the demo that follows is the proof."
+        )
+    return ""
+
+
+def _plan_steering_block(moment: str, shape: str) -> str:
+    """The founder's Moment and Shape picks as plan prompt lines
+    (Kasra's order, Dec 4 2026).
+
+    Create's plan generation takes exactly two of HookSnap's four
+    picks — Result already has its richer twin on Create (the
+    plan's goal) and Opening is the template's own job. The lines
+    are the hook surface's own (`_moment_steering_line`,
+    `_shape_steering_line`) under the same header, so both
+    surfaces steer in one dialect. The plan reads the project's
+    RAW stored picks, never the hook surface's healed values:
+    neither pick set ⇒ this returns "" and the plan prompt stays
+    byte-identical to the one it has always been built from.
+    """
+    lines = []
+    if moment:
+        lines.append(_moment_steering_line(moment))
+    shape_line = _shape_steering_line(shape)
+    if shape_line:
+        lines.append(shape_line)
+    if not lines:
+        return ""
+    return (
+        "\nFOUNDER'S STEERING (the founder's picks for this hook — "
+        "they steer the line inside every rule above, never past "
+        "its budgets):\n"
+        + "\n".join(lines)
+        + "\n"
+    )
+
+
 def _hook_steering_block(project: dict, profile: dict) -> str:
     """The founder's picks as prompt lines.
 
@@ -5079,51 +5167,10 @@ def _hook_steering_block(project: dict, profile: dict) -> str:
     # is this moment, not whichever moment the writer prefers.
     moment = hook_moment_pick(project, profile)
     if moment:
-        lines.append(
-            f"- MOMENT: the founder picked the situation this hook "
-            f"is built on: \"{moment}\". The line happens inside "
-            "that exact moment — she is in it as she speaks: its "
-            "felt pressure is the line's situation, and the effort "
-            "and the object belong to it, in the app's own words "
-            "above. Build the line on this moment; do not swap in "
-            "a different situation."
-        )
-    shape = _hook_shape_pick(project)
-    if shape == "question":
-        lines.append(
-            "- SHAPE: a question — the hook is ONE finished question. "
-            "It names the feeling or the pain point and asks it, "
-            "first person and goal-first as above (she asks what she "
-            "is trying to fix), and it holds the answer back: the "
-            "demo that follows is the answer. The question keeps the "
-            "trying and what it costs her (ADR 0344, Kasra's rule): "
-            "she asks from inside the struggle, mid-attempt — never "
-            "a bare 'can I' ask that drops the effort and asks about "
-            "the act instead. The question is FORMED as a question "
-            "in its grammar: it opens with a question word or an "
-            "auxiliary, or turns the verb back on its subject "
-            "inside the line ('…, am I trying to hold the words "
-            "before they hide?'). A statement in statement order "
-            "does not become a question by ending in '?' — never "
-            "hand back a statement with a question mark hung on "
-            "its end."
-        )
-    elif shape == "statement":
-        lines.append(
-            "- SHAPE: a statement — the hook is a bold first-person "
-            "statement, never a question. It names the feeling or the "
-            "pain point outright and holds the answer back: the demo "
-            "that follows is the answer."
-        )
-    elif shape == "command":
-        lines.append(
-            "- SHAPE: a command — the hook is a direct imperative "
-            "dare aimed at the viewer: it orders her to try the "
-            "thing, second person, verb first, the pain it answers "
-            "named inside the dare. Never a question, never a "
-            "first-person report — a challenge she feels dared to "
-            "take, and the demo that follows is the proof."
-        )
+        lines.append(_moment_steering_line(moment))
+    shape_line = _shape_steering_line(_hook_shape_pick(project))
+    if shape_line:
+        lines.append(shape_line)
     opening = _hook_opening_pick(project)
     if opening == "action":
         lines.append(
@@ -8587,7 +8634,8 @@ async def _hook_bake_off(
     return draft_hook, incumbent, _alternates(draft_hook, pool)
 
 
-def _plan_hook_line_issues(hook, *, hook_budget, allows_question):
+def _plan_hook_line_issues(hook, *, hook_budget, allows_question,
+                           hook_shape=""):
     """The plan hook's own hard gates, mirrored from HookSnap's
     `_line_issues` (Kasra's parity order, Dec 2 2026).
 
@@ -8596,11 +8644,19 @@ def _plan_hook_line_issues(hook, *, hook_budget, allows_question):
     (never HookSnap's 60-character cap — Create's budgets are its
     own), and clean under the finished-sentence gate
     (`_spoken_gate_issues` — the pair checks judged on the line
-    alone). HookSnap's remaining charges belong to that page: its
-    word budget is the short hook's spoken budget, and its shape
-    and on-file-repeat charges answer picks the plan does not
-    carry — the plan's form is governed by `allows_question`,
-    which the gate already holds.
+    alone). HookSnap's word budget and on-file-repeat charges
+    belong to that page and stay there.
+
+    `hook_shape` is the project's stored Shape pick (Kasra's
+    order, Dec 4 2026: Create carries the pick too). When it
+    stands, the gate takes HookSnap's shape charges in the same
+    words: a question pick requires ONE finished, FORMED question
+    (the Dec 4 2026 standard — the must-ask charge plus the
+    dangling and unformed charges), and a command pick refuses a
+    first-person report. Unset, the gate is exactly the one the
+    plan has always answered to: its form governed by
+    `allows_question` alone, which the caller derives from the
+    pick first when one stands.
     """
     issues = []
     if not hook:
@@ -8612,6 +8668,24 @@ def _plan_hook_line_issues(hook, *, hook_budget, allows_question):
             f"{hook_budget} fit the plan's opening")
     issues.extend(_spoken_gate_issues(
         hook, budget=hook_budget, allows_question=allows_question))
+    if hook_shape == "question" and not hook.rstrip('"\u201d\u2019').endswith("?"):
+        issues.append(
+            "the founder picked a question hook, but the line "
+            "is a statement — ask the feeling or pain point as "
+            "one finished question")
+    if hook_shape == "question":
+        dangling = _dangling_question_issue(hook)
+        if dangling:
+            issues.append(dangling)
+        unformed = _unformed_question_issue(hook)
+        if unformed:
+            issues.append(unformed)
+    if hook_shape == "command" and re.match(
+            r"(?i)^(i\b|i'm\b|i am\b)", hook.strip()):
+        issues.append(
+            "the founder picked a command hook, but the line "
+            "reports in the first person — dare the viewer "
+            "instead: an imperative, verb first, aimed at her")
     return issues
 
 
@@ -8658,7 +8732,7 @@ def _adopt_plan_correction(corrected, old_hook, hook, script):
 async def _enforce_plan_hook_line_gates(
     result, hook, script, *,
     system_message, prompt, hook_budget, middle_budget,
-    allows_question, certified_outcome, script_band,
+    allows_question, certified_outcome, script_band, hook_shape="",
 ):
     """The plan hook's own gate (Kasra's parity order, Dec 2 2026):
     HookSnap's hook answers to a hook-only hard gate — the line
@@ -8680,7 +8754,8 @@ async def _enforce_plan_hook_line_gates(
     and the shift gate, which judge the words this gate settles.
     """
     issues = _plan_hook_line_issues(
-        hook, hook_budget=hook_budget, allows_question=allows_question)
+        hook, hook_budget=hook_budget, allows_question=allows_question,
+        hook_shape=hook_shape)
     if not issues:
         return result, hook, script
     last_failure = "; ".join(issues)
@@ -8722,7 +8797,7 @@ async def _enforce_plan_hook_line_gates(
         corrected_hook, corrected_script = _read_plan_spoken(corrected)
         candidate_issues = _plan_hook_line_issues(
             corrected_hook, hook_budget=hook_budget,
-            allows_question=allows_question)
+            allows_question=allows_question, hook_shape=hook_shape)
         candidate_issues += _plan_guard_candidate_issues(
             corrected_hook, corrected_script,
             hook_budget=hook_budget, middle_budget=middle_budget,
@@ -8750,7 +8825,7 @@ async def _enforce_plan_hook_coverage(
     result, hook, script, *,
     system_message, prompt, facts, picked_moment,
     hook_budget, middle_budget, allows_question,
-    certified_outcome, script_band,
+    certified_outcome, script_band, hook_shape="",
 ):
     """The plan hook's coverage gate (Kasra's parity order,
     Dec 2 2026): the same judgment HookSnap's hook answers to
@@ -8768,11 +8843,13 @@ async def _enforce_plan_hook_coverage(
     cannot speak leaves the plan standing with the failure logged
     in the judge — the advisory stages' standing contract,
     HookSnap's exactly. The picked moment handed to the judge is
-    the plan's selected angle's moment (its user_problem): the
-    situation the founder picked for this video, coverage by
-    definition the way HookSnap's Moment pick is. It runs after
-    the hook's line gate and before the shift gate, which still
-    judges the settled ending last.
+    the founder's Moment pick when one stands on the project
+    (Kasra's order, Dec 4 2026), and otherwise the plan's
+    selected angle's moment (its user_problem): the situation
+    the founder picked for this video, coverage by definition
+    the way HookSnap's Moment pick is. It runs after the hook's
+    line gate and before the shift gate, which still judges the
+    settled ending last.
     """
     summary = _hook_coverage_summary(facts)
     if not summary:
@@ -8821,7 +8898,7 @@ async def _enforce_plan_hook_coverage(
         corrected_hook, corrected_script = _read_plan_spoken(corrected)
         candidate_issues = _plan_hook_line_issues(
             corrected_hook, hook_budget=hook_budget,
-            allows_question=allows_question)
+            allows_question=allows_question, hook_shape=hook_shape)
         candidate_issues += _plan_guard_candidate_issues(
             corrected_hook, corrected_script,
             hook_budget=hook_budget, middle_budget=middle_budget,
@@ -8964,6 +9041,8 @@ async def generate_creative_plan(
     recent_hooks=None,
     goal_rationale: str = "",
     recent_scripts=None,
+    hook_moment: str = "",
+    hook_shape: str = "",
 ) -> dict:
     """
     Generate an editable creative plan from an approved App Profile + template.
@@ -9038,11 +9117,27 @@ async def generate_creative_plan(
         "usage_moments": _list("usage_moments"),
         "must_not_show": _list("must_not_show"),
     }
+    # The founder's Moment and Shape picks for this plan (Kasra's
+    # order, Dec 4 2026): the project's RAW stored values, passed
+    # by the router — never the hook surface's healed picks, so
+    # an unset pick steers nothing and the plan below is built
+    # exactly as it always has been. The moment is whitespace-
+    # normalized the hook surface's way; the shape counts only
+    # inside the standing closed set.
+    plan_moment = " ".join(str(hook_moment or "").split()).strip()
+    plan_shape = str(hook_shape or "").strip().lower()
+    if plan_shape not in HOOK_SHAPE_PICKS:
+        plan_shape = ""
+    plan_steering = _plan_steering_block(plan_moment, plan_shape)
+
     # The plan's picked moment for the coverage judgment: the
-    # selected angle's moment, the situation the founder picked
-    # for this video — coverage by definition, the way HookSnap's
-    # Moment pick is (Kasra's order, Nov 30 2026, carried here).
-    picked_moment = str((angle or {}).get("user_problem") or "").strip()
+    # founder's Moment pick when one stands, and otherwise the
+    # selected angle's moment — the situation the founder picked
+    # for this video either way, coverage by definition the way
+    # HookSnap's Moment pick is (Kasra's order, Nov 30 2026,
+    # carried here; the pick's precedence added Dec 4 2026).
+    picked_moment = plan_moment or str(
+        (angle or {}).get("user_problem") or "").strip()
 
     # The template's own opening length wins over the 3s default, so the beat
     # layout the model is asked for and the mechanism it was given agree. Clamped
@@ -9270,6 +9365,7 @@ async def generate_creative_plan(
         f"{_behavior_direction_rules_block()}\n"
         f"{_cover_text_rules_block()}\n"
         f"{_hook_form}\n"
+        f"{plan_steering}"
         "Return ONLY a JSON object with this exact schema:\n"
         "{\n"
         f'  "hook_line": "one complete spoken opening sentence about this viewer problem, in the form the HOOK FORM rule picks for this angle and problem (question only when the problem is a silent self-question, otherwise a statement, confession, or blunt observation — never a fixed default), at most {hook_budget} characters, in the speaker\'s own first-person voice — \'I\' is the voice of the hook, not a ration. It lands in the first second: open with what she is trying to do — the goal for this video as a plain first-person trying-line, never naming or announcing the place (the viewer can already see it) — and name ONE specific, recognizable feeling from this video\'s own story (physical where possible), with one lived detail, spoken to one person in plain spoken words (never like an ad), opening the question the script answers right away — short enough to say in one breath, and never reusing fixed wording (every hook unique to its video)",\n'
@@ -9456,6 +9552,15 @@ async def generate_creative_plan(
     # and 8000 with its doubled 16000 retry later came back as empty
     # content once the prompt grew (2026-11-13, ADR 0129).
     allows_question = _plan_requests_question_format(template, structure) or _angle_invites_question(angle)
+    # The Shape pick settles the question allowance outright
+    # (Kasra's order, Dec 4 2026): a question pick opens it, a
+    # statement or command pick closes it — the template's and
+    # the angle's leanings yield to the founder's pick, here and
+    # at every gate below that reads this value.
+    if plan_shape == "question":
+        allows_question = True
+    elif plan_shape in ("statement", "command"):
+        allows_question = False
     attempt_prompt = prompt
     for attempt in range(3):
         result = await _chat_json(
@@ -9686,6 +9791,7 @@ async def generate_creative_plan(
         hook_budget=hook_budget, middle_budget=middle_budget,
         allows_question=allows_question,
         certified_outcome=certified_outcome, script_band=script_band,
+        hook_shape=plan_shape,
     )
     result, hook, script = await _enforce_plan_hook_coverage(
         result, hook, script,
@@ -9694,6 +9800,7 @@ async def generate_creative_plan(
         hook_budget=hook_budget, middle_budget=middle_budget,
         allows_question=allows_question,
         certified_outcome=certified_outcome, script_band=script_band,
+        hook_shape=plan_shape,
     )
     # THE SHIFT GATE (Kasra's order, Dec 1 2026): the settled words
     # are judged on the ending's structure — the shift as its own
