@@ -1804,6 +1804,16 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   flipping the toggle off returns the group with
   its pick intact. Frontend only; HookSnap has
   no Backdrop toggle and is untouched.
+- Template fit detail stands on the card (Dec 4
+  2026, Kasra's order): the "More on this fit"
+  disclosure on Create's template cards is
+  removed whole — the supporting reasons, the
+  limitations and the verdict evidence now stand
+  in plain view under the Why it fits heading,
+  no click. The heading's guard stands: it
+  prints only over a body, and the server's
+  shared-notes hoist still keeps an all-shared
+  card's strongest note as that body.
 - The sticky bar mirrors the Regenerate plan
   link (Dec 4 2026, Kasra's order): the bar's
   button for that control is the same button —

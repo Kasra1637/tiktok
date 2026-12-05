@@ -10899,6 +10899,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
               score: 9.5,
               why_it_fits: FOUR_REASONS,
               limitations: THREE_LIMITS,
+              verdict_evidence: { wins: 3, flops: 1 },
               suggested_duration: TEMPLATE.default_duration,
             },
           ],
@@ -10934,6 +10935,30 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     // The toggle is gone entirely, in either state.
     if (/Show all \d+ more/i.test(text) || /Show less/i.test(text)) {
       throw new Error("the expand toggle is still present; reasons should always be visible");
+    }
+
+    // The "More on this fit" disclosure is gone too (Kasra's order,
+    // Dec 4 2026): the supporting reasons, the limitations and the
+    // verdict evidence stand on the card in plain view — no <details>,
+    // no <summary>, nothing that opens. jsdom keeps a closed details'
+    // text in the page text, so this is pinned on the card element
+    // itself, not on the text above.
+    if (text.includes("More on this fit")) {
+      throw new Error("the 'More on this fit' disclosure toggle is still on the card");
+    }
+    const fitCard = ctx.container
+      .querySelector('[data-testid="template-fit-verdict"]')
+      ?.closest('[role="button"]');
+    if (!fitCard) {
+      throw new Error("the template card is not found around its verdict");
+    }
+    if (fitCard.querySelector("details") || fitCard.querySelector("summary")) {
+      throw new Error("the card still tucks its fit detail into a disclosure element");
+    }
+    for (const line of [...FOUR_REASONS.slice(1), ...THREE_LIMITS, "3 wins · 1 flop at this template"]) {
+      if (!fitCard.textContent.includes(line)) {
+        throw new Error(`a fit line is not standing on the card itself: ${line}`);
+      }
     }
 
     // The outcome is the card's lead line: what the viewer ends up with,

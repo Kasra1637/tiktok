@@ -68,7 +68,7 @@ export function RecommendationCard({ r, selected, onSelect, index = 0, displayed
     .filter((reason) => reason !== displayedSharedReason);
   // Where and when the selected angle opens (ADR 0084). A template whose own
   // staging contradicts it is ranked lower server-side and says so here, in
-  // plain view rather than tucked into the disclosure.
+  // plain view on the card.
   const scene = r.angle_scene && typeof r.angle_scene === "object" ? r.angle_scene : {};
   const misfit = scene.fits === false
     ? (Array.isArray(r.limitations) ? r.limitations : []).find((l) => String(l).startsWith("Doesn't fit this angle")) || ""
@@ -248,16 +248,15 @@ export function RecommendationCard({ r, selected, onSelect, index = 0, displayed
           <p className="min-h-6" aria-hidden="true" />
         )}
       </div>
-      {/* Supporting detail and limitations tuck into a disclosure: the card
-          leads with its verdict, and the rest opens on demand. The verdict
-          stays outside any list, and a single-reason card with no limits
-          renders no disclosure at all. */}
+      {/* Supporting detail and limitations stand on the card in plain
+          view under the verdict (Kasra's order, Dec 4 2026): the "More on
+          this fit" disclosure that tucked them behind a click is removed
+          whole, so every fit reason the card carries is read without
+          opening anything. The verdict stays outside any list, and a
+          single-reason card with no limits renders no block at all. */}
       {(detail.length > 0 || limits.length > 0 || formatVerdicts(r.verdict_evidence)) && (
-        <details className="mt-2">
-          <summary className="cursor-pointer text-sm text-muted-foreground">
-            More on this fit
-          </summary>
-          <div className="mt-1 space-y-1">
+        <div className="mt-2">
+          <div className="space-y-1">
             {detail.length > 0 && (
               <ul className="space-y-1">
                 {detail.map((reason, i) => (
@@ -298,7 +297,7 @@ export function RecommendationCard({ r, selected, onSelect, index = 0, displayed
               </span>
             )}
           </div>
-        </details>
+        </div>
       )}
     </div>
   );
