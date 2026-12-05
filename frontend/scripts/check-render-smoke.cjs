@@ -31994,6 +31994,51 @@ async function runDemoCtaChecks() {
     );
   });
 
+  await check("a video row on the Assets page shows its poster picture, and the plain tile without one", async (ctx) => {
+    // Kasra's report (Dec 4 2026): the Videos rows stood with empty dark
+    // tiles even though the server now makes a poster picture for every
+    // clip — the row never read the poster_url its payload already
+    // carries. The tile shows the poster when one stands, and keeps the
+    // old video tile when none does.
+    const AssetLibrary = load("pages/AssetLibrary.jsx").default;
+    const stamp = new Date().toISOString();
+    await withApi(
+      {
+        getAppProfiles: async () => ({ profiles: [PROFILE] }),
+        getAssets: async () => ({
+          assets: [
+            { id: "v1", kind: "screen_recording", status: "active", rights_confirmed: true, name: "poster-clip.mp4", media_url: "/api/media/videos/poster-clip.mp4", poster_url: "/api/media/asset-posters/v1?exp=1&sig=x", duration_seconds: 12, created_at: stamp, used_in: [] },
+            { id: "v2", kind: "screen_recording", status: "active", rights_confirmed: true, name: "plain-clip.mp4", media_url: "/api/media/videos/plain-clip.mp4", duration_seconds: 9, created_at: stamp, used_in: [] },
+          ],
+        }),
+      },
+      async () => {
+        await mount(AssetLibrary, { profileId: "p1" })(ctx);
+        const videos = ctx.container.querySelector('[data-testid="asset-group-videos"]');
+        if (!videos) throw new Error("the Videos group did not render");
+        const rows = [...videos.querySelectorAll("div")].filter(
+          (d) => d.className.includes("inset-panel")
+        );
+        const posterRow = rows.find((d) => (d.textContent || "").includes("poster-clip.mp4"));
+        const plainRow = rows.find((d) => (d.textContent || "").includes("plain-clip.mp4"));
+        if (!posterRow || !plainRow) throw new Error("the two clip rows did not render");
+        const posterImg = posterRow.querySelector("img");
+        if (!posterImg || !(posterImg.getAttribute("src") || "").includes("/api/media/asset-posters/v1")) {
+          throw new Error("the clip with a poster shows no poster picture in its tile");
+        }
+        if (posterRow.querySelector("video")) {
+          throw new Error("the clip with a poster still paints the bare video tile");
+        }
+        if (plainRow.querySelector("img")) {
+          throw new Error("the clip without a poster grew a picture it does not have");
+        }
+        if (!plainRow.querySelector("video")) {
+          throw new Error("the clip without a poster lost its video tile");
+        }
+      }
+    );
+  });
+
   await check("the Assets page upload takes a video clip for the library beside the photos", async (ctx) => {
     // Kasra's order (Dec 3 2026): the Assets page is where files are
     // kept for later use, so its own upload takes a video beside the

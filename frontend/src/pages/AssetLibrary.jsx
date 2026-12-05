@@ -102,6 +102,12 @@ function formatSeconds(value) {
  * signatures; only a second consecutive failure is shown as missing. The
  * `src` guard stops the refetch from looping on a genuinely missing file —
  * a fresh URL that still does not load is a missing asset, not an expiry.
+ *
+ * A video's tile shows the server-made poster when the asset carries one:
+ * the bare video element paints no frame on its own, so the row stood as
+ * an empty dark box even though the picture existed. The poster rides the
+ * same error path as a photo; without one the video element stands as it
+ * always did.
  */
 function AssetThumb({ asset, isVideo, isAudio, onRefresh }) {
   const [failed, setFailed] = useState(false);
@@ -128,6 +134,15 @@ function AssetThumb({ asset, isVideo, isAudio, onRefresh }) {
         >
           {isAudio ? <Music className="h-5 w-5" /> : <ImageOff className="h-5 w-5" />}
         </div>
+      ) : isVideo && asset.poster_url ? (
+        <img
+          src={mediaUrl(asset.poster_url)}
+          alt=""
+          className="h-full w-full object-cover"
+          loading="lazy"
+          decoding="async"
+          onError={handleError}
+        />
       ) : isVideo ? (
         <video src={mediaUrl(src)} className="h-full w-full object-cover" muted />
       ) : (

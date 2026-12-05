@@ -1789,6 +1789,21 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   now normalizes signed paths to the file they
   name (`_stable_history`); every other field
   still compares exact.
+- The Location pick hides while the demo stands
+  (Dec 4 2026, Kasra's order): with the Backdrop
+  toggle on, the render prompt swaps the magenta
+  statement in instead of the WHERE section, so
+  the project's place is unused in that mode —
+  Create's direction row no longer renders the
+  Location group at all while `backdrop_mode` is
+  "demo", and the row re-spells from the quint to
+  the quad on the same mechanism (the direction
+  section's quad carries the quint's eyebrow
+  zeroing too). Hiding is render-only: the stored
+  location is never cleared or rewritten, and
+  flipping the toggle off returns the group with
+  its pick intact. Frontend only; HookSnap has
+  no Backdrop toggle and is untouched.
 - The Voice way (Dec 4 2026, Kasra's order, approved from a
   mock): Create carries one "Voice way" switch over the wizard
   — no line under it, like every switch — and while it stands
@@ -1805,3 +1820,15 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   (`.voice-miss`) and waits for the tap, and Review reads the
   hook and script aloud before asking "Make it, or change
   it?" — "make it" clicks the render panel's own Generate.
+- Assets page video rows show the poster (Dec 4
+  2026, Kasra's report): the poster round above
+  left the Assets page named as ready to consume
+  `poster_url`, but its rows never read it — the
+  tile stood as the bare video element, which
+  paints no frame, so his clips showed empty dark
+  boxes in the Videos group. AssetThumb now
+  renders the poster image first for a video asset
+  that carries one (same tile, object-cover, the
+  shared error/refresh path), and keeps the video
+  element when none stands. Smoke-pinned both
+  ways. The LibraryPicker tile is unchanged.
