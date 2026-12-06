@@ -6936,10 +6936,12 @@ async function main() {
     expectText(ctx, "What the viewer ends up with", "the outcome framing is not on the review");
     for (const [label, value] of [
       ["How it works, as a benefit", STRATEGY.mechanism_beat],
-      // Renamed from "The last thing said": the row's text is unchanged, but
-      // the label now names what the viewer is left with rather than when the
-      // line is spoken (ADR 0092).
-      ["What the viewer is left with", STRATEGY.payoff_beat],
+      // Renamed from "What the viewer is left with" (Kasra, Dec 5
+      // 2026): that label stood one line under the group's own
+      // title, "What the viewer ends up with", saying nearly the
+      // same thing. The row now names its distinct content — the
+      // closing beat the viewer is left with.
+      ["The closing beat", STRATEGY.payoff_beat],
     ]) {
       if (!ctx.text().includes(label)) throw new Error(`missing outcome row label: ${label}`);
       if (!ctx.text().includes(value)) throw new Error(`missing outcome row value: ${label}`);
@@ -7063,6 +7065,60 @@ async function main() {
     }
   });
 
+
+  await check("the hook concept note does not point above for the hook line", async (ctx) => {
+    // Kasra's live read (Dec 5 2026): the note said "the hook line
+    // you saved above" while the line stands below this panel on
+    // the page. The note now names the line without pointing the
+    // wrong way.
+    await mount(HookContinuityPanel, { project: PROJECT_WITH_STRATEGY })(ctx);
+    expectText(ctx, "your saved hook line, spoken as written", "the hook concept note lost its line");
+    expectAbsent(ctx, "you saved above", "the hook concept note still points above for the line");
+  });
+
+  await check("in demo backdrop mode the scene names the demo as the demo — never as the location", async (ctx) => {
+    // Kasra's live read (Dec 5 2026): the scene digest put "App
+    // demo backdrop" in the location slot, treating the demo as a
+    // place, and the scene note sent the founder to edit a
+    // Location their mode does not even show. In backdrop mode
+    // the digest uses the app's own words for the toggle (the
+    // demo behind the character) and the note names the demo pick
+    // in the same section instead of a Location edit.
+    const project = { ...PROJECT_WITH_STRATEGY, backdrop_mode: "demo", backdrop_demo_asset_id: "a1" };
+    await mount(HookContinuityPanel, { project })(ctx);
+    const group = ctx.container.querySelector('[data-testid="strategy-scene-details"]');
+    if (!group) throw new Error("the scene group did not render in backdrop mode");
+    const digest = group.querySelector("summary")?.textContent || "";
+    if (!/App demo behind the character/.test(digest)) {
+      throw new Error(`the scene digest does not name the demo in the app's own words: ${JSON.stringify(digest)}`);
+    }
+    if (/App demo backdrop/.test(ctx.text())) {
+      throw new Error("the scene still calls the demo a backdrop in the location's place");
+    }
+    expectAbsent(ctx, "Edit the Location in Visual & audio direction", "the scene note still sends a backdrop founder to a Location edit their mode hides");
+    expectText(ctx, "App demo behind the character", "the scene note does not name the backdrop pick");
+  });
+
+  await check("the render panel names the video model in plain words, never its provider key", async (ctx) => {
+    // Kasra's first-visit read (Dec 5 2026): a badge under the
+    // finished video read "heygen-video-1", a provider key no one
+    // introduced. The badge now carries the model's own name from
+    // the model list — the same name the picker shows.
+    const GenerationPanel = load("components/GenerationPanel.jsx").default;
+    const finished = { ...SEGMENT, id: "gen-model-name", status: "completed", model: "heygen-video-1" };
+    await withApi({
+      getGenerations: async () => ({ generations: [finished] }),
+      getStudioVideoModels: async () => ({ default: "heygen-video-1", models: [CAPABILITY] }),
+    }, () => mount(GenerationPanel, { project: PROJECT_WITH_STRATEGY })(ctx));
+    const badges = [...ctx.container.querySelectorAll("span, div")]
+      .map((el) => (el.textContent || "").trim());
+    if (badges.includes("heygen-video-1")) {
+      throw new Error("the provider key still stands on the panel as a badge");
+    }
+    if (!badges.includes("HeyGen Video")) {
+      throw new Error("the model's plain name does not stand where the key stood");
+    }
+  });
   await check("the strategy panel keeps the actionable parts open and collapses the explanations", async (ctx) => {
     await mount(HookContinuityPanel, { project: PROJECT_WITH_STRATEGY })(ctx);
     for (const testId of [
@@ -8127,7 +8183,7 @@ async function main() {
   // quarter, moving to a step walks there, and the bar's fill tracks the same
   // states so the readouts can never disagree. The pills are gone — the
   // section headers already carry the picks.
-  await check("the progress bar is the nav, stated in quarters", async (ctx) => {
+  await check("the progress bar is the nav, each segment stating its own share", async (ctx) => {
     global.__SMOKE_PARAMS = "";
     await mount(CreateVideo, {})(ctx);
     // Not done even as chrome: the pills were a second nav with the same
@@ -8141,12 +8197,18 @@ async function main() {
     if (segments.length !== STEP_LABELS.length) {
       throw new Error(`expected ${STEP_LABELS.length} progress segments, saw ${segments.length}`);
     }
-    const expected = ["25%", "50%", "75%", "100%"];
+    // Each segment states its OWN share of the work (Dec 5 2026,
+    // superseding the cumulative quarters this check used to pin):
+    // on this fixture the first step stands done — its app is
+    // already picked — so it claims its whole share, and the
+    // steps not yet started claim nothing. No segment claims a
+    // quarter it has not earned.
+    const expected = ["100%", "0%", "0%", "0%"];
     segments.forEach((seg, i) => {
       const label = (seg.textContent || "").trim();
       if (!label.endsWith(expected[i])) {
         throw new Error(
-          `segment ${i + 1} does not state its quarter ${expected[i]}: ${JSON.stringify(label)}`
+          `segment ${i + 1} does not state its own share ${expected[i]}: ${JSON.stringify(label)}`
         );
       }
       if (seg.tagName !== "BUTTON") throw new Error(`progress segment ${i + 1} is not navigable`);
@@ -9179,6 +9241,150 @@ async function main() {
           const hint = (ctx.container.querySelector('[data-testid="wizard-footer-hint"]')?.textContent || "").trim();
           if (!/save looks stuck/.test(hint)) {
             throw new Error(`the footer does not follow the stuck state: ${JSON.stringify(hint)}`);
+          }
+        }
+      );
+    } finally {
+      global.__SMOKE_PARAMS = "";
+      apiCalls.length = 0;
+    }
+  });
+
+  // A review missing only the photo says exactly that — never a save it does
+  // not owe — and a blocked review never offers the render shortcut.
+  await check("each rail segment's number is that step's own share of the work", async (ctx) => {
+    // Kasra's live catch (Dec 5 2026): the segments printed
+    // CUMULATIVE quarters — the last step read "Not started, 100%
+    // complete" and the Review step called itself "done, 75%
+    // complete" while the founder stood on it. One set of numbers:
+    // each segment carries its OWN share (done 100, the step in
+    // view 50, anything else 0), the same derivation the rail's
+    // total is the mean of, so the segment, its aria line and the
+    // total can never disagree.
+    global.__SMOKE_PARAMS = "?project=p1";
+    try {
+      await withApi(
+        { getGenerations: async () => ({ generations: [] }) },
+        async () => {
+          await mount(CreateVideo, {})(ctx);
+          await act(async () => {});
+          const segments = [...ctx.container.querySelectorAll("[data-testid^='studio-progress-segment-']")];
+          if (segments.length !== 4) throw new Error(`expected four rail segments, saw ${segments.length}`);
+          const shares = [];
+          for (const segment of segments) {
+            const aria = segment.getAttribute("aria-label") || "";
+            const match = aria.match(/(\d+)% complete/);
+            if (!match) throw new Error(`a segment's aria line carries no share: ${JSON.stringify(aria)}`);
+            const share = Number(match[1]);
+            const state = segment.getAttribute("data-state");
+            const inView = segment.getAttribute("aria-current") === "step";
+            const expected = state === "done" ? 100 : inView ? 50 : 0;
+            if (share !== expected) {
+              throw new Error(`segment ${segment.dataset.testid} (${state}${inView ? ", in view" : ""}) reads ${share}% complete, expected its own share ${expected}%: ${JSON.stringify(aria)}`);
+            }
+            const visible = [...segment.querySelectorAll("span")]
+              .map((el) => (el.textContent || "").trim())
+              .find((text) => /^\d+%$/.test(text));
+            if (visible !== `${share}%`) {
+              throw new Error(`segment ${segment.dataset.testid} shows ${JSON.stringify(visible)} beside an aria share of ${share}%`);
+            }
+            shares.push(share);
+          }
+          const total = ctx.container.querySelector('[data-testid="studio-progress-pct"]');
+          const expectedTotal = Math.round(shares.reduce((a, b) => a + b, 0) / shares.length);
+          if (!total || (total.textContent || "").trim() !== `${expectedTotal}%`) {
+            throw new Error(`the rail total does not equal the mean of the segment shares: ${total?.textContent} vs ${expectedTotal}%`);
+          }
+          // The last step, untouched, must not claim the whole work:
+          const finish = segments.find((s) => s.dataset.testid === "studio-progress-segment-finish");
+          if (finish && /100% complete/.test(finish.getAttribute("aria-label") || "") && finish.getAttribute("data-state") !== "done") {
+            throw new Error("an unfinished last step claims 100% complete");
+          }
+        }
+      );
+    } finally {
+      global.__SMOKE_PARAMS = "";
+      apiCalls.length = 0;
+    }
+  });
+
+  await check("the step task line follows the state — a made video is not still to render", async (ctx) => {
+    // Item C1 (Dec 5 2026): the Review step's task line read "read
+    // the plan, then render the Hook + Story." even after the
+    // video was made, claiming the render was still to come. With
+    // a finished render on the project the line names the made
+    // video instead; before one exists it keeps its wording.
+    global.__SMOKE_PARAMS = "?project=p1";
+    try {
+      await withApi(
+        { getGenerations: async () => ({ generations: [] }) },
+        async () => {
+          await mount(CreateVideo, {})(ctx);
+          await openStep(ctx, "Review & submit");
+          const task = (ctx.container.querySelector('[data-testid="wizard-step-task"]')?.textContent || "").trim();
+          if (!/read the plan, then render/.test(task)) {
+            throw new Error(`the task line lost its before-render wording: ${JSON.stringify(task)}`);
+          }
+        }
+      );
+      const finished = { ...SEGMENT, id: "gen-task-done", status: "completed" };
+      // Unmount first: a second mount on the same root reuses the
+      // page instance, whose finished-render read (keyed on the
+      // project id) would not refire for the new read.
+      await act(async () => { ctx.root.render(null); });
+      await withApi(
+        {
+          getGenerations: async () => ({ generations: [finished] }),
+          getGeneration: async () => finished,
+        },
+        async () => {
+          await mount(CreateVideo, {})(ctx);
+          await openStep(ctx, "Review & submit");
+          await act(async () => {});
+          await act(async () => {});
+          await act(async () => {});
+          const task = (ctx.container.querySelector('[data-testid="wizard-step-task"]')?.textContent || "").trim();
+          if (/then render/.test(task)) {
+            throw new Error(`the task line still sends the founder to render a made video: ${JSON.stringify(task)}`);
+          }
+          if (!/made/.test(task)) {
+            throw new Error(`the task line does not name the made video: ${JSON.stringify(task)}`);
+          }
+        }
+      );
+    } finally {
+      global.__SMOKE_PARAMS = "";
+      apiCalls.length = 0;
+    }
+  });
+
+  await check("the standing version lines carry no unexplained numbers", async (ctx) => {
+    // Kasra's first-visit read (Dec 5 2026): "Plan v2" and
+    // "strategy v2" stood on the page with no v1 ever explained.
+    // The standing lines now say what they mean in plain words;
+    // the numbers survive only inside the stale-strategy warning,
+    // where the comparison itself explains them.
+    global.__SMOKE_PARAMS = "?project=p1";
+    try {
+      await withApi(
+        { getGenerations: async () => ({ generations: [] }) },
+        async () => {
+          await mount(CreateVideo, {})(ctx);
+          await openStep(ctx, "Review & submit");
+          const status = ctx.container.querySelector('[data-testid="plan-version-status"]');
+          if (!status) throw new Error("the plan version line is gone");
+          if (/v\d/.test(status.textContent || "")) {
+            throw new Error(`the plan line still carries an unexplained version: ${status.textContent}`);
+          }
+          if (!/generated/.test(status.textContent || "")) {
+            throw new Error(`the plan line no longer says the plan stands written: ${status.textContent}`);
+          }
+          const strategyBadge = [...ctx.container.querySelectorAll("span, div")]
+            .find((el) => /^strategy v\d/i.test((el.textContent || "").trim()));
+          if (strategyBadge) throw new Error("the strategy badge still carries an unexplained version");
+          const reviewSegment = ctx.container.querySelector('[data-testid="studio-progress-segment-review"]');
+          if (reviewSegment && /Plan v\d/.test(reviewSegment.getAttribute("aria-label") || "")) {
+            throw new Error(`the rail still names a plan version: ${reviewSegment.getAttribute("aria-label")}`);
           }
         }
       );
