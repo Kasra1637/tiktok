@@ -11446,12 +11446,14 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     );
   });
 
-  await check("every fit reason and limitation is on the card, with no toggle to hide them", async (ctx) => {
-    // The reasons ARE the evidence for the choice this step asks for, and the
-    // count of them is not a quality signal (a 3.0 objective match outranks
-    // three 1.0 matches, and a miss becomes a limitation instead of a reason).
-    // They used to be collapsed behind "Show all N more", which read as dead UI
-    // because opening it only revealed plain text.
+  await check("no why-it-fits block stands on a template card", async (ctx) => {
+    // Kasra's order (Dec 5 2026): the whole WHY IT FITS block comes off the
+    // template cards — heading, verdict, detail reasons, limitation bullets
+    // and the verdict tally. The scorer still sends all of it (the fixture
+    // below carries reasons, limits and evidence on purpose); the card
+    // simply renders none of it. The card keeps its name, outcome, shape,
+    // develops lines, fit score and select behaviour. This supersedes the
+    // Dec 4 2026 round that stood the block on the card in plain view.
     global.__SMOKE_PARAMS = "";
     const FOUR_REASONS = [
       "Built for 'create curiosity'. Leaves them wanting the answer.",
@@ -11494,78 +11496,61 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     );
     const text = ctx.text();
 
-    // Every line, with no click required. The old card showed reasons[0] and
-    // limits[0] and hid the rest behind the link.
+    // None of the fit copy the scorer sent stands anywhere on the step:
+    // no reason, no limitation, no verdict tally, no heading.
     for (const reason of FOUR_REASONS) {
-      if (!text.includes(reason)) {
-        throw new Error(`a fit reason is hidden behind the old toggle: ${reason}`);
+      if (text.includes(reason)) {
+        throw new Error(`a fit reason still stands on the step: ${reason}`);
       }
     }
     for (const limit of THREE_LIMITS) {
-      if (!text.includes(limit)) {
-        throw new Error(`a limitation is hidden behind the old toggle: ${limit}`);
+      if (text.includes(limit)) {
+        throw new Error(`a limitation still stands on the step: ${limit}`);
       }
     }
-
-    // The toggle is gone entirely, in either state.
-    if (/Show all \d+ more/i.test(text) || /Show less/i.test(text)) {
-      throw new Error("the expand toggle is still present; reasons should always be visible");
+    if (text.includes("Why it fits")) {
+      throw new Error("the why-it-fits heading still stands on the step");
     }
-
-    // The "More on this fit" disclosure is gone too (Kasra's order,
-    // Dec 4 2026): the supporting reasons, the limitations and the
-    // verdict evidence stand on the card in plain view — no <details>,
-    // no <summary>, nothing that opens. jsdom keeps a closed details'
-    // text in the page text, so this is pinned on the card element
-    // itself, not on the text above.
+    if (text.includes("3 wins · 1 flop at this template")) {
+      throw new Error("the verdict tally still stands on the step");
+    }
     if (text.includes("More on this fit")) {
       throw new Error("the 'More on this fit' disclosure toggle is still on the card");
     }
-    const fitCard = ctx.container
-      .querySelector('[data-testid="template-fit-verdict"]')
-      ?.closest('[role="button"]');
+    if (ctx.container.querySelector('[data-testid="template-fit-verdict"]')) {
+      throw new Error("a card still renders a fit verdict");
+    }
+    if (ctx.container.querySelector('[data-slot="verdict"]')) {
+      throw new Error("a card still carries the verdict slot");
+    }
+
+    // The card itself stands clean without the block: found by its name,
+    // carrying no fit copy and no disclosure element.
+    const fitCard = [...ctx.container.querySelectorAll('[role="button"]')].find((el) =>
+      (el.textContent || "").includes("Top Pick")
+    );
     if (!fitCard) {
-      throw new Error("the template card is not found around its verdict");
+      throw new Error("the template card is not found by its name");
     }
     if (fitCard.querySelector("details") || fitCard.querySelector("summary")) {
-      throw new Error("the card still tucks its fit detail into a disclosure element");
+      throw new Error("the card still tucks detail into a disclosure element");
     }
-    for (const line of [...FOUR_REASONS.slice(1), ...THREE_LIMITS, "3 wins · 1 flop at this template"]) {
-      if (!fitCard.textContent.includes(line)) {
-        throw new Error(`a fit line is not standing on the card itself: ${line}`);
+    for (const line of [...FOUR_REASONS, ...THREE_LIMITS]) {
+      if (fitCard.textContent.includes(line)) {
+        throw new Error(`a fit line is still standing on the card itself: ${line}`);
       }
     }
 
-    // The outcome is the card's lead line: what the viewer ends up with,
-    // above the evidence for the pick. A card without it is a template
-    // described only by its mechanics again.
+    // The outcome is the card's lead line: what the viewer ends up with.
+    // A card without it is a template described only by its mechanics again.
     if (!text.includes(TEMPLATE.outcome)) {
       throw new Error("the template outcome headline is not rendered on the card");
     }
 
-    // A reason is the case FOR the template and a limitation is the caveat ON
-    // it. Rendering them identically made a warning look like evidence.
-    if (!text.includes("Why it fits")) {
-      throw new Error("the fit reasons are not labelled");
-    }
-
-    // The score is the sort key and was already computed server-side; showing it
-    // is what stops "is four reasons better than two" being a reasonable
-    // question for the founder to ask.
+    // The score is the sort key and was already computed server-side; it
+    // stays on the card now that the reasons under it are gone.
     if (!text.includes("Fit 9.5")) {
       throw new Error("the fit score is not shown on the card");
-    }
-
-    // The first reason is the verdict and the rest is detail: the server sorts
-    // strongest-first, so reasons[0] is the decision and the others are its
-    // evidence. Rendering all four identically left the founder unable to tell
-    // which was which.
-    const verdict = ctx.container.querySelector('[data-testid="template-fit-verdict"]');
-    if (!verdict) {
-      throw new Error("the top fit reason is not styled as the card's verdict");
-    }
-    if (!verdict.textContent.includes(FOUR_REASONS[0])) {
-      throw new Error("the verdict is not the strongest (first) reason");
     }
 
     // The title is one example framing ("Name the misdiagnosis") while the
@@ -11715,7 +11700,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     }
   });
 
-  await check("a card with no reasons carries no why-it-fits heading over its empty block", async (ctx) => {
+  await check("a card with no reasons renders like every other card, with no fit block", async (ctx) => {
     global.__SMOKE_PARAMS = "";
     await withApi(
       {
@@ -11745,32 +11730,28 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
       }
     );
     const text = ctx.text();
-    // ADR 0309's fixed skeleton still stands — the verdict SLOT is on
-    // every card — but Kasra's order (Dec 2 2026) supersedes the heading
-    // half of that round: a WHY IT FITS heading over an empty body must
-    // never print. The server guarantees a verdict on every visible
-    // card; this fixture is the floor beneath that guarantee, so with
-    // no reasons, no detail, no limits and no evidence, the block is
-    // present and empty and the heading does not print. (The goal
-    // cards' "Why this goal fits" is a different surface; this card's
-    // heading is "Why it fits".)
+    // The block is gone whole (Kasra's order, Dec 5 2026): with no
+    // reasons there is no heading, no verdict and no verdict slot —
+    // the same face a card with reasons shows. (The goal cards' "Why
+    // this goal fits" is a different surface and stands untouched.)
     if (text.includes("Why it fits")) {
       throw new Error("a card with no fit body still prints the why-it-fits heading");
     }
     if (ctx.container.querySelector('[data-testid="template-fit-verdict"]')) {
       throw new Error("a card with no reasons shows a verdict");
     }
-    if (!ctx.container.querySelector('[data-slot="verdict"]')) {
-      throw new Error("the card carries no verdict slot");
+    if (ctx.container.querySelector('[data-slot="verdict"]')) {
+      throw new Error("the card still carries a verdict slot");
     }
     if (!text.includes("Fit 5")) {
       throw new Error("the fit score is missing");
     }
   });
 
-  await check("a one-reason card shows the verdict with no detail list", async (ctx) => {
-    // One reason means the detail list has nothing to hold; rendering an empty
-    // <ul> would leave a stray marker row and confuse the verdict/detail split.
+  await check("a one-reason card shows no verdict either — the block is gone whole", async (ctx) => {
+    // The single reason used to stand as the card's verdict. With the
+    // block removed (Kasra's order, Dec 5 2026) it renders nowhere: no
+    // verdict element, and the reason's own words are not on the step.
     global.__SMOKE_PARAMS = "";
     await withApi(
       {
@@ -11799,24 +11780,22 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
         await passTemplatesGate(ctx);
       }
     );
-    const verdict = ctx.container.querySelector('[data-testid="template-fit-verdict"]');
-    if (!verdict) {
-      throw new Error("the single reason is not styled as the verdict");
+    if (ctx.container.querySelector('[data-testid="template-fit-verdict"]')) {
+      throw new Error("the single reason is still styled as the verdict");
     }
-    if (verdict.closest("ul")) {
-      throw new Error("the verdict is nested inside the detail list");
+    if (ctx.text().includes("Built for 'create curiosity'")) {
+      throw new Error("the single reason still stands on the step");
     }
-    if (ctx.container.querySelector('[data-testid="template-fit-verdict"] ~ ul')) {
-      throw new Error("a one-reason card renders an empty detail list");
+    if (ctx.container.querySelector('[data-slot="verdict"]')) {
+      throw new Error("a one-reason card still carries the verdict slot");
     }
   });
 
   await check("notes every template shares are read once above the cards", async (ctx) => {
     // The scorer reasons per factor, so one angle and goal earns every card
-    // the same bullets. The server hoists notes every visible card shares;
-    // the section reads them once and each card keeps only what
-    // differentiates it. Repeating the shared lines per card turned evidence
-    // into wallpaper.
+    // the same bullets. The server hoists notes every visible card shares
+    // and the section reads them once above the grid; the cards themselves
+    // render no fit copy at all (Kasra's order, Dec 5 2026).
     global.__SMOKE_PARAMS = "";
     await withApi(
       {
@@ -11884,11 +11863,11 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
         throw new Error(`the shared limit "${note}" is glued to another note: ${holders[0]}`);
       }
     }
-    // The character-reference need is NOT read in the header any more: each
-    // card already states the look comes from the uploaded photo, the photo
-    // section owns attaching it, and generation blocks without it — the
-    // header line only repeated the step. Per-card requirement text is a
-    // different surface and is untouched by this.
+    // The character-reference need is NOT read in the header: the photo
+    // section owns attaching it and generation blocks without it, so the
+    // header line only repeated the step. It stands nowhere on templates
+    // now — the cards' own fit block, its last surface, is gone whole
+    // (Kasra's order, Dec 5 2026).
     if (shared.textContent.includes("Needs character reference.")) {
       throw new Error("the templates header repeats the character-reference need");
     }
@@ -11898,17 +11877,21 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     if (shared.textContent.includes("Bounded by")) {
       throw new Error("the template step repeats the angle's own bounds");
     }
-    const verdicts = [...ctx.container.querySelectorAll('[data-testid="template-fit-verdict"]')];
-    if (verdicts.length !== 2) throw new Error(`expected two differentiating verdicts, saw ${verdicts.length}`);
-    for (const verdict of verdicts) {
-      if (verdict.textContent.includes("Built for 'ease daily moment'")) {
-        throw new Error("a card repeats the shared reason beside the section line");
+    // No card renders a verdict or any fit reason any more: the shared
+    // reason reads in the header alone, and each card's own
+    // differentiating reason stands nowhere on the step.
+    if (ctx.container.querySelector('[data-testid="template-fit-verdict"]')) {
+      throw new Error("a card still renders a fit verdict");
+    }
+    for (const own of ["Puts the timer at the centre of the piece.", "Names the habit in the first seconds."]) {
+      if (ctx.text().includes(own)) {
+        throw new Error(`a card's own fit reason still stands on the step: ${own}`);
       }
     }
     const bounds = (ctx.text().match(/Needs character reference\./g) || []).length;
     if (bounds !== 0) throw new Error(`the shared asset need is still read on ${bounds} places instead of nowhere in this section`);
-    if (!ctx.text().includes("Framed for Productivity rather than Health")) {
-      throw new Error("the one differentiating limitation did not stay on its own card");
+    if (ctx.text().includes("Framed for Productivity rather than Health")) {
+      throw new Error("the one differentiating limitation still stands on the step");
     }
   });
 
@@ -11916,10 +11899,11 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     // ADR 0309 (Kasra's order): the cards rendered only the blocks their
     // fields filled, so one row read as three different layouts. Every card
     // now renders the same slots in the same order — name, badges, outcome,
-    // example, shape, develops, moment, verdict — whether or not a slot
-    // carries text, stands at the row's height, and anchors its verdict to
-    // its foot. jsdom has no layout, so the skeleton is pinned structurally:
-    // the slot sequence, the reserved lines, and the full-height column.
+    // example, shape, develops, moment — whether or not a slot carries
+    // text, and stands at the row's height. (The verdict slot that closed
+    // the skeleton went with the WHY IT FITS block, Dec 5 2026.) jsdom
+    // has no layout, so the skeleton is pinned structurally: the slot
+    // sequence, the reserved lines, and the full-height column.
     global.__SMOKE_PARAMS = "";
     await withApi(
       {
@@ -11961,7 +11945,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     if (!grid) throw new Error("the templates grid is not rendered");
     const cards = [...grid.children].map((wrap) => wrap.firstElementChild).filter(Boolean);
     if (cards.length !== 2) throw new Error(`expected two template cards, saw ${cards.length}`);
-    const SKELETON = ["name", "badges", "outcome", "example", "shape", "develops", "moment", "verdict"];
+    const SKELETON = ["name", "badges", "outcome", "example", "shape", "develops", "moment"];
     for (const card of cards) {
       const slots = [...card.querySelectorAll("[data-slot]")].map((el) => el.dataset.slot);
       if (JSON.stringify(slots) !== JSON.stringify(SKELETON)) {
@@ -11979,10 +11963,6 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
       const outcome = card.querySelector('[data-slot="outcome"]');
       if (!outcome.classList.contains("min-h-12")) {
         throw new Error("the outcome slot does not reserve its two lines");
-      }
-      const verdict = card.querySelector('[data-slot="verdict"]');
-      if (!verdict.classList.contains("mt-auto")) {
-        throw new Error("the verdict block is not anchored to the card's foot");
       }
     }
   });

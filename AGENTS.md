@@ -2090,3 +2090,15 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   unmeasurable extent keeps the old
   frame-led placement. Only new renders
   carry the fix.
+- Template cards lose the WHY IT FITS block (Dec 5 2026, Kasra's
+  order): RecommendationCard renders no fit copy at all — heading,
+  verdict, detail reasons, limitation bullets and the verdict tally
+  are gone whole, and the card's skeleton closes at the moment slot
+  with no space held where the block stood. The "Needs character
+  reference." copy stands nowhere on templates: the cards were its
+  last surface, and the header above the grid already dropped it.
+  The scorer still computes and sends why_it_fits and limitations —
+  the shared notes above the grid and the angle-misfit warning still
+  read from them, and the character-reference requirement, its
+  blocking rule at generation and the required-asset badges are
+  untouched. Angle and goal cards keep their fit lines.

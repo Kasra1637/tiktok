@@ -3312,7 +3312,6 @@ export default function CreateVideo() {
                   <div key={r.template.id} className="min-w-0">
                     <RecommendationCard
                       r={r}
-                      displayedSharedReason={sharedFit.reasons[0]}
                       index={i}
                       selected={templateId === r.template.id}
                       onSelect={() => handleTemplatePick(r.template.id)}

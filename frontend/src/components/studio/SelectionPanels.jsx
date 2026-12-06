@@ -31,41 +31,33 @@ function formatTemplateUse(n) {
 /**
  * One recommended template.
  *
- * Every fit reason and every limitation is shown, always. They used to be
- * collapsed behind a "Show all N more" link, which was wrong twice over: these
- * ARE the evidence for the choice the founder is making here, and the count
- * they were hiding behind is not a quality signal. The scorer emits one reason
- * per matched factor and sorts by weight, so a single "Built for the 'create
- * curiosity' objective" (3.0) outranks three 1.0 matches — and a miss becomes
- * a LIMITATION rather than a reason, so a template can match strongly and still
- * carry a caveat. Four reasons is not better than two.
- *
- * The score is therefore the number worth reading, and it is already computed
- * server-side (and already what the list is sorted by), so it is shown here
- * rather than left for the founder to infer from ordering.
- *
- * Two blocks, not one: a reason is the case FOR this template and a limitation
- * is the caveat ON it. Rendering them identically made a warning look like
- * supporting evidence.
+ * No fit copy stands on the card (Kasra's order, Dec 5 2026): the WHY IT
+ * FITS block — heading, verdict, detail reasons, limitation bullets and
+ * the verdict tally — is removed whole, superseding the Dec 4 2026 round
+ * that stood it in plain view. The scorer still computes and sends the
+ * reasons and limitations (the shared notes above the grid still read
+ * from them, and the misfit warning below still draws its line from the
+ * limitations); the card renders none of it. The score is the number
+ * worth reading: already computed server-side, already what the list is
+ * sorted by, shown here rather than left for the founder to infer from
+ * ordering.
  *
  * One fixed skeleton on every card (ADR 0309, Kasra's order): the same slots
  * in the same order with the same styling from top to bottom — name, badges,
- * outcome, example, shape, develops, moment, verdict — whether or not a slot
+ * outcome, example, shape, develops, moment — whether or not a slot
  * carries text. A slot with nothing to say holds its line empty rather than
  * collapsing, so a missing field never reshapes the card; the name reserves
- * two lines and the outcome two, the verdict block anchors to the card's
- * foot, and every card in the row stands at the row's height. Text itself is
- * never cut to fit: a longer line simply takes its lines, the way the house
- * equal-height pattern (profileUi) already rules.
+ * two lines and the outcome two, and every card in the row stands at the
+ * row's height. Text itself is never cut to fit: a longer line simply takes
+ * its lines, the way the house equal-height pattern (profileUi) already
+ * rules.
  *
  * A div with button semantics rather than a <button> because the whole card is
  * the control. There is no longer a nested toggle — the previous one called
  * stopPropagation on click but not on keydown, so Enter and Space on the link
  * selected the template instead of expanding it.
  */
-export function RecommendationCard({ r, selected, onSelect, index = 0, displayedSharedReason }) {
-  const reasons = (Array.isArray(r.why_it_fits) ? r.why_it_fits : [])
-    .filter((reason) => reason !== displayedSharedReason);
+export function RecommendationCard({ r, selected, onSelect, index = 0 }) {
   // Where and when the selected angle opens (ADR 0084). A template whose own
   // staging contradicts it is ranked lower server-side and says so here, in
   // plain view on the card.
@@ -73,13 +65,7 @@ export function RecommendationCard({ r, selected, onSelect, index = 0, displayed
   const misfit = scene.fits === false
     ? (Array.isArray(r.limitations) ? r.limitations : []).find((l) => String(l).startsWith("Doesn't fit this angle")) || ""
     : "";
-  const limits = (Array.isArray(r.limitations) ? r.limitations : []).filter((l) => l !== misfit);
   const score = Number(r.score);
-  // The server sorts reasons strongest-first and sends only the strings, so
-  // the first reason IS the verdict and the rest is supporting detail. Shown
-  // that way rather than as four identical paragraphs, which left the founder
-  // unable to tell the decision from its evidence.
-  const [verdict, ...detail] = reasons;
   const example =
     !scene.example_conflicts &&
     typeof r.template.example_preview === "string" && r.template.example_preview.trim()
@@ -222,83 +208,10 @@ export function RecommendationCard({ r, selected, onSelect, index = 0, displayed
           data-slot="moment"
         />
       )}
-      {/* The verdict block anchors to the foot of the card (mt-auto), so the
-          WHY IT FITS lines up across the row however the middle slots ran.
-          The heading prints only over a body (Kasra's order, Dec 2 2026):
-          the server now guarantees a verdict on every visible card, but
-          a card that somehow carries no verdict, no detail, no limits
-          and no verdict evidence renders the slot empty rather than a
-          heading over nothing. */}
-      <div className="mt-auto space-y-2 pt-2" data-slot="verdict">
-        {(verdict || detail.length > 0 || limits.length > 0 || formatVerdicts(r.verdict_evidence)) && (
-          <p className="eyebrow">Why it fits</p>
-        )}
-        {/* The verdict: the strongest match, in body weight with the same
-            tick the step pills use for "positive", so it reads as the reason
-            rather than one of several. */}
-        {verdict ? (
-          <p
-            className="flex items-start gap-1.5 text-base text-foreground"
-            data-testid="template-fit-verdict"
-          >
-            <Check aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[color:var(--brand-indigo)]" />
-            <span>{sentenceCase(verdict)}</span>
-          </p>
-        ) : (
-          <p className="min-h-6" aria-hidden="true" />
-        )}
-      </div>
-      {/* Supporting detail and limitations stand on the card in plain
-          view under the verdict (Kasra's order, Dec 4 2026): the "More on
-          this fit" disclosure that tucked them behind a click is removed
-          whole, so every fit reason the card carries is read without
-          opening anything. The verdict stays outside any list, and a
-          single-reason card with no limits renders no block at all. */}
-      {(detail.length > 0 || limits.length > 0 || formatVerdicts(r.verdict_evidence)) && (
-        <div className="mt-2">
-          <div className="space-y-1">
-            {detail.length > 0 && (
-              <ul className="space-y-1">
-                {detail.map((reason, i) => (
-                  <li
-                    key={`r-${i + 1}`}
-                    className="flex items-start gap-1.5 text-sm leading-relaxed text-muted-foreground"
-                  >
-                    <span aria-hidden="true" className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-current opacity-60" />
-                    <span>{sentenceCase(reason)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {limits.length > 0 && (
-              <ul className="space-y-1">
-                {limits.map((limitation, i) => (
-                  <li
-                    key={`l-${i}`}
-                    className="flex items-start gap-1.5 text-sm leading-relaxed text-muted-foreground"
-                  >
-                    <span aria-hidden="true" className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-current opacity-60" />
-                    <span>{sentenceCase(limitation)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {/* Whole-video verdicts for this TEMPLATE (ADR 0127): the
-                founder's up/down calls on finished videos that went out
-                with this template, tallied from the frozen bundles. Same
-                counts, same styling as the goal cards' verdict lines —
-                the signal that now ranks this card, shown on it. */}
-            {formatVerdicts(r.verdict_evidence) && (
-              <span
-                data-testid={`template-verdict-evidence-${r.template.id}`}
-                className="block text-sm leading-relaxed text-muted-foreground"
-              >
-                {formatVerdicts(r.verdict_evidence)} at this template
-              </span>
-            )}
-          </div>
-        </div>
-      )}
+      {/* No block stands at the card's foot any more: the WHY IT FITS
+          block that anchored here is removed whole (Kasra's order,
+          Dec 5 2026), so the moment slot is the card's last line and
+          no empty space is held where the block stood. */}
     </div>
   );
 }
