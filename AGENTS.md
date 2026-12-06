@@ -2280,3 +2280,14 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   composite, no new character render — and
   reset clears the stored settings without
   re-making the video.
+- Moment pick leaves Create (Dec 5 2026, Kasra's order): the
+  pick's pool came from the whole app profile and visibly
+  clashed with the picked angle, so Create's direction row
+  stands on five groups (Camera setup, Voice, Backdrop,
+  Location, Wardrobe; four while the demo stands), plan
+  generation takes no hook_moment and the angle's own moment
+  leads again, the bake-off steers by the picked Shape alone,
+  and the Voice way walk asks no Moment question. HookSnap's
+  Moment pick, its steering and its location qualification
+  stand untouched; stored hook_moment values stay in storage,
+  unread by Create; no migration.

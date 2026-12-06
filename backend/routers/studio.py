@@ -2438,10 +2438,12 @@ async def generate_plan(
                 recent_hooks=recent_hooks,
                 recent_scripts=recent_scripts,
                 goal_rationale=goal_rationale,
-                # The founder's Moment and Shape picks, raw off the
-                # row (Dec 4 2026): unset, they steer nothing and
-                # the plan is generated exactly as before.
-                hook_moment=row.get("hook_moment") or "",
+                # The founder's Shape pick, raw off the row
+                # (Dec 4 2026): unset, it steers nothing and the
+                # plan is generated exactly as before. (The
+                # Moment pick rode here too until Kasra removed
+                # it from Create on Dec 5 2026; the stored
+                # hook_moment stays on the row, unread here.)
                 hook_shape=row.get("hook_shape") or "",
             ),
             user_id,
@@ -3145,7 +3147,6 @@ async def suggest_strategy_refresh(
                 recent_hooks=recent_hooks,
                 recent_scripts=recent_scripts,
                 goal_rationale=goal_rationale,
-                hook_moment=row.get("hook_moment") or "",
                 hook_shape=row.get("hook_shape") or "",
             ),
             user_id,

@@ -1,5 +1,5 @@
 import { RecommendationCard, AngleSelector, AngleGoalPicker, PresenterPhotoControl, MissingRequirements, TEMPLATE_PHOTO_ID } from "../components/studio/SelectionPanels";
-import { DirectionSelect, MomentSelect, PlanPhaseLine, profileMomentOptions } from "../components/studio/ReviewPanels";
+import { DirectionSelect, PlanPhaseLine } from "../components/studio/ReviewPanels";
 import HookLineEditor from "../components/studio/HookLineEditor";
 import VoiceModeControl from "../components/studio/VoiceModeControl";
 import { HookShapeSelect, PickSlider } from "../components/studio/HookPicksControl";
@@ -70,7 +70,7 @@ import { useDesktopWidth } from "../lib/desktopWidth";
 import { readPieceSeconds } from "../lib/videoLength";
 // FileText was the "Creative plan" step's icon. That step held nothing but a
 // button and is now the top of Review, so the icon went with it.
-import { Clapperboard, TriangleAlert as AlertTriangle, Briefcase, Target, Check, Sparkles, RefreshCw, Save, CircleCheck as CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, FileText, AudioLines, ListChecks, ShieldCheck, Smartphone, X, Lock, Play, Camera, Clock, MapPin, Shirt, PenLine, Ruler, Layers } from "lucide-react";
+import { Clapperboard, TriangleAlert as AlertTriangle, Briefcase, Target, Check, Sparkles, RefreshCw, Save, CircleCheck as CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, FileText, AudioLines, ListChecks, ShieldCheck, Smartphone, X, Lock, Play, Camera, MapPin, Shirt, PenLine, Ruler, Layers } from "lucide-react";
 // toast left with AttachedPhoto, the only place on this page that raised one.
 // Detaching now happens inside the photo section, which reports its own
 // outcome.
@@ -1523,9 +1523,6 @@ export default function CreateVideo() {
   const applyBackdropMode = (value) => {
     dispatchDraft({ type: "edit-field", field: "backdrop_mode", value, omitDefault: true, fallback: "place" });
   };
-  const applyHookMoment = (value) => {
-    dispatchDraft({ type: "edit-field", field: "hook_moment", value, omitDefault: true, fallback: "" });
-  };
   // The Shape pick's write (the picks round's rule, Dec 4 2026):
   // NO omitDefault, deliberately — the read path heals an unset
   // hook_shape to "question", so a restated-default edit could
@@ -1615,80 +1612,6 @@ export default function CreateVideo() {
       cancelled = true;
     };
   }, [backdropModeValue, backdropDemoAssetId, profileId]);
-
-  // The profile detail read (HookSnap's own pattern): the profiles
-  // list this page holds is a trimmed picker projection without the
-  // recorded usage moments, so the Moment pick's options come from
-  // this read. A failed read leaves the pick on its loading face
-  // rather than failing the page over one control's options.
-  const [profileDetail, setProfileDetail] = useState(null);
-  useEffect(() => {
-    setProfileDetail(null);
-    if (!profileId) return undefined;
-    let cancelled = false;
-    (async () => {
-      try {
-        const detail = await api.getAppProfile(profileId);
-        if (!cancelled) setProfileDetail(detail);
-      } catch {
-        if (!cancelled) setProfileDetail(null);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [profileId]);
-
-  // The Moment pick (Kasra's order, Dec 4 2026 — HookSnap's pick,
-  // Nov 30 2026, carried to Create): the exact situation the plan's
-  // hook is built on, one of the profile's recorded usage moments.
-  // The display value is the RAW stored pick, deliberately NOT
-  // HookSnap's heal-to-first: plan generation reads the raw stored
-  // value too, so an unpicked project shows the resting face (the
-  // knob on the first stop, no stop lit — ADR 0361) and steers
-  // nothing, and the page and the prompt always agree. A stored
-  // pick the profile no longer lists still names itself under the
-  // track through the slider's rest label, and still steers.
-  const profileMoments = profileMomentOptions(profileDetail);
-  const [momentOptionsOverride, setMomentOptionsOverride] = useState(null);
-  useEffect(() => {
-    setMomentOptionsOverride(null);
-  }, [profileId]);
-  const momentOptions = momentOptionsOverride ?? profileMoments;
-  const momentValue = editValue("hook_moment", "");
-  // The Moment refresh rides the direction picks' own endpoint
-  // with field "moment" (HookSnap's wiring, whole): the endpoint
-  // writes the fresh set onto the profile as its recorded usage
-  // moments and returns the standing set, which becomes the
-  // slider's stops; the takeover moves the pick to the first
-  // fresh moment through the pick's own draft edit, so the moment
-  // standing after a refresh is a recorded one the save accepts.
-  // The failure is the refresh's own line, below the row.
-  const [momentRefreshing, setMomentRefreshing] = useState(false);
-  const [momentRefreshError, setMomentRefreshError] = useState("");
-  const refreshMomentOptions = async () => {
-    if (!profileId || momentRefreshing) return;
-    setMomentRefreshing(true);
-    setMomentRefreshError("");
-    try {
-      const data = await api.refreshDirectionOptions(profileId, {
-        field: "moment",
-        avoid: momentOptions,
-        currentPick: momentValue,
-      });
-      const fresh = Array.isArray(data?.options) ? data.options : [];
-      if (fresh.length) {
-        setMomentOptionsOverride([...fresh]);
-        if (fresh[0] && fresh[0] !== momentValue) {
-          dispatchDraft({ type: "edit-field", field: "hook_moment", value: fresh[0], omitDefault: true, fallback: "" });
-        }
-      }
-    } catch (err) {
-      setMomentRefreshError(getErrorMessage(err));
-    } finally {
-      setMomentRefreshing(false);
-    }
-  };
 
   // A saved place the offered list cannot show (ADRs 0220/0257): the
   // lists are loaded, a place is saved, and no offered location matches
@@ -2295,19 +2218,6 @@ export default function CreateVideo() {
   })();
 
   const voiceDemoMode = backdropModeValue === "demo";
-  // The Moment question's choices: the very stops the on-screen
-  // slider shows for the project's current state — MomentSelect's
-  // own computation (the standing set capped at four, a stored
-  // pick outside it taking the fourth seat), read off the same
-  // options and value the slider renders from, so the walk names
-  // exactly what the screen offers.
-  const voiceMomentStops = (() => {
-    let shown = momentOptions.slice(0, 4);
-    if (momentValue && momentOptions.includes(momentValue) && !shown.includes(momentValue)) {
-      shown = [...momentOptions.slice(0, 3), momentValue];
-    }
-    return shown;
-  })();
   // Whether the walk's Shape question stands answered for this
   // project: a stored non-default shape is a standing pick (the
   // editPick rule every direction question reads), and a pick
@@ -2444,28 +2354,6 @@ export default function CreateVideo() {
         sectionTarget: '[data-testid="review-location-direction"]',
       },
       {
-        // The Moment pick (Dec 5 2026, the Voice way follow-up):
-        // it stands in the direction row between Location and
-        // Wardrobe, and the walk asks it in that seat — after
-        // Location when Location is asked, before Wardrobe. It
-        // applies in BOTH backdrop modes, like the group itself:
-        // the pick steers the spoken line, not the backdrop, so
-        // the demo mode that retires the Location question leaves
-        // this one standing.
-        id: "moment",
-        question: "Which moment should the hook build on?",
-        options: voiceMomentStops.map((line) => ({ value: line, label: line })),
-        currentValue: momentValue,
-        satisfied: Boolean(momentValue),
-        pending: !profileDetail,
-        // The Moment refresh rides along too: the page's own
-        // refreshMomentOptions, the very call the slider's New
-        // options link makes.
-        refreshable: true,
-        onRefresh: refreshMomentOptions,
-        sectionTarget: '[data-testid="create-moment"]',
-      },
-      {
         id: "wardrobe",
         question: "Which wardrobe fits?",
         options: (directionOptions?.wardrobe || []).map((label) => ({ value: label, label })),
@@ -2530,7 +2418,6 @@ export default function CreateVideo() {
     else if (question.id === "backdrop") applyBackdropMode(option.value);
     else if (question.id === "demo") applyBackdropDemoPick(option.asset);
     else if (question.id === "location") pickScenePart("location")(option.value);
-    else if (question.id === "moment") applyHookMoment(option.value);
     else if (question.id === "wardrobe") pickScenePart("wardrobe")(option.value);
     else if (question.id === "shape") applyHookShape(option.value);
     else if (question.id === "review") {
@@ -2906,10 +2793,12 @@ export default function CreateVideo() {
                   stood as two .section-pairs before (ADR 0360,
                   ADR 0362); their picks, their wiring and their
                   order are exactly as the pairs held them. The
-                  Moment group joined last (Dec 4 2026, Kasra's
-                  order): HookSnap's steering pick, standing here
-                  between Location and Wardrobe the way it stands
-                  on HookSnap's own row.
+                  Moment group that joined last (Dec 4 2026) left
+                  the row again on Kasra's order (Dec 5 2026): its
+                  pool came from the whole app profile and visibly
+                  clashed with the picked angle, so Create carries
+                  no Moment pick — the angle's own moment leads the
+                  plan, and HookSnap's Moment pick stands untouched.
                   ADR 0362: the direction groups carry no
                   descriptive lines at all — no subtitle under the
                   title, no copy under the picks — and every group
@@ -2919,16 +2808,14 @@ export default function CreateVideo() {
                   the section explains itself, and the chip only
                   repeated what the empty picks already say.
                   While the demo stands behind the character the
-                  row carries five groups, not six (Dec 4 2026,
+                  row carries four groups, not five (Dec 4 2026,
                   Kasra's order): the Location group leaves the
                   row whole (its pick is unused in that mode —
                   see the group's own note below), and the row
-                  re-spells itself with the quint's five equal
+                  re-spells itself with the quad's four equal
                   columns on the same mechanism, so no empty
-                  cell stands where Location stood. The Moment
-                  group stands in both modes: it steers the
-                  spoken line, not the backdrop. */}
-              <div className={backdropModeValue === "demo" ? "section-trio section-quint" : "section-trio section-sext"}>
+                  cell stands where Location stood. */}
+              <div className={backdropModeValue === "demo" ? "section-trio section-quad" : "section-trio section-quint"}>
               <div className="space-y-2">
                 <GroupLabel icon={Camera}>Camera setup</GroupLabel>
                 {/* The unified slider (Kasra's order, Nov 27 2026):
@@ -3084,30 +2971,6 @@ export default function CreateVideo() {
                 )}
               </div>
               )}
-              {/* The Moment group (Dec 4 2026, Kasra's order):
-                  HookSnap's MomentSelect whole — the same slider
-                  face, the profile's recorded moments as full
-                  situation lines for stops, the New options link
-                  beside the label. It stands after Location and
-                  before Wardrobe, mirroring HookSnap's row, and
-                  it stands in BOTH backdrop modes: the pick
-                  steers the plan's hook line, never the backdrop,
-                  so the demo mode that hides Location leaves it
-                  standing. The pick writes hook_moment through
-                  the same draft edit as every direction pick. */}
-              <div className="space-y-2">
-                <MomentSelect
-                  id="create-moment"
-                  testId="create-moment"
-                  label="Moment"
-                  labelIcon={Clock}
-                  value={momentValue}
-                  onPick={applyHookMoment}
-                  options={profileDetail ? momentOptions : undefined}
-                  disabled={busy}
-                  refresh={{ onRefresh: refreshMomentOptions, refreshing: momentRefreshing, refreshTestId: "create-moment-refresh" }}
-                />
-              </div>
               <div className="space-y-2">
                 <DirectionSelect
                   id="review-wardrobe"
@@ -3168,11 +3031,6 @@ export default function CreateVideo() {
               {refreshError && (
                 <p role="alert" data-testid="direction-refresh-error" className="text-sm text-red-600">
                   {refreshError}
-                </p>
-              )}
-              {momentRefreshError && (
-                <p role="alert" data-testid="create-moment-refresh-error" className="text-sm text-red-600">
-                  {momentRefreshError}
                 </p>
               )}
               {/* The "What will render" preview that stood here is

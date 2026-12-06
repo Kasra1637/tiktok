@@ -35,11 +35,14 @@ Two gaps the order closes:
     in the hook-form seat; the plan's call passed the form block
     alone, so a winning candidate — and the bake-off's own
     correction — could be written outside the founder's picked
-    Moment and Shape while the draft it displaced was written
-    inside them. The plan's call now appends `plan_steering` the
-    same way. With no pick standing the steering is empty and the
+    Shape while the draft it displaced was written inside it.
+    The plan's call now appends `plan_steering` the same way.
+    With no pick standing the steering is empty and the
     bake-off prompt is byte-identical to the one it has always
-    been built from.
+    been built from. (The plan's steering carried the Moment
+    pick too until Kasra removed the Moment pick from Create
+    later on Dec 5 2026; the bake-off now carries the Shape
+    half alone, like the draft.)
 """
 
 import asyncio
@@ -261,24 +264,23 @@ class TestTheQuestionInstruction:
 
 
 class TestThePlanBakeOffCarriesTheSteering:
-    def test_the_bakeoff_prompt_carries_the_picks(self, monkeypatch):
+    def test_the_bakeoff_prompt_carries_the_shape_pick(self, monkeypatch):
         calls = _plan_fake(monkeypatch, _plan(QUESTION_HOOK, SCRIPT))
         import ai_service
 
         _run(ai_service.generate_creative_plan(
             profile=PROFILE, template={"hook_seconds": 3},
-            duration_seconds=15,
-            hook_moment=FOUNDER_MOMENT, hook_shape="question",
+            duration_seconds=15, hook_shape="question",
         ))
         bakeoff_prompt = _prompts(calls, "Creative plan hook candidates")[0]
         assert "FOUNDER'S STEERING" in bakeoff_prompt, (
             "the plan's bake-off writes hook lines without the "
             "founder's steering block — the seat the audit found "
             "lacking")
-        assert (
-            f'- MOMENT: the founder picked the situation this hook '
-            f'is built on: "{FOUNDER_MOMENT}"' in bakeoff_prompt)
         assert "- SHAPE: a question" in bakeoff_prompt
+        # The Moment half is gone with the pick (Dec 5 2026):
+        # no Moment line rides the bake-off either.
+        assert "- MOMENT:" not in bakeoff_prompt
         assert QUESTION_KEY_PHRASE in bakeoff_prompt
 
     def test_no_picks_no_steering_in_the_bakeoff_prompt(self, monkeypatch):

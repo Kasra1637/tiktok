@@ -5300,33 +5300,33 @@ def _shape_steering_line(shape: str) -> str:
     return ""
 
 
-def _plan_steering_block(moment: str, shape: str) -> str:
-    """The founder's Moment and Shape picks as plan prompt lines
-    (Kasra's order, Dec 4 2026).
+def _plan_steering_block(shape: str) -> str:
+    """The founder's Shape pick as plan prompt lines (Kasra's
+    order, Dec 4 2026).
 
-    Create's plan generation takes exactly two of HookSnap's four
+    Create's plan generation takes exactly one of HookSnap's
     picks — Result already has its richer twin on Create (the
-    plan's goal) and Opening is the template's own job. The lines
-    are the hook surface's own (`_moment_steering_line`,
-    `_shape_steering_line`) under the same header, so both
-    surfaces steer in one dialect. The plan reads the project's
-    RAW stored picks, never the hook surface's healed values:
-    neither pick set ⇒ this returns "" and the plan prompt stays
-    byte-identical to the one it has always been built from.
+    plan's goal) and Opening is the template's own job. The
+    Moment pick rode here too until Kasra removed it from
+    Create (Dec 5 2026): its options are the whole app's
+    recorded moments, so a standing pick could name a different
+    situation than the picked angle's own story, and the angle's
+    moment leads the plan alone again. The line is the hook
+    surface's own (`_shape_steering_line`) under the same header,
+    so both surfaces steer in one dialect. The plan reads the
+    project's RAW stored pick, never the hook surface's healed
+    value: no pick set ⇒ this returns "" and the plan prompt
+    stays byte-identical to the one it has always been built
+    from.
     """
-    lines = []
-    if moment:
-        lines.append(_moment_steering_line(moment))
     shape_line = _shape_steering_line(shape)
-    if shape_line:
-        lines.append(shape_line)
-    if not lines:
+    if not shape_line:
         return ""
     return (
         "\nFOUNDER'S STEERING (the founder's picks for this hook — "
         "they steer the line inside every rule above, never past "
         "its budgets):\n"
-        + "\n".join(lines)
+        + shape_line
         + "\n"
     )
 
@@ -9117,13 +9117,13 @@ async def _enforce_plan_hook_coverage(
     cannot speak leaves the plan standing with the failure logged
     in the judge — the advisory stages' standing contract,
     HookSnap's exactly. The picked moment handed to the judge is
-    the founder's Moment pick when one stands on the project
-    (Kasra's order, Dec 4 2026), and otherwise the plan's
-    selected angle's moment (its user_problem): the situation
-    the founder picked for this video, coverage by definition
-    the way HookSnap's Moment pick is. It runs after the hook's
-    line gate and before the shift gate, which still judges the
-    settled ending last.
+    the plan's selected angle's moment (its user_problem): the
+    situation the founder picked for this video, coverage by
+    definition the way HookSnap's Moment pick is. (The project's
+    Moment pick took precedence here from Dec 4 2026 until Kasra
+    removed the pick from Create the next day.) It runs after
+    the hook's line gate and before the shift gate, which still
+    judges the settled ending last.
     """
     summary = _hook_coverage_summary(facts)
     if not summary:
@@ -9419,7 +9419,6 @@ async def generate_creative_plan(
     recent_hooks=None,
     goal_rationale: str = "",
     recent_scripts=None,
-    hook_moment: str = "",
     hook_shape: str = "",
 ) -> dict:
     """
@@ -9495,26 +9494,25 @@ async def generate_creative_plan(
         "usage_moments": _list("usage_moments"),
         "must_not_show": _list("must_not_show"),
     }
-    # The founder's Moment and Shape picks for this plan (Kasra's
-    # order, Dec 4 2026): the project's RAW stored values, passed
-    # by the router — never the hook surface's healed picks, so
-    # an unset pick steers nothing and the plan below is built
-    # exactly as it always has been. The moment is whitespace-
-    # normalized the hook surface's way; the shape counts only
-    # inside the standing closed set.
-    plan_moment = " ".join(str(hook_moment or "").split()).strip()
+    # The founder's Shape pick for this plan (Kasra's order,
+    # Dec 4 2026): the project's RAW stored value, passed by the
+    # router — never the hook surface's healed pick, so an unset
+    # pick steers nothing and the plan below is built exactly as
+    # it always has been. The shape counts only inside the
+    # standing closed set. (The Moment pick rode beside it until
+    # Kasra removed it from Create on Dec 5 2026 — the plan
+    # takes no moment from the project; the angle's own moment
+    # below leads alone.)
     plan_shape = str(hook_shape or "").strip().lower()
     if plan_shape not in HOOK_SHAPE_PICKS:
         plan_shape = ""
-    plan_steering = _plan_steering_block(plan_moment, plan_shape)
+    plan_steering = _plan_steering_block(plan_shape)
 
     # The plan's picked moment for the coverage judgment: the
-    # founder's Moment pick when one stands, and otherwise the
     # selected angle's moment — the situation the founder picked
-    # for this video either way, coverage by definition the way
-    # HookSnap's Moment pick is (Kasra's order, Nov 30 2026,
-    # carried here; the pick's precedence added Dec 4 2026).
-    picked_moment = plan_moment or str(
+    # for this video, coverage by definition the way HookSnap's
+    # Moment pick is (Kasra's order, Nov 30 2026, carried here).
+    picked_moment = str(
         (angle or {}).get("user_problem") or "").strip()
 
     # The template's own opening length wins over the 3s default, so the beat
@@ -10070,12 +10068,12 @@ async def generate_creative_plan(
         # The founder's steering rides the bake-off too (Kasra's
         # consistency order, Dec 5 2026): the bake-off writes hook
         # lines for this plan — its candidates and its own
-        # correction — so the picked Moment and Shape steer them
-        # exactly as they steer the draft, the seat HookSnap's
-        # bake-off call has always filled with its steering block.
-        # Without it a winning candidate could be written outside
-        # the picks the draft was written inside. No pick standing
-        # leaves plan_steering empty and this prompt byte-identical.
+        # correction — so the picked Shape steers them exactly as
+        # it steers the draft, the seat HookSnap's bake-off call
+        # has always filled with its steering block. Without it a
+        # winning candidate could be written outside the pick the
+        # draft was written inside. No pick standing leaves
+        # plan_steering empty and this prompt byte-identical.
         hook_form_block=_hook_form + plan_steering,
         promise_rule=promise_rule,
         cover_text=str(result.get("cover_text") or ""),

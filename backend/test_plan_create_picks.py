@@ -1,23 +1,35 @@
-"""Create gains the Moment and Shape picks (Kasra's order, Dec 4 2026).
+"""Create's Shape pick, and the Moment pick's removal (Kasra's
+orders, Dec 4 and Dec 5 2026).
 
 HookSnap's steering picks were reviewed one by one for the
 creation side: Result already has its richer twin on Create (the
-plan's goal) and Opening is the template's own job, so exactly
-two were ordered over — Moment and Shape. They steer the plan's
-hook generation the way they steer HookSnap's single hook: the
-same steering words (`_hook_steering_block`'s own lines), the
-picked moment handed to the plan hook's coverage judge as
-coverage by definition, and the shape enforced in the plan hook's
-line gates — a question pick yields FORMED questions under the
-Dec 4 2026 standard, a statement or command pick refuses one.
+plan's goal) and Opening is the template's own job, so two were
+carried over on Dec 4 2026 — Moment and Shape. The Moment pick
+came off Create again the next day, on Kasra's word from his own
+screenshot: the pick's options are the whole app's recorded
+usage moments, so a standing pick could name a different
+situation than the picked angle's own story (his angle said
+looping thoughts at night; the Moment standing under it was
+about making coffee), and the plan's hook is built on the pick —
+two situations pulling at one line. The angle already carries
+its own moment, and it leads alone again: generate_creative_plan
+takes no hook_moment, the plan prompt carries no Moment
+steering, and the coverage judge is told the angle's moment, as
+before the picks round. Shape stays: it steers the plan's hook
+the way it steers HookSnap's single hook — the same steering
+words (`_shape_steering_line`), and the shape enforced in the
+plan hook's line gates — a question pick yields FORMED
+questions under the Dec 4 2026 standard, a statement or command
+pick refuses one.
 
-The guardrail Kasra's order carries: the picks steer only when
-set. The project record's raw stored value is the pick — an
-unset pick (or a value outside the closed shape set) leaves the
-plan prompt byte-identical to the one generate_creative_plan has
-always built, and the angle's moment keeps the coverage seat it
-holds today. HookSnap's seats are untouched: its steering block
-heals unset picks to the first standing pick, as it always has.
+The guardrail: the pick steers only when set. The project
+record's raw stored value is the pick — an unset pick (or a
+value outside the closed shape set) leaves the plan prompt
+byte-identical to the one generate_creative_plan has always
+built. Stored hook_moment values on existing projects are left
+in storage, unread by Create; HookSnap's Moment pick and its
+seats are untouched, and its steering block still heals unset
+picks to the first standing pick, as it always has.
 """
 
 import asyncio
@@ -155,25 +167,25 @@ def _prompts(calls, context):
 
 
 class TestPlanSteeringBlock:
-    def test_no_picks_no_block(self):
+    def test_no_pick_no_block(self):
         import ai_service
 
-        assert ai_service._plan_steering_block("", "") == ""
+        assert ai_service._plan_steering_block("") == ""
 
     def test_a_value_outside_the_shape_set_steers_nothing(self):
         import ai_service
 
-        assert ai_service._plan_steering_block("", "auto") == ""
+        assert ai_service._plan_steering_block("auto") == ""
 
     def test_the_block_reuses_the_hook_blocks_own_lines(self):
         import ai_service
 
         # One dialect: every steering line the plan block carries
         # is a line the hook surface's block carries for the same
-        # picks, under the same header — no second phrasing.
-        project = {"hook_moment": FOUNDER_MOMENT, "hook_shape": "question"}
+        # pick, under the same header — no second phrasing.
+        project = {"hook_shape": "question"}
         hook_block = ai_service._hook_steering_block(project, PROFILE)
-        plan_block = ai_service._plan_steering_block(FOUNDER_MOMENT, "question")
+        plan_block = ai_service._plan_steering_block("question")
         assert plan_block
         assert "FOUNDER'S STEERING" in plan_block
         for line in plan_block.splitlines():
@@ -184,16 +196,17 @@ class TestPlanSteeringBlock:
         import ai_service
 
         for shape in ("question", "statement", "command"):
-            block = ai_service._plan_steering_block("", shape)
+            block = ai_service._plan_steering_block(shape)
             assert f"- SHAPE: a {shape}" in block
 
-    def test_the_moment_line_names_the_pick(self):
+    def test_the_block_never_carries_a_moment_line(self):
         import ai_service
 
-        block = ai_service._plan_steering_block(FOUNDER_MOMENT, "")
-        assert (
-            f'- MOMENT: the founder picked the situation this hook '
-            f'is built on: "{FOUNDER_MOMENT}"' in block)
+        # The Moment removal (Dec 5 2026): the plan's steering
+        # block is the Shape pick's alone — no shape value can
+        # put a Moment line into a Create plan prompt.
+        for shape in ("", "question", "statement", "command"):
+            assert "- MOMENT:" not in ai_service._plan_steering_block(shape)
 
 
 class TestPlanHookLineIssuesShape:
@@ -259,24 +272,35 @@ class TestPlanHookLineIssuesShape:
 
 
 class TestPlanGenerationSteering:
-    def test_the_moment_pick_rides_the_plan_prompt(self, monkeypatch):
+    def test_the_generator_takes_no_moment(self):
+        # The Moment removal at the signature seat (Dec 5 2026):
+        # generate_creative_plan has no hook_moment to take, so
+        # no caller can hand a Create plan the project's stored
+        # Moment pick — the angle's own moment leads alone.
+        import inspect
+
+        import ai_service
+
+        assert "hook_moment" not in inspect.signature(
+            ai_service.generate_creative_plan).parameters
+
+    def test_the_plan_prompt_carries_no_moment_steering(self, monkeypatch):
         calls = _plan_fake(monkeypatch, _plan(HOOK, SCRIPT))
         import ai_service
 
         result = _run(ai_service.generate_creative_plan(
             profile=PROFILE, template={"hook_seconds": 3},
-            duration_seconds=15, hook_moment=FOUNDER_MOMENT,
+            angle={"kind": "blank_at_night", "user_problem": ANGLE_MOMENT},
+            duration_seconds=15,
         ))
         assert result["hook_line"] == HOOK
         prompt = _prompts(calls, "Creative plan")[0]
-        assert "FOUNDER'S STEERING" in prompt
-        assert (
-            f'- MOMENT: the founder picked the situation this hook '
-            f'is built on: "{FOUNDER_MOMENT}"' in prompt)
+        assert "- MOMENT:" not in prompt
+        assert "FOUNDER'S STEERING" not in prompt
 
     def test_no_picks_the_prompt_carries_no_steering(self, monkeypatch):
         # The byte-identical guardrail, pinned as absence plus
-        # equality: unset picks and explicit empty picks build
+        # equality: an unset pick and an explicit empty pick build
         # the very prompt the plan has always been generated from.
         calls = _plan_fake(monkeypatch, _plan(HOOK, SCRIPT))
         import ai_service
@@ -291,31 +315,31 @@ class TestPlanGenerationSteering:
         calls = _plan_fake(monkeypatch, _plan(HOOK, SCRIPT))
         _run(ai_service.generate_creative_plan(
             profile=PROFILE, template={"hook_seconds": 3},
-            duration_seconds=15, hook_moment="", hook_shape="",
+            duration_seconds=15, hook_shape="",
         ))
         assert _prompts(calls, "Creative plan")[0] == unset_prompt
 
-    def test_the_judge_is_told_the_founders_moment_not_the_angles(
+    def test_the_judge_is_told_the_angles_moment(
             self, monkeypatch):
-        # The coverage seat: with a Moment pick standing, the
-        # founder's pick is the picked moment the judge is told —
-        # coverage by definition — ahead of the angle's own
-        # moment, which keeps the seat only while no pick stands
-        # (the parity suite pins that half).
+        # The coverage seat after the Moment removal (Dec 5
+        # 2026): the angle's own moment is the picked moment the
+        # judge is told — coverage by definition — the seat it
+        # held before the picks round, with no project pick ahead
+        # of it (the parity suite pins the same half from its
+        # side).
         calls = _plan_fake(monkeypatch, _plan(HOOK, SCRIPT))
         import ai_service
 
         result = _run(ai_service.generate_creative_plan(
             profile=PROFILE, template={"hook_seconds": 3},
             angle={"kind": "blank_at_night", "user_problem": ANGLE_MOMENT},
-            duration_seconds=15, hook_moment=FOUNDER_MOMENT,
+            duration_seconds=15,
         ))
         assert result["hook_line"] == HOOK
         judge_prompts = _prompts(calls, "Hook coverage check")
         assert len(judge_prompts) == 1
         assert "THE PICKED MOMENT" in judge_prompts[0]
-        assert FOUNDER_MOMENT in judge_prompts[0]
-        assert ANGLE_MOMENT not in judge_prompts[0]
+        assert ANGLE_MOMENT in judge_prompts[0]
 
     def test_a_question_pick_rewrites_a_statement_hook_into_a_formed_question(
             self, monkeypatch):
@@ -356,10 +380,11 @@ class TestPlanGenerationSteering:
 
 
 class TestStudioSeats:
-    """The two router seats: the plan call sites hand the raw
-    stored picks to the generator, and the clearer-hook rewrite
-    takes a wizard row's stored shape through the steering
-    helper Hook + CTA already uses."""
+    """The two router seats: the plan call sites hand the stored
+    Shape pick to the generator (and no Moment — the removal of
+    Dec 5 2026), and the clearer-hook rewrite takes a wizard
+    row's stored shape through the steering helper Hook + CTA
+    already uses."""
 
     def test_a_wizard_rows_stored_shape_reaches_the_rewrite(self):
         from routers import studio
@@ -381,14 +406,17 @@ class TestStudioSeats:
         row = {"id": "p1", "surface": "wizard"}
         assert studio._hook_cta_steering(row) == {}
 
-    def test_the_plan_call_sites_pass_the_stored_picks(self):
+    def test_the_plan_call_sites_pass_the_shape_pick_only(self):
         # The seats are pinned at the source: both create paths
         # (generate and regenerate) read the raw row the request
-        # already holds, so a stored pick can never be dropped by
-        # one path and kept by the other.
+        # already holds, so a stored Shape pick can never be
+        # dropped by one path and kept by the other — and neither
+        # path hands the generator a Moment any more (Dec 5
+        # 2026): the stored hook_moment stays on the row, unread
+        # by Create's plan generation.
         from pathlib import Path
 
         source = (
             Path(__file__).parent / "routers" / "studio.py").read_text()
-        assert source.count('hook_moment=row.get("hook_moment") or ""') == 2
+        assert source.count('hook_moment=row.get("hook_moment") or ""') == 0
         assert source.count('hook_shape=row.get("hook_shape") or ""') == 2
