@@ -2259,3 +2259,24 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   hashtags and the cover rules stand untouched.
   The kit panel's count readout now reads
   against 2,200.
+- Backdrop adjust step (Dec 6 2026, Kasra's
+  order): a finished demo-backdrop render
+  whose character clip was kept can be
+  adjusted after the fact in the render
+  panel — the demo's start moment (offset),
+  its size and position on the canvas
+  (layout), and one Reset back to untouched.
+  The persist now keeps the post-trim
+  character clip at a sibling key before
+  the composite overwrites it (migration
+  step 20 stores offset + layout; NULL is
+  untouched, and offset 0 / the full-frame
+  layout keep the canvas command
+  byte-identical). Preview composites the
+  kept clip with the candidate settings
+  into a candidate object through the
+  persist job queue; lock-in promotes
+  exactly that preview — no second
+  composite, no new character render — and
+  reset clears the stored settings without
+  re-making the video.

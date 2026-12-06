@@ -1424,6 +1424,28 @@ async def _migration_0019_asset_poster(conn):
     await conn.commit()
 
 
+async def _migration_0020_backdrop_adjust(conn):
+    """The after-render backdrop adjust (Dec 5 2026, Kasra's
+    order): a finished demo-backdrop generation can be re-combined
+    with the demo starting later (backdrop_demo_offset_seconds)
+    and the demo placed and sized on the canvas
+    (backdrop_demo_layout, a small JSON object of fractions). Both
+    record what the founder last LOCKED IN; NULL on both is the
+    untouched state — the demo from its start, filling the frame,
+    exactly as every render before this step was delivered. Added
+    only when missing, so a database that already has them passes
+    through untouched."""
+    cursor = await conn.execute("PRAGMA table_info(generations)")
+    cols = {row[1] for row in await cursor.fetchall()}
+    if "backdrop_demo_offset_seconds" not in cols:
+        await conn.execute(
+            "ALTER TABLE generations ADD COLUMN backdrop_demo_offset_seconds REAL")
+    if "backdrop_demo_layout" not in cols:
+        await conn.execute(
+            "ALTER TABLE generations ADD COLUMN backdrop_demo_layout TEXT")
+    await conn.commit()
+
+
 MIGRATION_STEPS = (
     (2, "jobs queue for post-render persistence", _migration_0002_jobs),
     (3, "whole-video verdicts with frozen bundles", _migration_0003_video_verdicts),
@@ -1443,6 +1465,7 @@ MIGRATION_STEPS = (
     (17, "project hook location pick", _migration_0017_project_hook_location_pick),
     (18, "project backdrop picks", _migration_0018_project_backdrop),
     (19, "asset poster", _migration_0019_asset_poster),
+    (20, "generation backdrop adjust", _migration_0020_backdrop_adjust),
 )
 
 

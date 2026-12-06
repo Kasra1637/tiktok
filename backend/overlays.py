@@ -12,6 +12,7 @@ text/image/audio composition machinery went with them. Nothing here draws
 anymore.
 """
 import asyncio
+import json
 import logging
 import math
 import subprocess
@@ -459,20 +460,89 @@ def _despill_foreground(frame_bgr, strength, alpha) -> "object":
     return np.clip(fg, 0.0, 255.0).astype(np.uint8)
 
 
+def normalize_backdrop_layout(value) -> "dict | None":
+    """The stored demo layout as {scale, x, y} fractions, or None.
+
+    None is the built-in default — the demo fills the whole canvas,
+    exactly as it has since the composite shipped — and anything
+    unreadable, out of range, or indistinguishable from that default
+    reads as None too, so an untouched generation's canvas command
+    stays byte-identical to today's. `scale` is the demo window's
+    width as a fraction of the canvas width (its height follows the
+    canvas's own shape); `x`/`y` place the window across the free
+    space (0 = the near edge, 1 = the far edge). The offered range
+    is scale 0.3–1.0; stored values clamp into it.
+    """
+    if value is None:
+        return None
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (TypeError, ValueError):
+            return None
+    if not isinstance(value, dict):
+        return None
+    try:
+        scale = float(value.get("scale"))
+        x = float(value.get("x"))
+        y = float(value.get("y"))
+    except (TypeError, ValueError):
+        return None
+    if not all(math.isfinite(v) for v in (scale, x, y)):
+        return None
+    scale = min(1.0, max(0.3, scale))
+    x = min(1.0, max(0.0, x))
+    y = min(1.0, max(0.0, y))
+    if scale >= 0.999 and x <= 0.001 and y <= 0.001:
+        return None
+    return {"scale": scale, "x": x, "y": y}
+
+
+def backdrop_layout_rect(layout: dict) -> tuple:
+    """A normalized layout as canvas pixels: (x, y, w, h), all even
+    (the composite encodes yuv420p, whose planes halve the frame)."""
+    w = int(round(CANVAS_WIDTH * layout["scale"]))
+    h = int(round(CANVAS_HEIGHT * layout["scale"]))
+    w -= w % 2
+    h -= h % 2
+    x = int(round(layout["x"] * (CANVAS_WIDTH - w)))
+    y = int(round(layout["y"] * (CANVAS_HEIGHT - h)))
+    x -= x % 2
+    y -= y % 2
+    return x, y, w, h
+
+
 def _demo_canvas_command(demo: Path, output_path: Path, fit: str,
-                         duration: float, fps: float) -> list:
+                         duration: float, fps: float,
+                         layout: "dict | None" = None) -> list:
     """ffmpeg argv rendering the picked demo onto the canvas alone.
 
     "fill" runs the shared canvas fit chain — the demo fills the
     whole frame. "phone" stands the demo inside a phone outline
-    centred on the canvas over its own blurred, darkened fill. The
-    clip loops to the presenter's length and is re-timed to her
-    frame rate so the composite loop reads the two in lockstep.
-    No audio track is written: the composite maps the presenter's
-    audio, and the demo's is dropped by design.
+    centred on the canvas over its own blurred, darkened fill. A
+    `layout` (the after-render adjust's placed demo window) stands
+    the demo inside its rect over that same blurred, darkened fill;
+    with no layout the argv is exactly what it was before the
+    adjust existed. The clip loops to the presenter's length and
+    is re-timed to her frame rate so the composite loop reads the
+    two in lockstep. No audio track is written: the composite maps
+    the presenter's audio, and the demo's is dropped by design.
     """
     fps_text = f"{fps:.3f}"
-    if fit == "phone":
+    if layout is not None and fit != "phone":
+        rect_x, rect_y, rect_w, rect_h = backdrop_layout_rect(layout)
+        graph = ";".join([
+            f"[0:v]fps={fps_text},split=2[din_bg][din_scr]",
+            f"[din_bg]scale={CANVAS_WIDTH}:{CANVAS_HEIGHT}:"
+            "force_original_aspect_ratio=increase:flags=lanczos,"
+            f"crop={CANVAS_WIDTH}:{CANVAS_HEIGHT},gblur=sigma=42,"
+            "eq=brightness=-0.12:saturation=0.85[bg]",
+            f"[din_scr]scale={rect_w}:{rect_h}:"
+            "force_original_aspect_ratio=increase:flags=lanczos,"
+            f"crop={rect_w}:{rect_h}[scr]",
+            f"[bg][scr]overlay={rect_x}:{rect_y}[outv]",
+        ])
+    elif fit == "phone":
         graph = ";".join([
             f"[0:v]fps={fps_text},split=2[din_bg][din_scr]",
             f"[din_bg]scale={CANVAS_WIDTH}:{CANVAS_HEIGHT}:"
@@ -605,6 +675,51 @@ def cutout_gate_verdict(stats: dict) -> "str | None":
     return None
 
 
+def _rotated_demo_command(demo: Path, output_path: Path,
+                          offset: float) -> list:
+    """ffmpeg argv for the rotated demo source: the demo cut at
+    `offset`, its tail first and its head after, so a player that
+    starts at 0 and loops shows demo time (offset + t) mod duration
+    at canvas time t. One pass, video only — the canvas command
+    drops the demo's audio by design either way."""
+    return [
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-threads", "1",
+        "-i", str(demo),
+        "-filter_complex",
+        (f"[0:v]trim=start={offset:.3f},setpts=PTS-STARTPTS[tail];"
+         f"[0:v]trim=end={offset:.3f},setpts=PTS-STARTPTS[head];"
+         "[tail][head]concat=n=2:v=1:a=0[outv]"),
+        "-map", "[outv]", "-an",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+        "-pix_fmt", "yuv420p",
+        str(output_path),
+    ]
+
+
+def _build_rotated_demo(demo: Path, offset: float,
+                        target: Path) -> "Path | None":
+    """Build the rotated demo source beside the composite's work.
+
+    Soft by construction: a failed rotation returns None and the
+    caller falls back to the demo from its start rather than
+    losing the composite over a preview adjustment.
+    """
+    try:
+        proc = subprocess.run(
+            _rotated_demo_command(demo, target, offset),
+            capture_output=True, text=True, timeout=600)
+    except (subprocess.TimeoutExpired, FileNotFoundError) as e:
+        logger.warning("Demo rotation did not run: %s", e)
+        return None
+    if proc.returncode != 0 or not target.is_file():
+        detail = (proc.stderr or "").strip().splitlines()
+        tail = detail[-1] if detail else "unknown error"
+        logger.warning("Demo rotation failed: %s", tail)
+        return None
+    return target
+
+
 def composite_over_demo_sync(
     presenter_path: Path,
     demo_path: Path,
@@ -612,6 +727,8 @@ def composite_over_demo_sync(
     position: str = "bottom_right",
     fit: str = "fill",
     timeout: int = 1800,
+    demo_offset_seconds: float = 0.0,
+    demo_layout: "dict | None" = None,
 ) -> tuple:
     """
     Composite the presenter over the picked demo, in place.
@@ -662,6 +779,7 @@ def composite_over_demo_sync(
     box_w, box_h, box_x, box_y = presenter_box(size, position, src_w, src_h)
     temp = source.with_name(f".{source.stem}_demo_{uuid.uuid4().hex}{source.suffix}")
     demo_canvas = source.with_name(f".{source.stem}_democanvas_{uuid.uuid4().hex}.mp4")
+    rotated = None
     stats = {"frames": 0, "coverage_mean": 0.0, "bad_frame_fraction": 0.0, "top_corner_mean": 0.0}
     try:
         presenter_cap = cv2.VideoCapture(str(source))
@@ -671,7 +789,29 @@ def composite_over_demo_sync(
         if not (1.0 <= fps <= 120.0):
             fps = 30.0
 
-        argv = _demo_canvas_command(demo, demo_canvas, fit, duration, fps)
+        # The after-render adjust (Dec 5 2026): an offset rotates
+        # the demo source first — one extra pass building the demo
+        # starting at the offset and wrapping to its own start — so
+        # the canvas command below, which always starts its input
+        # at 0 and loops it, shows demo time (offset + t) mod the
+        # demo's length. Offset 0 builds nothing and feeds the
+        # canvas the demo itself, byte-identical to before.
+        canvas_demo = demo
+        if demo_offset_seconds and float(demo_offset_seconds) > 0:
+            demo_duration = probe_duration(demo)
+            if demo_duration > 0:
+                offset = float(demo_offset_seconds) % demo_duration
+                if 0.05 <= offset <= demo_duration - 0.05:
+                    rotated = source.with_name(
+                        f".{source.stem}_demorot_{uuid.uuid4().hex}.mp4")
+                    if _build_rotated_demo(demo, offset, rotated) is not None:
+                        canvas_demo = rotated
+                    else:
+                        rotated = None
+
+        argv = _demo_canvas_command(
+            canvas_demo, demo_canvas, fit, duration, fps,
+            layout=demo_layout)
         try:
             proc = subprocess.run(argv, capture_output=True, text=True, timeout=600)
         except subprocess.TimeoutExpired:
@@ -820,6 +960,8 @@ def composite_over_demo_sync(
     finally:
         temp.unlink(missing_ok=True)
         demo_canvas.unlink(missing_ok=True)
+        if rotated is not None:
+            rotated.unlink(missing_ok=True)
 
 
 async def composite_over_demo(
@@ -829,11 +971,14 @@ async def composite_over_demo(
     position: str = "bottom_right",
     fit: str = "fill",
     timeout: int = 1800,
+    demo_offset_seconds: float = 0.0,
+    demo_layout: "dict | None" = None,
 ) -> tuple:
     """Async wrapper so the persist path can await this alongside its other work."""
     return await asyncio.to_thread(
         composite_over_demo_sync, presenter_path, demo_path,
         size, position, fit, timeout,
+        demo_offset_seconds, demo_layout,
     )
 
 

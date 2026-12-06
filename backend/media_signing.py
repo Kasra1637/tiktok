@@ -136,6 +136,20 @@ def build_signed_asset_poster_path(asset_id: str, ttl_seconds: int = DEFAULT_TTL
     return f"/api/media/asset-posters/{asset_id}?{_EXP_PARAM}={expires_at}&{_SIG_PARAM}={make_signature(asset_id, expires_at)}"
 
 
+def build_signed_candidate_path(filename: str, ttl_seconds: int = DEFAULT_TTL_SECONDS) -> str:
+    """
+    The backdrop-candidate path for `filename` (e.g.
+    `{id}.backdrop-candidate.mp4`), carrying its own signature and expiry.
+
+    A candidate is an unreleased cut of a paid render, so it is
+    signed like the clips themselves (a <video src> cannot carry an
+    Authorization header either). The signature scheme is identical
+    (filename:expiry); only the route prefix differs.
+    """
+    expires_at = int(time.time()) + int(ttl_seconds)
+    return f"/api/media/backdrop-candidates/{filename}?{_EXP_PARAM}={expires_at}&{_SIG_PARAM}={make_signature(filename, expires_at)}"
+
+
 def sign_stored_path(stored: str | None, ttl_seconds: int = DEFAULT_TTL_SECONDS) -> str | None:
     """
     Re-sign a media path that was persisted unsigned.

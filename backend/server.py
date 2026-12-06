@@ -2954,7 +2954,9 @@ BACKDROP_DEFAULT_POSITION = "bottom_right"
 BACKDROP_DEFAULT_FIT = "fill"
 
 
-async def _composite_demo_backdrop(row: dict, user_id: str, local_path) -> tuple:
+async def _composite_demo_backdrop(row: dict, user_id: str, local_path, *,
+                                   offset_override=None,
+                                   layout_override=None) -> tuple:
     """Run the demo-backdrop composite for one marked generation row.
 
     Returns (path_or_None, refusal_or_None). The demo asset resolves
@@ -2967,6 +2969,12 @@ async def _composite_demo_backdrop(row: dict, user_id: str, local_path) -> tuple
     composites exactly like a new one. Every failure is one of
     the named refusals above: the specific cause is logged, the
     founder gets the plain line, and nothing is delivered.
+
+    The backdrop adjust (Dec 5 2026) rides the same seat: the demo
+    offset and layout resolve from the row's locked-in values, and
+    a preview passes its candidate values as overrides instead.
+    The new arguments reach the composite only when they carry
+    something — an untouched row calls it exactly as before.
     """
     asset_id = str(row.get("backdrop_demo_asset_id") or "").strip()
     if not asset_id:
@@ -2984,11 +2992,26 @@ async def _composite_demo_backdrop(row: dict, user_id: str, local_path) -> tuple
             f"Generation {row.get('id')}: demo backdrop asset {asset_id} "
             "has no readable file; refusing delivery.")
         return None, _BACKDROP_DEMO_MISSING_ERROR
+    if offset_override is not None:
+        offset = float(offset_override or 0)
+    else:
+        offset = float(row.get("backdrop_demo_offset_seconds") or 0)
+    if layout_override is not None:
+        layout = overlays.normalize_backdrop_layout(layout_override)
+    else:
+        layout = overlays.normalize_backdrop_layout(
+            row.get("backdrop_demo_layout"))
+    composite_kwargs = {}
+    if offset > 0:
+        composite_kwargs["demo_offset_seconds"] = offset
+    if layout is not None:
+        composite_kwargs["demo_layout"] = layout
     composited, warnings, stats = await overlays.composite_over_demo(
         Path(local_path), Path(str(restored)),
         size=BACKDROP_DEFAULT_SIZE,
         position=BACKDROP_DEFAULT_POSITION,
         fit=BACKDROP_DEFAULT_FIT,
+        **composite_kwargs,
     )
     if not composited:
         logger.warning(
@@ -3005,6 +3028,190 @@ async def _composite_demo_backdrop(row: dict, user_id: str, local_path) -> tuple
         f"Generation {row.get('id')}: presenter composited over the "
         f"picked demo (stats {stats}).")
     return composited, None
+
+
+# The backdrop adjust's named refusal for a render whose raw
+# character clip was never kept (Dec 5 2026): retention starts with
+# this round, so every render delivered before it — and any whose
+# retention copy is gone — gets this plain line instead of a
+# control that cannot work.
+_BACKDROP_ADJUST_NOT_KEPT_ERROR = (
+    "This video was made before the backdrop adjust step existed, "
+    "so the character clip on its own was not kept and the demo "
+    "behind the character cannot be adjusted for it. New renders "
+    "keep it automatically."
+)
+_BACKDROP_ADJUST_NOT_BACKDROP_ERROR = (
+    "This video has no demo playing behind the character, so "
+    "there is nothing here to adjust."
+)
+_BACKDROP_ADJUST_NOT_FINISHED_ERROR = (
+    "The backdrop can be adjusted only once the video is finished."
+)
+_BACKDROP_ADJUST_NO_PREVIEW_ERROR = (
+    "Preview the combined video first — what you lock in is "
+    "exactly the preview you watched."
+)
+
+
+def _presenter_local_path(generation_id: str) -> Path:
+    """The retained raw character clip's local seat, beside the
+    finished video it was cut from."""
+    return pipeline.VIDEOS_DIR / f"{generation_id}.presenter.mp4"
+
+
+def _candidate_local_path(generation_id: str) -> Path:
+    """A backdrop adjust preview's local seat."""
+    return pipeline.VIDEOS_DIR / f"{generation_id}.backdrop-candidate.mp4"
+
+
+async def _retain_presenter_clip(user_id: str, generation_id: str,
+                                 local_path) -> None:
+    """Keep the raw character clip for the backdrop adjust.
+
+    Called on the persist path immediately before the composite
+    runs, while `local_path` still holds the trimmed presenter:
+    the composite overwrites that file in place, so this is the
+    last moment the raw clip exists. Two copies are taken — the
+    durable cloud object and a local sibling — mirroring the
+    delivery's own cloud-plus-local shape. Best-effort by design:
+    a retention failure never costs the founder the delivery; the
+    adjust step simply will not offer itself for this render.
+    """
+    try:
+        await asyncio.to_thread(
+            storage_service.upload_presenter,
+            user_id, generation_id, Path(local_path))
+    except Exception as e:
+        logger.warning(
+            f"Generation {generation_id}: presenter retention upload "
+            f"failed ({type(e).__name__}); the local copy still stands.")
+    try:
+        target = _presenter_local_path(generation_id)
+        if Path(local_path) != target:
+            await asyncio.to_thread(
+                shutil.copyfile, Path(local_path), target)
+    except Exception as e:
+        logger.warning(
+            f"Generation {generation_id}: presenter retention copy "
+            f"failed ({type(e).__name__}).")
+
+
+async def _backdrop_presenter_available(user_id: str,
+                                        generation_id: str) -> bool:
+    """Whether the raw character clip stands for this generation —
+    the adjust step's one precondition."""
+    local = _presenter_local_path(generation_id)
+    if await asyncio.to_thread(storage_service.is_usable_video, local):
+        return True
+    try:
+        return await asyncio.to_thread(
+            storage_service.presenter_exists, user_id, generation_id)
+    except Exception:
+        return False
+
+
+async def _restore_presenter_clip(user_id: str, generation_id: str,
+                                  target: Path) -> "Path | None":
+    """Bring the retained raw character clip to `target`: the local
+    sibling when it stands, the durable cloud copy otherwise."""
+    local = _presenter_local_path(generation_id)
+    if await asyncio.to_thread(storage_service.is_usable_video, local):
+        try:
+            await asyncio.to_thread(shutil.copyfile, local, Path(target))
+            return Path(target)
+        except OSError:
+            return None
+    try:
+        restored = await asyncio.to_thread(
+            storage_service.download_presenter,
+            user_id, generation_id, Path(target))
+    except Exception:
+        return None
+    return Path(target) if restored else None
+
+
+async def _backdrop_candidate_available(user_id: str,
+                                        generation_id: str) -> bool:
+    """Whether a preview candidate stands for this generation."""
+    local = _candidate_local_path(generation_id)
+    if await asyncio.to_thread(storage_service.is_usable_video, local):
+        return True
+    try:
+        return await asyncio.to_thread(
+            storage_service.candidate_exists, user_id, generation_id)
+    except Exception:
+        return False
+
+
+async def _delete_backdrop_candidate(user_id: str,
+                                     generation_id: str) -> None:
+    """Remove a preview candidate, local and cloud. Best-effort."""
+    try:
+        _candidate_local_path(generation_id).unlink(missing_ok=True)
+    except OSError:
+        pass
+    try:
+        await asyncio.to_thread(
+            storage_service.delete_candidate, user_id, generation_id)
+    except Exception:
+        pass
+
+
+async def _promote_backdrop_candidate(user_id: str,
+                                      generation_id: str) -> bool:
+    """Lock a preview in: the candidate becomes the standing video.
+
+    The candidate's bytes take the generation's own seats — the
+    local canonical file and the deterministic cloud key — so
+    History, the panel and downloads all serve the new combined
+    video from the same locators as before, and the generation's
+    poster is rebuilt from it. No provider call of any kind: the
+    character render is never re-made. False when no usable
+    candidate stands.
+    """
+    candidate = _candidate_local_path(generation_id)
+    if not await asyncio.to_thread(storage_service.is_usable_video, candidate):
+        try:
+            restored = await asyncio.to_thread(
+                storage_service.download_candidate,
+                user_id, generation_id, candidate)
+        except Exception:
+            restored = False
+        if not restored:
+            return False
+    canonical = pipeline.VIDEOS_DIR / f"{generation_id}.mp4"
+    temp = canonical.with_name(f".{generation_id}.promote-{uuid.uuid4().hex}.mp4")
+    try:
+        await asyncio.to_thread(shutil.copyfile, candidate, temp)
+        if not await asyncio.to_thread(storage_service.is_usable_video, temp):
+            temp.unlink(missing_ok=True)
+            return False
+        await asyncio.to_thread(temp.replace, canonical)
+    except OSError:
+        temp.unlink(missing_ok=True)
+        return False
+    if storage_service.is_configured():
+        try:
+            await asyncio.to_thread(
+                storage_service.upload_video, user_id, generation_id, canonical)
+        except Exception as e:
+            logger.warning(
+                f"Generation {generation_id}: locked-in backdrop upload "
+                f"failed ({type(e).__name__}); the local copy serves.")
+    # The poster is a frame of the old combined video; drop it so
+    # the standing lazy rebuild draws the new one.
+    try:
+        posters.poster_path(generation_id).unlink(missing_ok=True)
+    except OSError:
+        pass
+    try:
+        await asyncio.to_thread(
+            storage_service.delete_poster, user_id, generation_id)
+    except Exception:
+        pass
+    await _delete_backdrop_candidate(user_id, generation_id)
+    return True
 
 # A Hook + CTA hook render's head cut (ADR 0250). The dissolve on the
 # short hook renders runs longer than HeyGen's 0.2s — Kasra's live 4s
@@ -3398,6 +3605,13 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
             # blur gate below): the uncut magenta clip is never
             # delivered as a fallback.
             if backdrop_marked:
+                # The backdrop adjust's retention (Dec 5 2026):
+                # the composite is about to overwrite this file in
+                # place, so the raw character clip is kept first —
+                # it is the adjust step's only raw material, and
+                # this is the last moment it exists.
+                await _retain_presenter_clip(
+                    user_id, generation_id, local_path)
                 composited, backdrop_error = await _composite_demo_backdrop(
                     row, user_id, local_path)
                 if composited:
@@ -3960,6 +4174,231 @@ async def _drain_pending_persist_jobs(limit: int = 10) -> int:
 
 
 # ---------------------------------------------------------------------------
+# Backdrop adjust previews: the same durable queue, a second tenant
+# ---------------------------------------------------------------------------
+#
+# A preview is minutes-scale CPU work (restore the retained raw
+# character clip, restore the demo, composite, gate, upload the
+# candidate), so it is recorded before it is attempted, claimed
+# under a lease, and run detached from the asking request — the
+# persist queue's whole discipline, carried over unchanged. The
+# job's result records the exact settings the candidate was made
+# with, and lock-in reads THOSE, never the client's word, so the
+# founder locks in exactly the preview they watched. Nothing here
+# can reach a provider: the composite is local ffmpeg, OpenCV and
+# the on-box matting model, and the executor's only inputs are the
+# retained presenter, the picked demo and the candidate settings.
+
+_BACKDROP_ADJUST_JOB_KIND = "backdrop_adjust_preview"
+
+
+async def _enqueue_backdrop_adjust_job(generation_id: str, user_id: str,
+                                       offset: float, layout) -> str:
+    """Record that a backdrop adjust preview is owed. Deduped per render."""
+    return await _enqueue_job(
+        _BACKDROP_ADJUST_JOB_KIND,
+        {"generation_id": generation_id, "user_id": user_id,
+         "offset_seconds": float(offset or 0), "layout": layout},
+        dedupe_key=f"backdrop-adjust:{generation_id}",
+    )
+
+
+async def _latest_backdrop_adjust_job(generation_id: str) -> "dict | None":
+    """The newest adjust job for a generation, whatever its state."""
+    return await _fetch_one(
+        "SELECT * FROM jobs WHERE kind = ? AND dedupe_key = ? "
+        "ORDER BY created_at DESC, rowid DESC LIMIT 1",
+        (_BACKDROP_ADJUST_JOB_KIND, f"backdrop-adjust:{generation_id}"),
+    )
+
+
+async def _execute_backdrop_adjust_job(job: dict) -> dict:
+    """Run one adjust preview: composite the retained raw character
+    clip over the picked demo with the job's candidate settings,
+    into the candidate seat. Raises the named refusal on any
+    failure; the standing video is never touched — the composite
+    runs on a working copy of the retained clip."""
+    payload = json.loads(job.get("payload") or "{}")
+    generation_id = payload.get("generation_id") or ""
+    user_id = payload.get("user_id") or "anonymous"
+    offset = float(payload.get("offset_seconds") or 0)
+    layout = overlays.normalize_backdrop_layout(payload.get("layout"))
+    row = await _fetch_one(
+        "SELECT * FROM generations WHERE id = ?", (generation_id,))
+    if not row:
+        raise RuntimeError(f"adjust job names unknown generation {generation_id}")
+    if (row.get("backdrop_mode") or "") != "demo":
+        raise RuntimeError(_BACKDROP_ADJUST_NOT_BACKDROP_ERROR)
+    if row.get("status") != "completed":
+        raise RuntimeError(_BACKDROP_ADJUST_NOT_FINISHED_ERROR)
+    working = pipeline.VIDEOS_DIR / f".{generation_id}.adjust-work-{uuid.uuid4().hex}.mp4"
+    try:
+        restored = await _restore_presenter_clip(user_id, generation_id, working)
+        if restored is None:
+            raise RuntimeError(_BACKDROP_ADJUST_NOT_KEPT_ERROR)
+        composited, refusal = await _composite_demo_backdrop(
+            row, user_id, working,
+            offset_override=offset, layout_override=layout)
+        if not composited:
+            raise RuntimeError(refusal or _BACKDROP_COMPOSITE_ERROR)
+        candidate = _candidate_local_path(generation_id)
+        await asyncio.to_thread(shutil.copyfile, Path(composited), candidate)
+        try:
+            await asyncio.to_thread(
+                storage_service.upload_candidate,
+                user_id, generation_id, candidate)
+        except Exception as e:
+            logger.warning(
+                f"Generation {generation_id}: adjust candidate upload "
+                f"failed ({type(e).__name__}); the local copy serves.")
+    finally:
+        working.unlink(missing_ok=True)
+    return {"generation_id": generation_id,
+            "offset_seconds": offset, "layout": layout}
+
+
+async def _execute_claimed_backdrop_adjust_job(job: dict) -> dict:
+    """Execute a claimed adjust job and settle its bookkeeping, the
+    persist executor's shape: bounded by the same execution limit,
+    a failure fails the job back to the queue and re-raises."""
+    try:
+        result = await asyncio.wait_for(
+            _execute_backdrop_adjust_job(job),
+            timeout=_PERSIST_EXECUTION_LIMIT_SECONDS,
+        )
+    except Exception as e:
+        if isinstance(e, asyncio.TimeoutError):
+            e = RuntimeError(
+                "The backdrop preview took too long and was stopped; "
+                "try the preview again."
+            )
+        # The executor's refusals are RuntimeErrors carrying the
+        # founder-facing line itself; anything else keeps its type
+        # name, the persist bookkeeping's shape.
+        error_text = (
+            str(e) if isinstance(e, RuntimeError)
+            else f"{type(e).__name__}: {e}"
+        )
+        await _fail_job(job["id"], _JOB_WORKER, error_text)
+        raise e
+    await _complete_job(job["id"], _JOB_WORKER, result=result)
+    return result
+
+
+async def _run_detached_backdrop_adjust(job: dict) -> None:
+    """Run one claimed adjust job off the request path, heartbeating
+    its lease the way the detached persist runner does. The outcome
+    rides the job row itself; the panel's status read reports it."""
+    async def heartbeat():
+        while True:
+            await asyncio.sleep(_PERSIST_HEARTBEAT_SECONDS)
+            if not await _heartbeat_job(job["id"], _JOB_WORKER):
+                return
+
+    beat = asyncio.create_task(heartbeat())
+    try:
+        await _execute_claimed_backdrop_adjust_job(job)
+    except Exception as e:
+        logger.warning(f"Backdrop adjust preview did not run: {e}")
+    finally:
+        beat.cancel()
+
+
+async def _backdrop_adjust_via_queue(generation_id: str, user_id: str,
+                                     offset: float, layout,
+                                     background_tasks: BackgroundTasks = None):
+    """Record an adjust preview, claim it, and run it — detached
+    when the request carries BackgroundTasks, inline otherwise (the
+    persist queue's convention). Returns the job row when this
+    caller claimed it, else None."""
+    job_id = await _enqueue_backdrop_adjust_job(
+        generation_id, user_id, offset, layout)
+    job = await _claim_job_by_id(job_id, _JOB_WORKER)
+    if job is None:
+        return None
+    if background_tasks is not None:
+        background_tasks.add_task(_run_detached_backdrop_adjust, job)
+        return job
+    await _execute_claimed_backdrop_adjust_job(job)
+    return job
+
+
+async def _resume_backdrop_adjust_job(job_id: str,
+                                      background_tasks: BackgroundTasks = None):
+    """Re-kick a pending adjust job whose runner died (a restart
+    between the ask and the work): claim it and run it, the status
+    read's reconciliation — the poll path's own habit for persists.
+    Returns the claimed job, or None when another worker holds it."""
+    job = await _claim_job_by_id(job_id, _JOB_WORKER)
+    if job is None:
+        return None
+    if background_tasks is not None:
+        background_tasks.add_task(_run_detached_backdrop_adjust, job)
+        return job
+    await _execute_claimed_backdrop_adjust_job(job)
+    return job
+
+
+async def _drain_pending_backdrop_adjust_jobs(limit: int = 10) -> int:
+    """Run queued adjust previews to completion (the startup
+    sweep's second tenant). Self-guarding like the persist drain."""
+    done = 0
+    try:
+        for _ in range(max(1, int(limit))):
+            job = await _claim_job(_JOB_WORKER, kind=_BACKDROP_ADJUST_JOB_KIND)
+            if job is None:
+                break
+            try:
+                await _execute_claimed_backdrop_adjust_job(job)
+            except Exception as e:
+                payload = json.loads(job.get("payload") or "{}")
+                logger.warning(
+                    "Backdrop adjust queue: preview for %s did not run "
+                    "(%s: %s)", payload.get("generation_id") or "",
+                    type(e).__name__, str(e)[:200],
+                )
+                continue
+            done += 1
+    except Exception as e:
+        logger.warning(
+            "Backdrop adjust queue drain did not complete (%s: %s)",
+            type(e).__name__, str(e)[:200],
+        )
+    return done
+
+
+async def _backdrop_adjust_info(row: dict, user_id: str) -> dict:
+    """The adjust step's facts for one finished backdrop row: the
+    demo's own length and signed seat, and whether the raw
+    character clip stands. Read by the history detail/poll seats
+    only — never the list serializer, which does no I/O."""
+    info = {
+        "backdrop_adjustable": False,
+        "backdrop_demo_duration_seconds": None,
+        "backdrop_demo_url": None,
+    }
+    if not row or row.get("status") != "completed":
+        return info
+    if (row.get("backdrop_mode") or "") != "demo":
+        return info
+    asset_id = str(row.get("backdrop_demo_asset_id") or "").strip()
+    if asset_id:
+        info["backdrop_demo_url"] = media_signing.build_signed_asset_path(asset_id)
+        asset = await _fetch_one(
+            "SELECT duration_seconds FROM assets WHERE id = ? AND user_id = ?",
+            (asset_id, user_id))
+        if asset and asset.get("duration_seconds"):
+            try:
+                info["backdrop_demo_duration_seconds"] = float(
+                    asset["duration_seconds"])
+            except (TypeError, ValueError):
+                pass
+    info["backdrop_adjustable"] = await _backdrop_presenter_available(
+        user_id, row.get("id") or "")
+    return info
+
+
+# ---------------------------------------------------------------------------
 # Stranded-render sweep
 # ---------------------------------------------------------------------------
 #
@@ -4015,6 +4454,9 @@ async def _sweep_stranded_generations(
     # finished and whose persist was recorded before the container died is
     # completed from the job payload, without re-asking the provider.
     fixed = await _drain_pending_persist_jobs(limit=limit)
+    # Queued backdrop adjust previews ride the same sweep: a preview
+    # asked for before a restart is still owed its candidate.
+    await _drain_pending_backdrop_adjust_jobs(limit=limit)
 
     cutoff = (
         datetime.now(timezone.utc) - timedelta(seconds=max(0, int(min_age_seconds)))

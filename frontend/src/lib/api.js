@@ -431,6 +431,21 @@ export const api = {
     // founder was already told had failed.
     client.post(`/generations/${id}/storage/retry`, null, { timeout: 600000 })
       .then((r) => r.data),
+  // The backdrop adjust step for a finished demo-backdrop render: the
+  // founder slides which part of the demo plays behind the character
+  // and where it sits, the server makes the true combined video as a
+  // preview, and locking in promotes exactly that preview.
+  getBackdropAdjust: (id) =>
+    client.get(`/generations/${id}/backdrop-adjust`).then((r) => r.data),
+  previewBackdropAdjust: (id, payload) =>
+    client.post(`/generations/${id}/backdrop-adjust/preview`, payload, { timeout: 120000 })
+      .then((r) => r.data),
+  lockInBackdropAdjust: (id) =>
+    client.post(`/generations/${id}/backdrop-adjust/lock-in`).then((r) => r.data),
+  resetBackdropAdjust: (id) =>
+    client.post(`/generations/${id}/backdrop-adjust/reset`).then((r) => r.data),
+  discardBackdropAdjust: (id) =>
+    client.post(`/generations/${id}/backdrop-adjust/discard`).then((r) => r.data),
   archiveGeneration: (id) => client.post(`/generations/${id}/archive`).then((r) => r.data),
   setTikTokLink: (id, tiktok_url) =>
     client.post(`/generations/${id}/tiktok-link`, { tiktok_url }).then((r) => r.data),

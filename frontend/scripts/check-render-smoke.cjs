@@ -521,6 +521,18 @@ const apiStub = {
   // their own saved state.
   getGeneration: async (id) => ({ id, video_verdict: null, video_verdict: null }),
   retryGeneration: async () => SEGMENT,
+  // The backdrop adjust step reads its own state on mount; by
+  // default no render can be adjusted, so panels that mount beside
+  // it see nothing. The step's own checks override the read.
+  getBackdropAdjust: async () => ({
+    generation_id: "gen-1", adjustable: false, offset_seconds: 0, layout: null,
+    demo_duration_seconds: null, demo_url: null, delivered_duration_seconds: 0,
+    candidate: { state: "none", url: null, offset_seconds: null, layout: null, error: null },
+  }),
+  previewBackdropAdjust: async () => ({}),
+  lockInBackdropAdjust: async () => ({}),
+  resetBackdropAdjust: async () => ({}),
+  discardBackdropAdjust: async () => ({}),
   markProjectReady: async () => PROJECT_WITH_STRATEGY,
   recordSignal: () => {},
 };
@@ -5086,6 +5098,206 @@ async function main() {
     }
     if ((block.textContent || "").split("Saving your finished video").length - 1 !== 1) {
       throw new Error("the saving stage's name does not appear exactly once");
+    }
+  });
+
+  await check("the backdrop adjust step stands only for a render that can be adjusted", async (ctx) => {
+    // The step lights up only for a finished demo-backdrop render
+    // whose character clip was kept (renders persisted after the
+    // retention shipped). Its own read decides: not adjustable,
+    // nothing stands — no placeholder pressed on anyone.
+    const BackdropAdjustSection = load("components/BackdropAdjustSection.jsx").BackdropAdjustSection;
+    const notAdjustable = {
+      generation_id: "gen-old", adjustable: false, offset_seconds: 0, layout: null,
+      demo_duration_seconds: null, demo_url: null, delivered_duration_seconds: 0,
+      candidate: { state: "none", url: null, offset_seconds: null, layout: null, error: null },
+    };
+    await withApi(
+      { getBackdropAdjust: async () => notAdjustable },
+      () => mount(BackdropAdjustSection, { generationId: "gen-old" })(ctx)
+    );
+    await act(async () => {});
+    if (ctx.container.querySelector('[data-testid="backdrop-adjust-section"]')) {
+      throw new Error("the adjust step stands for a render that cannot be adjusted");
+    }
+    await act(async () => { ctx.root.render(null); });
+    await withApi(
+      {
+        getBackdropAdjust: async () => ({
+          ...notAdjustable,
+          generation_id: "gen-adj", adjustable: true,
+          demo_duration_seconds: 20,
+          demo_url: "/api/media/assets/demo-1?exp=1&sig=abc",
+          delivered_duration_seconds: 15,
+        }),
+      },
+      () => mount(BackdropAdjustSection, { generationId: "gen-adj" })(ctx)
+    );
+    await act(async () => {});
+    if (!ctx.container.querySelector('[data-testid="backdrop-adjust-section"]')) {
+      throw new Error("the adjust step does not stand for an adjustable render");
+    }
+    // The layout controls stand at the built-in defaults: the demo
+    // at full size, filling the frame, exactly as it renders today.
+    const size = ctx.container.querySelector('[data-testid="backdrop-adjust-size"]');
+    if (!size || size.value !== "100") {
+      throw new Error("the size control does not stand at the full-frame default");
+    }
+    const lockIn = ctx.container.querySelector('[data-testid="backdrop-adjust-lock-in"]');
+    if (!lockIn || !lockIn.disabled) {
+      throw new Error("lock in stands open before a setting moves and a preview exists");
+    }
+  });
+
+  await check("the backdrop adjust window bar wraps past the demo's end", async (ctx) => {
+    // Demo 20s, delivered video 15s, the start picked at 12s: the
+    // used window runs 12s to the demo's end, then wraps to its
+    // start for the remaining 7s — two marked segments.
+    const BackdropAdjustSection = load("components/BackdropAdjustSection.jsx").BackdropAdjustSection;
+    await withApi(
+      {
+        getBackdropAdjust: async () => ({
+          generation_id: "gen-wrap", adjustable: true, offset_seconds: 12, layout: null,
+          demo_duration_seconds: 20,
+          demo_url: "/api/media/assets/demo-1?exp=1&sig=abc",
+          delivered_duration_seconds: 15,
+          candidate: { state: "none", url: null, offset_seconds: null, layout: null, error: null },
+        }),
+      },
+      () => mount(BackdropAdjustSection, { generationId: "gen-wrap" })(ctx)
+    );
+    await act(async () => {});
+    const segments = ctx.container.querySelectorAll('[data-testid="backdrop-adjust-window-segment"]');
+    if (segments.length !== 2) {
+      throw new Error(`the used window does not wrap into two segments (saw ${segments.length})`);
+    }
+    if (segments[0].style.left !== "60%" || segments[0].style.width !== "40%") {
+      throw new Error(`the first wrapped segment is wrong: ${segments[0].style.left}/${segments[0].style.width}`);
+    }
+    if (segments[1].style.left !== "0%" || segments[1].style.width !== "35%") {
+      throw new Error(`the wrapped segment does not restart at the demo's start: ${segments[1].style.left}/${segments[1].style.width}`);
+    }
+  });
+
+  await check("the backdrop adjust preview, discard, lock-in and reset calls land", async (ctx) => {
+    const BackdropAdjustSection = load("components/BackdropAdjustSection.jsx").BackdropAdjustSection;
+    const noCandidate = { state: "none", url: null, offset_seconds: null, layout: null, error: null };
+    const base = {
+      generation_id: "gen-flow", adjustable: true, offset_seconds: 0, layout: null,
+      demo_duration_seconds: 20,
+      demo_url: "/api/media/assets/demo-1?exp=1&sig=abc",
+      delivered_duration_seconds: 15,
+      candidate: noCandidate,
+    };
+    let previewed = null;
+    let lockIns = 0;
+    let resets = 0;
+    let discards = 0;
+    await withApi(
+      {
+        getBackdropAdjust: async () => base,
+        previewBackdropAdjust: async (id, payload) => {
+          previewed = payload;
+          return {
+            ...base,
+            candidate: {
+              state: "ready",
+              url: "/api/media/backdrop-candidates/gen-flow.backdrop-candidate.mp4?exp=1&sig=abc",
+              offset_seconds: payload.offset_seconds,
+              layout: payload.layout,
+              error: null,
+            },
+          };
+        },
+        lockInBackdropAdjust: async () => {
+          lockIns += 1;
+          return { ...base, offset_seconds: previewed.offset_seconds, layout: previewed.layout, candidate: noCandidate };
+        },
+        resetBackdropAdjust: async () => { resets += 1; return base; },
+        discardBackdropAdjust: async () => { discards += 1; return base; },
+      },
+      async () => {
+    await mount(BackdropAdjustSection, { generationId: "gen-flow" })(ctx);
+    await act(async () => {});
+    const setRange = async (testid, value) => {
+      const input = ctx.container.querySelector(`[data-testid="${testid}"]`);
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(input, String(value));
+        input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+      });
+    };
+    const lockInButton = () => ctx.container.querySelector('[data-testid="backdrop-adjust-lock-in"]');
+    // Move the trim: the preview request must carry the new start.
+    await setRange("backdrop-adjust-offset", 5);
+    if (!lockInButton().disabled) {
+      throw new Error("lock in opened on a settings move alone, with no preview");
+    }
+    await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-adjust-preview"]'));
+    await act(async () => {});
+    if (!previewed || previewed.offset_seconds !== 5) {
+      throw new Error(`the preview did not carry the picked start: ${JSON.stringify(previewed)}`);
+    }
+    const candidateVideo = ctx.container.querySelector('[data-testid="backdrop-adjust-candidate-video"]');
+    if (!candidateVideo || !(candidateVideo.getAttribute("src") || "").includes("backdrop-candidates")) {
+      throw new Error("the previewed candidate video does not stand after a preview");
+    }
+    if (lockInButton().disabled) {
+      throw new Error("lock in stays closed with a current preview standing");
+    }
+    // Discard drops the preview; the saved video stands as it was.
+    await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-adjust-discard"]'));
+    await act(async () => {});
+    if (discards !== 1) throw new Error("the discard call did not land");
+    if (ctx.container.querySelector('[data-testid="backdrop-adjust-candidate-video"]')) {
+      throw new Error("the discarded preview still stands");
+    }
+    // Preview again and lock in: the promote call lands.
+    await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-adjust-preview"]'));
+    await act(async () => {});
+    await clickEl(ctx, lockInButton());
+    await act(async () => {});
+    if (lockIns !== 1) throw new Error("the lock-in call did not land");
+    // Reset restores the untouched state in the panel: start at 0,
+    // size back at the full-frame default, and the reset call lands.
+    await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-adjust-reset"]'));
+    await act(async () => {});
+    if (resets !== 1) throw new Error("the reset call did not land");
+    const offsetInput = ctx.container.querySelector('[data-testid="backdrop-adjust-offset"]');
+    const sizeInput = ctx.container.querySelector('[data-testid="backdrop-adjust-size"]');
+    if (!offsetInput || offsetInput.value !== "0") {
+      throw new Error("reset did not return the demo start to 0");
+    }
+    if (!sizeInput || sizeInput.value !== "100") {
+      throw new Error("reset did not return the demo size to the default");
+    }
+      }
+    );
+  });
+
+  await check("the review panel stands the backdrop adjust step for a finished backdrop render", async (ctx) => {
+    const GenerationPanel = load("components/GenerationPanel.jsx").default;
+    const finished = {
+      ...SEGMENT, id: "gen-panel-adj", status: "completed",
+      backdrop_mode: "demo", backdrop_demo_asset_id: "demo-1",
+    };
+    await withApi(
+      {
+        getGenerations: async () => ({ generations: [finished] }),
+        getGeneration: async () => finished,
+        getBackdropAdjust: async () => ({
+          generation_id: "gen-panel-adj", adjustable: true, offset_seconds: 0, layout: null,
+          demo_duration_seconds: 20,
+          demo_url: "/api/media/assets/demo-1?exp=1&sig=abc",
+          delivered_duration_seconds: 15,
+          candidate: { state: "none", url: null, offset_seconds: null, layout: null, error: null },
+        }),
+      },
+      () => mount(GenerationPanel, { project: PROJECT_WITH_STRATEGY })(ctx)
+    );
+    await act(async () => {});
+    await act(async () => {});
+    if (!ctx.container.querySelector('[data-testid="backdrop-adjust-section"]')) {
+      throw new Error("the finished backdrop render does not stand the adjust step");
     }
   });
 

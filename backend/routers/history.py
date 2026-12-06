@@ -31,13 +31,15 @@ import ai_service
 import feedback as feedback_mod
 import generation_planning
 import media_signing
+import overlays
 import pipeline
 import posters
 import storage_service
 import video_providers
 from auth import get_current_user_id
 from models import (
-    BulkDeleteGenerationsRequest, PerformanceSnapshotRequest,
+    BackdropAdjustPreviewRequest, BulkDeleteGenerationsRequest,
+    PerformanceSnapshotRequest,
     TikTokLinkRequest, TikTokViewsRequest, VideoVerdictRequest, now_iso,
 )
 
@@ -103,6 +105,38 @@ def _persist_via_queue(*a, **k):
 
 def _persist_in_flight(*a, **k):
     return _cfg("_persist_in_flight")(*a, **k)
+
+
+def _backdrop_adjust_via_queue(*a, **k):
+    return _cfg("_backdrop_adjust_via_queue")(*a, **k)
+
+
+def _resume_backdrop_adjust_job(*a, **k):
+    return _cfg("_resume_backdrop_adjust_job")(*a, **k)
+
+
+def _latest_backdrop_adjust_job(*a, **k):
+    return _cfg("_latest_backdrop_adjust_job")(*a, **k)
+
+
+def _backdrop_adjust_info(*a, **k):
+    return _cfg("_backdrop_adjust_info")(*a, **k)
+
+
+def _backdrop_presenter_available(*a, **k):
+    return _cfg("_backdrop_presenter_available")(*a, **k)
+
+
+def _backdrop_candidate_available(*a, **k):
+    return _cfg("_backdrop_candidate_available")(*a, **k)
+
+
+def _delete_backdrop_candidate(*a, **k):
+    return _cfg("_delete_backdrop_candidate")(*a, **k)
+
+
+def _promote_backdrop_candidate(*a, **k):
+    return _cfg("_promote_backdrop_candidate")(*a, **k)
 
 
 def _live_persist_generation_ids(*a, **k):
@@ -256,11 +290,241 @@ async def get_generation(generation_id: str, user_id: str = Depends(get_current_
     )
     if not row:
         raise HTTPException(status_code=404, detail="Generation not found")
+    await _stamp_backdrop_adjust(row, user_id)
     detail = _public_generation_detail(row)
     detail["performance_snapshot"] = await _latest_performance_snapshot(generation_id)
     verdicts = await _video_verdicts([generation_id], user_id)
     detail["video_verdict"] = (verdicts.get(generation_id) or {}).get("verdict")
     return await _with_verdicts(detail, user_id)
+
+
+async def _stamp_backdrop_adjust(row, user_id):
+    """Ride the adjust step's facts on a generation read (the info
+    helper does I/O — an R2 head check — so it stamps detail and
+    poll reads only, never the list serializer)."""
+    if row:
+        row.update(await _backdrop_adjust_info(row, user_id))
+    return row
+
+
+def _job_json(value):
+    """A jobs-table JSON column as data, whether the row reader
+    already parsed it or left it as text."""
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str) and value.strip():
+        try:
+            parsed = json.loads(value)
+        except (TypeError, ValueError):
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
+    return {}
+
+
+async def _backdrop_adjust_payload(row, user_id):
+    """The adjust step's whole state for one generation: the stored
+    (locked-in) settings, the demo's own facts, and the standing
+    preview candidate's state — none, working, ready or failed —
+    with the candidate's own settings when one stands, so the page
+    can tell a current preview from a stale one."""
+    info = await _backdrop_adjust_info(row, user_id)
+    stored_offset = row.get("backdrop_demo_offset_seconds")
+    payload = {
+        "generation_id": row.get("id"),
+        "adjustable": bool(info["backdrop_adjustable"]),
+        "offset_seconds": (
+            float(stored_offset) if stored_offset is not None else 0),
+        "layout": overlays.normalize_backdrop_layout(
+            row.get("backdrop_demo_layout")),
+        "demo_duration_seconds": info["backdrop_demo_duration_seconds"],
+        "demo_url": info["backdrop_demo_url"],
+        "delivered_duration_seconds": int(row.get("duration") or 0),
+        "candidate": {
+            "state": "none", "url": None,
+            "offset_seconds": None, "layout": None, "error": None,
+        },
+    }
+    job = await _latest_backdrop_adjust_job(row.get("id"))
+    if job:
+        candidate = payload["candidate"]
+        status = job.get("status")
+        if status in ("pending", "claimed"):
+            candidate["state"] = "working"
+        elif status == "completed":
+            if await _backdrop_candidate_available(user_id, row.get("id")):
+                result = _job_json(job.get("result"))
+                candidate["state"] = "ready"
+                candidate["url"] = media_signing.build_signed_candidate_path(
+                    f"{row.get('id')}.backdrop-candidate.mp4")
+                result_offset = result.get("offset_seconds")
+                candidate["offset_seconds"] = (
+                    float(result_offset) if result_offset is not None else 0)
+                candidate["layout"] = overlays.normalize_backdrop_layout(
+                    result.get("layout"))
+        elif status == "failed":
+            candidate["state"] = "failed"
+            candidate["error"] = (
+                job.get("last_error")
+                or "The preview could not be made. Try it again.")
+    return payload
+
+
+async def _require_backdrop_row(generation_id, user_id):
+    """The row an adjust action may touch: the founder's own,
+    finished, and a demo-backdrop render — each refusal named."""
+    row = await _fetch_one(
+        "SELECT * FROM generations WHERE id = ? AND user_id = ?",
+        (generation_id, user_id),
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Generation not found")
+    if (row.get("backdrop_mode") or "") != "demo":
+        raise HTTPException(
+            status_code=409,
+            detail=_cfg("_BACKDROP_ADJUST_NOT_BACKDROP_ERROR"))
+    if row.get("status") != "completed":
+        raise HTTPException(
+            status_code=409,
+            detail=_cfg("_BACKDROP_ADJUST_NOT_FINISHED_ERROR"))
+    return row
+
+
+@router.get("/generations/{generation_id}/backdrop-adjust")
+async def get_backdrop_adjust(
+    generation_id: str, user_id: str = Depends(get_current_user_id),
+    background_tasks: BackgroundTasks = None,
+):
+    """The adjust step's state for one generation. A pending
+    preview whose runner died is re-kicked here — the poll path's
+    reconciliation habit — so a founder watching the step is never
+    stranded by a restart."""
+    row = await _fetch_one(
+        "SELECT * FROM generations WHERE id = ? AND user_id = ?",
+        (generation_id, user_id),
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Generation not found")
+    job = await _latest_backdrop_adjust_job(generation_id)
+    if job and job.get("status") == "pending":
+        try:
+            await _resume_backdrop_adjust_job(job["id"], background_tasks)
+        except Exception:
+            pass  # the job row carries the state; the payload reports it
+    return await _backdrop_adjust_payload(row, user_id)
+
+
+@router.post("/generations/{generation_id}/backdrop-adjust/preview")
+async def preview_backdrop_adjust(
+    generation_id: str, payload: BackdropAdjustPreviewRequest,
+    user_id: str = Depends(get_current_user_id),
+    background_tasks: BackgroundTasks = None,
+):
+    """Ask for a preview: the retained character clip composited
+    over the demo with the candidate settings, into the candidate
+    seat. The standing video is never touched. Runs through the
+    durable job queue, detached when the request carries a carrier.
+    """
+    row = await _require_backdrop_row(generation_id, user_id)
+    if not await _backdrop_presenter_available(user_id, generation_id):
+        raise HTTPException(
+            status_code=409,
+            detail=_cfg("_BACKDROP_ADJUST_NOT_KEPT_ERROR"))
+    layout = overlays.normalize_backdrop_layout(
+        payload.layout.model_dump() if payload.layout is not None else None)
+    try:
+        offset = float(payload.offset_seconds or 0)
+    except (TypeError, ValueError):
+        offset = 0.0
+    offset = min(3600.0, max(0.0, offset))
+    # A fresh ask supersedes any standing candidate: it was made
+    # with settings the founder has already moved away from.
+    await _delete_backdrop_candidate(user_id, generation_id)
+    try:
+        await _backdrop_adjust_via_queue(
+            generation_id, user_id, offset, layout, background_tasks)
+    except Exception:
+        pass  # an inline refusal rides the job row; the payload reports it
+    fresh = await _fetch_one(
+        "SELECT * FROM generations WHERE id = ?", (generation_id,))
+    return await _backdrop_adjust_payload(fresh or row, user_id)
+
+
+@router.post("/generations/{generation_id}/backdrop-adjust/lock-in")
+async def lock_in_backdrop_adjust(
+    generation_id: str, user_id: str = Depends(get_current_user_id),
+    background_tasks: BackgroundTasks = None,
+):
+    """Make the previewed candidate the standing video and record
+    ITS settings on the row — read from the completed preview job,
+    never from the client, so what is locked in is exactly what
+    was watched. The promotion moves bytes between the app's own
+    storage seats only; no render is re-made."""
+    row = await _require_backdrop_row(generation_id, user_id)
+    job = await _latest_backdrop_adjust_job(generation_id)
+    result = (
+        _job_json(job.get("result"))
+        if job and job.get("status") == "completed" else {})
+    if not result or not await _backdrop_candidate_available(
+            user_id, generation_id):
+        raise HTTPException(
+            status_code=409,
+            detail=_cfg("_BACKDROP_ADJUST_NO_PREVIEW_ERROR"))
+    promoted = await _promote_backdrop_candidate(user_id, generation_id)
+    if not promoted:
+        raise HTTPException(
+            status_code=409,
+            detail=_cfg("_BACKDROP_ADJUST_NO_PREVIEW_ERROR"))
+    offset = result.get("offset_seconds")
+    layout = overlays.normalize_backdrop_layout(result.get("layout"))
+    await _execute(
+        "UPDATE generations SET backdrop_demo_offset_seconds = ?, "
+        "backdrop_demo_layout = ?, updated_at = ? WHERE id = ?",
+        (
+            float(offset) if offset else None,
+            json.dumps(layout) if layout is not None else None,
+            now_iso(), generation_id,
+        ),
+    )
+    await _schedule_poster(background_tasks, generation_id, user_id)
+    fresh = await _fetch_one(
+        "SELECT * FROM generations WHERE id = ?", (generation_id,))
+    return await _backdrop_adjust_payload(fresh or row, user_id)
+
+
+@router.post("/generations/{generation_id}/backdrop-adjust/reset")
+async def reset_backdrop_adjust(
+    generation_id: str, user_id: str = Depends(get_current_user_id),
+):
+    """Put the stored settings back to untouched: the demo from its
+    start, filling the frame. The standing video is NOT re-made —
+    it keeps its last locked-in look until the founder previews
+    and locks in again, which the page says in plain words."""
+    row = await _require_backdrop_row(generation_id, user_id)
+    await _execute(
+        "UPDATE generations SET backdrop_demo_offset_seconds = NULL, "
+        "backdrop_demo_layout = NULL, updated_at = ? WHERE id = ?",
+        (now_iso(), generation_id),
+    )
+    await _delete_backdrop_candidate(user_id, generation_id)
+    fresh = await _fetch_one(
+        "SELECT * FROM generations WHERE id = ?", (generation_id,))
+    return await _backdrop_adjust_payload(fresh or row, user_id)
+
+
+@router.post("/generations/{generation_id}/backdrop-adjust/discard")
+async def discard_backdrop_adjust(
+    generation_id: str, user_id: str = Depends(get_current_user_id),
+):
+    """Drop the standing preview candidate; the saved video stands
+    exactly as it was."""
+    row = await _fetch_one(
+        "SELECT * FROM generations WHERE id = ? AND user_id = ?",
+        (generation_id, user_id),
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Generation not found")
+    await _delete_backdrop_candidate(user_id, generation_id)
+    return await _backdrop_adjust_payload(row, user_id)
 
 
 @router.post("/generations/{generation_id}/poll")
@@ -285,6 +549,7 @@ async def poll_generation(
     if not row:
         raise HTTPException(status_code=404, detail="Generation not found")
     if row.get("status") in ("completed", "archived"):
+        await _stamp_backdrop_adjust(row, user_id)
         return await _with_verdicts(_public_generation_detail(row), user_id)
 
     job_id = row.get("openrouter_job_id")
@@ -386,6 +651,7 @@ async def poll_generation(
                 # (still generating) and let the panel keep polling, the
                 # same contract as a throttled status check.
                 row["persist_in_flight"] = await _persist_in_flight(generation_id)
+                await _stamp_backdrop_adjust(row, user_id)
                 return await _with_verdicts(_public_generation_detail(row), user_id)
     elif status in ("failed", "error", "cancelled", "canceled", "expired"):
         # "expired" is terminal but arrived here as infinite "generating":
@@ -423,6 +689,7 @@ async def poll_generation(
         # The provider may still be rendering, or the detached save may
         # now be the phase in flight; the jobs table knows (ADR 0170).
         final_row["persist_in_flight"] = await _persist_in_flight(generation_id)
+        await _stamp_backdrop_adjust(final_row, user_id)
     return await _with_verdicts(_public_generation_detail(final_row), user_id)
 
 

@@ -720,6 +720,24 @@ class TikTokViewsRequest(BaseModel):
     tiktok_views: Optional[StrictInt] = None
 
 
+class BackdropAdjustLayoutRequest(BaseModel):
+    """The demo window's placement for the backdrop adjust: `scale`
+    is its width as a fraction of the canvas width, `x`/`y` place it
+    across the free space. Ranges are enforced at the endpoint via
+    overlays.normalize_backdrop_layout, not coerced here."""
+    scale: float
+    x: float
+    y: float
+
+
+class BackdropAdjustPreviewRequest(BaseModel):
+    """One backdrop adjust preview ask: where the demo starts, and
+    where it stands. A null layout is the built-in default — the
+    demo filling the frame."""
+    offset_seconds: float = 0
+    layout: Optional[BackdropAdjustLayoutRequest] = None
+
+
 class PerformanceSnapshotRequest(BaseModel):
     """One dated set of posted results, pasted back from TikTok by hand.
 

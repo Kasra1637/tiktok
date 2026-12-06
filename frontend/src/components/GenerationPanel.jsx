@@ -8,6 +8,7 @@ import { api, getErrorMessage, mediaUrl, downloadMediaUrl, durableMediaUrl } fro
 import { recordSignal } from "../lib/feedback";
 import { directionDrifted } from "../lib/strategyStaleness";
 import { PostKitSection } from "./PostKitSection";
+import { BackdropAdjustSection } from "./BackdropAdjustSection";
 import { PostedLinkSection } from "./PostedLinkSection";
 import { CONTROL_CLASS } from "./formControls";
 import {
@@ -592,6 +593,20 @@ export function GenerationPanel({ project, onGenerationChange, onProjectChange, 
       return next;
     });
   }, [onGenerationChange]);
+
+  // A backdrop lock-in changed the standing video itself: re-read
+  // the generation so the finished player and the record show the
+  // video that now stands at its key.
+  const handleBackdropLockedIn = useCallback(async () => {
+    const id = generation?.id;
+    if (!id) return;
+    try {
+      const updated = await api.getGeneration(id);
+      onPollSettled(updated);
+    } catch {
+      /* the panel's own poll reconciles on its next pass */
+    }
+  }, [generation?.id, onPollSettled]);
 
   const pollOnce = useCallback(async (id) => {
     try {
@@ -1556,6 +1571,20 @@ const handleGenerate = async () => {
                     .join(" ")
                 : ""
             }
+          />
+        </div>
+      )}
+
+      {/* The backdrop adjust step, under the post copy in the same
+          content column. It mounts only for a finished demo-backdrop
+          render, and the section itself renders nothing until its
+          own read says this render's character clip was kept — old
+          renders never see it. */}
+      {finishedVideo && generation?.backdrop_mode === "demo" && (
+        <div className="mt-3 min-w-0 border-t border-[color:var(--hairline)] pt-3 lg:col-start-1 lg:row-start-3 lg:mt-0">
+          <BackdropAdjustSection
+            generationId={generation.id}
+            onLockedIn={handleBackdropLockedIn}
           />
         </div>
       )}

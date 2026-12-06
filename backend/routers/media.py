@@ -631,3 +631,74 @@ async def serve_asset_poster(asset_id: str, sig: str = "", exp: str = ""):
                 headers={"Cache-Control": "private, max-age=31536000, immutable"},
             )
     raise HTTPException(status_code=404, detail="Poster not found")
+
+
+_CANDIDATE_SUFFIX = ".backdrop-candidate.mp4"
+
+
+@router.get("/media/backdrop-candidates/{filename}")
+async def serve_backdrop_candidate(filename: str, request: Request,
+                                   sig: str = "", exp: str = ""):
+    """
+    Serve a backdrop adjust preview candidate so the founder can
+    watch the exact combined video a lock-in would make standing.
+
+    Signed like the clips themselves (a <video src> cannot carry an
+    Authorization header, and a candidate is an unreleased cut of a
+    paid render). The local file serves when it stands; on a fresh
+    container the durable cloud copy restores it first. Range
+    support mirrors the video route — a media element needs it to
+    start playback and to report a duration. A missing candidate is
+    the same 404 as a missing clip, on purpose.
+    """
+    _require_configured()
+    if not filename.endswith(_CANDIDATE_SUFFIX):
+        raise HTTPException(status_code=404, detail="Clip not found")
+    generation_id = filename[: -len(_CANDIDATE_SUFFIX)]
+    if not _generated_id_re.match(generation_id or ""):
+        raise HTTPException(status_code=404, detail="Clip not found")
+    if not media_signing.verify(filename, exp, sig):
+        raise HTTPException(status_code=404, detail="Clip not found")
+
+    candidate = pipeline.VIDEOS_DIR / filename
+    if not candidate.is_file() or candidate.stat().st_size <= 0:
+        row = await _fetch_one(
+            "SELECT id, user_id FROM generations WHERE id = ?",
+            (generation_id,),
+        )
+        if row and storage_service.is_configured():
+            try:
+                await asyncio.to_thread(
+                    storage_service.download_candidate,
+                    row["user_id"], row["id"], candidate)
+            except Exception as error:
+                logger.warning(
+                    "Cloud candidate read failed for %s (%s)",
+                    generation_id, type(error).__name__)
+        if not candidate.is_file() or candidate.stat().st_size <= 0:
+            raise HTTPException(status_code=404, detail="Clip not found")
+
+    total = candidate.stat().st_size
+    base_headers = {
+        "Accept-Ranges": "bytes",
+        "Content-Type": storage_service.video_content_type(candidate) or "video/mp4",
+        "Cache-Control": "private, max-age=31536000, immutable",
+    }
+    verdict, span = _parse_byte_range(request.headers.get("range"), total)
+    if verdict == "unsatisfiable":
+        return Response(
+            status_code=416,
+            headers={**base_headers, "Content-Range": f"bytes */{total}"},
+        )
+    if verdict == "none":
+        return FileResponse(str(candidate), headers=base_headers)
+    start, end = span
+    return StreamingResponse(
+        _iter_file_range(candidate, start, end),
+        status_code=206,
+        headers={
+            **base_headers,
+            "Content-Range": f"bytes {start}-{end}/{total}",
+            "Content-Length": str(end - start + 1),
+        },
+    )

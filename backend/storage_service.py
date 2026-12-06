@@ -224,6 +224,147 @@ def delete_poster(user_id: str, job_id: str) -> bool:
         return False
 
 
+def _presenter_key(user_id: str, job_id: str) -> str:
+    """Build the R2 object key for a retained raw presenter clip:
+    {user_id}/{job_id}.presenter.mp4 — the backdrop adjust's raw
+    material, kept beside the finished composite it was cut from."""
+    return f"{user_id}/{job_id}.presenter.mp4"
+
+
+def _candidate_key(user_id: str, job_id: str) -> str:
+    """Build the R2 object key for a backdrop adjust preview:
+    {user_id}/{job_id}.backdrop-candidate.mp4 — the combined video
+    the founder is shown before locking it in over the standing one."""
+    return f"{user_id}/{job_id}.backdrop-candidate.mp4"
+
+
+def _upload_sibling_video(user_id: str, key: str, video_path: Path) -> bool:
+    """Upload one sibling video object. True on success; never
+    raises for service errors — the local copy still serves."""
+    if not is_configured():
+        return False
+    try:
+        if not video_path or not Path(video_path).is_file():
+            return False
+    except OSError:
+        return False
+    client = _get_client()
+    if not client:
+        return False
+    try:
+        client.upload_file(
+            str(video_path),
+            R2_BUCKET_NAME,
+            key,
+            ExtraArgs={
+                "ContentType": video_content_type(video_path) or "video/mp4",
+                "CacheControl": "public, max-age=31536000, immutable",
+            },
+        )
+        logger.info(f"Uploaded sibling video to R2: {key}")
+        return True
+    except ClientError as e:
+        logger.error(f"R2 sibling upload failed for {key}: {e}")
+        return False
+    except Exception as e:
+        logger.error(f"Unexpected error uploading sibling to R2 {key}: {e}")
+        return False
+
+
+def _download_sibling_video(user_id: str, key: str, target: Path) -> bool:
+    """Download a sibling video object to `target`, validated as a
+    usable video before it lands (the restore_video discipline)."""
+    client = _get_client()
+    if client is None:
+        return False
+    target = Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temp = target.with_name(f".{target.name}.{uuid.uuid4().hex}.restore")
+    try:
+        client.download_file(R2_BUCKET_NAME, key, str(temp))
+        if not is_usable_video(temp):
+            return False
+        temp.replace(target)
+        return True
+    except ClientError as error:
+        if _missing_object(error):
+            return False
+        raise
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def _sibling_exists(key: str) -> bool:
+    if not is_configured():
+        return False
+    client = _get_client()
+    if not client:
+        return False
+    try:
+        client.head_object(Bucket=R2_BUCKET_NAME, Key=key)
+        return True
+    except ClientError:
+        return False
+
+
+def _delete_sibling(key: str) -> bool:
+    """Delete a sibling object. True if deleted or absent."""
+    if not is_configured():
+        return False
+    client = _get_client()
+    if not client:
+        return False
+    try:
+        client.delete_object(Bucket=R2_BUCKET_NAME, Key=key)
+        return True
+    except ClientError as e:
+        logger.error(f"R2 sibling delete failed for {key}: {e}")
+        return False
+    except Exception as e:
+        logger.error(f"Unexpected error deleting sibling from R2 {key}: {e}")
+        return False
+
+
+def upload_presenter(user_id: str, job_id: str, video_path: Path) -> bool:
+    """Upload the retained raw presenter clip for the backdrop adjust."""
+    return _upload_sibling_video(user_id, _presenter_key(user_id, job_id), video_path)
+
+
+def download_presenter(user_id: str, job_id: str, target: Path) -> bool:
+    """Restore the retained raw presenter clip to `target`."""
+    return _download_sibling_video(user_id, _presenter_key(user_id, job_id), target)
+
+
+def presenter_exists(user_id: str, job_id: str) -> bool:
+    """Check whether a retained raw presenter clip exists in R2."""
+    return _sibling_exists(_presenter_key(user_id, job_id))
+
+
+def delete_presenter(user_id: str, job_id: str) -> bool:
+    """Delete the retained raw presenter clip from R2."""
+    return _delete_sibling(_presenter_key(user_id, job_id))
+
+
+def upload_candidate(user_id: str, job_id: str, video_path: Path) -> bool:
+    """Upload a backdrop adjust preview candidate."""
+    return _upload_sibling_video(user_id, _candidate_key(user_id, job_id), video_path)
+
+
+def download_candidate(user_id: str, job_id: str, target: Path) -> bool:
+    """Restore a backdrop adjust preview candidate to `target`."""
+    return _download_sibling_video(user_id, _candidate_key(user_id, job_id), target)
+
+
+def candidate_exists(user_id: str, job_id: str) -> bool:
+    """Check whether a backdrop adjust preview candidate exists in R2."""
+    return _sibling_exists(_candidate_key(user_id, job_id))
+
+
+def delete_candidate(user_id: str, job_id: str) -> bool:
+    """Delete a backdrop adjust preview candidate from R2."""
+    return _delete_sibling(_candidate_key(user_id, job_id))
+
+
 def _asset_key(user_id: str, asset_id: str) -> str:
     """Build the R2 object key for a library asset: {user_id}/assets/{asset_id}"""
     return f"{user_id}/assets/{asset_id}"
