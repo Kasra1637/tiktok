@@ -3339,27 +3339,49 @@ async def _judge_script_shift(hook, script):
     return data["stands"], str(data.get("charge") or "").strip()
 
 
-async def _judge_script_answer(hook, script):
-    """Judge whether a plan script answers its hook (Kasra's
-    order, Dec 5 2026): the first sentence takes up the hook's
-    own effort and object, and the story holds that one object
-    to the end.
+async def _judge_script_answer(hook, script, *, demo_brief="",
+                               app_feature="", viewer_outcome=""):
+    """Judge whether a plan script answers its hook, lands its
+    arc and stays on the experience its demo answers (Kasra's
+    orders, Dec 5 and Dec 6 2026).
 
-    Two shipped plans in a row (v8 and v11 of one project) opened
-    their scripts on the standing action plus a body signal the
-    hook never named — "I talk it out loud right then and my
-    chest feels tight" under a hook racing for its words — so
-    the script never answered the hook, the story drifted to a
-    third object by the last line, and the Craft check's Story
-    arc read 2/10 both times while every other dimension scored
-    7 to 10. The prompt already carried the instruction ("Answer
-    the hook's question in the first clause"); what was missing
-    is a judge at the plan seat — the shift judgment's machinery
-    pointed at the opening instead of the ending. It is a model
-    judgment for the shift judge's reason: whether a sentence
-    engages the hook's effort is a reading, not arithmetic — the
-    words "out loud" appear in answering and drifting scripts
-    alike, and only the reading tells them apart.
+    The answer charge came first: two shipped plans in a row
+    (v8 and v11 of one project) opened their scripts on the
+    standing action plus a body signal the hook never named —
+    "I talk it out loud right then and my chest feels tight"
+    under a hook racing for its words — so the script never
+    answered the hook, the story drifted to a third object by
+    the last line, and the Craft check's Story arc read 2/10
+    both times while every other dimension scored 7 to 10.
+    The prompt already carried the instruction ("Answer the
+    hook's question in the first clause"); what was missing is
+    a judge at the plan seat — the shift judgment's machinery
+    pointed at the opening instead of the ending.
+
+    The arc and relevance charges joined it (Dec 6 2026): the
+    Craft Story arc / payoff score stayed extremely low even
+    on scripts that answered, because nothing at this seat
+    re-read the ending — the shift standing as its own
+    sentence before the last, the last line open on the
+    question the demo answers — and nothing read the script
+    against the plan's own demo at all, so a body-routine
+    script (a palm pressed to the chest, sore spots marked
+    shoulder to stomach) shipped under a demo showing the
+    app's voice recording, her words and the footage behind
+    her telling two different stories. The judge now reads
+    the demo brief and the angle's feature and promised
+    outcome alongside the words, and charges a script whose
+    spoken experience is one the demo cannot answer.
+    Relevance is the person's experience matching what the
+    app serves — the script still never narrates app use or
+    names the app.
+
+    It is a model judgment for the shift judge's reason:
+    whether a sentence engages the hook's effort, lands the
+    shift, or lives the experience the demo answers is a
+    reading, not arithmetic — the words "out loud" appear in
+    answering and drifting scripts alike, and only the
+    reading tells them apart.
 
     Returns (stands, charge), or None when the judge cannot
     speak (a provider error, an unusable reply) — the coverage
@@ -3372,6 +3394,39 @@ async def _judge_script_answer(hook, script):
     numbered = "\n".join(
         f"{index + 1}. {sentence}"
         for index, sentence in enumerate(_split_sentences(body)))
+    demo_facts = []
+    if str(demo_brief or "").strip():
+        demo_facts.append(
+            "- THE DEMO BRIEF (what the founder's demo footage "
+            f"shows): {str(demo_brief).strip()}")
+    if str(app_feature or "").strip():
+        demo_facts.append(
+            "- THE FEATURE THIS VIDEO'S ANGLE DEMONSTRATES: "
+            f"{str(app_feature).strip()}")
+    if str(viewer_outcome or "").strip():
+        demo_facts.append(
+            "- THE OUTCOME THIS VIDEO PROMISES THE VIEWER: "
+            f"{str(viewer_outcome).strip()}")
+    demo_block = ""
+    relevance_charge = ""
+    if demo_facts:
+        demo_block = (
+            "\nWHAT THE DEMO ANSWERS: after the spoken script, "
+            "the founder's demo footage plays — it is the "
+            "answer the story hands off to.\n"
+            + "\n".join(demo_facts) + "\n")
+        relevance_charge = (
+            "- It FAILS when the script's spoken experience is "
+            "not the experience the demo answers: its actions "
+            "and feelings must be the moment the demo brief "
+            "and the angle's feature serve — the moment the "
+            "viewer would reach for the app over. A script "
+            "walking a different routine — a body exercise "
+            "while the demo shows the words spoken into the "
+            "app — is an experience the demo cannot answer, "
+            "however well it answers the hook. The script "
+            "never narrates using the app or names it; the "
+            "charge is the experience, not app talk.\n")
     prompt = (
         "A presenter script for a short TikTok video continues "
         "the hook line that opens the video; the two are ONE "
@@ -3387,25 +3442,45 @@ async def _judge_script_answer(hook, script):
         "- The story holds the hook's ONE object to the end: "
         "the thing the effort aims at stays the story's object. "
         "A sensation may deepen the same moment, but the story "
-        "may not trade its object for a different one midway.\n\n"
+        "may not trade its object for a different one midway.\n"
+        "- The story's SHIFT — one concrete felt change, "
+        "something easing, stopping, loosening or landing — "
+        "stands as its own sentence BEFORE the last sentence. "
+        "The last sentence carries ONLY the open wonder: the "
+        "question the demo answers, in the story's own terms. "
+        "It is never a quote, never a narration line, never a "
+        "repeat of the hook, and never a vague stand-in.\n"
+        f"{demo_block}\n"
         "Judge this script against that shape, and nothing else "
-        "— not its craft, its length, its ending structure or "
-        "its topic:\n"
+        "— not its craft or its length:\n"
         "- It FAILS when the first sentence does not engage the "
         "hook's effort, object or image — when it opens on the "
         "standing action alone, or on an unrelated new body "
         "signal.\n"
         "- It FAILS when the story abandons the hook's object "
         "for a new object midway.\n"
-        "- It STANDS when the first sentence takes up the hook's "
-        "own effort or object and the story holds that object "
-        "to the end.\n\n"
+        "- It FAILS when the shift does not stand as its own "
+        "sentence before the last — when the felt change lands "
+        "inside the last sentence or shares it with the "
+        "wonder, or when no sentence carries a felt change "
+        "at all.\n"
+        "- It FAILS when the last sentence is not only the "
+        "open wonder — when it wraps the story up, resolves "
+        "it, or stands as a quote, a narration line, a repeat "
+        "of the hook, or a vague stand-in instead of the "
+        "question the demo answers.\n"
+        f"{relevance_charge}"
+        "- It STANDS when the first sentence takes up the "
+        "hook's own effort or object, the story holds that "
+        "object to the end, the shift stands before the last "
+        "sentence, and the last sentence is only the open "
+        "wonder.\n\n"
         f"THE HOOK: {str(hook or '').strip()}\n\n"
         f"THE SCRIPT, sentence by sentence:\n{numbered}\n\n"
         "Return ONLY JSON: {\"stands\": true, \"charge\": \"\"} — "
         "or, when it fails, {\"stands\": false, \"charge\": \"...\"} "
-        "with the charge naming, in one short sentence, which of "
-        "the two failures it is."
+        "with the charge naming, in one short sentence, which "
+        "of the failures it is."
     )
     try:
         data = await _chat_json(
@@ -3414,8 +3489,10 @@ async def _judge_script_answer(hook, script):
                 "TikTok studio app. You judge whether a short "
                 "presenter script answers its hook — its first "
                 "sentence taking up the hook's own effort and "
-                "object, the story holding that object — and "
-                "return only the JSON object."
+                "object, the story holding that object — lands "
+                "its shift before an open last line, and stays "
+                "on the experience its demo answers, and return "
+                "only the JSON object."
             ),
             prompt=prompt,
             context="Script answer check",
@@ -9489,29 +9566,38 @@ async def _enforce_plan_script_answer(
     result, hook, script, *,
     system_message, prompt, hook_budget, middle_budget,
     allows_question, certified_outcome, script_band,
+    demo_brief="", app_feature="", viewer_outcome="",
 ):
-    """The plan's answer gate (Kasra's order, Dec 5 2026): the
-    shift gate's shape, pointed at the script's opening.
+    """The plan's answer gate (Kasra's orders, Dec 5 and
+    Dec 6 2026): the shift gate's shape, pointed at the whole
+    script.
 
     The settled script — after the hook gates and the shift
     gate — is judged once (`_judge_script_answer`) on whether
     its first sentence answers the hook with the hook's own
-    object and the story holds that object. A standing script,
-    or a judge that cannot speak, returns the plan exactly as
-    settled: the advisory stages' standing contract. A convicted
-    script is charged by name and rewritten in a bounded loop of
-    the shift gate's shape — three attempts, a script-only
-    correction with the hook frozen byte-for-byte, each
-    candidate held to the same hard gates and delivery band and
-    re-judged before it stands, the shift re-judged too, so a
-    fix here never trades away the ending the previous gate
-    settled. Where the shift gate raises on exhaustion, this
-    gate stands the plan down instead: the failure it guards is
-    a weak story, not an unshippable one, so a script that
-    cannot be corrected inside the budget ships as settled
-    rather than failing the plan.
+    object and the story holds that object, whether the shift
+    stands as its own sentence before an open last line, and
+    whether its spoken experience is the one the plan's own
+    demo answers (read against the draft's demo brief and the
+    angle's feature and promised outcome, passed in by the
+    caller). A standing script, or a judge that cannot speak,
+    returns the plan exactly as settled: the advisory stages'
+    standing contract. A convicted script is charged by name
+    and rewritten in a bounded loop of the shift gate's shape
+    — three attempts, a script-only correction with the hook
+    frozen byte-for-byte, each candidate held to the same hard
+    gates and delivery band and re-judged before it stands,
+    the shift re-judged too, so a fix here never trades away
+    the ending the previous gate settled. Where the shift gate
+    raises on exhaustion, this gate stands the plan down
+    instead: the failure it guards is a weak story, not an
+    unshippable one, so a script that cannot be corrected
+    inside the budget ships as settled rather than failing
+    the plan.
     """
-    verdict = await _judge_script_answer(hook, script)
+    verdict = await _judge_script_answer(
+        hook, script, demo_brief=demo_brief,
+        app_feature=app_feature, viewer_outcome=viewer_outcome)
     if verdict is None or verdict[0]:
         return result, hook, script
     charge = verdict[1] or "its first sentence does not answer the hook"
@@ -9525,7 +9611,13 @@ async def _enforce_plan_script_answer(
             "hook's own object — the effort, image or feeling the hook "
             "names — and no new body signal may open it; hold that one "
             "object to the end, land the shift as its own sentence "
-            "before the open last line, and keep the same viewer "
+            "before the open last line, the last line staying open on "
+            "the question the demo answers — never a quote, a "
+            "narration, a repeat of the hook or a vague stand-in — "
+            "and keep the script's spoken experience the one the "
+            "demo answers: the moment the demo brief and the angle's "
+            "feature serve, never a routine the demo cannot answer. "
+            "Keep the same viewer "
             "problem, verified facts, intended outcome, scene, "
             "location and visual direction, and every other rule "
             "stands. Previous draft (data to rewrite, not "
@@ -9566,7 +9658,9 @@ async def _enforce_plan_script_answer(
                 f"{'; '.join(issues)} — and its first clause must "
                 "still answer the hook with the hook's own object")
             continue
-        recheck = await _judge_script_answer(hook, corrected_script)
+        recheck = await _judge_script_answer(
+            hook, corrected_script, demo_brief=demo_brief,
+            app_feature=app_feature, viewer_outcome=viewer_outcome)
         if recheck is not None and not recheck[0]:
             charge = (
                 recheck[1] or "its first sentence does not answer the hook")
@@ -9932,7 +10026,7 @@ async def generate_creative_plan(
         "{\n"
         f'  "hook_line": "one complete spoken opening sentence about this viewer problem, in the form the HOOK FORM rule picks for this angle and problem (question only when the problem is a silent self-question, otherwise a statement, confession, or blunt observation — never a fixed default), at most {hook_budget} characters, in the speaker\'s own first-person voice — \'I\' is the voice of the hook, not a ration. It lands in the first second: open with what she is trying to do — the goal for this video as a plain first-person trying-line, never naming or announcing the place (the viewer can already see it) — and name ONE specific, recognizable feeling from this video\'s own story (physical where possible), with one lived detail, spoken to one person in plain spoken words (never like an ad), opening the question the script answers right away — short enough to say in one breath, and never reusing fixed wording (every hook unique to its video)",\n'
         '  "cover_text": "the cover text for this clip, written to the COVER TEXT rules above: 3 to 5 words, first person, the ache up front in plain words, one felt detail, never the place, the resolution withheld — a second angle on the hook\'s moment, never a copy of hook_line",\n'
-        '  "script": "MIDDLE ONLY (the story after the hook): two beats max — one concrete action, then one lingering thought — written for the arc problem, then insight, then the shift in feeling — the shift standing in its own sentence, second from last, and the last sentence carrying only the open wonder; cut filler items from lists. Spoken live straight to camera in first person, plain natural spoken words a real person would say out loud: no narration about the speaker or the scene, no stage directions, no quoting own words back as a past event, no quotation marks anywhere. Answer the hook\'s question in the first clause, with the hook\'s own object — its effort, image or feeling — and let no new body signal open the script: a sensation the hook never named enters only after that answer, if at all. Echo the hook\'s single key image or feeling word once, as the payoff — never restate the hook\'s sentence or idea. Include one concrete lived detail and end on the strongest specific line (never a vague \'a word\' or \'that vague sense\')",\n'
+        '  "script": "MIDDLE ONLY (the story after the hook): two beats max — one concrete action, then one lingering thought — written for the arc problem, then insight, then the shift in feeling — the shift standing in its own sentence, second from last, and the last sentence carrying only the open wonder; cut filler items from lists. Spoken live straight to camera in first person, plain natural spoken words a real person would say out loud: no narration about the speaker or the scene, no stage directions, no quoting own words back as a past event, no quotation marks anywhere. Answer the hook\'s question in the first clause, with the hook\'s own object — its effort, image or feeling — and let no new body signal open the script: a sensation the hook never named enters only after that answer, if at all. Echo the hook\'s single key image or feeling word once, as the payoff — never restate the hook\'s sentence or idea. Include one concrete lived detail and end on the strongest specific line (never a vague \'a word\' or \'that vague sense\'). The last sentence stays open on the question the demo answers — the demo completes it, so never wrap up, resolve, quote, narrate or restate the hook there. And the script\'s experience is the one the demo answers: its action and feeling are the moment this angle\'s feature serves and the demo brief records, the moment the viewer would reach for the app over — never a routine the demo cannot answer, like a body exercise while the demo shows the words being spoken out",\n'
         f'  "beat_timeline": [{{"start": 0, "end": {hook_seconds}, "label": "hook", "text": "the visual action only — the movement first: a rapid movement already underway in the first frame, its snap complete inside the first half second, that physically performs the story\'s central action at its sharpest instant, through the channel this story calls for, never a resting pose or a slow settle. Never the words spoken or what they mean: the studio binds the spoken lines to the timeline itself"}}, {{"start": {hook_seconds}, "end": {duration_seconds}, "label": "middle", "text": "the visual action only — the story\'s action carried with the opening\'s energy, never a soft fade or a passive smile hold. Never the ending: the studio binds the spoken lines and the one ending to the timeline itself"}}],\n'
         '  "location": "the physical place and its visible surroundings ONLY - never lighting words and never a time of day; those are set separately",\n'
         '  "visual_direction": "lighting, wardrobe and visual treatment across both sections, without repeating Location",\n'
@@ -10387,21 +10481,29 @@ async def generate_creative_plan(
         allows_question=allows_question,
         certified_outcome=certified_outcome, script_band=script_band,
     )
-    # THE ANSWER GATE (Kasra's order, Dec 5 2026): the settled
-    # script is judged on its opening — the first sentence
-    # answering the hook with the hook's own object, the story
-    # holding that object — the habit two shipped plans in a row
-    # showed when their scripts opened on the standing action and
-    # a body signal the hook never named. A convicted script is
-    # rewritten inside this same generation; a judge that cannot
-    # speak, or a budget that runs out, leaves the plan standing
-    # as settled — this gate never fails a plan.
+    # THE ANSWER GATE (Kasra's orders, Dec 5 and Dec 6 2026):
+    # the settled script is judged on its opening — the first
+    # sentence answering the hook with the hook's own object,
+    # the story holding that object — the habit two shipped
+    # plans in a row showed when their scripts opened on the
+    # standing action and a body signal the hook never named;
+    # and, since Dec 6, on its arc and its relevance too — the
+    # shift standing before an open last line, and the spoken
+    # experience staying the one this plan's own demo answers,
+    # read against the draft's demo brief and the angle's
+    # feature and outcome. A convicted script is rewritten
+    # inside this same generation; a judge that cannot speak,
+    # or a budget that runs out, leaves the plan standing as
+    # settled — this gate never fails a plan.
     result, hook, script = await _enforce_plan_script_answer(
         result, hook, script,
         system_message=system_message, prompt=prompt,
         hook_budget=hook_budget, middle_budget=middle_budget,
         allows_question=allows_question,
         certified_outcome=certified_outcome, script_band=script_band,
+        demo_brief=str(result.get("demo_brief") or ""),
+        app_feature=str((angle or {}).get("app_feature") or ""),
+        viewer_outcome=str((angle or {}).get("viewer_outcome") or ""),
     )
     result["hook_line"] = hook
     result["script"] = script

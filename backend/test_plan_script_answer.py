@@ -285,3 +285,222 @@ class TestAnswerInstruction:
         ))
         draft_prompt = next(p for c, p in prompts if c == "Creative plan")
         assert "let no new body signal open the script" in draft_prompt
+
+
+# The gate's extension (Kasra's order, Dec 6 2026): the same
+# judge also charges the arc and the relevance. The Craft check
+# kept scoring Story arc / payoff extremely low, and a real plan
+# paired a body-routine script — pressing a palm to the chest,
+# marking sore spots shoulder to stomach — with a demo showing
+# the app's voice recording: her words and the footage behind
+# her told two different stories. So the judge now fails a
+# script whose shift lands in the last line, whose last line is
+# closed, quoted, narrated, a hook repeat or a vague stand-in
+# instead of the open question the demo answers (ADR 0348), and
+# whose spoken experience is one the plan's own demo cannot
+# answer — judged against the demo brief and the angle's
+# feature and promised outcome. The script still never narrates
+# app use: relevance is the person's experience matching what
+# the app serves, not app talk.
+DEMO_BRIEF = "Speak the racing words into the app and read back the name it gives the feeling."
+FEATURE = "voice journaling that names the feeling in the speaker's own words"
+OUTCOME = "words named before they fade"
+ANGLE = {"app_feature": FEATURE, "viewer_outcome": OUTCOME}
+
+SHIFT_LATE_CHARGE = (
+    "the shift lands inside the last sentence instead of "
+    "standing as its own sentence before it"
+)
+CLOSED_CHARGE = (
+    "the last line wraps the story up instead of staying open "
+    "on the question the demo answers"
+)
+REPEAT_CHARGE = (
+    "the last line repeats the hook instead of staying open "
+    "on the question the demo answers"
+)
+MISMATCH_CHARGE = (
+    "the script walks a body routine the demo cannot answer — "
+    "the demo shows the words spoken into the app"
+)
+
+# The shift merged into the last sentence (MERGED_ENDING above
+# is the same failure), a wrapped-up ending, the hook said
+# again as the ending, and Kasra's own reported mismatch: a
+# body routine under a voice-recording demo.
+CLOSED_ENDING = (
+    "Out loud, my words hold steady instead of fading. "
+    "Hearing them back, my chest loosens a little. "
+    "And now I know exactly what I feel, every time."
+)
+REPEATED_ENDING = (
+    "Out loud, my words hold steady instead of fading. "
+    "Hearing them back, my chest loosens a little. "
+    "I'm racing for my words after masking before they fade."
+)
+BODY_ROUTINE = (
+    "I press my palm to my chest and mark each sore spot "
+    "from shoulder to stomach. That slows the looping a "
+    "little. I wonder which feeling will tighten next."
+)
+
+
+def _judge_prompt(monkeypatch, **judge_kwargs):
+    import ai_service
+
+    seen = {}
+
+    async def fake(system_message, prompt, context, **kwargs):
+        seen["prompt"] = prompt
+        return {"stands": True, "charge": ""}
+
+    monkeypatch.setattr(ai_service, "_chat_json", fake)
+    _run(ai_service._judge_script_answer(HOOK, ANSWERING, **judge_kwargs))
+    return seen["prompt"]
+
+
+class TestExtendedJudgePrompt:
+    def test_the_judge_charges_the_shift_landing_in_the_last_line(
+            self, monkeypatch):
+        prompt = _judge_prompt(monkeypatch)
+        assert "BEFORE the last" in prompt
+        assert "last sentence" in prompt
+
+    def test_the_judge_charges_a_closed_or_repeated_ending(
+            self, monkeypatch):
+        prompt = _judge_prompt(monkeypatch)
+        assert "vague stand-in" in prompt
+        assert "repeat of the hook" in prompt
+        assert "question the demo answers" in prompt
+
+    def test_the_judge_reads_the_demo_context_when_given_it(
+            self, monkeypatch):
+        prompt = _judge_prompt(
+            monkeypatch, demo_brief=DEMO_BRIEF,
+            app_feature=FEATURE, viewer_outcome=OUTCOME)
+        assert DEMO_BRIEF in prompt
+        assert FEATURE in prompt
+        assert OUTCOME in prompt
+        assert "cannot answer" in prompt
+
+    def test_no_demo_context_no_relevance_charge(self, monkeypatch):
+        prompt = _judge_prompt(monkeypatch)
+        assert "WHAT THE DEMO ANSWERS" not in prompt
+
+
+class TestPlanArcRelevanceGate:
+    def test_a_shift_in_the_last_line_is_charged_and_rewritten(
+            self, monkeypatch):
+        import ai_service
+
+        calls = _plan_fake(monkeypatch, MERGED_ENDING, [
+            {"stands": False, "charge": SHIFT_LATE_CHARGE},
+            {"stands": True, "charge": ""},
+        ], corrections=[ANSWERING])
+        result = _run(ai_service.generate_creative_plan(
+            profile={}, template={"hook_seconds": 3}, duration_seconds=15,
+        ))
+        assert result["script"] == ANSWERING
+        assert result["hook_line"] == HOOK
+        correction_prompt = next(
+            prompt for context, prompt in calls
+            if context == "Creative plan answer correction")
+        assert SHIFT_LATE_CHARGE in correction_prompt
+
+    def test_a_closed_ending_is_charged_and_rewritten(self, monkeypatch):
+        import ai_service
+
+        calls = _plan_fake(monkeypatch, CLOSED_ENDING, [
+            {"stands": False, "charge": CLOSED_CHARGE},
+            {"stands": True, "charge": ""},
+        ], corrections=[ANSWERING])
+        result = _run(ai_service.generate_creative_plan(
+            profile={}, template={"hook_seconds": 3}, duration_seconds=15,
+        ))
+        assert result["script"] == ANSWERING
+        assert result["hook_line"] == HOOK
+        correction_prompt = next(
+            prompt for context, prompt in calls
+            if context == "Creative plan answer correction")
+        assert CLOSED_CHARGE in correction_prompt
+
+    def test_a_hook_repeat_ending_is_charged_and_rewritten(
+            self, monkeypatch):
+        import ai_service
+
+        calls = _plan_fake(monkeypatch, REPEATED_ENDING, [
+            {"stands": False, "charge": REPEAT_CHARGE},
+            {"stands": True, "charge": ""},
+        ], corrections=[ANSWERING])
+        result = _run(ai_service.generate_creative_plan(
+            profile={}, template={"hook_seconds": 3}, duration_seconds=15,
+        ))
+        assert result["script"] == ANSWERING
+        assert result["hook_line"] == HOOK
+        correction_prompt = next(
+            prompt for context, prompt in calls
+            if context == "Creative plan answer correction")
+        assert REPEAT_CHARGE in correction_prompt
+
+    def test_a_demo_mismatched_script_is_charged_and_rewritten(
+            self, monkeypatch):
+        import ai_service
+
+        calls = _plan_fake(monkeypatch, BODY_ROUTINE, [
+            {"stands": False, "charge": MISMATCH_CHARGE},
+            {"stands": True, "charge": ""},
+        ], corrections=[ANSWERING])
+        result = _run(ai_service.generate_creative_plan(
+            profile={}, template={"hook_seconds": 3}, duration_seconds=15,
+            angle=ANGLE,
+        ))
+        assert result["script"] == ANSWERING
+        assert result["hook_line"] == HOOK
+        correction_prompt = next(
+            prompt for context, prompt in calls
+            if context == "Creative plan answer correction")
+        assert MISMATCH_CHARGE in correction_prompt
+
+    def test_the_judge_sees_the_demo_brief_and_angle(self, monkeypatch):
+        import ai_service
+
+        calls = _plan_fake(monkeypatch, ANSWERING, [
+            {"stands": True, "charge": ""},
+        ])
+        result = _run(ai_service.generate_creative_plan(
+            profile={}, template={"hook_seconds": 3}, duration_seconds=15,
+            angle=ANGLE,
+        ))
+        assert result["script"] == ANSWERING
+        judge_prompt = next(
+            prompt for context, prompt in calls
+            if context == "Script answer check")
+        # The plan's own demo brief rides in from the draft, and
+        # the angle's feature and outcome from the call.
+        assert "Record the emotion suggestions." in judge_prompt
+        assert FEATURE in judge_prompt
+        assert OUTCOME in judge_prompt
+
+
+class TestPlanPromptArcRelevance:
+    def test_the_plan_prompt_states_the_arc_and_relevance_rules(
+            self, monkeypatch):
+        import ai_service
+
+        prompts = []
+
+        async def fake(system_message, prompt, context, **kwargs):
+            prompts.append((context, prompt))
+            if context == "Creative plan hook candidates":
+                return {"hooks": []}
+            if context in ("Script shift check", "Script answer check"):
+                return {"stands": True, "charge": ""}
+            return _plan(ANSWERING)
+
+        monkeypatch.setattr(ai_service, "_chat_json", fake)
+        _run(ai_service.generate_creative_plan(
+            profile={}, template={"hook_seconds": 3}, duration_seconds=15,
+        ))
+        draft_prompt = next(p for c, p in prompts if c == "Creative plan")
+        assert "the question the demo answers" in draft_prompt
+        assert "a routine the demo cannot answer" in draft_prompt

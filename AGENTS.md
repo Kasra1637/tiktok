@@ -2307,3 +2307,15 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   app's potential users — clothing matched to the app's
   potential users. The static standing lists and stored sets
   stand until refreshed; the other fields are ungated.
+- Script arc + relevance gate (Dec 6 2026, Kasra's order):
+  the answer gate's judge also charges the arc and the
+  relevance — the shift must stand as its own sentence
+  before the last, the last line open on the question the
+  demo answers (never a quote, narration, hook repeat or
+  vague stand-in, ADR 0348), and the script's spoken
+  experience must be the one the plan's own demo answers,
+  read against the demo brief and the angle's feature and
+  outcome (a body routine under a voice-recording demo
+  fails). The plan prompt's script instruction states the
+  same two rules; the hook, its gates and the answer
+  charge stand untouched.
