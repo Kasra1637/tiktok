@@ -2063,12 +2063,14 @@ export default function CreateVideo() {
         // registered handler stays the panel's alone (ADR 0122,
         // strengthened).
         barAction = { ...renderBarAction, onClick: () => scrollToSubmit() };
-      } else {
-        // Ready on the plan half — and the fallback for a render half
-        // whose panel cannot register (its gates refuse the render):
-        // the navigation-only shortcut, restored to the plan half by
-        // ADR 0147. It never generates (ADR 0122); it only switches
-        // the half in view, and the panel's gates still decide.
+      } else if (effectiveReviewTab === "render") {
+        // The fallback for a render half whose panel cannot
+        // register (its gates refuse the render): the
+        // navigation-only shortcut. It never generates (ADR 0122);
+        // it only switches the half in view, and the panel's gates
+        // still decide. This render-half face stands exactly as
+        // ADR 0147 settled it — the idle change below is the plan
+        // half's alone.
         barAction = {
           label: "Go to render", testId: "wizard-goto-render", icon: "render",
           blocks: false,
@@ -2076,6 +2078,21 @@ export default function CreateVideo() {
             setReviewTab("render");
             scrollToSubmit();
           },
+        };
+      } else {
+        // Idle on the plan half (Kasra's order, Dec 6 2026): with
+        // nothing owed and nothing rendering, the bar's action is
+        // Regenerate plan — the same button the empty plan gets
+        // above, the same confirm-first click, the same breathing
+        // glow while the plan waits — so a plan that holds words
+        // can be regenerated from the bar too. The navigation-only
+        // shortcut leaves this half (the tabs above switch halves);
+        // every owed and rendering face above stands untouched,
+        // and the busy face during the flight is the calm
+        // Regenerating plan the chain already carries.
+        barAction = {
+          label: "Regenerate plan", icon: "refresh", breathe: true,
+          onClick: confirmRegeneratePlan,
         };
       }
     }
@@ -4419,10 +4436,12 @@ export default function CreateVideo() {
               the same words and invitation as the panel's button — while
               its click only scrolls to the render section, the panel's
               own button being the only one that submits; on the plan
-              half it is the navigation-only shortcut; during a flight
-              it is the panel's busy presentation; and once a render has
-              finished it retires entirely, leaving the arrow as the only
-              way onward. */}
+              half at idle it is Regenerate plan, breathing (Kasra's
+              order, Dec 6 2026 — the navigation-only shortcut stands
+              only as the render half's unregistered fallback); during a
+              flight it is the panel's busy presentation; and once a
+              render has finished it retires entirely, leaving the arrow
+              as the only way onward. */}
           {barAction && (
             <Button
               variant="accent"

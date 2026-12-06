@@ -2355,3 +2355,16 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   unchanged (on_coverage, reason) verdict into both
   surfaces' correction loops, whose charges now name the
   ground, the plain wording and the before-the-app moment.
+- The bar's idle face (Dec 6 2026, Kasra's order): at idle
+  on the plan half — nothing owed, nothing rendering — the
+  sticky bar's action is Regenerate plan for a plan that
+  holds words too, the same button the empty plan gets
+  (same confirm handler, same words, the breathing glow
+  while it waits; the busy face stands calm as before).
+  The navigation-only shortcut leaves the plan half; it
+  stands only as the render half's fallback when the panel
+  cannot register, and every owed face (Save edits,
+  Rebuild strategy, the strategy registration) and every
+  render face (flight, finished, the render half's
+  Generate mirror) stands exactly as it was. The plan
+  stack's removed text link does not come back.
