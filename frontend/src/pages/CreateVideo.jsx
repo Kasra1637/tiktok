@@ -718,7 +718,22 @@ export default function CreateVideo() {
           // angle step when none was asked for, so the link survives the
           // profiles load instead of being overridden by it.
           if (!params.get("step")) setStep(1);
-          api.getContentAngles(chosen.id).then((d) => adoptAngles(d)).catch((err) => {
+          api.getContentAngles(chosen.id).then((d) => {
+            adoptAngles(d);
+            // A set appearing with no pick standing parks on its
+            // first angle (Dec 6 2026, Kasra's order): the pick is
+            // real — the same stored selection every later step
+            // reads — so the cards read as selectable from the
+            // first moment. A pick the link itself names stands
+            // untouched, even one this set no longer carries: the
+            // dangling pick shows the list unpicked and a click
+            // recovers, as it always has. (angleId here is the
+            // draft's seeded value: this load runs once, on mount.)
+            const loaded = d?.angles || [];
+            if (!angleId && loaded.length > 0) {
+              dispatchDraft({ type: "angle-selected", id: loaded[0].id });
+            }
+          }).catch((err) => {
             if (!cancelled) {
               setAngles([]);
               setObjectiveEvidence({});
@@ -907,6 +922,13 @@ export default function CreateVideo() {
     try {
       const data = await api.getContentAngles(id);
       adoptAngles(data);
+      // The switch just reset the draft, so this app's set appears
+      // with no pick standing: it parks on its first angle, the
+      // same rule the first load keeps (Dec 6 2026, Kasra's order).
+      const loaded = data?.angles || [];
+      if (loaded.length > 0) {
+        dispatchDraft({ type: "angle-selected", id: loaded[0].id });
+      }
     } catch (err) {
       setAngles([]);
       setObjectiveEvidence({});

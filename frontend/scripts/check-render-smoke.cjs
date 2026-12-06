@@ -1346,6 +1346,8 @@ async function main() {
     // right. Dec 4 2026 (Kasra's order): the Fit pill came off the
     // angle cards whole — no Fit number stands on a card — and the
     // scorer's basis line stands visible under the title instead.
+    // Dec 6 2026 (Kasra's order): the icon rides its own button at
+    // that same seat — the row itself no longer opens anything.
     global.__SMOKE_PARAMS = "";
     try {
       await mount(CreateVideo, {})(ctx);
@@ -1379,10 +1381,19 @@ async function main() {
       if (!(basis.textContent || "").includes("no results yet")) {
         throw new Error(`the basis line does not carry the scorer's basis: ${JSON.stringify(basis.textContent)}`);
       }
-      const icon = [...row.querySelectorAll("svg")].pop();
-      if (!icon) throw new Error("the angle row has no pop-out icon");
-      if (row.getAttribute("aria-haspopup") !== "dialog") {
-        throw new Error("the angle row does not say it opens a pop-up");
+      const iconSeat = ctx.container.querySelector('[data-testid="angle-expand-a1"]');
+      if (!iconSeat) throw new Error("the angle card has no pop-out button");
+      const icon = iconSeat.querySelector("svg");
+      if (!icon) throw new Error("the pop-out button has no icon");
+      // Dec 6 2026 (Kasra's order): the row itself opens nothing —
+      // a tap on it only selects. The pop-up's dialog semantics and
+      // its glyph ride the pop-out button alone, standing at the
+      // card's top-right over the seat the row's padding reserves.
+      if (row.getAttribute("aria-haspopup")) {
+        throw new Error("the angle row itself still claims to open a pop-up");
+      }
+      if (iconSeat.getAttribute("aria-haspopup") !== "dialog") {
+        throw new Error("the pop-out button does not say it opens a pop-up");
       }
       if (!(title.compareDocumentPosition(basis) & Node.DOCUMENT_POSITION_FOLLOWING)) {
         throw new Error("the basis line does not stand under the title");
@@ -1390,8 +1401,13 @@ async function main() {
       if (!(title.compareDocumentPosition(icon) & Node.DOCUMENT_POSITION_FOLLOWING)) {
         throw new Error("the pop-out icon does not close the row after the title");
       }
-      if (!(icon.getAttribute("class") || "").includes("ml-auto")) {
-        throw new Error("the pop-out icon is not the row's right-edge affordance");
+      const seatClass = iconSeat.getAttribute("class") || "";
+      if (!seatClass.includes("absolute") || !seatClass.includes("right-2") || !seatClass.includes("top-2")) {
+        throw new Error("the pop-out button is not the row's top-right affordance");
+      }
+      const iconClass = icon.getAttribute("class") || "";
+      if (!iconClass.includes("h-4") || !iconClass.includes("w-4")) {
+        throw new Error("the pop-out icon lost its size");
       }
     } finally {
       global.__SMOKE_PARAMS = "";
@@ -1434,11 +1450,18 @@ async function main() {
     // answers out loud, and the answer lands through the very handler
     // a tap on the card calls — the substep tick moving is the proof
     // the pick travelled the standing path, not a voice-only copy.
-    global.__SMOKE_PARAMS = "";
+    // The mount is a resumed project with NO saved angle: since
+    // Dec 6 2026 a set appearing in a fresh wizard parks on its
+    // first angle, so the angle question stands open only where no
+    // pick stands at all — exactly this seat.
+    global.__SMOKE_PARAMS = "?project=p1";
     const stub = stubVoiceApis();
     try {
-      await mount(CreateVideo, {})(ctx);
-      await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-way-toggle"]'), "no Voice way switch to turn on");
+      await withApi({
+        getStudioProject: async () => ({ ...BASE_PROJECT, content_angle_id: "" }),
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-way-toggle"]'), "no Voice way switch to turn on");
       const bar = ctx.container.querySelector('[data-testid="voice-way-bar"]');
       if (!bar) throw new Error("turning the Voice way on shows no speaking bar");
       if (!(bar.textContent || "").includes("Now asking")) {
@@ -1476,6 +1499,7 @@ async function main() {
       if (!angleChip || angleChip.getAttribute("data-state") !== "done") {
         throw new Error("the spoken answer did not land through the angle pick's own handler");
       }
+      });
     } finally {
       stub.restore();
       global.__SMOKE_PARAMS = "";
@@ -1487,11 +1511,17 @@ async function main() {
     // the strip's exact words and the question's own section lit,
     // and the founder's tap on the standing control — never a
     // voice-only fallback — carries the walk to the heard line.
-    global.__SMOKE_PARAMS = "";
+    // Mounted, like the angle-question check above, on a resumed
+    // project with no saved angle, so the angle question stands
+    // open for the walk.
+    global.__SMOKE_PARAMS = "?project=p1";
     const stub = stubVoiceApis();
     try {
-      await mount(CreateVideo, {})(ctx);
-      await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-way-toggle"]'), "no Voice way switch to turn on");
+      await withApi({
+        getStudioProject: async () => ({ ...BASE_PROJECT, content_angle_id: "" }),
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-way-toggle"]'), "no Voice way switch to turn on");
       await endSpokenLine(stub, 0);
       await sayToWalk(stub, "banana hammock");
       if (!stub.spoken[1] || !stub.spoken[1].text.startsWith("I did not catch that.")) {
@@ -1516,6 +1546,7 @@ async function main() {
       if (section.className.includes("voice-miss")) {
         throw new Error("the section stayed lit after the tap landed");
       }
+      });
     } finally {
       stub.restore();
       global.__SMOKE_PARAMS = "";
@@ -1722,10 +1753,12 @@ async function main() {
 
   await check("angle details open in a popover over the grid, never as an inline expansion", async (ctx) => {
     // ADR 0330 (Kasra's ruling, Nov 25 2026): the two-up cards keep
-    // their height — picking a row selects the angle and floats its
-    // spec sheet over the grid in a popover, so the card beside it is
-    // never left with a dead stretch. The pop-out icon on the row says
-    // a pop-up opens; the close button puts it away.
+    // their height — the angle's spec sheet floats over the grid in
+    // a popover, so the card beside it is never left with a dead
+    // stretch. The pop-out icon on the card says a pop-up opens; the
+    // close button puts it away. Dec 6 2026 (Kasra's order): the
+    // pop-up opens from that icon's own button ALONE — picking a
+    // row selects the angle and opens nothing.
     global.__SMOKE_PARAMS = "";
     try {
       await mount(CreateVideo, {})(ctx);
@@ -1734,8 +1767,16 @@ async function main() {
         throw new Error("a popover stands before any angle is picked");
       }
       await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-option-a2"]'), "no angle row to pick");
+      if (ctx.container.ownerDocument.querySelector('[data-testid="angle-popover-a2"]')) {
+        throw new Error("picking an angle opened its popover — a pick must only pick");
+      }
+      const pickedRow = ctx.container.querySelector('[data-testid="angle-option-a2"]');
+      if (!pickedRow || pickedRow.getAttribute("aria-pressed") !== "true") {
+        throw new Error("the pick did not land on the row");
+      }
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-expand-a2"]'), "no pop-out button to open with");
       const popover = ctx.container.ownerDocument.querySelector('[data-testid="angle-popover-a2"]');
-      if (!popover) throw new Error("picking an angle did not open its popover");
+      if (!popover) throw new Error("the pop-out button did not open its popover");
       if (!popover.querySelector('[data-testid="angle-details-a2"]')) {
         throw new Error("the popover does not carry the angle's spec sheet");
       }
@@ -1743,9 +1784,9 @@ async function main() {
       if (!card || card.querySelector("dl")) {
         throw new Error("the spec sheet still expands inside the card");
       }
-      const row = ctx.container.querySelector('[data-testid="angle-option-a2"]');
-      if (row.getAttribute("aria-expanded") !== "true") {
-        throw new Error("the picked row does not read as the popover's open row");
+      const expand = ctx.container.querySelector('[data-testid="angle-expand-a2"]');
+      if (!expand || expand.getAttribute("aria-expanded") !== "true") {
+        throw new Error("the pop-out button does not read as the popover's open control");
       }
       // The sheet stands in a centered layer above the whole page
       // (ADR 0330, as corrected at Kasra's live review): a fixed,
@@ -1778,6 +1819,10 @@ async function main() {
       await clickEl(ctx, ctx.container.ownerDocument.querySelector('[data-testid="angle-popover-close-a2"]'), "no popover close button");
       if (ctx.container.ownerDocument.querySelector('[data-testid="angle-popover-a2"]')) {
         throw new Error("the popover did not close");
+      }
+      const expandAfter = ctx.container.querySelector('[data-testid="angle-expand-a2"]');
+      if (!expandAfter || expandAfter.getAttribute("aria-expanded") !== "false") {
+        throw new Error("the pop-out button still reads open after the popover closed");
       }
     } finally {
       global.__SMOKE_PARAMS = "";
@@ -8638,14 +8683,17 @@ async function main() {
     if (back.textContent.trim() || next.textContent.trim()) {
       throw new Error("the action bar arrows carry words");
     }
-    // Profile load auto-advances to the angle step, so the bar names the angle gate.
+    // Profile load auto-advances to the angle step, so the bar names
+    // that step's standing gate. Dec 6 2026 (Kasra's order): the
+    // appearing set parks on its first angle, so the gate the bar
+    // names is the goal — the angle ask is already answered.
     const angleHint = (
       ctx.container.querySelector('[data-testid="wizard-footer-hint"]').textContent || ""
     ).trim();
     if (/ranks the next/.test(angleHint)) {
       throw new Error("the action bar repeats the task line");
     }
-    if (!/click/i.test(angleHint)) {
+    if (!/goal/i.test(angleHint)) {
       throw new Error("the angle step's bar does not name its gate");
     }
   });
@@ -9470,21 +9518,30 @@ async function main() {
   });
 
   // The angle hint follows the substep the founder is on, not a standing
-  // sentence: the angle first, then the goal the moment a pick exists, then
-  // the template. The pick here is the founder's own click on the revealed
-  // list's strongest row.
+  // sentence: the goal the moment a pick exists, then the template.
+  // Dec 6 2026 (Kasra's order): a set that appears with no pick standing
+  // parks on its first angle, so the bar opens on the goal phase — the
+  // angle ask is already answered by the standing pick, and the
+  // founder's own click on the revealed list's strongest row stands.
   await check("the angle hint follows the substep the founder is on", async (ctx) => {
     global.__SMOKE_PARAMS = "";
     await mount(CreateVideo, {})(ctx);
     await openStep(ctx, "Audience & template");
     const hint = () =>
       (ctx.container.querySelector('[data-testid="wizard-footer-hint"]')?.textContent || "").trim();
-    if (!/pick an angle/i.test(hint())) {
-      throw new Error(`the bar does not name the angle first: ${JSON.stringify(hint())}`);
+    const firstRow = ctx.container.querySelector('[data-testid="angle-option-a1"]');
+    if (!firstRow || firstRow.getAttribute("aria-pressed") !== "true") {
+      throw new Error("the appearing set does not stand on its first angle");
+    }
+    if (/pick an angle/i.test(hint())) {
+      throw new Error(`the bar still asks for an angle over a standing pick: ${JSON.stringify(hint())}`);
+    }
+    if (!/goal/i.test(hint())) {
+      throw new Error(`the bar does not open on the goal phase: ${JSON.stringify(hint())}`);
     }
     await passAngleGate(ctx);
     // The list renders on open now (Part 3): the founder picks the
-    // strongest row directly — nothing parks a pick on view any more.
+    // strongest row directly — it already stands picked by the park.
     await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-option-a1"]'), "the strongest angle");
     if (/pick an angle/i.test(hint())) {
       throw new Error("the bar still asks for an angle after one is picked");
@@ -11353,6 +11410,60 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     });
   });
 
+  // Dec 6 2026 (Kasra's order): a set that appears with no pick
+  // standing parks on its first angle — a real pick, in force, the
+  // same stored selection every later step reads, so the goal cards
+  // the pick ranks stand without any click. A pick saved for the
+  // project stands as saved and is never overridden: a resumed
+  // draft opens on its own pick, not on the set's first row.
+  await check("a set that appears with no pick stands on its first angle; a saved pick stands", async (ctx) => {
+    await withApi({
+      getContentAngles: async () => ({ angles: [ANGLE, ANGLE_B] }),
+    }, async () => {
+      global.__SMOKE_PARAMS = "";
+      try {
+        await mount(CreateVideo, {})(ctx);
+        await openStep(ctx, "Audience & template");
+        const step = ctx.container.querySelector('[data-testid="audience-goal-step"]');
+        const first = step.querySelector('[data-testid="angle-option-a1"]');
+        const second = step.querySelector('[data-testid="angle-option-a2"]');
+        if (!first || first.getAttribute("aria-pressed") !== "true") {
+          throw new Error("the appearing set does not stand on its first angle");
+        }
+        if (!second || second.getAttribute("aria-pressed") === "true") {
+          throw new Error("the second angle reads picked over the first");
+        }
+        const goals = [...step.querySelectorAll('[data-testid^="recommended-goal-"]')];
+        if (goals.length !== 3) {
+          throw new Error(`the standing pick ranks no goals: saw ${goals.length}`);
+        }
+      } finally {
+        global.__SMOKE_PARAMS = "";
+      }
+    });
+    await withApi({
+      getStudioProject: async () => ({ ...PROJECT_WITH_STRATEGY, content_angle_id: "a2" }),
+      getContentAngles: async () => ({ angles: [ANGLE, ANGLE_B] }),
+    }, async () => {
+      global.__SMOKE_PARAMS = "?project=p1";
+      try {
+        await mount(CreateVideo, {})(ctx);
+        await openStep(ctx, "Audience & template");
+        const step = ctx.container.querySelector('[data-testid="audience-goal-step"]');
+        const saved = step?.querySelector('[data-testid="angle-option-a2"]');
+        if (!saved || saved.getAttribute("aria-pressed") !== "true") {
+          throw new Error("the saved pick did not stand");
+        }
+        const first = step.querySelector('[data-testid="angle-option-a1"]');
+        if (first && first.getAttribute("aria-pressed") === "true") {
+          throw new Error("the parking overrode the saved pick");
+        }
+      } finally {
+        global.__SMOKE_PARAMS = "";
+      }
+    });
+  });
+
   // Generation narrates on the button itself while in flight, then the rows
   // arrive as a staggered cascade — never a spinner-to-list blink, and never
   // a leftover sweep after the set lands.
@@ -11403,18 +11514,23 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
   });
 
   // Review & submit never generates angles, and since ADR 0229 it no
-  // longer jumps either: its still-missing panel names the angle in
-  // words, and the founder walks back by the rail segment — no call
-  // goes out from a screen whose job is the render.
+  // longer jumps either: its still-missing panel names the first gap
+  // in words, and the founder walks back by the rail segment — no call
+  // goes out from a screen whose job is the render. Dec 6 2026
+  // (Kasra's order): a fresh wizard's set parks on its first angle at
+  // load, so on this mount the angle is no longer the gap — the goal
+  // is named instead. The missing-angle naming itself stands for a
+  // resumed project with no saved pick, pinned by the Review checks
+  // around this one.
   await check("Review & submit names the missing angle instead of generating or jumping", async (ctx) => {
     const FRESH = { ...PROFILE, id: "b9", brand_name: "Freshly" };
     await withApi({
       getAppProfiles: async () => ({ profiles: [FRESH] }),
       getContentAngles: async () => ({ angles: [ANGLE, ANGLE_B] }),
     }, async () => {
-      // ADR 0376: the mount lands on Review by its deep link — with
-      // nothing picked, every segment ahead of it is sealed, and the
-      // link is the app's own way onto a step whose guards speak.
+      // ADR 0376: the mount lands on Review by its deep link — the
+      // segments ahead of it are sealed, and the link is the app's
+      // own way onto a step whose guards speak.
       global.__SMOKE_PARAMS = "?step=review";
       await mount(CreateVideo, {})(ctx);
       await openStep(ctx, "Review & submit");
@@ -11423,9 +11539,9 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
         throw new Error("Review & submit still carries a first-gap jump button");
       }
       const name = ctx.container.querySelector('[data-testid="first-gap-name"]');
-      if (!name) throw new Error("no gap named on Review & submit with no angle picked");
-      if (!/Pick an audience angle first/.test(name.textContent || "")) {
-        throw new Error(`the panel does not name the missing angle: ${JSON.stringify(name.textContent)}`);
+      if (!name) throw new Error("no gap named on Review & submit with nothing picked past the angle");
+      if (!/Set the video goal first/.test(name.textContent || "")) {
+        throw new Error(`the panel does not name the standing first gap: ${JSON.stringify(name.textContent)}`);
       }
       if (name.tagName === "BUTTON") {
         throw new Error("the named gap is a button again, not a sentence");
@@ -11448,9 +11564,14 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
         throw new Error("the Audience segment did not land on the Audience & template step");
       }
       // Landed home: the list itself is there to pick from (Part 3) —
-      // the recovery is the pick, not another gate.
+      // the recovery is the pick, not another gate. Its first row
+      // already stands picked by the load's parking.
       if (!ctx.container.querySelector('[data-testid^="angle-option-"]')) {
         throw new Error("the walk back landed on no list to pick from");
+      }
+      const parkedRow = ctx.container.querySelector('[data-testid="angle-option-a1"]');
+      if (!parkedRow || parkedRow.getAttribute("aria-pressed") !== "true") {
+        throw new Error("the list landed without its first angle standing picked");
       }
       expectAbsent(ctx, "Generate and pick an audience angle first", "the removed angle-first hint is back");
       expectAbsent(ctx, "Pick a goal above", "goal guidance points at a hidden control");
@@ -13102,10 +13223,14 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
       if (!parked0 || parked0.getAttribute("aria-pressed") !== "true") {
         throw new Error("the pick did not land on the first angle");
       }
-      // A closed row shows no subtitle. The subtitle came off the bar (the
-      // row keeps its title and its basis line), so the field that used to
-      // summarize it must not be on screen before the pick — the open panel
-      // is what shows it now.
+      // Dec 6 2026 (Kasra's order): the pick alone opens nothing —
+      // the fields wait on the card's own pop-out button, so a
+      // founder who only meant to select never gets the expanded
+      // view unasked.
+      if (step.ownerDocument.querySelector('[data-testid^="angle-details-"]')) {
+        throw new Error("picking an angle opened its fields — a pick must only pick");
+      }
+      await clickEl(ctx, step.querySelector('[data-testid="angle-expand-a3"]'), "no pop-out button to open with");
       const detail = step.ownerDocument.querySelector('[data-testid="angle-details-a3"]');
       if (!detail) throw new Error("the parked angle did not show its fields");
       const shown = detail.textContent;
@@ -13125,17 +13250,22 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
         throw new Error("more than one angle is open at once");
       }
 
+      await clickEl(ctx, step.ownerDocument.querySelector('[data-testid="angle-popover-close-a3"]'), "no popover close button");
       await clickEl(ctx, step.querySelector('[data-testid="angle-option-a1"]'), "no second angle row to pick");
       if (step.ownerDocument.querySelector('[data-testid="angle-details-a3"]')) {
-        throw new Error("the previously picked angle stayed open after another was picked");
+        throw new Error("the previously opened angle stayed open after another was picked");
       }
+      if (step.ownerDocument.querySelector('[data-testid^="angle-details-"]')) {
+        throw new Error("picking the second angle opened its fields unasked");
+      }
+      await clickEl(ctx, step.querySelector('[data-testid="angle-expand-a1"]'), "no second pop-out button to open with");
       const secondDetail = step.ownerDocument.querySelector('[data-testid="angle-details-a1"]');
       if (!secondDetail?.textContent.includes("Busy professionals")) {
         throw new Error("the newly picked angle does not show its own audience");
       }
-      if (step.querySelector('[data-testid="angle-option-a1"]').getAttribute("aria-expanded") !== "true"
-          || step.querySelector('[data-testid="angle-option-a3"]').getAttribute("aria-expanded") !== "false") {
-        throw new Error("the angle bars do not report which one is open");
+      if (step.querySelector('[data-testid="angle-expand-a1"]').getAttribute("aria-expanded") !== "true"
+          || step.querySelector('[data-testid="angle-expand-a3"]').getAttribute("aria-expanded") !== "false") {
+        throw new Error("the pop-out buttons do not report which one is open");
       }
     });
   });
@@ -13589,6 +13719,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
           await openStep(ctx, "Audience & template");
           await passAngleGate(ctx);
           await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-option-a1"]'), "no angle row to pick");
+          await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-expand-a1"]'), "no pop-out button to open with");
           const details = ctx.container.ownerDocument.querySelector('[data-testid="angle-details-a1"]');
           if (!details) throw new Error("the picked angle shows no detail panel");
           if (!details.textContent.includes("Outcome")) {
@@ -13627,6 +13758,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
           await openStep(ctx, "Audience & template");
           await passAngleGate(ctx);
           await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-option-a1"]'), "no angle row to pick");
+          await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-expand-a1"]'), "no pop-out button to open with");
           const details = ctx.container.ownerDocument.querySelector('[data-testid="angle-details-a1"]');
           if (!details) throw new Error("the picked angle shows no detail panel");
           const rows = [...details.querySelectorAll(":scope > div")];

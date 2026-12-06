@@ -2330,3 +2330,12 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   breathes on its own slow class (regenerate-breathe) while
   an empty plan waits, and its busy face stands calm — no
   pulse, no flash. Generate's own glow is untouched.
+- Angle cards (Dec 6 2026, Kasra's order): a tap on a card
+  only selects the angle — the details pop-up opens from the
+  card's own pop-out button alone, standing at the old seat
+  (the glyph 12px off the top and right edges; the row's
+  right padding reserves its place). A set that appears with
+  no pick standing — first load, an app switch — parks on
+  its first angle as a real pick in force; a pick the link
+  names, saved or dangling, is never overridden, and a
+  resumed project's saved state stands exactly as saved.

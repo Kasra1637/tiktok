@@ -280,12 +280,14 @@ export function AngleSelector({
   cameraSetup = "",
 }) {
   // Angle details open in a centered pop-up over the whole page
-  // (ADR 0330, as corrected at Kasra's live review): picking a row
-  // selects the angle and opens its spec sheet in a fixed, centered
-  // layer above every other element, so no card ever grows and the
-  // two-up rows stay even. The pop-up is keyed by angle id — picking
-  // another row moves it, re-picking the same row closes it, and
-  // Escape, the backdrop, or the close button closes it too.
+  // (ADR 0330, as corrected at Kasra's live review): the pop-out
+  // button on a card opens its spec sheet in a fixed, centered
+  // layer above every other element, so no card ever grows and
+  // the two-up rows stay even. The pop-up is keyed by angle id —
+  // another card's button moves it, the same card's button closes
+  // it, and Escape, the backdrop, or the close button closes it
+  // too. Picking a row only selects: it never opens or closes the
+  // pop-up (Dec 6 2026, Kasra's order).
   const [popoverId, setPopoverId] = useState(null);
   useEffect(() => {
     if (!popoverId) return undefined;
@@ -415,8 +417,10 @@ export function AngleSelector({
           </AlertDescription>
         </Alert>
       )}
-      {/* Selection opens the angle's details in a centered pop-up
-          (ADR 0330). A closed row is its sentence-case title plus its
+      {/* The angle's details open in a centered pop-up (ADR 0330),
+          from the card's pop-out button alone (Dec 6 2026, Kasra's
+          order): a tap on the card itself only selects the angle.
+          A closed row is its sentence-case title plus its
           basis line, so the set compares without opening: the list is
           scanned by name and read by the scorer's stated basis, and
           the pop-out icon at the row's right edge says the details
@@ -466,13 +470,7 @@ export function AngleSelector({
             <button
               type="button"
               aria-pressed={picked}
-              aria-haspopup="dialog"
-              aria-expanded={popoverId === a.id}
-              aria-controls={popoverId === a.id ? `angle-popover-${a.id}` : undefined}
-              onClick={() => {
-                onSelect(a.id);
-                setPopoverId((current) => (current === a.id ? null : a.id));
-              }}
+              onClick={() => onSelect(a.id)}
               data-testid={`angle-option-${a.id}`}
               className={`flex w-full min-w-0 items-start gap-3 row-pad angle-option-row text-left transition-colors ${
                 picked ? "bg-[color:var(--indigo-6)]" : ""
@@ -486,8 +484,9 @@ export function AngleSelector({
                   the basis line the pill used to hide in its
                   tooltip stands visible under the title instead,
                   in plain words, shown once. The picked row still
-                  reads by its indigo wash and border; only the
-                  pop-out icon stands at the right. */}
+                  reads by its indigo wash and border; the pop-out
+                  control stands at the right, over the seat the
+                  row's widened right padding reserves. */}
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold">
                   {sentenceCase(a.label).replace(/\.\s*$/, "")}
@@ -499,13 +498,33 @@ export function AngleSelector({
                   {angleFitBasis}
                 </span>
               </span>
+            </button>
+            </div>
+            {/* The pop-out control (Dec 6 2026, Kasra's order): its
+                own button, standing over the seat the row's widened
+                right padding reserves, and the ONLY seat that opens
+                the details — a tap anywhere else on the card selects
+                the angle and nothing more, so a founder who only
+                meant to pick never gets the expanded view unasked.
+                The 24px button centres the 16px glyph on the old
+                in-flow seat: the glyph lands 12px from the card's
+                top and right edges, the row padding's own offsets. */}
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={popoverId === a.id}
+              aria-controls={popoverId === a.id ? `angle-popover-${a.id}` : undefined}
+              aria-label={`Show details for ${sentenceCase(a.label).replace(/\.\s*$/, "")}`}
+              data-testid={`angle-expand-${a.id}`}
+              onClick={() => setPopoverId((current) => (current === a.id ? null : a.id))}
+              className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center text-muted-foreground"
+            >
               <Maximize2
                 aria-hidden="true"
                 data-testid="angle-row-popover-icon"
-                className="ml-auto h-4 w-4 shrink-0 text-muted-foreground"
+                className="h-4 w-4 shrink-0"
               />
             </button>
-            </div>
             {/* The picked angle's fields stand in the pop-up alone.
                 A second score row below the fields once made one
                 number look like two findings and added a whole block

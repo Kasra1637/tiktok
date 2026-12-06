@@ -720,9 +720,14 @@ body {
  * off the card's edge instead of the shared row rhythm's 16px, so the
  * row's trailing affordance reads flush with its card. Scoped to the
  * angle rows — `.row-pad` itself is shared with the Profile Detail
- * accordion bars and the Demo + CTA group headers and stays. */
+ * accordion bars and the Demo + CTA group headers and stays.
+ * Dec 6 2026 (Kasra's order): the pop-out glyph left the row's flow
+ * for its own button standing over the row's top-right corner, so
+ * the row's right padding grows to reserve that seat — 12px edge
+ * offset + the 16px glyph + the 12px gap the in-flow icon kept —
+ * and the title still stops the same 40px short of the card's edge. */
 .angle-option-row {
-    padding-right: 12px;
+    padding-right: 40px;
 }
 
 /* Demo + CTA column geometry.
