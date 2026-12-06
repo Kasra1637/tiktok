@@ -528,7 +528,11 @@ export function HookContinuityPanel({ project, onProjectChange, onActionChange, 
   const outcomeFields = [
     ["The change this supports", "desired_outcome"],
     ["How it works, as a benefit", "mechanism_beat"],
-    ["What the viewer is left with", "payoff_beat"],
+    // Named for its distinct content (Dec 5 2026): as "What the
+    // viewer is left with" this row stood one line under the
+    // group's own title, "What the viewer ends up with", saying
+    // nearly the same thing — the duplication Kasra named.
+    ["The closing beat", "payoff_beat"],
   ];
   const outcomeDigestField = outcomeFields
     .map(([, field]) => field)
@@ -558,15 +562,21 @@ export function HookContinuityPanel({ project, onProjectChange, onActionChange, 
   const cameraSetup = project?.camera_setup === "fixed" ? "fixed" : "handheld";
   // The camera and backdrop are visible before spending a render. Leave the
   // wardrobe and other details to the disclosure, without repeating location.
-  const sceneDigest = `${sentenceCase(cameraLabel)} · ${usesDemoBackdrop ? "App demo backdrop" : location || "No location set"}`;
+  // The digest's second slot names what stands behind the
+  // character, in the app's own words for it (Dec 5 2026): in
+  // backdrop mode that is the toggle's own ON label, "App demo
+  // behind the character" — the demo is not a location, and the
+  // digest no longer seats it as one.
+  const sceneDigest = `${sentenceCase(cameraLabel)} · ${usesDemoBackdrop ? "App demo behind the character" : location || "No location set"}`;
 
   return (
     <div className="inset-panel space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <GroupLabel icon={Sparkles}>The strategy behind the piece</GroupLabel>
-        {strategy && (
-          <Badge variant="secondary" className="text-xs">strategy v{project.strategy_version}</Badge>
-        )}
+        {/* No version badge stands here (Dec 5 2026): "strategy v2"
+            named a number no seat on the page explained. Versions
+            are named only inside the stale-strategy warning below,
+            where the comparison itself is the explanation. */}
       </div>
 
       {/* The demo-and-close caveat is not repeated here. It is stated before
@@ -837,7 +847,7 @@ export function HookContinuityPanel({ project, onProjectChange, onActionChange, 
                     strategy and still reaches the render prompt — this is the
                     duplicate display that was removed, not the field. */}
                 <p className="text-sm leading-relaxed text-muted-foreground">
-                  What is said is the hook line you saved above, spoken as written.
+                  What is said is your saved hook line, spoken as written.
                 </p>
               </div>
             </CollapsedGroup>
@@ -875,7 +885,7 @@ export function HookContinuityPanel({ project, onProjectChange, onActionChange, 
             >
               <StrategyBlock
                 title="What the viewer ends up with"
-                description="How the viewer sees this app: the change, the benefit, and what they are left with — all from the viewer's point of view. The render is written from this framing — aim at it, never promise it as a result."
+                description="How the viewer sees this app: the change, the benefit, and the closing beat — all from the viewer's point of view. The render is written from this framing — aim at it, never promise it as a result."
                 icon={Target}
                 hideTitle
                 rows={outcomeRows}
@@ -898,7 +908,9 @@ export function HookContinuityPanel({ project, onProjectChange, onActionChange, 
             >
               <StrategyBlock
                 title="The scene"
-                description="One Location, one render: the hook and the middle can't disagree. Edit the Location in Visual & audio direction on the Audience & template step, where the wardrobe is picked too; lighting is set from this video's scene."
+                description={usesDemoBackdrop
+                  ? "The demo you picked plays behind the character in this mode, so no Location is used. The demo pick stands in Visual & audio direction on the Audience & template step, where the wardrobe is picked too; lighting is set from this video's scene."
+                  : "One Location, one render: the hook and the middle can't disagree. Edit the Location in Visual & audio direction on the Audience & template step, where the wardrobe is picked too; lighting is set from this video's scene."}
                 icon={MapPin}
                 hideTitle
                 specGrid

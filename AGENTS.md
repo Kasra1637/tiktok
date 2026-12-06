@@ -2151,3 +2151,52 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   canonical ending for its camera setup — so
   the Shot Timeline can never describe a hook
   that was not written.
+- Review page: true numbers, true shape, one
+  viewer outcome (Dec 5 2026, Kasra's
+  live-read fixes, second send): each rail
+  segment's number is that step's own share
+  of the work — done 100, in view 50, not
+  started 0 — the same derivation the rail
+  total averages, so an untouched last step
+  no longer reads "100% complete". The step
+  task line follows the state: with a
+  finished render on file it names the made
+  video instead of sending the founder to
+  render it. The standing version lines
+  carry no unexplained numbers — the plan
+  line reads "Plan · generated ✓" / "Plan ·
+  empty — regenerate to write it", the rail
+  value "Plan saved", and no strategy badge
+  stands; versions are named only inside
+  the stale-strategy warning, where the
+  comparison explains them. A project whose
+  stored Shape pick is unset or stale now
+  reads its shape off its own hook line at
+  the read path (`detect_hook_shape`): a
+  line ending in "?" that passes the formed
+  and dangling question gates is a question,
+  anything else with words is a statement —
+  a statement hook no longer shows Question
+  marked. The viewer-outcome group's payoff
+  row is "The closing beat", so it no longer
+  repeats the group's own title one line
+  below it. The hook concept note names the
+  saved hook line without pointing above for
+  it. In demo backdrop mode the scene digest
+  seats "App demo behind the character" —
+  the toggle's own words — never a location,
+  and the scene note names the demo pick
+  instead of sending the founder to a
+  Location edit the mode hides. The render
+  panel's model badge carries the model's
+  plain name from the model list, never the
+  provider key, and the progress bar's
+  accessible name is "Render progress". The
+  Voice way switch carries its one-line
+  explanation as its accessible name and
+  hover title; its visible face is
+  unchanged. The vague strategy blocks
+  Kasra quoted ("What it should not do" /
+  "Why it lands here") stand nowhere in the
+  code — no such fields or copy exist — so
+  nothing was built for them.

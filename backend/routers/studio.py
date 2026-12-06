@@ -338,12 +338,20 @@ def _public_project(row: dict, brand_name: str = "") -> dict:
     # has no shape at all, and a row can still carry the removed
     # "auto" — both read as the first standing pick, Question, the
     # pick the page shows. (Before Nov 28 2026 a missing shape read
-    # as the app's choice; that stop no longer exists.)
+    # as the app's choice; that stop no longer exists.) One
+    # correction (Dec 5 2026): plan generation takes the pick raw
+    # and an unset pick steers nothing, so a hook line can stand
+    # with no pick ever made — when a line stands, the heal marks
+    # the shape the line actually is instead of calling every
+    # unpicked hook a question. A deliberate stored pick is never
+    # second-guessed, and with no line yet the default stands.
     _shape = str(out.get("hook_shape") or "").strip().lower()
-    out["hook_shape"] = (
-        _shape if _shape in ai_service.HOOK_SHAPE_PICKS
-        else ai_service.HOOK_SHAPE_PICKS[0]
-    )
+    if _shape in ai_service.HOOK_SHAPE_PICKS:
+        out["hook_shape"] = _shape
+    elif str(out.get("hook_line") or "").strip():
+        out["hook_shape"] = ai_service.detect_hook_shape(out.get("hook_line"))
+    else:
+        out["hook_shape"] = ai_service.HOOK_SHAPE_PICKS[0]
     # The Opening pick (Nov 27 2026) heals the same way: a row from
     # before migration step 12, or one still stored "auto", reads
     # as Action.

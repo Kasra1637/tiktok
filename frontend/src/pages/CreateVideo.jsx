@@ -1861,7 +1861,7 @@ export default function CreateVideo() {
       return template?.name || angles.find((a) => a.id === angleId)?.label || null;
     }
     if (key === "review") {
-      return project?.script_version ? `Plan v${project.script_version}` : null;
+      return project?.script_version ? "Plan saved" : null;
     }
     return null;
   }
@@ -3610,7 +3610,7 @@ export default function CreateVideo() {
                 </button>
                 {!busy && (
                   <p className="text-sm text-muted-foreground" data-testid="plan-version-status">
-                    Plan v{project.script_version}
+                    Plan
                     {(project.hook_line || project.script)
                       ? " · generated ✓"
                       : " · empty — regenerate to write it"}
@@ -4171,7 +4171,9 @@ export default function CreateVideo() {
           : step === 1
             ? "Step 2 of 4: Angle, goal, template and photo \u2014 each one ranks the next."
             : step === 2
-              ? "Step 3 of 4: read the plan, then render the Hook + Story."
+              ? finishedGeneration
+                ? "Step 3 of 4: your Hook + Story is made \u2014 watch it below, or render another."
+                : "Step 3 of 4: read the plan, then render the Hook + Story."
               : "Step 4 of 4: add your demo and closing message in Demo + CTA."}
       </p>
       {/* Progress that tracks state rather than position.
@@ -4214,9 +4216,16 @@ export default function CreateVideo() {
         <nav aria-label="Progress" className="flex min-w-0 flex-1 items-stretch gap-1 sm:gap-1.5">
         {stepStates.map((s, i) => {
           const active = i === step;
-          // Cumulative quarters: the segment states how much of the workflow
-          // finishes when this step does.
-          const cumulative = Math.round(((i + 1) / STEPS.length) * 100);
+          // The segment's own share of the work (Dec 5 2026): a done
+          // step claims its whole share, the step in view half of it,
+          // the rest nothing — the same per-segment derivation the
+          // rail total (railPct above) is the mean of, so the number
+          // beside a step, its aria line and the total can never
+          // disagree. (The segments used to print cumulative
+          // quarters, so an untouched last step read "100%
+          // complete" and the step in view called itself done at
+          // 75% while the founder stood on it.)
+          const share = s.state === "done" ? 100 : active ? 50 : 0;
           // Resolved once per segment: the tick, the label, and the pick below
           // must all agree on the same selection.
           const value = s.state === "done" ? pillValue(s.step.key) : null;
@@ -4237,10 +4246,10 @@ export default function CreateVideo() {
               // this is the one place the founder looks to answer "what is left".
               aria-label={
                 isLocked
-                  ? `${s.step.label}: Locked — finish ${lockedBy} to unlock, ${cumulative}% complete`
+                  ? `${s.step.label}: Locked — finish ${lockedBy} to unlock, ${share}% complete`
                   : value
-                    ? `${s.step.label}: ${value}, done, ${cumulative}% complete`
-                    : `${s.step.label}: ${STEP_STATE_COPY[s.state]}, ${cumulative}% complete`
+                    ? `${s.step.label}: ${value}, done, ${share}% complete`
+                    : `${s.step.label}: ${STEP_STATE_COPY[s.state]}, ${share}% complete`
               }
               title={lockTitle}
               data-state={isLocked ? "locked" : s.state}
@@ -4285,7 +4294,7 @@ export default function CreateVideo() {
                 className="hidden shrink-0 text-xs tabular-nums text-muted-foreground sm:inline"
                 aria-hidden="true"
               >
-                {cumulative}%
+                {share}%
               </span>
             </button>
           );
@@ -4341,9 +4350,14 @@ export default function CreateVideo() {
             data-testid="voice-way-toggle"
             checked={voiceWayOn}
             onCheckedChange={(next) => setVoiceWayOn(Boolean(next))}
-            aria-label="Voice way"
+            aria-label="Voice way — the app asks each step's questions out loud and saves the answers you say"
           />
-          <span className="text-sm">Voice way</span>
+          <span
+            className="text-sm"
+            title="The app asks each step's questions out loud and saves the answers you say"
+          >
+            Voice way
+          </span>
         </div>
         {voiceWayOn && voiceStepKey !== "finish" && (
           <VoiceWayBar

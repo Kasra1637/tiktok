@@ -95,7 +95,7 @@ function PaidRenderProgress({ status, modelName, videoUrl, startedAt, persistInF
       <div className="flex items-center gap-3">
         <div
           role="progressbar"
-          aria-label="Paid render progress"
+          aria-label="Render progress"
           className="h-2 w-full flex-1 overflow-hidden rounded-full bg-[color:var(--indigo-8)]"
         >
           <div
@@ -1350,7 +1350,16 @@ const handleGenerate = async () => {
       {generation && (
         <div className="space-y-2 border-t border-[color:var(--hairline)] pt-3 text-base">
           <div className="flex flex-wrap items-center gap-2">
-            {generation.model && <Badge variant="secondary" className="text-xs">{generation.model}</Badge>}
+            {/* The model's plain name, never its provider key (Dec 5
+                2026): the badge read "heygen-video-1", a key no seat
+                on the page introduces. The name is the one the model
+                list itself carries — the same name the picker shows;
+                a key the list does not know earns no badge. */}
+            {generation.model && models?.models?.find((m) => m.key === generation.model)?.name && (
+              <Badge variant="secondary" className="text-xs">
+                {models.models.find((m) => m.key === generation.model).name}
+              </Badge>
+            )}
             {generation.duration && (
               <Badge variant="secondary" className="text-xs">
                 <Clock className="mr-1 h-2.5 w-2.5" />{generation.duration}s

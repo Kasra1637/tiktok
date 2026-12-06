@@ -5206,6 +5206,34 @@ def _hook_shape_pick(project: dict) -> str:
     return shape if shape in HOOK_SHAPE_PICKS else HOOK_SHAPE_PICKS[0]
 
 
+def detect_hook_shape(line) -> str:
+    """The shape a hook line actually is, for the read path's heal.
+
+    Plan generation takes the Shape pick raw off the row and an
+    unset pick steers nothing, so a statement hook can exist with
+    no pick ever made — and healing the unset value to Question
+    marked the page wrong (Kasra's live catch, Dec 5 2026). The
+    detector is deliberately conservative: a line reads as a
+    question only when it is FORMED as one — it ends on the mark
+    and passes the formed-question gates the generator itself is
+    charged by. A statement wearing the mark, a dangling question
+    tail, and every line without the mark read as a statement.
+    Command is never detected: a command hook arises only from a
+    stored command pick, which the heal never touches. No line
+    yet reads as the standing default, Question.
+    """
+    text = str(line or "").strip()
+    if not text:
+        return HOOK_SHAPE_PICKS[0]
+    if (
+        text.endswith("?")
+        and _unformed_question_issue(text) is None
+        and _dangling_question_issue(text) is None
+    ):
+        return "question"
+    return "statement"
+
+
 def _hook_opening_pick(project: dict) -> str:
     """The project's opening pick, normalized the shape pick's way:
     a value outside the standing set reads as the first standing
