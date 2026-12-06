@@ -2059,3 +2059,34 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   untouched; backdrop rows, length-trim rows
   and above-canvas renders keep the sequential
   chain whole.
+- The backdrop composite fits the
+  character, not her frame (Dec 5 2026,
+  Kasra's order): his first real backdrop
+  render showed her hair sliced in one
+  straight vertical line at the seat's left
+  edge, her hand partly out of frame, and a
+  reddish fringe at her hair. Proven cause:
+  the composite fitted her whole FRAME into
+  the seat and never measured her, so
+  wherever she reaches her frame's edge the
+  matte stands at full strength up to it and
+  the seat's straight edge slices her there;
+  and the only edge treatment damped the
+  matte's alpha while her edge pixels kept
+  their magenta-blended colour, which is
+  the fringe. The composite now measures
+  her extent over the take (a sampled matte
+  pre-pass) and fits the layer by that
+  extent inside the unchanged seat — same
+  seat, same standing scale and placement
+  whenever she already stands clear of the
+  seat's left and top edges; when she would
+  land on one, the layer shrinks just
+  enough to leave her extent 14px inside
+  it — and despills the screen's cast out
+  of her edge colours before the blend.
+  The cutout gate's measures and the
+  fail-closed delivery are untouched; an
+  unmeasurable extent keeps the old
+  frame-led placement. Only new renders
+  carry the fix.

@@ -219,6 +219,18 @@ PRESENTER_SIZE_HEIGHTS = {"small": 0.40, "medium": 0.56, "large": 0.72}
 PRESENTER_POSITIONS = ("bottom_right", "bottom_left", "full_height_right")
 PRESENTER_MARGIN = 28
 
+# The character fit's inset (Dec 5 2026, Kasra's order): when the
+# character herself reaches her frame's edge — the hair mass down
+# its left side, a gesturing hand — the matte stands at full
+# strength right up to that edge, and the old frame-led fit pasted
+# the frame flush onto the seat, so the seat's straight edge
+# sliced her there, floating over the demo. The composite now
+# measures HER extent over the take and, when she would land on
+# the seat's left or top edge, shrinks the layer just enough that
+# her extent stands this far inside the seat instead. When she
+# already stands clear, the placement is exactly what it was.
+CHARACTER_FIT_INSET = 14
+
 # The phone-frame fit's geometry: the demo stands inside a phone
 # outline centred on the canvas, over its own blurred, darkened
 # fill (the Demo + CTA editor's ground treatment, at persist scale).
@@ -257,6 +269,144 @@ def presenter_box(size: str, position: str, src_w: int, src_h: int) -> tuple:
     return box_w, box_h, x, y
 
 
+def _presenter_layer(box: tuple, position: str, src_w: int, src_h: int,
+                     extent: "tuple | None") -> tuple:
+    """(layer_w, layer_h, x, y) the presenter layer is pasted at.
+
+    The seat (`box`, from presenter_box) never moves: this fits
+    the presenter's frame INSIDE it by the character's own extent.
+    The layer anchors to the seat's bottom and to its position
+    side exactly as the frame-led fit did, at the frame's own
+    scale — unless her extent would land on the seat's far edge
+    (the left for a right seat, the top for every seat), in which
+    case the layer shrinks by the smallest amount that leaves her
+    extent CHARACTER_FIT_INSET inside that edge. A character who
+    already stands clear of those edges composites exactly where
+    she always did, at exactly her standing size.
+    """
+    box_w, box_h, box_x, box_y = box
+    if not extent or not src_w or not src_h:
+        return box_w, box_h, box_x, box_y
+    ex0, ey0, ex1, ey1 = extent
+    ex0 = max(0, min(int(ex0), src_w - 1))
+    ey0 = max(0, min(int(ey0), src_h - 1))
+    ex1 = max(ex0 + 1, min(int(ex1), src_w))
+    ey1 = max(ey0 + 1, min(int(ey1), src_h))
+    scale = box_h / float(src_h)
+    if position == "bottom_left":
+        reach_w = float(ex1)
+    else:
+        reach_w = float(src_w - ex0)
+    reach_h = float(src_h - ey0)
+    if reach_w > 0:
+        scale = min(scale, (box_w - CHARACTER_FIT_INSET) / reach_w)
+    if reach_h > 0:
+        scale = min(scale, (box_h - CHARACTER_FIT_INSET) / reach_h)
+    if scale <= 0:
+        return box_w, box_h, box_x, box_y
+    layer_w = max(2, int(round(src_w * scale)))
+    layer_h = max(2, int(round(src_h * scale)))
+    if position == "bottom_left":
+        x = box_x
+    else:
+        x = box_x + box_w - layer_w
+    y = box_y + box_h - layer_h
+    layer_w = min(layer_w, box_w)
+    layer_h = min(layer_h, box_h)
+    x = max(0, min(x, CANVAS_WIDTH - layer_w))
+    y = max(0, min(y, CANVAS_HEIGHT - layer_h))
+    return layer_w, layer_h, x, y
+
+
+def _character_extent_from_mass(col_mass, row_mass) -> "tuple | None":
+    """The character's bounding box from accumulated matte mass.
+
+    A column or row joins the extent only when it holds a real
+    share of the take's person mass, so a lone speck in one sampled
+    frame cannot stretch the box; the box is then padded a little,
+    because the measure samples the take rather than reading every
+    frame and a gesture's extreme can fall between samples.
+    """
+    import numpy as np
+
+    total = float(col_mass.sum())
+    if total <= 0:
+        return None
+    floor = max(2.0, total * 0.0005)
+    cols = np.where(col_mass >= floor)[0]
+    rows = np.where(row_mass >= floor)[0]
+    if not len(cols) or not len(rows):
+        return None
+    height = int(row_mass.shape[0])
+    width = int(col_mass.shape[0])
+    pad_x = max(2, int(round(width * 0.015)))
+    pad_y = max(2, int(round(height * 0.015)))
+    return (
+        max(0, int(cols.min()) - pad_x),
+        max(0, int(rows.min()) - pad_y),
+        min(width, int(cols.max()) + 1 + pad_x),
+        min(height, int(rows.max()) + 1 + pad_y),
+    )
+
+
+def _measure_character_extent(source: Path, sample_every: int = 6) -> "tuple | None":
+    """The character's extent over the take, or None when it
+    cannot be measured — the caller then keeps the frame-led fit,
+    exactly as before this measure existed. A sampled pre-pass
+    with its own matter: the extent is a bounding box, so reading
+    every sixth frame (and padding the box, above) covers a
+    gesture's extremes without a second full matting pass. Any
+    failure reads as None for the same reason: measuring must
+    never break a composite that would otherwise run — the main
+    pass's own matte still decides the delivery.
+    """
+    try:
+        import cv2
+        import numpy as np
+
+        import matting
+    except ImportError:
+        return None
+    cap = cv2.VideoCapture(str(source))
+    if not cap.isOpened():
+        return None
+    try:
+        try:
+            matter = matting.FrameMatter()
+        except Exception:
+            return None
+        col_mass = None
+        row_mass = None
+        idx = 0
+        while True:
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                break
+            if idx % sample_every == 0:
+                try:
+                    alpha = matter.matte(frame)
+                except matting.MattingError:
+                    return None
+                alpha = np.clip(
+                    alpha * (1.0 - 0.75 * _magenta_strength(frame)), 0.0, 1.0)
+                person = alpha >= 0.5
+                cols = person.sum(axis=0).astype(np.float64)
+                rows = person.sum(axis=1).astype(np.float64)
+                if col_mass is None:
+                    col_mass, row_mass = cols, rows
+                else:
+                    col_mass += cols
+                    row_mass += rows
+            idx += 1
+        if col_mass is None or row_mass is None:
+            return None
+        return _character_extent_from_mass(col_mass, row_mass)
+    except Exception:
+        return None
+    finally:
+        cap.release()
+
+
 def _magenta_strength(frame_bgr) -> "object":
     """Per-pixel magenta strength in [0, 1] for one BGR frame.
 
@@ -278,6 +428,35 @@ def _magenta_strength(frame_bgr) -> "object":
     sat_factor = np.clip((sat - 90.0) / 165.0, 0.0, 1.0)
     val_factor = np.clip((val - 60.0) / 195.0, 0.0, 1.0)
     return hue_factor * sat_factor * val_factor
+
+
+def _despill_foreground(frame_bgr, strength, alpha) -> "object":
+    """The presenter frame with the screen's colour cast removed
+    from her edge pixels.
+
+    A rendered edge pixel is her colour already blended with the
+    screen's magenta, and damping the matte alone never touches
+    that blend — laid over the demo at partial alpha it reads as
+    the reddish fringe Kasra's first backdrop render showed. The
+    cast is the magenta excess (red and blue standing together
+    above green); this pulls it out of the transition band only:
+    pixels the matte holds solidly hers (alpha at 1) keep their
+    exact colour, and pixels the screen owns outright do not
+    matter. The pull scales with the pixel's own magenta strength,
+    so skin and hair — far from the screen's hue — are untouched.
+    """
+    import numpy as np
+
+    fg = frame_bgr.astype(np.float32)
+    blue = fg[:, :, 0]
+    green = fg[:, :, 1]
+    red = fg[:, :, 2]
+    excess = np.clip(np.minimum(red, blue) - green, 0.0, None)
+    band = np.clip((0.98 - alpha) / 0.1, 0.0, 1.0) * (alpha > 0.02)
+    pull = excess * np.clip(3.0 * strength, 0.0, 1.0) * band
+    fg[:, :, 0] = blue - pull
+    fg[:, :, 2] = red - pull
+    return np.clip(fg, 0.0, 255.0).astype(np.uint8)
 
 
 def _demo_canvas_command(demo: Path, output_path: Path, fit: str,
@@ -437,6 +616,16 @@ def composite_over_demo_sync(
     """
     Composite the presenter over the picked demo, in place.
 
+    The presenter is seated by her own measured extent, not by
+    her frame (Dec 5 2026, Kasra's order): the frame-led fit
+    sliced her wherever she reached her frame's edge — the hair
+    down its left side, a gesturing hand — and left the screen's
+    cast in her edge colours as a fringe. The fit and the despill
+    live in _presenter_layer and _despill_foreground; the seat
+    itself (presenter_box) is unchanged, and a character who
+    already stands clear of the seat's edges composites exactly
+    where she always did.
+
     Returns (path_or_None, warnings, stats). Unlike the canvas
     resize beside it, a failure here is NOT soft: the caller refuses
     the delivery, because the only fallback would be the uncut
@@ -499,6 +688,16 @@ def composite_over_demo_sync(
         if not demo_cap.isOpened():
             return None, ["The prepared demo backdrop could not be opened."], stats
 
+        # The character fit (Dec 5 2026, Kasra's order): measure
+        # where SHE stands in her frame over the take, so the layer
+        # below can be fitted by her extent rather than by her
+        # frame — the frame-led fit sliced her wherever she reached
+        # her frame's edge. An unmeasurable extent keeps the
+        # frame-led placement, exactly as before.
+        extent = _measure_character_extent(source)
+        layer_w, layer_h, layer_x, layer_y = _presenter_layer(
+            (box_w, box_h, box_x, box_y), position, src_w, src_h, extent)
+
         # The encode settings are build_upscale_command's own: the
         # composite IS this render's final encode.
         encode = [
@@ -552,7 +751,8 @@ def composite_over_demo_sync(
                     return None, [f"The presenter cutout failed: {e}"], stats
                 # The chroma pre-mask tidies the screen's fringe out
                 # of the matte; the matte alone decides the cutout.
-                alpha = alpha * (1.0 - 0.75 * _magenta_strength(pframe))
+                strength = _magenta_strength(pframe)
+                alpha = alpha * (1.0 - 0.75 * strength)
                 alpha = np.clip(alpha, 0.0, 1.0)
 
                 coverage = float((alpha >= 0.5).mean())
@@ -566,17 +766,27 @@ def composite_over_demo_sync(
                 if coverage < 0.02 or coverage > 0.97:
                     bad_frames += 1
 
+                # The despill takes the screen's cast out of her
+                # edge colours themselves — damping the matte
+                # alone left it in the foreground, where it fringed
+                # over the demo — and the layer is fitted by her
+                # measured extent, so the seat's edge never slices
+                # her where she reaches her frame's edge.
+                pres_frame = _despill_foreground(pframe, strength, alpha)
                 pres_small = cv2.resize(
-                    pframe, (box_w, box_h), interpolation=cv2.INTER_AREA)
+                    pres_frame, (layer_w, layer_h),
+                    interpolation=cv2.INTER_AREA)
                 alpha_small = cv2.resize(
-                    alpha, (box_w, box_h), interpolation=cv2.INTER_LINEAR)
-                region = dframe[box_y:box_y + box_h, box_x:box_x + box_w]
+                    alpha, (layer_w, layer_h), interpolation=cv2.INTER_LINEAR)
+                region = dframe[layer_y:layer_y + layer_h,
+                                layer_x:layer_x + layer_w]
                 a3 = alpha_small[:, :, None]
                 blended = (
                     pres_small.astype(np.float32) * a3
                     + region.astype(np.float32) * (1.0 - a3)
                 )
-                dframe[box_y:box_y + box_h, box_x:box_x + box_w] = blended.astype(np.uint8)
+                dframe[layer_y:layer_y + layer_h,
+                       layer_x:layer_x + layer_w] = blended.astype(np.uint8)
                 writer.stdin.write(dframe.tobytes())
         finally:
             presenter_cap.release()
