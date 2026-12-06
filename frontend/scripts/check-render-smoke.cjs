@@ -2106,8 +2106,10 @@ async function main() {
         if (ctx.container.querySelector('[data-testid="create-moment-refresh"]')) {
           throw new Error("the Moment refresh still stands in Create's direction row");
         }
-        // Shape: the slider stands in the Review plan area, ahead
-        // of the Regenerate plan link, with the closed set.
+        // Shape: the slider stands in the Review plan area with the
+        // closed set. No Regenerate plan link stands under it any
+        // more (Kasra's order, Dec 6 2026): the sticky bar's button
+        // is the only door to a fresh plan.
         await openStep(ctx, "Review & submit");
         const shapeGroup = ctx.container.querySelector('[data-testid="plan-shape-slider"]');
         if (!shapeGroup) throw new Error("the Shape slider is missing from the Review plan area");
@@ -2115,10 +2117,8 @@ async function main() {
         if (shapeStops.join(",") !== "question,statement,command") {
           throw new Error(`the Shape slider's stops are ${shapeStops.join(",") || "none"}, not HookSnap's closed set in order`);
         }
-        const regen = ctx.container.querySelector('[data-testid="plan-regenerate-button"]');
-        if (!regen) throw new Error("the Regenerate plan link is gone from the plan area");
-        if (!(shapeGroup.compareDocumentPosition(regen) & Node.DOCUMENT_POSITION_FOLLOWING)) {
-          throw new Error("the Shape slider does not stand before the Regenerate plan link");
+        if (ctx.container.querySelector('[data-testid="plan-regenerate-button"]')) {
+          throw new Error("the Regenerate plan link still stands in the plan area");
         }
         // Picking Statement writes hook_shape; picking Question
         // after it writes too — the deliberate pick stores even
@@ -3103,11 +3103,16 @@ async function main() {
               global.__SMOKE_PARAMS = "?project=p1";
               await mount(CreateVideo, {})(ctx);
               await openStep(ctx, "Review & submit");
-              const link = ctx.container.querySelector('[data-testid="plan-regenerate-button"]');
-              assertLink(link, "Regenerate plan");
+              // The plan's Regenerate link left the family (Kasra's
+              // order, Dec 6 2026): the sticky bar's button is the
+              // only door now. The version status stands alone on
+              // the plan stack's first line.
+              if (ctx.container.querySelector('[data-testid="plan-regenerate-button"]')) {
+                throw new Error("the Regenerate plan link still stands in the plan area");
+              }
               const status = ctx.container.querySelector('[data-testid="plan-version-status"]');
-              if (!status || status.parentElement !== link.parentElement) {
-                throw new Error("Regenerate plan does not stand on the plan stack's first line beside the version status");
+              if (!status) {
+                throw new Error("the version status is gone from the plan stack's first line");
               }
             }
           );
@@ -3120,7 +3125,7 @@ async function main() {
         const family = [
           ["components/studio/SelectionPanels.jsx", ["regenerate-angles-button", "regenerate-goals-button"]],
           ["components/PostKitSection.jsx", ["postkit-regenerate"]],
-          ["pages/CreateVideo.jsx", ["regenerate-templates-button", "plan-regenerate-button"]],
+          ["pages/CreateVideo.jsx", ["regenerate-templates-button"]],
           ["pages/HookCta.jsx", ["hook-generate-new"]],
           ["components/studio/HookPicksControl.jsx", ["-focus-refresh`"]],
           ["components/studio/LineRewriteAction.jsx", ["testIdPrefix}-button`"]],
@@ -5968,13 +5973,13 @@ async function main() {
     }
   });
 
-  await check("the direction section names a saved place the offered list cannot show", async (ctx) => {
-    // ADR 0257: a saved place no offered option matches — the plan's
-    // own words, a refreshed option — used to read as an empty pick
-    // with no sign the video had a place at all, which is how a founder
-    // going back to change the location met a section that looked
-    // placeless. The section now names the place in force beside the
-    // empty pick; the pick itself still changes only by choosing.
+  await check("the direction section never names a saved place the offered list cannot show", async (ctx) => {
+    // Kasra's order (Dec 6 2026): the long note naming a saved place
+    // the offered list cannot show is gone — the saved place still
+    // stands in force, silently: the section renders as an empty
+    // pick with no note beside it, and the pick itself still changes
+    // only by choosing. (ADR 0257's note stood here until this
+    // order; the sibling fixed-camera note below is untouched.)
     global.__SMOKE_PARAMS = "?project=p1";
     try {
       await withApi({
@@ -5987,10 +5992,14 @@ async function main() {
       }, async () => {
         await mount(CreateVideo, {})(ctx);
         await clickEl(ctx, stepPill(ctx, "Audience & template"));
-        const note = ctx.container.querySelector('[data-testid="direction-location-unlisted"]');
-        if (!note) throw new Error("the saved-place note did not render");
-        if (!note.textContent.includes("The courthouse steps")) {
-          throw new Error("the saved-place note does not name the saved place");
+        if (!ctx.container.querySelector('[data-testid="review-location-direction"]')) {
+          throw new Error("the direction section lost the Location pick");
+        }
+        if (ctx.container.querySelector('[data-testid="direction-location-unlisted"]')) {
+          throw new Error("the saved-place note still renders beside the Location pick");
+        }
+        if (ctx.text().includes("is not in this list")) {
+          throw new Error("the saved-place note's words still render in the section");
         }
         if (ctx.container.querySelector('[data-testid="direction-location-ineligible"]')) {
           throw new Error("the fixed-camera note rendered for a handheld setup");
@@ -8749,14 +8758,16 @@ async function main() {
     }
   });
 
-  await check("an empty plan hides its form, pulses Regenerate, and never reads ready", async (ctx) => {
+  await check("an empty plan hides its form, the bar breathes Regenerate, and it never reads ready", async (ctx) => {
     // ADR 0290 (Kasra's live case, Nov 23 2026): after a camera
     // switch the plan on file was "Plan v1 · empty" — blank hook,
     // script and cover — yet the step read ready, the bar lit Go to
     // render, and Save edits stood dead with nothing to save. An
     // empty plan now hides the whole form behind one notice, the
-    // Regenerate plan button pulses like the final Generate, and
-    // the step counts as unwritten until real words land.
+    // sticky bar's Regenerate plan button breathes its slow glow
+    // (Kasra's order, Dec 6 2026 — the section's text link is gone,
+    // the bar's button is the only door), and the step counts as
+    // unwritten until real words land.
     global.__SMOKE_PARAMS = "?project=p1";
     try {
       await withApi({
@@ -8780,10 +8791,19 @@ async function main() {
         if (!status || !status.textContent.includes("empty — regenerate to write it")) {
           throw new Error("the version line does not name the empty plan");
         }
-        const regen = ctx.container.querySelector('[data-testid="plan-regenerate-button"]');
-        if (!regen) throw new Error("the Regenerate plan button is gone");
-        if (!regen.classList.contains("generate-invite")) {
-          throw new Error("the Regenerate plan button does not pulse in the empty state");
+        if (ctx.container.querySelector('[data-testid="plan-regenerate-button"]')) {
+          throw new Error("the Regenerate plan link still stands in the plan area");
+        }
+        const regen = ctx.container.querySelector('[data-testid="wizard-bar-action"]');
+        if (!regen) throw new Error("the bar offers no Regenerate plan over an empty plan");
+        if ((regen.textContent || "").trim() !== "Regenerate plan") {
+          throw new Error(`the bar's button does not read Regenerate plan: ${JSON.stringify(regen.textContent)}`);
+        }
+        if (!regen.classList.contains("regenerate-breathe")) {
+          throw new Error("the bar's Regenerate plan button does not breathe in the empty state");
+        }
+        if (regen.classList.contains("generate-invite")) {
+          throw new Error("the bar's Regenerate plan button wears the Generate glow instead of its own breathe");
         }
         if (ctx.container.querySelector('[data-testid="wizard-goto-render"]')) {
           throw new Error("the bar still offers Go to render over an empty plan");
@@ -8805,11 +8825,14 @@ async function main() {
     }
   });
 
-  await check("the empty plan's Regenerate stops pulsing once generation starts", async (ctx) => {
-    // ADR 0293 (Kasra's order): the pulse is an invitation to click.
-    // Once the founder has clicked and the regeneration is in flight,
-    // the invitation stands down — the button's busy face narrates
-    // the wait instead.
+  await check("the bar's Regenerate breathes at rest and stands calm once generation starts", async (ctx) => {
+    // Kasra's order (Dec 6 2026): the breathing glow is an
+    // invitation to click. Once the founder has clicked and the
+    // regeneration is in flight, the invitation stands down — the
+    // bar's busy face narrates the wait, calm: the same words with
+    // nothing counted onto them, the refresh face instead of the
+    // sparkle, and no pulse or flash of any kind — not the breathe,
+    // not the text-link pulse the old section link wore.
     global.__SMOKE_PARAMS = "?project=p1";
     let releasePlan;
     try {
@@ -8823,12 +8846,15 @@ async function main() {
       }, async () => {
         await mount(CreateVideo, {})(ctx);
         await openStep(ctx, "Review & submit");
-        const regen = ctx.container.querySelector('[data-testid="plan-regenerate-button"]');
-        if (!regen) throw new Error("the Regenerate plan button is gone");
-        if (!regen.classList.contains("generate-invite")) {
-          throw new Error("the Regenerate plan button does not pulse before the click");
+        if (ctx.container.querySelector('[data-testid="plan-regenerate-button"]')) {
+          throw new Error("the Regenerate plan link still stands in the plan area");
         }
-        await clickEl(ctx, regen, "the Regenerate plan button does nothing");
+        const regen = ctx.container.querySelector('[data-testid="wizard-bar-action"]');
+        if (!regen) throw new Error("the bar offers no Regenerate plan over an empty plan");
+        if (!regen.classList.contains("regenerate-breathe")) {
+          throw new Error("the bar's Regenerate plan button does not breathe before the click");
+        }
+        await clickEl(ctx, regen, "the bar's Regenerate plan button does nothing");
         await act(async () => {});
         const doc = ctx.container.ownerDocument;
         const dialog = doc.querySelector('[data-testid="regenerate-plan-dialog"]');
@@ -8837,34 +8863,29 @@ async function main() {
         if (!confirm) throw new Error("the plan dialog carries no confirm button");
         await clickEl(ctx, confirm, "the plan dialog confirm does nothing");
         await act(async () => {});
-        const flying = ctx.container.querySelector('[data-testid="plan-regenerate-button"]');
-        if (!flying) throw new Error("the Regenerate plan button vanished mid-flight");
-        if (!flying.disabled) throw new Error("the Regenerate plan button is not busy mid-flight");
-        if (flying.classList.contains("generate-invite")) {
-          throw new Error("the Regenerate plan button still pulses while generation runs");
+        if (ctx.container.querySelector('[data-testid="plan-regenerate-button"]')) {
+          throw new Error("the Regenerate plan link came back mid-flight");
         }
-        // The bar's mirror of the same control (Kasra's order, Dec 4
-        // 2026): the same button in the bar — the link's own words
-        // with nothing counted onto them, the refresh face instead
-        // of the sparkle, and the link's text pulse instead of the
-        // generation countdown every other flight keeps.
         const barFlying = ctx.container.querySelector('[data-testid="wizard-bar-action"]');
-        if (!barFlying) throw new Error("the bar offers no mirror of Regenerate plan while generation runs");
+        if (!barFlying) throw new Error("the bar offers no Regenerating plan while generation runs");
         if ((barFlying.textContent || "").trim() !== "Regenerating plan") {
-          throw new Error(`the bar's busy mirror does not carry the link's own words: ${JSON.stringify(barFlying.textContent)}`);
+          throw new Error(`the bar's busy face does not carry the action's own words: ${JSON.stringify(barFlying.textContent)}`);
         }
         if (barFlying.querySelector('[data-testid="busy-eta"]') || /·\s*\d+s/.test(barFlying.textContent || "")) {
-          throw new Error(`the bar's busy mirror still counts the wait down: ${JSON.stringify(barFlying.textContent)}`);
+          throw new Error(`the bar's busy face still counts the wait down: ${JSON.stringify(barFlying.textContent)}`);
         }
-        if (!barFlying.disabled) throw new Error("the bar's busy mirror is not disabled mid-flight");
-        if (!barFlying.classList.contains("text-link-busy")) {
-          throw new Error("the bar's busy mirror does not pulse like the link");
+        if (!barFlying.disabled) throw new Error("the bar's busy face is not disabled mid-flight");
+        if (barFlying.classList.contains("text-link-busy")) {
+          throw new Error("the bar's busy face still pulses like the old link");
+        }
+        if (barFlying.classList.contains("regenerate-breathe") || barFlying.classList.contains("generate-invite")) {
+          throw new Error("the bar's busy face still glows while generation runs");
         }
         if (!(barFlying.innerHTML || "").includes("lucide-refresh-cw")) {
-          throw new Error("the bar's busy mirror does not wear the link's refresh face");
+          throw new Error("the bar's busy face does not wear the refresh face");
         }
         if ((barFlying.innerHTML || "").includes("lucide-sparkles")) {
-          throw new Error("the bar's busy mirror still wears the sparkle face");
+          throw new Error("the bar's busy face still wears the sparkle face");
         }
         await act(async () => { releasePlan(); });
         await act(async () => {});
@@ -8874,16 +8895,15 @@ async function main() {
     }
   });
 
-  await check("the bar mirrors Regenerate plan over an empty plan", async (ctx) => {
-    // Kasra's order (Dec 4 2026): the sticky bar's button for the
-    // plan-regenerate control is the same button as the section's
-    // link — same words, same face, same click — in every state of
-    // the control. Over an empty plan the link stands alone above a
-    // stood-down form, so the bar carries it too: Regenerate plan,
-    // the refresh face, the invite glow the link wears while the
-    // plan waits empty, and the same confirm-first click. The bar's
-    // own line no longer sends the founder "above" for an action
-    // the bar itself now carries.
+  await check("the bar owns Regenerate plan over an empty plan", async (ctx) => {
+    // Kasra's order (Dec 6 2026): the section's Regenerate plan
+    // text link is gone — the sticky bar's button is the only door
+    // to a fresh plan. Over an empty plan it stands as: Regenerate
+    // plan, the refresh face, the slow breathing glow while the
+    // plan waits empty (not the Generate invitation's harder
+    // pulse), and the same confirm-first click the link used to
+    // run. The bar's own line no longer sends the founder "above"
+    // for an action the bar itself carries.
     global.__SMOKE_PARAMS = "?project=p1";
     apiCalls.length = 0;
     try {
@@ -8893,24 +8913,30 @@ async function main() {
       }, async () => {
         await mount(CreateVideo, {})(ctx);
         await openStep(ctx, "Review & submit");
+        if (ctx.container.querySelector('[data-testid="plan-regenerate-button"]')) {
+          throw new Error("the Regenerate plan link still stands in the plan area");
+        }
         const bar = ctx.container.querySelector('[data-testid="wizard-bar-action"]');
         if (!bar) throw new Error("the bar offers no Regenerate plan over an empty plan");
         if ((bar.textContent || "").trim() !== "Regenerate plan") {
-          throw new Error(`the bar's idle mirror does not carry the link's own words: ${JSON.stringify(bar.textContent)}`);
+          throw new Error(`the bar's button does not carry the action's own words: ${JSON.stringify(bar.textContent)}`);
         }
-        if (!bar.classList.contains("generate-invite")) {
-          throw new Error("the bar's idle mirror does not glow while the plan waits empty");
+        if (!bar.classList.contains("regenerate-breathe")) {
+          throw new Error("the bar's button does not breathe while the plan waits empty");
+        }
+        if (bar.classList.contains("generate-invite")) {
+          throw new Error("the bar's button wears the Generate glow instead of its own breathe");
         }
         if (!(bar.innerHTML || "").includes("lucide-refresh-cw")) {
-          throw new Error("the bar's idle mirror does not wear the link's refresh face");
+          throw new Error("the bar's button does not wear the refresh face");
         }
-        if (bar.disabled) throw new Error("the bar's idle mirror is disabled over an empty plan");
+        if (bar.disabled) throw new Error("the bar's button is disabled over an empty plan");
         const hint = (ctx.container.querySelector('[data-testid="wizard-footer-hint"]')?.textContent || "").trim();
         if (hint !== "The plan is empty — regenerate it to write it.") {
           throw new Error(`the bar's line still sends the founder above for the bar's own action: ${JSON.stringify(hint)}`);
         }
-        // The same click as the link: the branded confirm opens
-        // first, and answering it runs the one generation.
+        // The click the link used to run: the branded confirm
+        // opens first, and answering it runs the one generation.
         await clickEl(ctx, bar, "the bar's Regenerate plan does nothing");
         await act(async () => {});
         const doc = ctx.container.ownerDocument;
@@ -10839,6 +10865,10 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     let planCalls = 0;
     await withApi(
       {
+        // The bar's button is the only Regenerate door now (Kasra's
+        // order, Dec 6 2026), and it stands over an empty plan — so
+        // the double tap lands on the bar's own button here.
+        getStudioProject: async () => ({ ...PROJECT_WITH_STRATEGY, hook_line: "", script: "" }),
         generatePlanAndStrategy: async () => {
           planCalls += 1;
           await new Promise((resolve) => { releasePlan = resolve; });
@@ -10891,8 +10921,11 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
           if (planCalls !== 1) {
             throw new Error(`settling started a second generation: ${planCalls}`);
           }
-          // Busy cleared: the step is interactive again rather than latched.
-          if (buttonByText(ctx, /Regenerate plan/).disabled) {
+          // Busy cleared: the step is interactive again rather than
+          // latched — no control still reads as the running action.
+          const stillRunning = [...ctx.container.querySelectorAll("button")]
+            .some((b) => (b.textContent || "").trim() === "Regenerating plan");
+          if (stillRunning) {
             throw new Error("busy never cleared after the generation settled");
           }
         } finally {
@@ -10903,9 +10936,10 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
   });
 
   // The thumbs-down refine loop is gone (ADR 0124): Review carries no
-  // thumbs control at all, and a fresh plan comes only from the plan's
-  // own Regenerate button — never from a rating.
-  await check("Review offers no thumbs refine loop, only the plan button", async (ctx) => {
+  // thumbs control at all, and a fresh plan comes only from the bar's
+  // own Regenerate button — never from a rating, and never from a
+  // link in the section (Kasra's order, Dec 6 2026).
+  await check("Review offers no thumbs refine loop, only the bar's plan button", async (ctx) => {
     let planCalls = 0;
     await withApi(
       {
@@ -10930,8 +10964,8 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
           if (planCalls !== 0) {
             throw new Error("opening Review generated a plan without its button");
           }
-          if (!buttonByText(ctx, /Regenerate plan/)) {
-            throw new Error("the plan's own Regenerate button is missing");
+          if (ctx.container.querySelector('[data-testid="plan-regenerate-button"]')) {
+            throw new Error("the plan's Regenerate link still stands in the section");
           }
         } finally {
           global.__SMOKE_PARAMS = "";
@@ -15212,13 +15246,21 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     // generated" for the wrong reason.
     await withApi(
       {
+        // The update path below serves an empty-words plan: the
+        // bar's Regenerate button is the only generate door on
+        // Review now (Kasra's order, Dec 6 2026), and it stands
+        // over an empty plan.
+        getStudioProject: async () => ({ ...PROJECT_WITH_STRATEGY, hook_line: "", script: "" }),
         createStudioProject: async (payload) => {
           creates.push(payload);
           return PROJECT_WITH_STRATEGY;
         },
         updateStudioProject: async (id, payload) => {
           updates.push(payload);
-          return PROJECT_WITH_STRATEGY;
+          // The draft rewrite answers with the same empty-words
+          // plan, so the bar's Regenerate door still stands when
+          // Review opens below.
+          return { ...PROJECT_WITH_STRATEGY, hook_line: "", script: "" };
         },
         generatePlanAndStrategy: async (id, payload) => {
           plans.push(payload);
@@ -15238,8 +15280,8 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
         await act(async () => {});
 
         // The update path: with a project already in hand, generating the plan
-        // writes the draft again first. The plan button sits on Review & submit
-        // above the result it writes — generating and reading share one screen.
+        // writes the draft again first. The bar's plan button stands on
+        // Review & submit — generating and reading share one screen.
         global.__SMOKE_PARAMS = "?project=p1";
         await mount(CreateVideo, {})(ctx);
         // Changing the goal first, so the draft genuinely needs rewriting.

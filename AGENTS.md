@@ -2319,3 +2319,14 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   fails). The plan prompt's script instruction states the
   same two rules; the hook, its gates and the answer
   charge stand untouched.
+- Create small pieces (Dec 6 2026, Kasra's order): the
+  Location "not in this list" note is gone — a saved place
+  the offered list cannot show still stands in force,
+  silently (the savedLocationUnlisted derivation and the
+  fixed-camera note stand). The plan stack's Regenerate
+  plan text link is gone in both faces; the sticky bar's
+  button is the only door to a fresh plan (same handler,
+  same words, same two states). The bar's Regenerate glow
+  breathes on its own slow class (regenerate-breathe) while
+  an empty plan waits, and its busy face stands calm — no
+  pulse, no flash. Generate's own glow is untouched.

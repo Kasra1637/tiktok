@@ -1481,6 +1481,20 @@ h1,
 }
 .generate-invite { animation: generate-glow 2.2s ease-in-out infinite; }
 
+/* The sticky bar's Regenerate plan invitation (Kasra's order, Dec 6
+ * 2026): while an empty plan waits to be remade, the bar's button
+ * breathes — a slow, soft fade in and out that never drops to no
+ * glow at all, so it reads as calm rather than a hard flash. It
+ * stands apart from the Generate invitation above: that glow keeps
+ * its own faster pulse on the paid action, untouched. While the
+ * regeneration runs, the button wears no glow class at all — calm,
+ * with no flashing. Reduced motion stills it with the others below. */
+@keyframes regenerate-breathe-glow {
+    0%, 100% { box-shadow: 0 0 10px 2px rgba(129, 140, 248, 0.22); }
+    50% { box-shadow: 0 0 22px 6px rgba(129, 140, 248, 0.42); }
+}
+.regenerate-breathe { animation: regenerate-breathe-glow 3.8s ease-in-out infinite; }
+
 /* Light sweep across a surface on hover — used on feature/step cards. */
 .shimmer-on-hover {
     position: relative;
@@ -3169,7 +3183,8 @@ h1,
     .animate-float-slower,
     .animate-fade-up,
     .animate-marquee,
-    .generate-invite {
+    .generate-invite,
+    .regenerate-breathe {
         animation: none !important;
     }
     .shimmer-on-hover:hover::after,

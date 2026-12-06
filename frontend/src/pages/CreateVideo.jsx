@@ -1744,13 +1744,13 @@ export default function CreateVideo() {
   /* The empty-plan state (ADR 0290): the plan on file holds no words
      and the founder holds no unsaved spoken words either, so there
      is nothing to read, check or save — Read the plan shows only the
-     notice and the Regenerate plan button, which pulses for the
-     click the way the final Generate does. The pulse is the
-     invitation, so it stands down while a regeneration runs (ADR
-     0293): the button's busy face narrates that wait instead. A
-     pending spoken edit stands the state down: the form stays so
-     the words can be saved. Defined here, above renderStep(),
-     because the step JSX reads it. */
+     notice, and the sticky bar's Regenerate plan button breathes
+     its slow glow for the click (Kasra's order, Dec 6 2026). The
+     glow is the invitation, so it stands down while a regeneration
+     runs: the bar's busy face narrates that wait instead, calm,
+     with no flashing. A pending spoken edit stands the state down:
+     the form stays so the words can be saved. Defined here, above
+     renderStep(), because the step JSX reads it. */
   const planEmpty =
     planWordsMissing(project) &&
     edits.hook_line === undefined &&
@@ -1847,7 +1847,7 @@ export default function CreateVideo() {
   } else if (planEmpty) {
     // The empty plan's own line (ADR 0290): not "generate a plan" —
     // one exists; it holds no words, and regenerating is the click.
-    // The bar itself carries that click now (the mirror below), so
+    // The bar itself carries that click (its own button below), so
     // the line no longer sends the founder above for it.
     footerHint = "The plan is empty — regenerate it to write it.";
   } else if (activeStepState?.state === "todo") {
@@ -1962,25 +1962,26 @@ export default function CreateVideo() {
       // duplicate that rule exists to prevent. The locked arrow and the
       // hint line carry those states, as today.
     } else if (busy && planFlightStartedAt) {
-      // The bar's mirror of the section's Regenerate plan link
-      // (Kasra's order, Dec 4 2026): the same button in the bar —
-      // the link's own words, its refresh face, and the text-link
-      // pulse the link wears while it runs. No countdown rides it:
-      // the link counts nothing down, so its mirror does not
-      // either. Every other flight keeps its count, as below.
+      // The bar's own Regenerating plan face (Kasra's order, Dec 6
+      // 2026): the bar owns the action now that the section's text
+      // link is gone — the same words, the same refresh face, and
+      // no countdown, as the link never counted one down either.
+      // It stands calm while the flight runs: no pulse, no flash —
+      // the shared Button's busy treatment is the only motion.
+      // Every other flight keeps its count, as below.
       barAction = {
         label: "Regenerating plan", busy: true, disabled: true,
-        icon: "refresh", pulse: true,
+        icon: "refresh",
       };
     } else if (planEmpty && !busy) {
-      // The same mirror at rest: over an empty plan the link stands
-      // alone above the stood-down form — the section's one action —
-      // so the bar carries it too, with the generate-invite glow
-      // the link wears while the plan waits empty, and the same
-      // confirm-first click. The stored plan is untouched by the
-      // mirror; only the click runs, exactly as the link's does.
+      // The bar's own Regenerate plan at rest (Kasra's order, Dec 6
+      // 2026): over an empty plan this is the one door — the
+      // section's text link is gone, so the click lives here alone,
+      // with the slow breathing glow (the regenerate-breathe class)
+      // while the plan waits empty, and the same confirm-first
+      // click. The stored plan is untouched until the click runs.
       barAction = {
-        label: "Regenerate plan", icon: "refresh", invite: true,
+        label: "Regenerate plan", icon: "refresh", breathe: true,
         onClick: confirmRegeneratePlan,
       };
     } else if (hasEdits) {
@@ -2963,12 +2964,6 @@ export default function CreateVideo() {
                     list — the plan is written from the pick saved here.
                   </p>
                 )}
-                {savedLocationUnlisted && !directionLocationIneligible && (
-                  <p className="text-sm text-muted-foreground" data-testid="direction-location-unlisted">
-                    Your saved place, &lsquo;{String(editValue("location", "")).trim()}&rsquo;, is
-                    not in this list — it still applies. Pick a listed place to change it.
-                  </p>
-                )}
               </div>
               )}
               <div className="space-y-2">
@@ -3447,25 +3442,12 @@ export default function CreateVideo() {
                 rather than wearing a check it did not earn. */}
             {project?.script_version > 0 && (
               <div className="flex flex-wrap items-center gap-2">
-                {/* ADR 0382: Regenerate plan stands as an icon + text
-                    link on the plan stack's first line, beside the
-                    version status — the stack has no heading line of
-                    its own, so its first line is its heading line.
-                    The empty-plan invite glow (ADR 0290) rides the
-                    link while an empty plan waits, as it rode the
-                    pill; the busy wording stays, disabled while it
-                    runs. */}
-                <button
-                  type="button"
-                  className={`inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50${planEmpty && !busy ? " generate-invite" : ""}${busy ? " text-link-busy" : ""}`}
-                  disabled={busy}
-                  aria-busy={busy || undefined}
-                  onClick={confirmRegeneratePlan}
-                  data-testid="plan-regenerate-button"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  {busy ? "Regenerating plan" : "Regenerate plan"}
-                </button>
+                {/* Kasra's order (Dec 6 2026): the section's Regenerate
+                    plan text link is gone — the sticky bar's button is
+                    the only door to a fresh plan now. The version
+                    status stands alone on the plan stack's first line:
+                    the stack has no heading line of its own, so its
+                    first line is its heading line. */}
                 {!busy && (
                   <p className="text-sm text-muted-foreground" data-testid="plan-version-status">
                     Plan
@@ -3478,8 +3460,8 @@ export default function CreateVideo() {
             )}
             {/* The empty plan (ADR 0290): the whole form stands down —
                 no hook, script or cover fields, no checks, no dead
-                Save button — and only the notice stands, with the
-                Regenerate plan button above as the one action. The
+                Save button — and only the notice stands; the sticky
+                bar's Regenerate plan button is the one action. The
                 full page returns the moment a regeneration lands
                 words; a plan holding words is never hidden. */}
             {planEmpty ? (
@@ -3488,7 +3470,7 @@ export default function CreateVideo() {
                 <p className="text-sm text-muted-foreground">
                   The plan on file holds no words — the hook, script and cover are
                   blank, so there is nothing to read or render yet. Regenerate the
-                  plan above to write it.
+                  plan to write it.
                 </p>
               </div>
             ) : (
@@ -3497,7 +3479,7 @@ export default function CreateVideo() {
                 to order a fresh plan, and a thumbs-up recorded a verdict
                 on the words alone. Neither could say whether the finished
                 video worked, so both are gone — the founder edits by hand
-                or regenerates from the button above, and the one verdict
+                or regenerates from the bar's button, and the one verdict
                 that teaches generation waits for the finished video in
                 History, judged whole. */}
             {/* What the verdicts say so far, in the same evidence-line
@@ -4423,7 +4405,7 @@ export default function CreateVideo() {
             <Button
               variant="accent"
               size="sm"
-              className={`gap-1.5${barAction.invite ? " generate-invite" : ""}${barAction.pulse ? " text-link-busy" : ""}`}
+              className={`gap-1.5${barAction.breathe ? " regenerate-breathe" : barAction.invite ? " generate-invite" : ""}${barAction.pulse ? " text-link-busy" : ""}`}
               onClick={barAction.onClick}
               disabled={barAction.disabled}
               busy={barAction.busy}
