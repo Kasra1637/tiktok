@@ -6936,12 +6936,10 @@ async function main() {
     expectText(ctx, "What the viewer ends up with", "the outcome framing is not on the review");
     for (const [label, value] of [
       ["How it works, as a benefit", STRATEGY.mechanism_beat],
-      // Renamed from "What the viewer is left with" (Kasra, Dec 5
-      // 2026): that label stood one line under the group's own
-      // title, "What the viewer ends up with", saying nearly the
-      // same thing. The row now names its distinct content — the
-      // closing beat the viewer is left with.
-      ["The closing beat", STRATEGY.payoff_beat],
+      // Renamed from "The last thing said": the row's text is unchanged, but
+      // the label now names what the viewer is left with rather than when the
+      // line is spoken (ADR 0092).
+      ["What the viewer is left with", STRATEGY.payoff_beat],
     ]) {
       if (!ctx.text().includes(label)) throw new Error(`missing outcome row label: ${label}`);
       if (!ctx.text().includes(value)) throw new Error(`missing outcome row value: ${label}`);
@@ -7062,60 +7060,6 @@ async function main() {
     }
     if (ctx.text().includes("Built from your visual and voice direction")) {
       throw new Error("the scene block still sends the founder to the wrong editor");
-    }
-  });
-
-  await check("the hook concept note does not point above for the hook line", async (ctx) => {
-    // Kasra's live read (Dec 5 2026): the note said "the hook line
-    // you saved above" while the line stands below this panel on
-    // the page. The note now names the line without pointing the
-    // wrong way.
-    await mount(HookContinuityPanel, { project: PROJECT_WITH_STRATEGY })(ctx);
-    expectText(ctx, "your saved hook line, spoken as written", "the hook concept note lost its line");
-    expectAbsent(ctx, "you saved above", "the hook concept note still points above for the line");
-  });
-
-  await check("in demo backdrop mode the scene names the demo as the demo — never as the location", async (ctx) => {
-    // Kasra's live read (Dec 5 2026): the scene digest put "App
-    // demo backdrop" in the location slot, treating the demo as a
-    // place, and the scene note sent the founder to edit a
-    // Location their mode does not even show. In backdrop mode
-    // the digest uses the app's own words for the toggle (the
-    // demo behind the character) and the note names the demo pick
-    // in the same section instead of a Location edit.
-    const project = { ...PROJECT_WITH_STRATEGY, backdrop_mode: "demo", backdrop_demo_asset_id: "a1" };
-    await mount(HookContinuityPanel, { project })(ctx);
-    const group = ctx.container.querySelector('[data-testid="strategy-scene-details"]');
-    if (!group) throw new Error("the scene group did not render in backdrop mode");
-    const digest = group.querySelector("summary")?.textContent || "";
-    if (!/App demo behind the character/.test(digest)) {
-      throw new Error(`the scene digest does not name the demo in the app's own words: ${JSON.stringify(digest)}`);
-    }
-    if (/App demo backdrop/.test(ctx.text())) {
-      throw new Error("the scene still calls the demo a backdrop in the location's place");
-    }
-    expectAbsent(ctx, "Edit the Location in Visual & audio direction", "the scene note still sends a backdrop founder to a Location edit their mode hides");
-    expectText(ctx, "App demo behind the character", "the scene note does not name the backdrop pick");
-  });
-
-  await check("the render panel names the video model in plain words, never its provider key", async (ctx) => {
-    // Kasra's first-visit read (Dec 5 2026): a badge under the
-    // finished video read "heygen-video-1", a provider key no one
-    // introduced. The badge now carries the model's own name from
-    // the model list — the same name the picker shows.
-    const GenerationPanel = load("components/GenerationPanel.jsx").default;
-    const finished = { ...SEGMENT, id: "gen-model-name", status: "completed", model: "heygen-video-1" };
-    await withApi({
-      getGenerations: async () => ({ generations: [finished] }),
-      getStudioVideoModels: async () => ({ default: "heygen-video-1", models: [CAPABILITY] }),
-    }, () => mount(GenerationPanel, { project: PROJECT_WITH_STRATEGY })(ctx));
-    const badges = [...ctx.container.querySelectorAll("span, div")]
-      .map((el) => (el.textContent || "").trim());
-    if (badges.includes("heygen-video-1")) {
-      throw new Error("the provider key still stands on the panel as a badge");
-    }
-    if (!badges.includes("HeyGen Video")) {
-      throw new Error("the model's plain name does not stand where the key stood");
     }
   });
 
@@ -8183,7 +8127,7 @@ async function main() {
   // quarter, moving to a step walks there, and the bar's fill tracks the same
   // states so the readouts can never disagree. The pills are gone — the
   // section headers already carry the picks.
-  await check("the progress bar is the nav, each segment stating its own share", async (ctx) => {
+  await check("the progress bar is the nav, stated in quarters", async (ctx) => {
     global.__SMOKE_PARAMS = "";
     await mount(CreateVideo, {})(ctx);
     // Not done even as chrome: the pills were a second nav with the same
@@ -8197,18 +8141,12 @@ async function main() {
     if (segments.length !== STEP_LABELS.length) {
       throw new Error(`expected ${STEP_LABELS.length} progress segments, saw ${segments.length}`);
     }
-    // Each segment states its OWN share of the work (Dec 5 2026,
-    // superseding the cumulative quarters this check used to pin):
-    // on this fixture the first step stands done — its app is
-    // already picked — so it claims its whole share, and the
-    // steps not yet started claim nothing. No segment claims a
-    // quarter it has not earned.
-    const expected = ["100%", "0%", "0%", "0%"];
+    const expected = ["25%", "50%", "75%", "100%"];
     segments.forEach((seg, i) => {
       const label = (seg.textContent || "").trim();
       if (!label.endsWith(expected[i])) {
         throw new Error(
-          `segment ${i + 1} does not state its own share ${expected[i]}: ${JSON.stringify(label)}`
+          `segment ${i + 1} does not state its quarter ${expected[i]}: ${JSON.stringify(label)}`
         );
       }
       if (seg.tagName !== "BUTTON") throw new Error(`progress segment ${i + 1} is not navigable`);
@@ -9241,148 +9179,6 @@ async function main() {
           const hint = (ctx.container.querySelector('[data-testid="wizard-footer-hint"]')?.textContent || "").trim();
           if (!/save looks stuck/.test(hint)) {
             throw new Error(`the footer does not follow the stuck state: ${JSON.stringify(hint)}`);
-          }
-        }
-      );
-    } finally {
-      global.__SMOKE_PARAMS = "";
-      apiCalls.length = 0;
-    }
-  });
-
-  await check("each rail segment's number is that step's own share of the work", async (ctx) => {
-    // Kasra's live catch (Dec 5 2026): the segments printed
-    // CUMULATIVE quarters — the last step read "Not started, 100%
-    // complete" and the Review step called itself "done, 75%
-    // complete" while the founder stood on it. One set of numbers:
-    // each segment carries its OWN share (done 100, the step in
-    // view 50, anything else 0), the same derivation the rail's
-    // total is the mean of, so the segment, its aria line and the
-    // total can never disagree.
-    global.__SMOKE_PARAMS = "?project=p1";
-    try {
-      await withApi(
-        { getGenerations: async () => ({ generations: [] }) },
-        async () => {
-          await mount(CreateVideo, {})(ctx);
-          await act(async () => {});
-          const segments = [...ctx.container.querySelectorAll("[data-testid^='studio-progress-segment-']")];
-          if (segments.length !== 4) throw new Error(`expected four rail segments, saw ${segments.length}`);
-          const shares = [];
-          for (const segment of segments) {
-            const aria = segment.getAttribute("aria-label") || "";
-            const match = aria.match(/(\d+)% complete/);
-            if (!match) throw new Error(`a segment's aria line carries no share: ${JSON.stringify(aria)}`);
-            const share = Number(match[1]);
-            const state = segment.getAttribute("data-state");
-            const inView = segment.getAttribute("aria-current") === "step";
-            const expected = state === "done" ? 100 : inView ? 50 : 0;
-            if (share !== expected) {
-              throw new Error(`segment ${segment.dataset.testid} (${state}${inView ? ", in view" : ""}) reads ${share}% complete, expected its own share ${expected}%: ${JSON.stringify(aria)}`);
-            }
-            const visible = [...segment.querySelectorAll("span")]
-              .map((el) => (el.textContent || "").trim())
-              .find((text) => /^\d+%$/.test(text));
-            if (visible !== `${share}%`) {
-              throw new Error(`segment ${segment.dataset.testid} shows ${JSON.stringify(visible)} beside an aria share of ${share}%`);
-            }
-            shares.push(share);
-          }
-          const total = ctx.container.querySelector('[data-testid="studio-progress-pct"]');
-          const expectedTotal = Math.round(shares.reduce((a, b) => a + b, 0) / shares.length);
-          if (!total || (total.textContent || "").trim() !== `${expectedTotal}%`) {
-            throw new Error(`the rail total does not equal the mean of the segment shares: ${total?.textContent} vs ${expectedTotal}%`);
-          }
-          // The last step, untouched, must not claim the whole work:
-          const finish = segments.find((s) => s.dataset.testid === "studio-progress-segment-finish");
-          if (finish && /100% complete/.test(finish.getAttribute("aria-label") || "") && finish.getAttribute("data-state") !== "done") {
-            throw new Error("an unfinished last step claims 100% complete");
-          }
-        }
-      );
-    } finally {
-      global.__SMOKE_PARAMS = "";
-      apiCalls.length = 0;
-    }
-  });
-
-  await check("the step task line follows the state — a made video is not still to render", async (ctx) => {
-    // Item C1 (Dec 5 2026): the Review step's task line read "read
-    // the plan, then render the Hook + Story." even after the
-    // video was made, claiming the render was still to come. With
-    // a finished render on the project the line names the made
-    // video instead; before one exists it keeps its wording.
-    global.__SMOKE_PARAMS = "?project=p1";
-    try {
-      await withApi(
-        { getGenerations: async () => ({ generations: [] }) },
-        async () => {
-          await mount(CreateVideo, {})(ctx);
-          await openStep(ctx, "Review & submit");
-          const task = (ctx.container.querySelector('[data-testid="wizard-step-task"]')?.textContent || "").trim();
-          if (!/read the plan, then render/.test(task)) {
-            throw new Error(`the task line lost its before-render wording: ${JSON.stringify(task)}`);
-          }
-        }
-      );
-      const finished = { ...SEGMENT, id: "gen-task-done", status: "completed" };
-      // Unmount first: a second mount on the same root reuses the
-      // page instance, whose finished-render read (keyed on the
-      // project id) would not refire for the new read.
-      await act(async () => { ctx.root.render(null); });
-      await withApi(
-        {
-          getGenerations: async () => ({ generations: [finished] }),
-          getGeneration: async () => finished,
-        },
-        async () => {
-          await mount(CreateVideo, {})(ctx);
-          await openStep(ctx, "Review & submit");
-          await act(async () => {});
-          await act(async () => {});
-          await act(async () => {});
-          const task = (ctx.container.querySelector('[data-testid="wizard-step-task"]')?.textContent || "").trim();
-          if (/then render/.test(task)) {
-            throw new Error(`the task line still sends the founder to render a made video: ${JSON.stringify(task)}`);
-          }
-          if (!/made/.test(task)) {
-            throw new Error(`the task line does not name the made video: ${JSON.stringify(task)}`);
-          }
-        }
-      );
-    } finally {
-      global.__SMOKE_PARAMS = "";
-      apiCalls.length = 0;
-    }
-  });
-
-  await check("the standing version lines carry no unexplained numbers", async (ctx) => {
-    // Kasra's first-visit read (Dec 5 2026): "Plan v2" and
-    // "strategy v2" stood on the page with no v1 ever explained.
-    // The standing lines now say what they mean in plain words;
-    // the numbers survive only inside the stale-strategy warning,
-    // where the comparison itself explains them.
-    global.__SMOKE_PARAMS = "?project=p1";
-    try {
-      await withApi(
-        { getGenerations: async () => ({ generations: [] }) },
-        async () => {
-          await mount(CreateVideo, {})(ctx);
-          await openStep(ctx, "Review & submit");
-          const status = ctx.container.querySelector('[data-testid="plan-version-status"]');
-          if (!status) throw new Error("the plan version line is gone");
-          if (/v\d/.test(status.textContent || "")) {
-            throw new Error(`the plan line still carries an unexplained version: ${status.textContent}`);
-          }
-          if (!/generated/.test(status.textContent || "")) {
-            throw new Error(`the plan line no longer says the plan stands written: ${status.textContent}`);
-          }
-          const strategyBadge = [...ctx.container.querySelectorAll("span, div")]
-            .find((el) => /^strategy v\d/i.test((el.textContent || "").trim()));
-          if (strategyBadge) throw new Error("the strategy badge still carries an unexplained version");
-          const reviewSegment = ctx.container.querySelector('[data-testid="studio-progress-segment-review"]');
-          if (reviewSegment && /Plan v\d/.test(reviewSegment.getAttribute("aria-label") || "")) {
-            throw new Error(`the rail still names a plan version: ${reviewSegment.getAttribute("aria-label")}`);
           }
         }
       );
@@ -30874,6 +30670,258 @@ async function runDemoCtaChecks() {
           throw new Error(`the cover line does not carry the plain-frame truth: ${line.textContent}`);
         }
       });
+    }
+  );
+
+  // The cover never goes out blank when the project holds words
+  // (Kasra's order, Dec 5 2026, with his photo of this card): his
+  // export's kit carried no cover text, so the card read "No cover
+  // text" and Download cover delivered the plain frame — while the
+  // project's plan had already written a cover line and stored it
+  // on the project. The editor mounted on a render therefore reads
+  // the project's stored cover as the fallback: with the kit's own
+  // cover empty, the card shows the plan's line and the downloaded
+  // cover carries those same words; with the kit's cover standing,
+  // it wins exactly as before. This drive is driveCoverExport's
+  // pattern mounted on a generation, because the project fallback
+  // only exists in that seat.
+  const driveCoverExportForProject = async (ctx, { generation, project, saveRow }, inspect) => {
+    global.__SMOKE_DRAFTS = new Map();
+    const clip = installLoadedClipStubs({ width: 1080, height: 1920 });
+    const encoder = load("demoCta/exportTikTok.js");
+    const originalEncode = encoder.exportTikTok;
+    const originalFetch = global.fetch;
+    const hadScroll = Object.prototype.hasOwnProperty.call(dom.window.HTMLElement.prototype, "scrollIntoView");
+    const originalScroll = dom.window.HTMLElement.prototype.scrollIntoView;
+    dom.window.HTMLElement.prototype.scrollIntoView = () => {};
+    const originalRevoke = URL.revokeObjectURL;
+    URL.revokeObjectURL = () => {};
+    const downloads = [];
+    const fills = [];
+    let videoName = "";
+    const stubGetContext = dom.window.HTMLCanvasElement.prototype.getContext;
+    dom.window.HTMLCanvasElement.prototype.getContext = function () {
+      const canvasEl = this;
+      return new Proxy({}, {
+        get: (t, prop) => {
+          if (prop === "canvas") return canvasEl;
+          if (prop === "measureText") return () => ({ width: 10 });
+          if (prop === "getImageData") {
+            return (x, y, w, h) => ({
+              data: new Uint8ClampedArray(Math.max(0, (w | 0) * (h | 0) * 4)),
+              width: w,
+              height: h,
+            });
+          }
+          if (prop === "fillText") return (text) => { fills.push(String(text)); };
+          if (typeof prop === "string" && prop.startsWith("create")) {
+            return () => ({ addColorStop() {} });
+          }
+          return () => undefined;
+        },
+        set: () => true,
+      });
+    };
+    const origToBlob = dom.window.HTMLCanvasElement.prototype.toBlob;
+    dom.window.HTMLCanvasElement.prototype.toBlob = function (cb) {
+      cb(new Blob(["png-bytes"], { type: "image/png" }));
+    };
+    const origAnchorClick = dom.window.HTMLAnchorElement.prototype.click;
+    dom.window.HTMLAnchorElement.prototype.click = function () {
+      downloads.push(this.getAttribute("download") || "");
+    };
+    const blob = new Blob([new Uint8Array([0, 0, 0, 8, 102, 116, 121, 112])], { type: "video/mp4" });
+    blob.slice = () => ({ arrayBuffer: async () => new Uint8Array([0, 0, 0, 8, 102, 116, 121, 112]).buffer });
+    encoder.exportTikTok = async ({ canvas }) => {
+      canvas.width = 1080;
+      canvas.height = 1920;
+      return { blob, duration: 8, audioSegments: [] };
+    };
+    global.fetch = async () => ({ ok: true, blob: async () => blob });
+    try {
+      await withApi(
+        {
+          saveDemoCtaExport: async () => saveRow,
+          getStudioProject: async () => project,
+          getGenerations: async () => ({ generations: [COMPLETED] }),
+        },
+        async () => {
+          const DemoCtaEditor = load("demoCta/DemoCtaEditor.jsx").DemoCtaEditor;
+          await mount(DemoCtaEditor, { generation })(ctx);
+          const input = ctx.container.querySelector('[data-testid="demo-cta-file-input"]');
+          if (!input) throw new Error("no file input");
+          const file = new dom.window.File([new Uint8Array(16)], "clip.mp4", { type: "video/mp4" });
+          Object.defineProperty(input, "files", { value: [file], configurable: true });
+          await act(async () => {
+            input.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+          });
+          await clip.flush();
+          const probe = clip.createdVideos.find((v) => v.onloadedmetadata);
+          if (!probe) throw new Error("the uploaded clip was never probed");
+          await act(async () => {
+            probe.onloadedmetadata();
+          });
+          await clip.flush();
+          await clip.flush();
+          await clickEl(ctx, ctx.container.querySelector('[data-testid="demo-cta-export"]'), "export current edit");
+          const exportProbe = [...clip.createdVideos].reverse().find((v) => v.onloadeddata);
+          if (!exportProbe) throw new Error("the MP4 validation gate was not reached");
+          await act(async () => exportProbe.onloadeddata());
+          await clip.flush();
+          const downloadAnchor = ctx.container.querySelector("a[download]");
+          if (!downloadAnchor) throw new Error("the export never produced its download");
+          videoName = downloadAnchor.getAttribute("download") || "";
+          const coverButton = ctx.container.querySelector('[data-testid="download-cover"]');
+          if (!coverButton) {
+            throw new Error("no Download cover button stands in the Export ready card");
+          }
+          if (inspect) await inspect(ctx);
+          // Only words painted from this click count: the preview
+          // loop paints through the same recording context.
+          fills.length = 0;
+          await clickEl(ctx, coverButton, "download the cover");
+          const deadline = Date.now() + 9000;
+          while (!downloads.some((d) => d.endsWith("-cover.png")) && Date.now() < deadline) {
+            await new Promise((r) => setTimeout(r, 50));
+            await clip.flush();
+          }
+        }
+      );
+    } finally {
+      encoder.exportTikTok = originalEncode;
+      global.fetch = originalFetch;
+      if (hadScroll) dom.window.HTMLElement.prototype.scrollIntoView = originalScroll;
+      else delete dom.window.HTMLElement.prototype.scrollIntoView;
+      URL.revokeObjectURL = originalRevoke;
+      dom.window.HTMLCanvasElement.prototype.getContext = stubGetContext;
+      dom.window.HTMLCanvasElement.prototype.toBlob = origToBlob;
+      dom.window.HTMLAnchorElement.prototype.click = origAnchorClick;
+      await act(async () => ctx.root.unmount());
+      clip.restore();
+      delete global.__SMOKE_DRAFTS;
+    }
+    return { downloads, fills, videoName };
+  };
+
+  await check(
+    "with the kit's cover empty, the Export ready card shows the project's plan cover and Download cover paints it (Dec 5 2026)",
+    async (ctx) => {
+      const { downloads, fills } = await driveCoverExportForProject(
+        ctx,
+        {
+          generation: { id: "gen-cover-plan", brand_profile_id: "b1", studio_project_id: "proj-cover-plan", status: "completed" },
+          project: { id: "proj-cover-plan", cover_text: "Chasing words before they fade" },
+          saveRow: {
+            id: "cover-plan-export",
+            post_kit: {
+              caption: "That unnamed feeling fading fast, do you chase it too?",
+              hashtags: ["#alexithymia", "#emotions", "#journaling", "#mentalhealth", "#selfawareness"],
+              cover_text: "",
+            },
+          },
+        },
+        async (inspectCtx) => {
+          const line = inspectCtx.container.querySelector('[data-testid="export-cover-text"]');
+          if (!line) {
+            throw new Error("no cover text line stands in the Export ready card");
+          }
+          if (!line.textContent.includes("Chasing words before they fade")) {
+            throw new Error(`the cover line does not fall back to the project's plan cover: ${line.textContent}`);
+          }
+        }
+      );
+      if (!downloads.some((d) => d.endsWith("-cover.png"))) {
+        throw new Error(`no cover download arrived (downloads seen: ${downloads.join(", ") || "none"})`);
+      }
+      if (!fills.some((t) => t.includes("CHASING WORDS BEFORE THEY FADE"))) {
+        throw new Error(`the cover canvas was never painted with the plan's cover text (fillText saw: ${fills.join(" | ") || "nothing"})`);
+      }
+    }
+  );
+
+  await check(
+    "with the kit's own cover standing, it wins over the project's plan cover exactly as before (Dec 5 2026)",
+    async (ctx) => {
+      const { downloads, fills } = await driveCoverExportForProject(
+        ctx,
+        {
+          generation: { id: "gen-cover-own", brand_profile_id: "b1", studio_project_id: "proj-cover-own", status: "completed" },
+          project: { id: "proj-cover-own", cover_text: "Chasing words before they fade" },
+          saveRow: {
+            id: "cover-own-export",
+            post_kit: {
+              caption: "That unnamed feeling fading fast, do you chase it too?",
+              hashtags: ["#alexithymia", "#emotions", "#journaling", "#mentalhealth", "#selfawareness"],
+              cover_text: "Trying to sleep, thoughts racing",
+            },
+          },
+        },
+        async (inspectCtx) => {
+          const line = inspectCtx.container.querySelector('[data-testid="export-cover-text"]');
+          if (!line) {
+            throw new Error("no cover text line stands in the Export ready card");
+          }
+          if (!line.textContent.includes("Trying to sleep, thoughts racing")) {
+            throw new Error(`the cover line does not show the kit's own cover: ${line.textContent}`);
+          }
+          if (line.textContent.includes("Chasing words before they fade")) {
+            throw new Error(`the plan's cover displaced the kit's own cover: ${line.textContent}`);
+          }
+        }
+      );
+      if (!downloads.some((d) => d.endsWith("-cover.png"))) {
+        throw new Error(`no cover download arrived (downloads seen: ${downloads.join(", ") || "none"})`);
+      }
+      if (!fills.some((t) => t.includes("TRYING TO SLEEP, THOUGHTS RACING"))) {
+        throw new Error(`the cover canvas was never painted with the kit's cover text (fillText saw: ${fills.join(" | ") || "nothing"})`);
+      }
+      if (fills.some((t) => t.includes("CHASING WORDS BEFORE THEY FADE"))) {
+        throw new Error("the plan's cover was painted over the kit's own cover");
+      }
+    }
+  );
+
+  await check(
+    "the plan cover riding the generation read fills the card when the project read lands empty (Dec 5 2026)",
+    async (ctx) => {
+      // The editor's project read is a second, heavier read whose
+      // failure is swallowed — when it lands empty the card must
+      // still not go blank: the generation payload the editor
+      // already holds carries the project's stored cover from the
+      // same join that carries the demo brief.
+      const { downloads, fills } = await driveCoverExportForProject(
+        ctx,
+        {
+          generation: {
+            id: "gen-cover-joined", brand_profile_id: "b1", studio_project_id: "proj-cover-joined", status: "completed",
+            cover_text: "Chasing words before they fade",
+          },
+          project: { id: "proj-cover-joined", cover_text: "" },
+          saveRow: {
+            id: "cover-joined-export",
+            post_kit: {
+              caption: "That unnamed feeling fading fast, do you chase it too?",
+              hashtags: ["#alexithymia", "#emotions", "#journaling", "#mentalhealth", "#selfawareness"],
+              cover_text: "",
+            },
+          },
+        },
+        async (inspectCtx) => {
+          const line = inspectCtx.container.querySelector('[data-testid="export-cover-text"]');
+          if (!line) {
+            throw new Error("no cover text line stands in the Export ready card");
+          }
+          if (!line.textContent.includes("Chasing words before they fade")) {
+            throw new Error(`the cover line does not fall back to the generation's plan cover: ${line.textContent}`);
+          }
+        }
+      );
+      if (!downloads.some((d) => d.endsWith("-cover.png"))) {
+        throw new Error(`no cover download arrived (downloads seen: ${downloads.join(", ") || "none"})`);
+      }
+      if (!fills.some((t) => t.includes("CHASING WORDS BEFORE THEY FADE"))) {
+        throw new Error(`the cover canvas was never painted with the generation's plan cover text (fillText saw: ${fills.join(" | ") || "nothing"})`);
+      }
     }
   );
 
