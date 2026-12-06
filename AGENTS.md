@@ -2241,3 +2241,21 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   serialized from now on: re-fetch and
   rebase onto the new tip before
   pushing, every time.
+- Post kit description goes long (Dec 5 2026,
+  Kasra's order): the kit's caption field now
+  carries a long, valuable post description —
+  the shared `_caption_spec` teaches what the
+  clip teaches (at least as much value as the
+  video, deeper than its seconds allow, matched
+  to this clip's moment and chase, the stranger
+  rule standing), with NO link inside (the bio
+  carries the product link) and a hard ceiling
+  at TikTok's 2,200-character posting limit,
+  enforced by a loud gate in both the kit and
+  the HookSnap preview (a URL in the reply also
+  raises). The 50-to-80 frame and the forced
+  closing '?' are gone; a closing question is
+  welcome, never required. Exactly five
+  hashtags and the cover rules stand untouched.
+  The kit panel's count readout now reads
+  against 2,200.

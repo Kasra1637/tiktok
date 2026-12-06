@@ -138,18 +138,20 @@ export function PostKitSection({ postKit: initialKit, generationId, onUpdated, t
       >
         {caption && (
           <div className="post-kit-row post-kit-row-stacked">
-            {/* The caption's length against its window rides the
-                label line (ADR 0353): the kit's rule is 50 to 80
-                characters including the final '?', and the count
-                lets the founder see the finished caption sits in
-                it — the same readout the HookSnap preview shows. */}
+            {/* The description's length against TikTok's limit
+                rides the label line (ADR 0353): since Kasra's
+                Dec 5 2026 order the kit's caption field carries a
+                long teaching description whose only bound is the
+                2,200-character posting limit, and the count lets
+                the founder see the finished description sits
+                under it. */}
             <div className="flex items-baseline justify-between gap-2">
               <dt className="eyebrow">Caption</dt>
               <span
                 className="font-normal normal-case tracking-normal text-muted-foreground"
                 data-testid="postkit-caption-count"
               >
-                {String(caption).length} / 50–80
+                {String(caption).length} / 2,200
               </span>
             </div>
             <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">

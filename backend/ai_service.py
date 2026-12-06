@@ -4771,9 +4771,10 @@ async def generate_cover_text(
 
 
 # The budget for the post kit call (ADR 0183). The visible answer is
-# the smallest in the codebase — a caption of 50 to 80 characters, a
-# pool of 12 to 15 short tags and a cover line: ~94 tokens for a real
-# kit, ~297 at the validators' worst case, against a ~900-token
+# small — a post description that can run to TikTok's
+# 2,200-character posting limit (Kasra's Dec 5 2026 shape), a
+# pool of 12 to 15 short tags and a cover line: ~800 tokens for a
+# real kit at the description's longest, against a ~900-token
 # prompt. But the shipped text model reasons at Max and bills that
 # reasoning against max_tokens (ADR 0129), and ADR 0129 named this
 # call's inline 1500 a watch item: a family with no observed failure
@@ -6535,45 +6536,78 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     return result
 
 
-# The one caption instruction, shared by every caption path (Kasra's
-# first-attempt order, Nov 30 2026). The frozen kit written at render
-# completion and a Regenerate are the same call — one materials
-# loader, one generator — so the first attempt already had every fact
-# Regenerate has; what it lacked was an instruction that demands the
-# landing a good Regenerate reaches by chance. The spec therefore
-# carries, beside the standing sell-the-watch doctrine (ADR 0234),
-# Kasra's two rules: the caption is built from THIS clip's own moment
-# and chase — the same effort and the same object the hook names —
-# and it names the felt moment in words a stranger recognizes from
-# their own life, so a cold reader sees why the closing question is
-# being asked. The HookSnap caption preview (ADR 0353) interpolates
-# this same spec: one builder, so the paths cannot drift apart again.
+# The one description instruction, shared by every post-kit path
+# (Kasra's first-attempt order, Nov 30 2026). The frozen kit written
+# at render completion and a Regenerate are the same call — one
+# materials loader, one generator — so the first attempt already had
+# every fact Regenerate has; what it lacked was an instruction that
+# demands the landing a good Regenerate reaches by chance. The spec
+# therefore carries Kasra's two rules from that order: the
+# description is built from THIS clip's own moment and chase — the
+# same effort and the same object the hook names — and it names the
+# felt moment in words a stranger recognizes from their own life.
+# The HookSnap caption preview (ADR 0353) interpolates this same
+# spec: one builder, so the paths cannot drift apart again.
+#
+# The shape itself is Kasra's Dec 5 2026 order, superseding the
+# 50-to-80-character sell-the-watch caption (ADR 0234's frame): the
+# kit's caption field now carries a long, valuable post description
+# that teaches what the clip teaches — at least as much value as
+# the video itself, going deeper than the clip's seconds allow —
+# with NO link inside (the product link lives in the profile's
+# bio) and a hard ceiling at TikTok's 2,200-character posting
+# limit. A closing question is a welcome close, never a required
+# one, and the final '?' is no longer forced.
+TIKTOK_DESCRIPTION_MAX_CHARS = 2200
+
+_DESCRIPTION_LINK_RE = re.compile(r"https?://|www\.", re.IGNORECASE)
+
+
+def _description_carries_link(text: str) -> bool:
+    """A URL standing in the description, in either of its shapes."""
+    return bool(_DESCRIPTION_LINK_RE.search(text or ""))
+
+
 def _caption_spec() -> str:
     return (
-        "one TikTok caption, 50 to 80 characters total including "
-        "the final \u2018?\u2019: the caption SELLS THE WATCH, not the app — "
-        "lead with what the viewer gets from watching, the clip\u2019s moment "
-        "and its tension with the payoff withheld, so the caption itself is "
-        "a reason to watch. Build the caption from THIS clip\u2019s own moment "
-        "and chase — the same effort and the same object the hook names — "
-        "never a generic caption that could sit under any clip. Name the "
-        "felt moment in words a stranger recognizes from their own life: "
-        "a stranger who knows neither the app nor the person in the clip, "
-        "reading the caption cold, must see why the closing question is "
-        "being asked. Write AS an everyday user in the clip\u2019s "
-        "situation (first person or plain observation, never promotional, "
-        "never founder or marketer voice). "
-        "Never narrate the recording, the place, or using the app, and "
-        "never make the app the caption\u2019s subject. End with a short "
-        "question about the viewer\u2019s own experience, one anyone would "
-        "care to answer, never about the app — the caption\u2019s final "
-        "character must be \u2018?\u2019"
+        "one TikTok post description that TEACHES what this clip "
+        "teaches: it carries at least as much value as the video "
+        "itself, if not more — lay out the thing the clip shows in "
+        "plain steps a stranger can follow, and go deeper than the "
+        "clip\u2019s seconds allow, adding the why and the how the "
+        "clip only has room to show. Match THIS clip exactly: build "
+        "it from this clip\u2019s own moment and chase — the same "
+        "effort and the same object the hook names, the same ground "
+        "the script covers — never a generic description that could "
+        "sit under any clip. Name the felt moment in words a "
+        "stranger recognizes from their own life: a stranger who "
+        "knows neither the app nor the person in the clip, reading "
+        "the description cold, must come away having learned the "
+        "thing. Write AS an everyday user in the clip\u2019s "
+        "situation (first person or plain observation, never "
+        "promotional, never founder or marketer voice). "
+        "Never narrate the recording, the place, or using the app, "
+        "and never make the app the description\u2019s subject — "
+        "the teaching is the subject. Length is free — as long as "
+        "the teaching needs — and never over TikTok\u2019s "
+        "2,200-character posting limit: land well under it. "
+        "No link stands in the description: no URL, and no line "
+        "carrying one — the product link lives in the profile\u2019s "
+        "bio, not here. Close however the teaching lands best; a "
+        "short question about the viewer\u2019s own experience is "
+        "a welcome close, never a required one."
     )
 
 
 async def generate_post_kit(project: dict, profile: dict) -> dict:
     """
-    Post kit for one render: 1 caption, exactly 5 hashtags, cover text.
+    Post kit for one render: 1 post description, exactly 5 hashtags,
+    cover text.
+
+    The description is the long, valuable kind (Kasra's order,
+    Dec 5 2026): it teaches what the clip teaches, carries no link,
+    and never exceeds TikTok's 2,200-character posting limit — the
+    gates below enforce the limit and the no-link rule loudly.
 
     The hashtag set follows the fresh-account strategy (ADR 0139):
     the model proposes a pool of 12 to 15 niche candidates for THIS clip
@@ -6699,9 +6733,12 @@ async def generate_post_kit(project: dict, profile: dict) -> dict:
         "}\n"
         f"{cover_moment_block}"
         "Rules: use ONLY the hook, script, CTA, plan, and profile facts above. "
-        "No content word appears twice in the caption or the cover text — "
+        "No content word appears twice in the cover text — "
         "if an idea returns, use a synonym or reframe it (ADR 0346). "
-        "Caption must be 50 to 80 characters including the final \u2018?\u2019. "
+        "The description teaches in its own words: say each thing once, "
+        "with no padding and no repetition. "
+        "The description must never exceed 2,200 characters and must "
+        "carry no link — no URL of any kind. "
         "Hashtag candidates: propose 12 to 15, each grounded in the hook, "
         "caption topic, audience, category, or app name above, each a single "
         "token with no spaces, ordered most relevant first — the kit keeps "
@@ -6764,11 +6801,16 @@ async def generate_post_kit(project: dict, profile: dict) -> dict:
                 )
     if not caption or not cover_text:
         raise RuntimeError("Post kit response was missing caption or cover text.")
-    if not caption.endswith("?"):
-        raise RuntimeError("Post kit caption must end with its question.")
-    if not 50 <= len(caption) <= 80:
+    if len(caption) > TIKTOK_DESCRIPTION_MAX_CHARS:
         raise RuntimeError(
-            f"Post kit caption must be 50 to 80 characters, got {len(caption)}."
+            f"Post kit description must never exceed TikTok's "
+            f"{TIKTOK_DESCRIPTION_MAX_CHARS:,}-character posting limit, "
+            f"got {len(caption)}."
+        )
+    if _description_carries_link(caption):
+        raise RuntimeError(
+            "Post kit description must carry no link — the product "
+            "link lives in the profile's bio."
         )
 
     return {"caption": caption, "hashtags": hashtags, "cover_text": cover_text}
@@ -6776,23 +6818,24 @@ async def generate_post_kit(project: dict, profile: dict) -> dict:
 
 async def generate_caption_preview(project: dict, profile: dict) -> dict:
     """
-    One post-kit caption, previewed from the hook line alone (ADR 0353).
+    One post-kit description, previewed from the hook line alone (ADR 0353).
 
     The frozen kit is written when a render completes, so on HookSnap
     the founder waits for the render to see any post copy at all. The
-    preview answers the caption early, from the one piece of copy
+    preview answers the description early, from the one piece of copy
     that already exists — the hook line. It is grounded in the hook
     ONLY: the project's script never reaches the prompt, because on
     this surface the hook is the whole spoken piece, and a preview
     written from words the clip does not carry would promise copy
-    the finished kit cannot confirm. The caption rules are the kit's
-    own (ADR 0100 as amended): it sells the watch, it is written as
-    an everyday user, it ends in its question, it runs 50 to 80
-    characters including that '?', and no content word appears
-    twice (ADR 0346). The caption's instruction text is the kit's
+    the finished kit cannot confirm. The description rules are the
+    kit's own, as Kasra settled them on Dec 5 2026: it teaches what
+    the clip teaches, it is written as an everyday user, it carries
+    no link, and it never exceeds TikTok's 2,200-character posting
+    limit; length is otherwise free and no closing question is
+    forced. The description's instruction text is the kit's
     own, interpolated from the one shared spec (`_caption_spec`),
     so the preview and the kit cannot drift apart. A reply outside the rules raises — the
-    preview never repairs a bad caption into a plausible one.
+    preview never repairs a bad description into a plausible one.
     Nothing is persisted here or by its caller: the frozen kit
     still replaces this preview when the render completes.
     """
@@ -6844,9 +6887,10 @@ async def generate_caption_preview(project: dict, profile: dict) -> dict:
         f'  "caption": "{_caption_spec()}"\n'
         "}\n"
         "Rules: use ONLY the hook, CTA, plan, and profile facts above. "
-        "No content word appears twice in the caption — "
-        "if an idea returns, use a synonym or reframe it (ADR 0346). "
-        "Caption must be 50 to 80 characters including the final \u2018?\u2019. "
+        "Say each thing once in the description, with no padding and "
+        "no repetition. "
+        "The description must never exceed 2,200 characters and must "
+        "carry no link — no URL of any kind. "
         "No guaranteed outcomes. No promotional or founder voice. "
         "Return ONLY valid JSON."
     )
@@ -6863,11 +6907,16 @@ async def generate_caption_preview(project: dict, profile: dict) -> dict:
     caption = str(parsed.get("caption") or "").strip()
     if not caption:
         raise RuntimeError("Caption preview response was missing its caption.")
-    if not caption.endswith("?"):
-        raise RuntimeError("Caption preview caption must end with its question.")
-    if not 50 <= len(caption) <= 80:
+    if len(caption) > TIKTOK_DESCRIPTION_MAX_CHARS:
         raise RuntimeError(
-            f"Caption preview caption must be 50 to 80 characters, got {len(caption)}."
+            f"Caption preview description must never exceed TikTok's "
+            f"{TIKTOK_DESCRIPTION_MAX_CHARS:,}-character posting limit, "
+            f"got {len(caption)}."
+        )
+    if _description_carries_link(caption):
+        raise RuntimeError(
+            "Caption preview description must carry no link — the "
+            "product link lives in the profile's bio."
         )
     return {"caption": caption}
 

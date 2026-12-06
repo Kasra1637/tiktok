@@ -1,15 +1,19 @@
-"""The HookSnap caption preview's generator (ADR 0353).
+"""The HookSnap caption preview's generator (ADR 0353), under the
+Dec 5 2026 description shape.
 
 The claims under test:
-  * The preview is ONE caption written from the hook line — the
+  * The preview is ONE description written from the hook line — the
     project's script, when the row carries one, never reaches the
     prompt: the preview is grounded in the hook alone, because on
     HookSnap the hook is the whole spoken piece.
-  * The caption carries the post kit's own rules (ADR 0100 as
-    amended): 50 to 80 characters including the final '?', ending
-    in its question, no content word twice (ADR 0346). A reply
-    outside the rules fails loudly — the preview never repairs a
-    bad caption into a plausible one.
+  * The description carries the post kit's own rules as Kasra
+    settled them on Dec 5 2026: it teaches what the clip teaches,
+    carries no link, and never exceeds TikTok's 2,200-character
+    posting limit. The old 50-to-80 frame and the forced closing
+    '?' are gone — a short description ending on a plain statement
+    is valid. A reply outside the standing rules fails loudly —
+    the preview never repairs a bad description into a plausible
+    one.
   * A project with no hook line has nothing to preview from.
 """
 import asyncio
@@ -22,8 +26,20 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ai_service
 
-CAPTION = "I quit replaying the whole day in my head and said it out loud instead — you?"
-assert 50 <= len(CAPTION) <= 80 and CAPTION.endswith("?")
+DESCRIPTION = (
+    "Replaying the whole day in your head at bedtime is not rest — it "
+    "is your mind holding every unfinished moment open at once. Here "
+    "is the way out, and it takes one minute. Say the day out loud, "
+    "one sentence per moment, exactly as it comes. Speaking forces a "
+    "line to end; thinking never does. When a sentence lands, that "
+    "moment is filed, and your head stops carrying it. Start with "
+    "the loudest one, not the first one. By the third or fourth "
+    "sentence the racing slows, because each spoken line closes a "
+    "loop your thoughts kept reopening. You do not need the perfect "
+    "words. You need the first honest sentence, said out loud while "
+    "the day is still yours to put down."
+)
+assert len(DESCRIPTION) <= 2200 and "http" not in DESCRIPTION
 
 HOOK = "I'm trying to clear my head before bed but my thoughts race."
 SCRIPT_MARKER = "SCRIPTONLYMARKER the middle nobody should read"
@@ -52,14 +68,21 @@ def _patch_chat(monkeypatch, reply):
     return chat
 
 
-def test_preview_returns_the_caption_under_the_kit_rules(monkeypatch):
-    _patch_chat(monkeypatch, {"caption": CAPTION})
+def test_preview_returns_the_description_under_the_kit_rules(monkeypatch):
+    _patch_chat(monkeypatch, {"caption": DESCRIPTION})
     out = asyncio.run(ai_service.generate_caption_preview(PROJECT, PROFILE))
-    assert out == {"caption": CAPTION}
+    assert out == {"caption": DESCRIPTION}
+
+
+def test_preview_no_longer_forces_the_short_frame_or_a_question(monkeypatch):
+    short = "Said the day out loud before bed. My head finally quieted."
+    _patch_chat(monkeypatch, {"caption": short})
+    out = asyncio.run(ai_service.generate_caption_preview(PROJECT, PROFILE))
+    assert out == {"caption": short}
 
 
 def test_preview_is_grounded_in_the_hook_only(monkeypatch):
-    chat = _patch_chat(monkeypatch, {"caption": CAPTION})
+    chat = _patch_chat(monkeypatch, {"caption": DESCRIPTION})
     asyncio.run(ai_service.generate_caption_preview(PROJECT, PROFILE))
     prompt = chat.call_args.kwargs["prompt"]
     assert HOOK in prompt
@@ -69,19 +92,19 @@ def test_preview_is_grounded_in_the_hook_only(monkeypatch):
 
 
 def test_preview_requires_a_hook_line(monkeypatch):
-    _patch_chat(monkeypatch, {"caption": CAPTION})
+    _patch_chat(monkeypatch, {"caption": DESCRIPTION})
     with pytest.raises(RuntimeError):
         asyncio.run(ai_service.generate_caption_preview(
             {**PROJECT, "hook_line": ""}, PROFILE))
 
 
 @pytest.mark.parametrize("bad", [
-    "Too short — you?",                                        # under 50
-    "I quit replaying the whole day in my head and said it out loud instead at bedtime every single night — you?",  # over 80
-    "I quit replaying the whole day in my head and said it out loud instead.",   # no closing question
-    "",
+    "",                                                     # nothing written
+    "The day replays. " * 130,                              # 2,210 chars: over the limit
+    "Said it out loud. Get the app at https://example.com.",  # a link inside
 ])
-def test_preview_refuses_a_caption_outside_the_window(monkeypatch, bad):
+def test_preview_refuses_a_description_outside_the_rules(monkeypatch, bad):
+    assert len(bad) > 2200 or "http" in bad or not bad
     _patch_chat(monkeypatch, {"caption": bad})
     with pytest.raises(RuntimeError):
         asyncio.run(ai_service.generate_caption_preview(PROJECT, PROFILE))

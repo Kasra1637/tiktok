@@ -501,7 +501,9 @@ class TestPostKitCaptionGuards:
         with pytest.raises(RuntimeError):
             _run(api.ai_service.generate_post_kit(project, profile))
 
-    def test_caption_without_its_question_is_loud(self, api, monkeypatch):
+    def test_caption_without_a_question_ships(self, api, monkeypatch):
+        """Dec 5 2026: the closing question is welcome, never required —
+        a description ending on a plain statement is valid post copy."""
         async def fake_chat(**kwargs):
             return {
                 "caption": "Stop writing empty pages — the first line is the hardest part.",
@@ -511,13 +513,13 @@ class TestPostKitCaptionGuards:
 
         monkeypatch.setattr(api.ai_service, "_chat_json", fake_chat)
         project, profile = self._materials()
-        with pytest.raises(RuntimeError, match="question"):
-            _run(api.ai_service.generate_post_kit(project, profile))
+        kit = _run(api.ai_service.generate_post_kit(project, profile))
+        assert kit["caption"].endswith("hardest part.")
 
     def test_strong_wording_in_caption_is_accepted(self, api, monkeypatch):
         """Wording is never refused (ADR 0119): the kit is still generated
         when the caption promises a cure — the wording guards that remain
-        are shape guards (hashtags, length, the closing question)."""
+        are shape guards (hashtags, the 2,200 ceiling, no link)."""
         async def fake_chat(**kwargs):
             return {
                 "caption": "Stop writing empty pages — this cures anxiety fast. Ready to try?",
@@ -530,12 +532,27 @@ class TestPostKitCaptionGuards:
         kit = _run(api.ai_service.generate_post_kit(project, profile))
         assert "cures anxiety" in kit["caption"]
 
-    def test_caption_outside_length_window_is_loud(self, api, monkeypatch):
+    def test_description_over_the_posting_limit_is_loud(self, api, monkeypatch):
+        async def fake_chat(**kwargs):
+            return {
+                "caption": "The first line is the hardest part. " * 70,  # 2,520 chars
+                "hashtags": ["#FocusTimer", "#a", "#b", "#c", "#d"],
+                "cover_text": "Stop writing empty pages",
+            }
+
+        monkeypatch.setattr(api.ai_service, "_chat_json", fake_chat)
+        project, profile = self._materials()
+        with pytest.raises(RuntimeError, match="2,200"):
+            _run(api.ai_service.generate_post_kit(project, profile))
+
+    def test_descriptions_outside_the_old_window_ship(self, api, monkeypatch):
+        # The 50-to-80 frame is gone (Dec 5 2026): under it and over
+        # it both ship now — length is free under the 2,200 limit.
         for caption in (
-            "Timer on, pages done. What worked?",  # 34 chars: too short
+            "Timer on, pages done. What worked?",  # 34 chars: under the old floor
             "Stop writing empty pages with one timed start — "
             "the first line is the hardest part of the whole page. "
-            "What stalls your first sentence?",  # over 100 chars: too long
+            "What stalls your first sentence?",  # over the old ceiling
         ):
             async def fake_chat(**kwargs):
                 return {
@@ -546,8 +563,21 @@ class TestPostKitCaptionGuards:
 
             monkeypatch.setattr(api.ai_service, "_chat_json", fake_chat)
             project, profile = self._materials()
-            with pytest.raises(RuntimeError, match="50 to 80"):
-                _run(api.ai_service.generate_post_kit(project, profile))
+            kit = _run(api.ai_service.generate_post_kit(project, profile))
+            assert kit["caption"] == caption
+
+    def test_description_carrying_a_link_is_loud(self, api, monkeypatch):
+        async def fake_chat(**kwargs):
+            return {
+                "caption": "Stop writing empty pages — start at www.example.com today.",
+                "hashtags": ["#FocusTimer", "#a", "#b", "#c", "#d"],
+                "cover_text": "Stop writing empty pages",
+            }
+
+        monkeypatch.setattr(api.ai_service, "_chat_json", fake_chat)
+        project, profile = self._materials()
+        with pytest.raises(RuntimeError, match="no link"):
+            _run(api.ai_service.generate_post_kit(project, profile))
 
     def test_five_classified_hashtags_are_enough(self, api, monkeypatch):
         async def fake_chat(**kwargs):
@@ -596,7 +626,7 @@ class TestPostKitCaptionGuards:
         assert "never allowed" in brief
         assert "single token" in brief
 
-    def test_caption_prompt_demands_user_voice_and_length(self, api, monkeypatch):
+    def test_caption_prompt_demands_user_voice_and_the_limit(self, api, monkeypatch):
         seen = {}
 
         async def fake_chat(**kwargs):
@@ -611,17 +641,20 @@ class TestPostKitCaptionGuards:
         project, profile = self._materials()
         _run(api.ai_service.generate_post_kit(project, profile))
         brief = str(seen.get("system_message", "")) + str(seen.get("prompt", ""))
-        assert "50 to 80" in brief
+        assert "2,200" in brief
+        assert "50 to 80" not in brief
         assert "everyday user" in brief
         assert "founder" in brief
 
-    def test_caption_prompt_sells_the_watch_not_the_app(self, api, monkeypatch):
-        """Kasra's ruling (ADR 0234): the caption sells the watch, not
-        the app — it leads with what the viewer gets, payoff withheld,
+    def test_description_prompt_teaches_and_carries_no_link(self, api, monkeypatch):
+        """Kasra's ruling (Dec 5 2026, superseding ADR 0234's frame):
+        the description teaches what the clip teaches — at least as
+        much value as the video, deeper than its seconds allow —
         never narrates the recording, the place, or using the app,
-        never makes the app its subject, and its closing question is
-        about the viewer's own experience. The old instruction — name
-        what the app did for you — is gone."""
+        never makes the app its subject, and carries no link: the
+        product link lives in the profile's bio. The old instruction
+        — name what the app did for you — is gone, and so is
+        sell-the-watch."""
         seen = {}
 
         async def fake_chat(**kwargs):
@@ -636,12 +669,11 @@ class TestPostKitCaptionGuards:
         project, profile = self._materials()
         _run(api.ai_service.generate_post_kit(project, profile))
         brief = str(seen.get("system_message", "")) + str(seen.get("prompt", ""))
-        assert "SELLS THE WATCH" in brief
-        assert "what the viewer gets from watching" in brief
-        assert "payoff withheld" in brief
+        assert "TEACHES what this clip teaches" in brief
+        assert "at least as much value as the video itself" in brief
         assert "Never narrate the recording, the place, or using the app" in brief
-        assert "never make the app the caption\u2019s subject" in brief
-        assert "question about the viewer\u2019s own experience" in brief
-        assert "never about the app" in brief
+        assert "never make the app the description\u2019s subject" in brief
+        assert "No link stands in the description" in brief
+        assert "SELLS THE WATCH" not in brief
         assert "did for you" not in brief
         assert "name what the app" not in brief

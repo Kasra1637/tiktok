@@ -25868,15 +25868,15 @@ async function runDemoCtaChecks() {
   );
 
   await check(
-    "a finished post kit shows its caption's length against the window (ADR 0353)",
+    "a finished post kit shows its description's length against the posting limit",
     async (ctx) => {
       await mountStudio(ctx, [{ ...COMPLETED, post_kit: POST_KIT }]);
       const section = ctx.container.querySelector('[data-testid="post-kit"]');
       const count = section && section.querySelector('[data-testid="postkit-caption-count"]');
       if (!count) throw new Error("the finished kit shows no caption count");
-      if (count.textContent.trim() !== `${POST_KIT.caption.length} / 50–80`) {
+      if (count.textContent.trim() !== `${POST_KIT.caption.length} / 2,200`) {
         throw new Error(
-          `the caption count reads "${count.textContent}", expected ${POST_KIT.caption.length} / 50–80`
+          `the caption count reads "${count.textContent}", expected ${POST_KIT.caption.length} / 2,200`
         );
       }
     }
