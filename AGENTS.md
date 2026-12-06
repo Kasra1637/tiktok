@@ -2291,3 +2291,19 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   Moment pick, its steering and its location qualification
   stand untouched; stored hook_moment values stay in storage,
   unread by Create; no migration.
+- Direction relevance gate (Dec 5 2026, Kasra's orders): a
+  location refresh offered "Bathroom stall" for a private
+  voice-journal app, so generated Location and Wardrobe options
+  are bound to the app profile at the seat where the output is
+  made — refresh_direction_options, the first generation and
+  every refresh alike. The generator now reads the profile's
+  description and features too and is told the rule per field;
+  a judge (_judge_direction_relevance, the standing judge
+  contract) convicts any option that does not fit, and a
+  convicted option is banned and re-asked inside the same
+  bounded loop as a near-duplicate, so the set still lands at
+  four. Locations are judged against the app profile
+  (audience, usage moments, features); wardrobe against the
+  app's potential users — clothing matched to the app's
+  potential users. The static standing lists and stored sets
+  stand until refreshed; the other fields are ungated.

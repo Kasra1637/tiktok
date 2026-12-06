@@ -2762,6 +2762,10 @@ class TestDirectionRefresh:
         ]
 
         async def fake_chat_json(system_message, prompt, context, **kwargs):
+            if context == "Direction relevance check":
+                # The relevance gate's judge (Dec 5 2026) stands
+                # down unanswered; it consumes no generation reply.
+                return {}
             prompts.append(prompt)
             return replies[len(prompts) - 1]
 
@@ -2794,7 +2798,7 @@ class TestDirectionRefresh:
         calls = []
 
         async def fake_chat_json(system_message, prompt, context, **kwargs):
-            calls.append(prompt)
+            calls.append(context)
             return {"options": [
                 "Morning market aisle",
                 "Midday plaza",
@@ -2814,7 +2818,10 @@ class TestDirectionRefresh:
                 user_id=ANON))
         assert err.value.status_code == 502
         assert err.value.detail == "AI direction options failed. Please try again."
-        assert len(calls) == 2
+        # Two generation calls; the relevance judge's calls ride
+        # between them and change nothing here (its reply carries
+        # no verdicts, so each set stands unjudged into the filter).
+        assert calls.count("Direction options") == 2
 
     def test_refresh_failure_detail_names_no_model_internals(self, api, monkeypatch):
         # ADR 0242: the founder reads this failure beside the dropdown,
@@ -2874,7 +2881,10 @@ class TestDirectionRefresh:
             "Denim jacket over a tee",
             "Grey crewneck sweater",
         ]
-        assert len(prompts) == 1
+        # One generation call; the relevance judge's call rides
+        # after it (Dec 5 2026) and its options-shaped reply leaves
+        # the set unjudged.
+        assert len(prompts) == 2
         assert "Garden bench" in prompts[0]
         assert "suit that exact place" in prompts[0]
 
@@ -2905,8 +2915,13 @@ class TestDirectionRefresh:
                 user_id=ANON))
         assert err.value.status_code == 502
         assert err.value.detail == "AI direction options failed. Please try again."
-        assert len(prompts) == 2
-        assert "Flannel pajama set" in prompts[1]
+        # Two generation calls; the relevance judge's call rides
+        # after the first only (Dec 5 2026) — the retry's reply
+        # repeats the banned set, so the duplicate guard raises
+        # before any second judging. The retry's generation
+        # prompt is the third recorded prompt.
+        assert len(prompts) == 3
+        assert "Flannel pajama set" in prompts[2]
 
     def test_wardrobe_refresh_with_an_indoor_location_filters_nothing(
             self, api, monkeypatch):

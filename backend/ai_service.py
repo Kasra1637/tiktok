@@ -2461,6 +2461,27 @@ _DIRECTION_FIELD_BRIEFS = {
 DIRECTION_REFRESH_MAX_TOKENS = 4000
 
 
+# The direction relevance gate (Kasra's orders, Dec 5 2026): a
+# location refresh offered "Bathroom stall" for a private voice
+# journal app, so offered locations must always and only be
+# relevant to the app profile, and wardrobe follows the same rule
+# against the app's potential users. The gate is a judge in the
+# codebase's standing shape (the angle title check's contract):
+# one call judging the whole set, a strict verdict schema, and
+# None when the judge cannot speak, so a silent judge never
+# refuses a set. Its budget is headroom for four short verdicts.
+DIRECTION_RELEVANCE_MAX_TOKENS = 2500
+DIRECTION_RELEVANCE_SCHEMA = _strict_object({
+    "verdicts": {
+        "type": "array",
+        "items": _strict_object({
+            "fits": {"type": "boolean"},
+            "reason": _str_prop(),
+        }),
+    },
+})
+
+
 # The spread each named field's refresh must ask for (Kasra's
 # order, Nov 30 2026): four options that are four variations of
 # one kind are the redundancy he reported, so the brief names the
@@ -2578,6 +2599,109 @@ def _similar_line(candidate, other) -> bool:
     return len(shared) / len(ta | tb) >= 0.6
 
 
+async def _judge_direction_relevance(profile: dict, field: str, options: list):
+    """Judge one fresh location or wardrobe set against the app
+    profile (Kasra's orders, Dec 5 2026).
+
+    Kasra's live example: a location refresh offered "Bathroom
+    stall" for Vocolens, a private voice-journal app. His rule:
+    offered locations always and only fit the app profile — its
+    audience, its usage moments, its features, the kind of moment
+    the app is used in — and wardrobe is judged against the app's
+    POTENTIAL USERS: clothing matched to the app's potential
+    users, what those people actually wear in their daily life
+    and in the app's use moments.
+
+    The judge pattern is the codebase's standing one (the angle
+    title check): one call judging the whole set together, a
+    strict verdict schema, and None when the judge cannot speak
+    (a provider error, an unusable reply), so a silent judge
+    never refuses a set; the failure is logged, never swallowed.
+
+    Returns the convicted (option, reason) pairs — empty when
+    every option fits.
+    """
+    profile = profile or {}
+
+    def _list(name):
+        val = profile.get(name)
+        if isinstance(val, list):
+            return [str(v) for v in val if str(v).strip()]
+        if val:
+            return [str(val)]
+        return []
+
+    facts = {
+        "app_name": profile.get("brand_name") or "(unnamed app)",
+        "category": profile.get("app_category") or profile.get("niche") or "(unstated)",
+        "description": profile.get("brand_description") or "(unstated)",
+        "audience": profile.get("target_audience") or "(unstated)",
+        "features": _list("core_features"),
+        "use_cases": _list("primary_use_cases"),
+        "usage_moments": _list("usage_moments"),
+        "outcomes": [str(s.get("outcome")) for s in (profile.get("outcome_statements") or [])
+                     if isinstance(s, dict) and str(s.get("outcome") or "").strip()][:6],
+    }
+    numbered = "\n".join(
+        f"{index + 1}. \"{option}\"" for index, option in enumerate(options))
+    if field == "location":
+        measure = (
+            "Judge each PLACE below against this app profile. A place FITS only when it is "
+            "a place where this app's audience would actually use the app — the kind of "
+            "place its usage moments, use cases and features happen in, and the kind of "
+            "moment the app is used in. A place nobody would use this app in fails, "
+            "however ordinary the place is on its own. Judge fit to THIS app only — "
+            "not whether the place is pleasant, common or filmable."
+        )
+        noun = "place"
+    else:
+        measure = (
+            "Judge each CLOTHING item below against this app's POTENTIAL USERS — the "
+            "audience in the profile. An item FITS only when those people would actually "
+            "wear it in their daily life and in the app's use moments: clothing matched "
+            "to the app's potential users. An item they would not wear fails, however "
+            "ordinary the item is on its own. Judge fit to those people only."
+        )
+        noun = "item"
+    prompt = (
+        f"{measure}\n\n"
+        f"APP PROFILE:\n{json.dumps(facts, indent=2)}\n\n"
+        f"THE OPTIONS:\n{numbered}\n\n"
+        "Return ONLY JSON: {\"verdicts\": [{\"fits\": true, \"reason\": \"\"}, ...]} — "
+        f"one verdict per {noun}, in the options' order. For a failing {noun}, the "
+        "reason names the misfit in one short sentence."
+    )
+    try:
+        data = await _chat_json(
+            system_message=(
+                "You check dropdown options for a short-form video planner against "
+                "the app they will be offered for, and return only the JSON object."
+            ),
+            prompt=prompt,
+            context="Direction relevance check",
+            max_tokens=DIRECTION_RELEVANCE_MAX_TOKENS,
+            attempts=2,
+            timeout=60,
+            json_schema=DIRECTION_RELEVANCE_SCHEMA,
+        )
+    except Exception as exc:
+        logger.warning(
+            "Direction relevance check failed (%s); the %s set stands "
+            "unjudged.", exc, field)
+        return None
+    raw = data.get("verdicts") if isinstance(data, dict) else None
+    if not isinstance(raw, list) or len(raw) != len(options):
+        logger.warning(
+            "Direction relevance check returned an unusable verdict "
+            "set; the %s set stands unjudged.", field)
+        return None
+    convicted = []
+    for option, verdict in zip(options, raw):
+        if isinstance(verdict, dict) and verdict.get("fits") is False:
+            convicted.append((option, str(verdict.get("reason") or "").strip()))
+    return convicted
+
+
 async def refresh_direction_options(profile: dict, field: str, avoid: Optional[list] = None,
                                     angle: Optional[dict] = None, camera_setup: str = "",
                                     location: str = "") -> list:
@@ -2611,6 +2735,20 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
     the profile, written as complete situation lines under their
     own rule in the prompt below — the direction fields' 25-
     character label rule does not apply to a situation.
+
+    Location and wardrobe replies pass a relevance gate before
+    they are served (Kasra's orders, Dec 5 2026, after a refresh
+    offered "Bathroom stall" for a private voice-journal app):
+    the generator is given the fuller profile — description and
+    features join the facts below — the prompt states the
+    relevance rule per field, and `_judge_direction_relevance`
+    convicts any option that does not fit; a convicted option is
+    banned and re-asked inside the same bounded loop as a
+    near-duplicate, so the set still lands at four, all relevant.
+    Locations are judged against the app profile (audience,
+    usage moments, features); wardrobe against the app's
+    potential users — clothing matched to the app's potential
+    users. The other fields are ungated.
     """
     field = (field or "").strip().lower()
     if field not in DIRECTION_REFRESH_FIELDS:
@@ -2630,7 +2768,9 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
     context = {
         "app_name": profile.get("brand_name") or "(unnamed app)",
         "category": profile.get("app_category") or profile.get("niche") or "(unstated)",
+        "description": profile.get("brand_description") or "(unstated)",
         "audience": profile.get("target_audience") or "(unstated)",
+        "features": _list("core_features"),
         "usage_moments": _list("usage_moments"),
         "outcomes": [str(s.get("outcome")) for s in (profile.get("outcome_statements") or [])
                      if isinstance(s, dict) and str(s.get("outcome") or "").strip()][:6],
@@ -2684,6 +2824,24 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
         "no extra wording ('Garden bench', 'In the car'; never 'Calm living room with a plant'). "
         if field == "location" else ""
     )
+    # The relevance rule the writer itself is held to (Kasra's
+    # orders, Dec 5 2026): locations fit the app profile,
+    # wardrobe fits the app's potential users. The judge gate
+    # below enforces the same measures on the reply.
+    if field == "location":
+        relevance_rule = (
+            "Every place must be a place where this app's audience actually uses the app — "
+            "the kind of place its usage moments, use cases and features happen in. "
+            "A place nobody would use this app in is not an option, however ordinary it is. "
+        )
+    elif field == "wardrobe":
+        relevance_rule = (
+            "Every item must be clothing this app's potential users — the audience above — "
+            "actually wear in their daily life and in the app's use moments. "
+            "An item they would not wear is not an option, however ordinary it is. "
+        )
+    else:
+        relevance_rule = ""
     if field == "moment":
         # A moment is a complete situation line, not a direction
         # label (Kasra's order, Nov 30 2026): it follows the Focus
@@ -2714,6 +2872,7 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
         f"Propose exactly 4 DISTINCT options for the video's {field}: {_DIRECTION_FIELD_BRIEFS[field]}. "
         f"{option_shape}"
         f"{place_rule}"
+        f"{relevance_rule}"
         f"{_DIRECTION_FIELD_SPREAD.get(field, '')}"
         "Suit them to this app's category, usage moments and outcomes — a meditation app earns quiet outdoor places, not gym floors. "
         "Never describe the presenter's face, body, age, skin, hair or build. "
@@ -2757,6 +2916,33 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
         if len(cleaned) != 4:
             raise RuntimeError("Direction refresh response contained no usable options.")
         convicted = _convicted_options(cleaned, avoid_list + convicted_so_far)
+        if not convicted and field in ("location", "wardrobe"):
+            # The relevance gate (Kasra's orders, Dec 5 2026): a
+            # duplicate-clean set is judged against the profile
+            # before it is served. A silent judge (None) leaves
+            # the set standing; a convicted option is banned and
+            # re-asked on this same loop, charged by name, so
+            # the set still lands at four — all relevant. A
+            # wholly convicted reply is a wholly unusable one.
+            irrelevant = await _judge_direction_relevance(profile, field, cleaned)
+            if irrelevant:
+                if len(irrelevant) == len(cleaned):
+                    raise RuntimeError("Direction refresh response contained no usable options.")
+                for option, _reason in irrelevant:
+                    if option not in convicted_so_far:
+                        convicted_so_far.append(option)
+                charge = (
+                    "\n\nOFF-PROFILE OPTIONS WERE RETURNED: "
+                    + "; ".join(
+                        f"\"{option}\" does not fit this app"
+                        + (f" ({reason})" if reason else "")
+                        for option, reason in irrelevant)
+                    + ". Write replacements that fit the app profile"
+                    + (" — places its audience actually uses the app in."
+                       if field == "location" else
+                       " — clothing matched to the app's potential users.")
+                )
+                continue
         if not convicted:
             return cleaned
         if len(convicted) == len(cleaned):

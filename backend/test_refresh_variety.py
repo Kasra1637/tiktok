@@ -218,7 +218,10 @@ class TestNearDuplicateGuard:
         assert out == [
             "Riverside steps", "Kitchen table", "Front porch", "Park path",
         ]
-        assert len(calls) == 2
+        # Two generation calls and the relevance gate's judge call
+        # (Dec 5 2026): the queue stub leaves the judge unanswered,
+        # so the clean set stands unjudged.
+        assert len(calls) == 3
         # The re-ask carries the offender in its avoid list.
         assert "Bench in the garden" in calls[1]["prompt"]
 
@@ -239,7 +242,8 @@ class TestNearDuplicateGuard:
         assert out == [
             "Navy zip hoodie", "Linen shirt", "Denim jacket", "Wool coat",
         ]
-        assert len(calls) == 2
+        # Two generation calls plus the relevance judge's call.
+        assert len(calls) == 3
 
     def test_a_moment_rewording_its_own_set_is_reasked(self, monkeypatch):
         import ai_service
@@ -296,7 +300,7 @@ class TestNearDuplicateGuard:
         """The guard convicts rewordings, not neighbours: 'Quiet
         library corner' shares words with the shown 'Quiet bedroom
         corner with a cushion on the floor' and is a different
-        place — it stands, in one call."""
+        place — it stands, in one generation call."""
         import ai_service
         calls = _stub_chat(monkeypatch, [{"options": [
             "Rooftop garden at blue hour",
@@ -308,7 +312,10 @@ class TestNearDuplicateGuard:
             PROFILE, "location",
             ["Quiet bedroom corner with a cushion on the floor"]))
         assert len(out) == 4
-        assert len(calls) == 1
+        # One generation call; the relevance judge's call rides
+        # after it (Dec 5 2026) and its unanswered stub leaves the
+        # set standing.
+        assert len(calls) == 2
 
 
 # -------------------------------------------------------- the spread

@@ -2292,7 +2292,14 @@ class TestDirectionRefreshBudget:
         )
 
     def test_direction_refresh_requests_the_new_budget_and_timeout(self, monkeypatch):
-        """One clean reply: the payload carries the new budget, the client 90s."""
+        """One clean reply: the payload carries the new budget, the client 90s.
+
+        The relevance gate's judge call rides after the generation
+        (Dec 5 2026): the recorder repeats its last reply, which
+        carries no verdicts, so the judge stands down and the set
+        is served — two payloads, the judge at its own budget and
+        60s client, and no re-ask.
+        """
         import ai_service
         rec = _Recorder([_completion(json.dumps({"options": self.OPTIONS}))])
         rec.timeouts = []
@@ -2301,9 +2308,10 @@ class TestDirectionRefreshBudget:
             ai_service.refresh_direction_options(self.PROFILE, "location")
         )
         assert result == self.OPTIONS
-        assert len(rec.payloads) == 1, "a good reply must not cost a retry"
+        assert len(rec.payloads) == 2, "one generation call and the relevance judge's call, no re-ask"
         assert rec.payloads[0]["max_tokens"] == ai_service.DIRECTION_REFRESH_MAX_TOKENS
-        assert rec.timeouts == [90]
+        assert rec.payloads[1]["max_tokens"] == ai_service.DIRECTION_RELEVANCE_MAX_TOKENS
+        assert rec.timeouts == [90, 60]
 
     def test_direction_refresh_asks_for_short_complete_labels(self, monkeypatch):
         """ADR 0337: fresh options are born inside the button's 25
@@ -2437,11 +2445,15 @@ class TestDirectionRefreshBudget:
             ai_service.refresh_direction_options(self.PROFILE, "wardrobe")
         )
         assert result == self.OPTIONS
+        # The relevance judge's call rides last (Dec 5 2026) at its
+        # own budget; the gate serves it the options reply, which
+        # carries no verdicts, so the judge stands down.
         assert [p["max_tokens"] for p in gate.payloads] == [
             ai_service.DIRECTION_REFRESH_MAX_TOKENS,
             ai_service.DIRECTION_REFRESH_MAX_TOKENS * 2,
+            ai_service.DIRECTION_RELEVANCE_MAX_TOKENS,
         ]
-        assert gate.timeouts == [90, 90]
+        assert gate.timeouts == [90, 90, 60]
 
 
 def _worst_verdict_bundle(i):
