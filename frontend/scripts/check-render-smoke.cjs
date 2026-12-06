@@ -5147,6 +5147,126 @@ async function main() {
     }
   });
 
+  await check("while a video is being made, no Generate button stands — one status line with the elapsed time stands in its place", async (ctx) => {
+    // Kasra's approved change (Dec 5 2026): during a flight the page
+    // used to stack THREE "Generating video" presentations — the
+    // panel button, the bar, and the progress block's stage line —
+    // while its badge and footer said other things. Now the panel
+    // has ONE state: the button is gone entirely, and one status
+    // line with the elapsed time stands in its seat, nothing to press.
+    const GenerationPanel = load("components/GenerationPanel.jsx").default;
+    const generating = { ...SEGMENT, id: "gen-one-state", status: "generating", playback_url: null, r2_url: null, video_url: null };
+    await withApi({
+      getGenerations: async () => ({ generations: [generating] }),
+      pollGeneration: async () => generating,
+    }, () => mount(GenerationPanel, { project: PROJECT_WITH_STRATEGY })(ctx));
+    if (ctx.container.querySelector('[data-testid="render-generate-button"]')) {
+      throw new Error("the Generate button still stands while a video is being made");
+    }
+    const line = ctx.container.querySelector('[data-testid="render-flight-status"]');
+    if (!line) throw new Error("no flight status line stands in the button's place");
+    if (!/Generating your video — \d+:\d{2} elapsed/.test(line.textContent || "")) {
+      throw new Error(`the flight status line does not name the making state with its elapsed time: ${line.textContent}`);
+    }
+    if (line.querySelector("button")) {
+      throw new Error("the flight status line carries something to press");
+    }
+  });
+
+  await check("while the finished video saves, the badge and the status line say Saving — never Generating", async (ctx) => {
+    // The live contradiction (Dec 5 2026): the panel said "Your
+    // render is finished. The save is just slow, not stuck." under a
+    // badge that still read "Generating" and a button that still
+    // read "Generating video". One state: while the persist runs,
+    // every seat says Saving.
+    const GenerationPanel = load("components/GenerationPanel.jsx").default;
+    const saving = { ...SEGMENT, id: "gen-one-state-save", status: "generating", persist_in_flight: true, playback_url: null, r2_url: null, video_url: null, updated_at: new Date().toISOString() };
+    await withApi({
+      getGenerations: async () => ({ generations: [saving] }),
+      pollGeneration: async () => saving,
+    }, () => mount(GenerationPanel, { project: PROJECT_WITH_STRATEGY })(ctx));
+    const line = ctx.container.querySelector('[data-testid="render-flight-status"]');
+    if (!line || !/Saving your finished video — \d+:\d{2} elapsed/.test(line.textContent || "")) {
+      throw new Error(`the saving status line does not name the saving state: ${line?.textContent}`);
+    }
+    const badge = [...ctx.container.querySelectorAll("span, div")]
+      .find((el) => (el.textContent || "").trim() === "Saving");
+    if (!badge) throw new Error("the header badge does not say Saving while the save runs");
+    const stale = [...ctx.container.querySelectorAll("span, div")]
+      .find((el) => (el.textContent || "").trim() === "Generating");
+    if (stale) throw new Error("a badge still says Generating while the save runs");
+    if (ctx.container.querySelector('[data-testid="render-generate-button"]')) {
+      throw new Error("the Generate button still stands while the video saves");
+    }
+  });
+
+  await check("a save past the code's own retry budget reads as stuck — timer stopped, a way to check again", async (ctx) => {
+    // The backend budgets 600s for this same save when the founder
+    // retries it (the storage-retry request), and one persist
+    // execution is hard-bounded at 1800s; a save the panel has
+    // watched for longer than the retry budget is not presented as
+    // a normal wait any more (Kasra's 17-minute save, Dec 5 2026):
+    // the ticking line stops, the "not stuck" note stands down, the
+    // progress block stands down, and one clear stuck line with a
+    // check-again button is what the panel says.
+    const GenerationPanel = load("components/GenerationPanel.jsx").default;
+    const stuckAgo = new Date(Date.now() - 11 * 60 * 1000).toISOString();
+    const stuck = {
+      ...SEGMENT, id: "gen-save-stuck", status: "generating", persist_in_flight: true,
+      playback_url: null, r2_url: null, video_url: null, updated_at: stuckAgo,
+    };
+    await withApi({
+      getGenerations: async () => ({ generations: [stuck] }),
+      pollGeneration: async () => stuck,
+    }, () => mount(GenerationPanel, { project: PROJECT_WITH_STRATEGY })(ctx));
+    const line = ctx.container.querySelector('[data-testid="render-flight-status"]');
+    if (!line || !/far longer than it should/.test(line.textContent || "")) {
+      throw new Error(`a save past the budget does not read as stuck: ${line?.textContent}`);
+    }
+    if (/elapsed/.test(line.textContent || "")) {
+      throw new Error("the stuck line still runs an elapsed timer");
+    }
+    const again = [...ctx.container.querySelectorAll("button")]
+      .find((b) => (b.textContent || "").includes("Check again now"));
+    if (!again) throw new Error("the stuck state offers no way to check again");
+    if (ctx.container.querySelector('[data-testid="render-save-long"]')) {
+      throw new Error("the 'not stuck' note still stands over a stuck save");
+    }
+    if (ctx.container.querySelector('[data-testid="paid-render-progress"]')) {
+      throw new Error("the progress block still narrates a normal save over a stuck one");
+    }
+    if (ctx.container.querySelector('[data-testid="render-generate-button"]')) {
+      throw new Error("the Generate button stands over a stuck save");
+    }
+  });
+
+  await check("a provider URL on a still-generating row does not flip the progress block to done", async (ctx) => {
+    // The progress block used to call itself done the moment ANY
+    // URL stood on the row — a provider playback URL lands while
+    // the status is still 'generating', so the block claimed the
+    // finish (full bar, stages checked) while the panel still
+    // waited on the save. Done is the row's completed status only.
+    const GenerationPanel = load("components/GenerationPanel.jsx").default;
+    const early = {
+      ...SEGMENT, id: "gen-early-url", status: "generating", persist_in_flight: true,
+      playback_url: "https://provider.example/clip.mp4", r2_url: null,
+      video_url: "https://provider.example/clip.mp4", updated_at: new Date().toISOString(),
+    };
+    await withApi({
+      getGenerations: async () => ({ generations: [early] }),
+      pollGeneration: async () => early,
+    }, () => mount(GenerationPanel, { project: PROJECT_WITH_STRATEGY })(ctx));
+    const block = ctx.container.querySelector('[data-testid="paid-render-progress"]');
+    if (!block) throw new Error("the in-flight progress block did not render");
+    if (!/\d+:\d{2} elapsed/.test(block.textContent || "")) {
+      throw new Error("the progress block stopped its clock on a provider URL alone");
+    }
+    const fill = block.querySelector('[role="progressbar"] > div');
+    if (fill && fill.className.includes("w-full")) {
+      throw new Error("the progress bar reads full on a provider URL alone");
+    }
+  });
+
   await check("the finished video's arrival is celebrated once, on the live transition alone", async (ctx) => {
     // ADR 0180: when the panel itself watches its render finish — a
     // generating row whose poll comes back completed — the video's
@@ -6556,6 +6676,85 @@ async function main() {
         // Per-dimension advice no longer stacks inside the tiles: a step
         // that is not the top fix stays off the card entirely.
         expectAbsent(ctx, "Cut the second thought from the hook.", "a dimension's advice still stacks on the card");
+      });
+    } finally {
+      delete global.__SMOKE_PARAMS;
+    }
+  });
+
+  await check("the craft score is the average of its parts and the one craft note stands on the card", async (ctx) => {
+    // Kasra's live catch (Dec 5 2026): the card's main score read
+    // 8.5 while its parts averaged about 8.1, with no reason given,
+    // and a letter grade sat in the ring unexplained; the band note
+    // promised "One craft note would sharpen it." and no note stood
+    // anywhere. Now the headline IS the parts' average and says so,
+    // the ring carries the number instead of the grade, and the
+    // promised note stands on the card: the weakest part named,
+    // with its own one fix.
+    global.__SMOKE_PARAMS = "?project=p1&step=review";
+    const dimension = (key, label, score, max, next_step) => ({
+      key, label, weight: max, score, max, evidence: [], next_step,
+    });
+    const report = {
+      version: 1,
+      advisory: true,
+      total: 79,
+      max: 100,
+      grade: "B",
+      band: "strong",
+      dimensions: {
+        hook_stopping_power: dimension("hook_stopping_power", "Hook stopping power", 16, 20, "Open on the problem, not the diary."),
+        audience_truth: dimension("audience_truth", "Audience truth / customer voice", 12, 15, "Say it the way the viewer would."),
+        clarity: dimension("clarity", "Clarity / one thought", 8, 10, "Cut the second thought from the hook."),
+        concreteness: dimension("concreteness", "Concreteness", 7, 10, "Name one place and one time."),
+        story_arc: dimension("story_arc", "Story arc / payoff", 11, 15, "Answer the hook in the first clause."),
+        spoken_naturalness: dimension("spoken_naturalness", "Spoken naturalness", 9, 10, "Read it aloud and fix the written phrase."),
+        demo_handoff: dimension("demo_handoff", "Demo handoff", 6, 10, "End on the question the demo answers."),
+        trust_compliance: dimension("trust_compliance", "Trust & compliance", 10, 10, "Keep it a customer story, not an ad."),
+      },
+      next_steps: ["Answer the hook in the first clause."],
+    };
+    const project = { ...PROJECT_WITH_STRATEGY, quality_report: report };
+    try {
+      await withApi({ getStudioProject: async () => project }, async () => {
+        await mount(CreateVideo)(ctx);
+        const card = ctx.container.querySelector('[data-testid="quality-report"]');
+        if (!card) throw new Error("the craft card is missing");
+        // The parts on the honest scale: 9.4, 9.2, 8, 7, 7.3, 9, 6, 10
+        // — their average is 8.2, and that is the headline now, not
+        // the server's weighted 79/95 (8.3) the parts cannot explain.
+        expectText(ctx, "8.2/10", "the headline is not the average of the parts");
+        expectText(ctx, "The average of the parts below.", "the headline does not say how it is reached");
+        // The ring carries the number; the unexplained grade is gone.
+        const ring = card.querySelector('[role="img"]');
+        if (!ring) throw new Error("the score ring is missing");
+        if (!/Craft score 8\.2 of 10/.test(ring.getAttribute("aria-label") || "")) {
+          throw new Error(`the ring's label does not carry the averaged score: ${ring.getAttribute("aria-label")}`);
+        }
+        if (/grade/i.test(ring.getAttribute("aria-label") || "")) {
+          throw new Error("the ring still explains itself with a grade");
+        }
+        const ringFace = ring.querySelector("span");
+        if (!ringFace || (ringFace.textContent || "").trim() !== "8.2") {
+          throw new Error(`the ring's face is not the score number: ${ringFace?.textContent}`);
+        }
+        // The band note's promise is kept by a standing note: the
+        // weakest part (Demo handoff, 6/10) named with its own fix.
+        expectText(ctx, "One craft note would sharpen it.", "the band note lost its promise line");
+        const note = card.querySelector('[data-testid="quality-craft-note"]');
+        if (!note) throw new Error("no craft note stands on the card");
+        if (!(note.textContent || "").includes("Demo handoff")) {
+          throw new Error(`the craft note does not name the weakest part: ${note.textContent}`);
+        }
+        if (!(note.textContent || "").includes("6/10")) {
+          throw new Error(`the craft note does not carry the weakest part's score: ${note.textContent}`);
+        }
+        if (!(note.textContent || "").includes("End on the question the demo answers.")) {
+          throw new Error(`the craft note does not carry the weakest part's own fix: ${note.textContent}`);
+        }
+        if (card.querySelector('[data-testid="quality-top-fix"]')) {
+          throw new Error("the removed top-fix callout is back under a new name");
+        }
       });
     } finally {
       delete global.__SMOKE_PARAMS;
@@ -8882,6 +9081,104 @@ async function main() {
           }
           if (progress.classList.contains("generate-invite") || (progress.innerHTML || "").includes("lucide-play")) {
             throw new Error("the bar's flight presentation wears Generate's invitation");
+          }
+        }
+      );
+    } finally {
+      global.__SMOKE_PARAMS = "";
+      apiCalls.length = 0;
+    }
+  });
+
+  await check("the bar and the footer follow the one flight state — making, then saving", async (ctx) => {
+    // One state everywhere (Dec 5 2026): the bottom bar used to say
+    // "Ready — review the render below." while the render was still
+    // being made and no video stood on the page. While a flight
+    // stands, the bar carries the panel's own state words and the
+    // footer hint follows the same state; "Ready" returns only
+    // when no flight stands.
+    global.__SMOKE_PARAMS = "?project=p1";
+    try {
+      const making = { ...SEGMENT, id: "gen-bar-making", status: "generating", playback_url: null, r2_url: null, video_url: null };
+      await withApi(
+        {
+          getGenerations: async () => ({ generations: [making] }),
+          pollGeneration: async () => making,
+        },
+        async () => {
+          await mount(CreateVideo, {})(ctx);
+          await openStep(ctx, "Review & submit");
+          await act(async () => {});
+          await act(async () => {});
+          const progress = ctx.container.querySelector('[data-testid="wizard-render-progress"]');
+          if (!progress) throw new Error("the bar carries no flight state while the video is being made");
+          if ((progress.textContent || "").trim() !== "Generating video") {
+            throw new Error(`the bar's making words are not the panel's: ${progress.textContent}`);
+          }
+          const hint = (ctx.container.querySelector('[data-testid="wizard-footer-hint"]')?.textContent || "").trim();
+          if (!/Rendering your video/.test(hint)) {
+            throw new Error(`the footer does not follow the making state: ${JSON.stringify(hint)}`);
+          }
+          if (/Ready — review the render below/.test(hint)) {
+            throw new Error("the footer claims Ready while no video stands to review");
+          }
+        }
+      );
+      const saving = { ...SEGMENT, id: "gen-bar-saving", status: "generating", persist_in_flight: true, playback_url: null, r2_url: null, video_url: null, updated_at: new Date().toISOString() };
+      await withApi(
+        {
+          getGenerations: async () => ({ generations: [saving] }),
+          pollGeneration: async () => saving,
+        },
+        async () => {
+          await mount(CreateVideo, {})(ctx);
+          await openStep(ctx, "Review & submit");
+          await act(async () => {});
+          await act(async () => {});
+          const progress = ctx.container.querySelector('[data-testid="wizard-render-progress"]');
+          if (!progress) throw new Error("the bar carries no flight state while the video saves");
+          if ((progress.textContent || "").trim() !== "Saving your video") {
+            throw new Error(`the bar still says Generating while the finished video saves: ${progress.textContent}`);
+          }
+          const hint = (ctx.container.querySelector('[data-testid="wizard-footer-hint"]')?.textContent || "").trim();
+          if (!/render is finished — saving it now/.test(hint)) {
+            throw new Error(`the footer does not follow the saving state: ${JSON.stringify(hint)}`);
+          }
+        }
+      );
+    } finally {
+      global.__SMOKE_PARAMS = "";
+      apiCalls.length = 0;
+    }
+  });
+
+  await check("the bar offers a pressable check-again when the save is stuck", async (ctx) => {
+    // Past the save budget the bar's flight face stops being a
+    // disabled spinner: it offers the same check-again the panel
+    // offers, so the stuck state has a way forward from either seat.
+    global.__SMOKE_PARAMS = "?project=p1";
+    try {
+      const stuckAgo = new Date(Date.now() - 11 * 60 * 1000).toISOString();
+      const stuck = { ...SEGMENT, id: "gen-bar-stuck", status: "generating", persist_in_flight: true, playback_url: null, r2_url: null, video_url: null, updated_at: stuckAgo };
+      await withApi(
+        {
+          getGenerations: async () => ({ generations: [stuck] }),
+          pollGeneration: async () => stuck,
+        },
+        async () => {
+          await mount(CreateVideo, {})(ctx);
+          await openStep(ctx, "Review & submit");
+          await act(async () => {});
+          await act(async () => {});
+          const action = ctx.container.querySelector('[data-testid="wizard-render-progress"]');
+          if (!action) throw new Error("the bar carries no action for a stuck save");
+          if (action.disabled) throw new Error("the bar's stuck-save action is disabled — no way forward");
+          if (!/Check the save again/.test(action.textContent || "")) {
+            throw new Error(`the bar's stuck-save action does not name the check: ${action.textContent}`);
+          }
+          const hint = (ctx.container.querySelector('[data-testid="wizard-footer-hint"]')?.textContent || "").trim();
+          if (!/save looks stuck/.test(hint)) {
+            throw new Error(`the footer does not follow the stuck state: ${JSON.stringify(hint)}`);
           }
         }
       );

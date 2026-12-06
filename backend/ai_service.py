@@ -9672,7 +9672,7 @@ async def generate_creative_plan(
         f'  "hook_line": "one complete spoken opening sentence about this viewer problem, in the form the HOOK FORM rule picks for this angle and problem (question only when the problem is a silent self-question, otherwise a statement, confession, or blunt observation — never a fixed default), at most {hook_budget} characters, in the speaker\'s own first-person voice — \'I\' is the voice of the hook, not a ration. It lands in the first second: open with what she is trying to do — the goal for this video as a plain first-person trying-line, never naming or announcing the place (the viewer can already see it) — and name ONE specific, recognizable feeling from this video\'s own story (physical where possible), with one lived detail, spoken to one person in plain spoken words (never like an ad), opening the question the script answers right away — short enough to say in one breath, and never reusing fixed wording (every hook unique to its video)",\n'
         '  "cover_text": "the cover text for this clip, written to the COVER TEXT rules above: 3 to 5 words, first person, the ache up front in plain words, one felt detail, never the place, the resolution withheld — a second angle on the hook\'s moment, never a copy of hook_line",\n'
         '  "script": "MIDDLE ONLY (the story after the hook): two beats max — one concrete action, then one lingering thought — written for the arc problem, then insight, then the shift in feeling — the shift standing in its own sentence, second from last, and the last sentence carrying only the open wonder; cut filler items from lists. Spoken live straight to camera in first person, plain natural spoken words a real person would say out loud: no narration about the speaker or the scene, no stage directions, no quoting own words back as a past event, no quotation marks anywhere. Answer the hook\'s question in the first clause, with the hook\'s own object — its effort, image or feeling — and let no new body signal open the script: a sensation the hook never named enters only after that answer, if at all. Echo the hook\'s single key image or feeling word once, as the payoff — never restate the hook\'s sentence or idea. Include one concrete lived detail and end on the strongest specific line (never a vague \'a word\' or \'that vague sense\')",\n'
-        f'  "beat_timeline": [{{"start": 0, "end": {hook_seconds}, "label": "hook", "text": "what happens and what is said — the movement first: a rapid movement already underway in the first frame, its snap complete inside the first half second, that physically performs the story\'s central action at its sharpest instant, through the channel this story calls for, never a resting pose or a slow settle"}}, {{"start": {hook_seconds}, "end": {duration_seconds}, "label": "middle", "text": "what happens and what is said — ending on a sharp closing beat with the opening\'s energy, the story\'s action left visibly unfinished, never a soft fade or a passive smile hold"}}],\n'
+        f'  "beat_timeline": [{{"start": 0, "end": {hook_seconds}, "label": "hook", "text": "the visual action only — the movement first: a rapid movement already underway in the first frame, its snap complete inside the first half second, that physically performs the story\'s central action at its sharpest instant, through the channel this story calls for, never a resting pose or a slow settle. Never the words spoken or what they mean: the studio binds the spoken lines to the timeline itself"}}, {{"start": {hook_seconds}, "end": {duration_seconds}, "label": "middle", "text": "the visual action only — the story\'s action carried with the opening\'s energy, never a soft fade or a passive smile hold. Never the ending: the studio binds the spoken lines and the one ending to the timeline itself"}}],\n'
         '  "location": "the physical place and its visible surroundings ONLY - never lighting words and never a time of day; those are set separately",\n'
         '  "visual_direction": "lighting, wardrobe and visual treatment across both sections, without repeating Location",\n'
         '  "demo_brief": "ONE sentence trading in PLAIN PERSONAL-CONTENT language, written in third person about the footage itself — the thing to record on the phone, not what you ask the founder to do. Name the specific angle-relevant state or action the phone should capture (phone already in use, specific screen or feature shown, the moment captured). This never reaches the generated video.",\n'
@@ -10197,6 +10197,15 @@ async def generate_creative_plan(
     for beat in result["beat_timeline"]:
         if isinstance(beat, dict) and isinstance(beat.get("text"), str):
             beat["text"] = character_policy.neutralize(beat["text"])
+    # The timeline describes this plan's own lines, never the model's
+    # paraphrase of them: bind each beat to the final hook line and
+    # script, with the one canonical ending on the middle (Dec 5 2026).
+    result["beat_timeline"] = _bind_plan_beats(
+        result["beat_timeline"],
+        result.get("hook_line"),
+        result.get("script"),
+        camera_setup,
+    )
     # The middle runs to the end of the piece: it is the last thing this
     # workflow generates, and the founder's demo starts after it.
     if result["beat_timeline"]:
@@ -11321,6 +11330,57 @@ def _list_of(source, name: str) -> list:
     if val:
         return [str(val)]
     return []
+
+
+# The one ending sentence a plan's middle beat carries, per camera
+# setup — the same ending the strategy copy states on the Review
+# page (HookContinuityPanel's section copy), so the Shot Timeline
+# and the strategy can never describe two different endings.
+_PLAN_MIDDLE_ENDING = (
+    "It ends on the payoff words — one short physical beat closes it."
+)
+_PLAN_MIDDLE_ENDING_FIXED = (
+    "It ends at the moment you'd reach for your phone — "
+    "your own demo takes over there."
+)
+
+
+def _bind_plan_beats(beats, hook_line, script, camera_setup):
+    """
+    Bind each beat's stored text to the plan's final lines.
+
+    A beat's text used to be the model's free description, and it
+    could describe a hook that was never written (Kasra's live
+    catch, Dec 5 2026: the timeline paraphrased a different hook and
+    ended the middle "mid-sentence … mouth still moving" while the
+    strategy copy states the payoff-words ending). The timeline's
+    job is to say what is said in each section, so the studio binds
+    it here, at the one seat where the final lines stand: the hook
+    beat carries the hook line word for word, the middle carries
+    the script word for word and ends with the one canonical ending
+    sentence for the camera setup. A beat whose line is empty keeps
+    the model's text — there is no line to bind it to.
+    """
+    lines = {"hook": (hook_line or "").strip(), "middle": (script or "").strip()}
+    bound = []
+    for beat in beats or []:
+        if not isinstance(beat, dict):
+            bound.append(beat)
+            continue
+        beat = dict(beat)
+        line = lines.get(beat.get("label") or "")
+        if line:
+            text = f'What is said: "{line}"'
+            if beat.get("label") == "middle":
+                ending = (
+                    _PLAN_MIDDLE_ENDING_FIXED
+                    if camera_setup == "fixed"
+                    else _PLAN_MIDDLE_ENDING
+                )
+                text = f"{text} {ending}"
+            beat["text"] = text
+        bound.append(beat)
+    return bound
 
 
 def _normalize_beats(beats, duration: int) -> list:

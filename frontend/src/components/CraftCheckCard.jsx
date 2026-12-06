@@ -106,9 +106,12 @@ const DIMENSION_EXPLANATIONS = {
  * Presentation only — the report's fields, scores and words are the
  * server's, unchanged. The layout is what changed, per the founder's ask:
  * the old card stacked every dimension's full advice under its score, so
- * the card read as a wall of copy. No advice text prints on the card at
- * all now: a top-fix callout under the header was removed on the
- * founder's word, so the card is the grade and the tiles, nothing more.
+ * the card read as a wall of copy. Per-dimension advice prints nowhere
+ * on the card: a top-fix callout under the header was removed on the
+ * founder's word. One standing note stands since Dec 5 2026 (the
+ * founder's order): the weakest part named with its own fix, keeping
+ * the band note's promise — it is not the removed callout, which led
+ * with the report's first next step rather than the weakest part's.
  *
  * The dimensions' maxima differ ON PURPOSE (the weights are the scoring:
  * hook stopping power is /20, audience truth /15, several are /10), so
@@ -165,12 +168,41 @@ const formatScore10 = (value) => {
 
 export function CraftCheckCard({ report }) {
   const dimensions = Object.values(report?.dimensions || {});
-  const total10 = craftReportScore10(report, dimensions);
+  // The headline is the parts' own average (Dec 5 2026, Kasra's
+  // order): the server's headline is a weighted sum over weighted
+  // maxima, so it read 8.5 over parts averaging about 8.1 with no
+  // visible reason, and its letter grade sat in the ring
+  // unexplained. When the parts stand on the card, the headline is
+  // their simple average and says so; a report with no parts keeps
+  // the server's own score, there is nothing to average.
+  const total10 = dimensions.length > 0
+    ? Math.round(
+        (dimensions.reduce((sum, dimension) => sum + craftDimensionScore10(dimension), 0)
+          / dimensions.length) * 10,
+      ) / 10
+    : craftReportScore10(report, dimensions);
   const fraction = Math.max(0, Math.min(1, total10 / 10));
   const ratioOf = (dimension) => craftDimensionScore10(dimension) / 10;
   const weakestRatio = dimensions.length > 0
     ? Math.min(...dimensions.map(ratioOf))
     : null;
+  // The one standing craft note: the weakest part, named with its
+  // score and its own next step (its first evidence line when it
+  // carries no step). It keeps the band note's promise — "One
+  // craft note would sharpen it." — on the card itself instead of
+  // only inside a hover tooltip. It is not the removed top-fix
+  // callout: that one led with the server's first next step for
+  // the whole report; this one names the weakest part and that
+  // part's own fix, and it changes no words.
+  const weakest = weakestRatio !== null
+    ? dimensions.find((dimension) => ratioOf(dimension) === weakestRatio)
+    : null;
+  const weakestFix = weakest
+    ? (weakest.next_step
+      || (Array.isArray(weakest.evidence)
+        ? weakest.evidence.find((line) => String(line || "").trim())
+        : undefined))
+    : undefined;
   const ringRadius = 26;
   const ringCircumference = 2 * Math.PI * ringRadius;
   return (
@@ -179,7 +211,7 @@ export function CraftCheckCard({ report }) {
         <div
           className="relative h-16 w-16 shrink-0"
           role="img"
-          aria-label={`Craft score ${formatScore10(total10)} of 10${report?.grade ? `, grade ${report.grade}` : ""}`}
+          aria-label={`Craft score ${formatScore10(total10)} of 10`}
         >
           <svg viewBox="0 0 64 64" className="h-16 w-16 -rotate-90" aria-hidden="true">
             <circle
@@ -205,7 +237,7 @@ export function CraftCheckCard({ report }) {
             />
           </svg>
           <span className="absolute inset-0 flex items-center justify-center font-display text-base font-semibold">
-            {report?.grade}
+            {formatScore10(total10)}
           </span>
         </div>
         <div className="min-w-0 space-y-1">
@@ -213,11 +245,22 @@ export function CraftCheckCard({ report }) {
           <p className="text-sm text-muted-foreground">
             {formatScore10(total10)}/10
           </p>
+          {dimensions.length > 0 && (
+            <p className="text-sm text-muted-foreground">
+              The average of the parts below.
+            </p>
+          )}
           <p className="text-sm text-muted-foreground">
             {qualityBandNote(report)}
           </p>
         </div>
       </div>
+      {weakest && weakestFix && (
+        <p className="text-sm text-muted-foreground" data-testid="quality-craft-note">
+          <span className="font-semibold text-foreground">{weakest.label}</span>
+          {` is the weakest part at ${formatScore10(craftDimensionScore10(weakest))}/10. ${weakestFix}`}
+        </p>
+      )}
       {dimensions.length > 0 && (
         <TooltipProvider delayDuration={200}>
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="quality-dimensions">

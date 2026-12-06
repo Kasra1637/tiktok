@@ -68,8 +68,12 @@ function formatElapsed(ms) {
 }
 
 function PaidRenderProgress({ status, modelName, videoUrl, startedAt, persistInFlight = false }) {
-  const hasUrl = Boolean(videoUrl);
-  const isDone = status === "completed" || hasUrl;
+  // Done is the row's completed status only (Dec 5 2026): a provider
+  // playback URL stands on the row while its status is still
+  // 'generating', and the block used to flip itself done on that URL
+  // alone — full bar, stages checked — while the panel still waited
+  // on the save. The URL is the player's business, not the state's.
+  const isDone = status === "completed";
   const stageIndex = isDone ? 3 : stageIndexFor(status, persistInFlight);
   // The wait's anchor: the row's own creation time when the server sent
   // one, else the moment this panel first showed the render. A poll
@@ -136,6 +140,76 @@ function PaidRenderProgress({ status, modelName, videoUrl, startedAt, persistInF
         ))}
       </ul>
     </div>
+  );
+}
+
+/**
+ * The save budget the page holds a saving render to (Dec 5 2026):
+ * the backend's own storage-retry request budgets 600s for this
+ * same save, so a save the panel has watched longer than that is
+ * not presented as a normal wait any more — the state reads stuck
+ * (see the panel's renderState), the clock stops, and the panel
+ * offers a check-again instead of "not stuck". The save itself is
+ * bounded harder on the server (one persist execution is cut at
+ * 1800s and lands as a named error), and the poll keeps
+ * reconciling, so a save that lands late still flips the page to
+ * finished on its own.
+ */
+const SAVE_STUCK_MS = 600_000;
+
+/**
+ * The one flight line (Dec 5 2026, Kasra's order): while a video
+ * is being made or saved, the Generate button is not rendered at
+ * all — this line stands in its seat, the state in words plus the
+ * elapsed time, nothing to press. The clock anchors where the
+ * phase began: the row's creation for the making, the row's
+ * updated_at for the save (the anchor the long-save note uses).
+ * In the stuck state the clock stops and the line names the state
+ * plainly, with the panel's check-again beside it.
+ */
+function RenderFlightStatus({ state, startedAt, saveStartedAt, onCheckAgain }) {
+  const anchorRef = useRef({ state: null, ms: 0 });
+  if (anchorRef.current.state !== state) {
+    const parsed = Date.parse(
+      (state === "saving" || state === "stuck" ? saveStartedAt : startedAt) || ""
+    );
+    anchorRef.current = {
+      state,
+      ms: Number.isFinite(parsed) ? parsed : Date.now(),
+    };
+  }
+  const [now, setNow] = useState(() => Date.now());
+  const ticking = state === "making" || state === "saving";
+  useEffect(() => {
+    if (!ticking) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [ticking]);
+  if (state === "stuck") {
+    return (
+      <div
+        role="status"
+        data-testid="render-flight-status"
+        className="flex flex-wrap items-center gap-2 text-base text-muted-foreground"
+      >
+        <p>The save has run far longer than it should — it may be stuck.</p>
+        <Button variant="secondary" size="sm" onClick={onCheckAgain}>
+          Check again now
+        </Button>
+      </div>
+    );
+  }
+  if (!ticking) return null;
+  return (
+    <p
+      role="status"
+      data-testid="render-flight-status"
+      className="text-base text-muted-foreground"
+    >
+      {state === "saving" ? "Saving your finished video" : "Generating your video"}
+      {" — "}
+      {formatElapsed(now - anchorRef.current.ms)} elapsed
+    </p>
   );
 }
 
@@ -836,6 +910,28 @@ const handleGenerate = async () => {
     Boolean(generation?.persist_in_flight) &&
     Number.isFinite(saveAnchorMs) &&
     Date.now() - saveAnchorMs > 120_000;
+  // One true state for the video (Dec 5 2026, Kasra's order): every
+  // seat on the page — the header badge, the button seat, the
+  // progress block, the sticky bar, the footer hint — reads this
+  // one derivation, so the page can never say finished and
+  // generating at once. A generating row with a persist in flight
+  // is "saving", and past the save budget (SAVE_STUCK_MS) it reads
+  // "stuck": the poll keeps reconciling and a late save still
+  // flips the page to finished, but the page stops presenting the
+  // wait as a normal one.
+  const renderState = !generation && !busy
+    ? null
+    : generation?.status === "failed"
+      ? "failed"
+      : generation?.status === "completed"
+        ? "finished"
+        : busy || inFlight
+          ? generation?.persist_in_flight
+            ? Number.isFinite(saveAnchorMs) && Date.now() - saveAnchorMs > SAVE_STUCK_MS
+              ? "stuck"
+              : "saving"
+            : "making"
+          : null;
   // The playable URL follows the same rule History uses (durableMediaUrl):
   // the signed playback route first, then the durable copy. Never the
   // provider's temporary link in video_url — the browser cannot fetch it
@@ -906,7 +1002,7 @@ const handleGenerate = async () => {
   const renderBarSig = generateReady
     ? `ready|${generateLabel}`
     : renderInFlight
-      ? `flight|${generation?.id || "starting"}`
+      ? `flight|${generation?.id || "starting"}|${renderState || ""}`
       : "not-ready";
   useEffect(() => {
     if (!onRenderActionChange) return;
@@ -919,12 +1015,26 @@ const handleGenerate = async () => {
         testId: "wizard-generate-video",
         onClick: stableGenerateClick,
       });
+    } else if (renderInFlight && renderState === "stuck") {
+      // A stuck save's bar face is the way forward, not a spinner:
+      // the same check-again the panel offers, pressable.
+      onRenderActionChange({
+        label: "Check the save again",
+        flight: true,
+        renderState,
+        testId: "wizard-render-progress",
+        onClick: () => {
+          const current = generationRef.current;
+          if (current) pollOnce(current.id);
+        },
+      });
     } else if (renderInFlight) {
       onRenderActionChange({
-        label: "Generating video",
+        label: renderState === "saving" ? "Saving your video" : "Generating video",
         busy: true,
         disabled: true,
         flight: true,
+        renderState,
         testId: "wizard-render-progress",
       });
     } else {
@@ -969,7 +1079,17 @@ const handleGenerate = async () => {
       >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <GroupLabel icon={Clapperboard}>Generate your video</GroupLabel>
-        {generation && <StatusBadge status={generation.status} />}
+        {generation && (
+          <StatusBadge
+            status={
+              renderState === "saving"
+                ? "saving"
+                : renderState === "stuck"
+                  ? "stuck"
+                  : generation.status
+            }
+          />
+        )}
       </div>
 
       {error && (
@@ -1070,23 +1190,39 @@ const handleGenerate = async () => {
           not rendered at all: a greyed "Generate the video" beside the
           one bright control that unblocks the render reads as two
           competing actions. The control returns the moment nothing is
-          owed. A render already in flight keeps its progress button:
-          hiding that would strand the wait, and the remedies already
-          stand down while one runs. */}
-      {((!rebuildRequired && !strategyMissing && !planSaveRequired) || busy || inFlight) && (
-        <Button
-          variant="accent"
-          onClick={handleGenerate}
-          className={generateReady ? "generate-invite" : undefined}
-          disabled={
-            busy || inFlight || !models || hasUnsavedEdits || (!ready && !readyOnGenerate) || blocked || tooLong || !projectId || !strategyReady || noPhoto || noAngle
-          }
-          busy={busy || inFlight}
-          data-testid="render-generate-button"
-        >
-          <Play className="h-4 w-4" />
-          {inFlight || busy ? "Generating video" : generateLabel}
-        </Button>
+          owed. While a render is in flight the control is not rendered
+          either (Kasra's approved change, Dec 5 2026): the flight line
+          stands in its seat, so the wait is narrated once, in one
+          place, with nothing to press. A failed render that the
+          provider marks retryable stands the control down too — the
+          failed block's "Render it again" is the one try-again. */}
+      {busy || inFlight ? (
+        <RenderFlightStatus
+          state={renderState}
+          startedAt={generation?.created_at}
+          saveStartedAt={generation?.updated_at}
+          onCheckAgain={() => {
+            const current = generationRef.current;
+            if (current) pollOnce(current.id);
+          }}
+        />
+      ) : (
+        !rebuildRequired && !strategyMissing && !planSaveRequired &&
+        !(generation?.status === "failed" && generation?.retryable) && (
+          <Button
+            variant="accent"
+            onClick={handleGenerate}
+            className={generateReady ? "generate-invite" : undefined}
+            disabled={
+              busy || inFlight || !models || hasUnsavedEdits || (!ready && !readyOnGenerate) || blocked || tooLong || !projectId || !strategyReady || noPhoto || noAngle
+            }
+            busy={busy || inFlight}
+            data-testid="render-generate-button"
+          >
+            <Play className="h-4 w-4" />
+            {generateLabel}
+          </Button>
+        )
       )}
 
       {remedies.length > 0 && !(busy || inFlight) && (
@@ -1160,11 +1296,11 @@ const handleGenerate = async () => {
       {/* Paid render progress is the stage checklist with an indeterminate
           bar — the button's looping sweep alone cannot carry a minutes-long
           paid wait with a stage state, so this stays as the result/queue
-          narrator and is not a helper line under an idle CTA. It flips to a
-          checkmark the second the row has a playable URL, so a completed
-          render can never leave the panel narrating a wait History already
-          finished. */}
-      {pollStalled && inFlight && (
+          narrator and is not a helper line under an idle CTA. It reads
+          done on the row's completed status alone, never on a URL the
+          row happens to carry, and it stands down whole in the stuck
+          state, where the flight line above carries the one state. */}
+      {pollStalled && inFlight && renderState !== "stuck" && (
         <div
           role="status"
           data-testid="render-poll-stalled"
@@ -1188,7 +1324,7 @@ const handleGenerate = async () => {
         </div>
       )}
 
-      {saveLong && !pollStalled && (
+      {saveLong && !pollStalled && renderState === "saving" && (
         <div
           role="status"
           data-testid="render-save-long"
@@ -1201,7 +1337,7 @@ const handleGenerate = async () => {
         </div>
       )}
 
-      {(busy || inFlight || (generation && (generation.playback_url || generation.r2_url || generation.video_url))) && (
+      {renderState !== "stuck" && (busy || inFlight || (generation && (generation.playback_url || generation.r2_url || generation.video_url))) && (
         <PaidRenderProgress
           status={generation?.status || "submitted"}
           modelName={capability?.name || selectedModel || ""}

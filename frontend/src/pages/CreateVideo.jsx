@@ -1912,6 +1912,15 @@ export default function CreateVideo() {
     footerHint = finishedGeneration
       ? null
       : "Render the piece first \u2014 the finished clip opens here.";
+  } else if (STEPS[step].key === "review" && renderBarAction?.flight) {
+    // One state everywhere (Dec 5 2026): while a render is in
+    // flight the hint follows the panel's registered state \u2014 the
+    // bar never says "Ready" while no video stands to review.
+    footerHint = renderBarAction.renderState === "saving"
+      ? "Your render is finished \u2014 saving it now."
+      : renderBarAction.renderState === "stuck"
+        ? "The save looks stuck \u2014 check again from the render panel."
+        : "Rendering your video \u2014 it will appear here when it lands.";
   } else if (planEmpty) {
     // The empty plan's own line (ADR 0290): not "generate a plan" —
     // one exists; it holds no words, and regenerating is the click.

@@ -2125,3 +2125,29 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   the button names the un-readied
   state instead of telling the founder
   to save a saved plan.
+- Review page: one true video state, an honest
+  Craft score, a bound timeline (Dec 5 2026,
+  Kasra's live-read fixes): the render panel
+  derives one state — making, saving, finished,
+  failed, and stuck past the save budget (the
+  600s the storage-retry request allows this
+  same save) — and the badge, the button seat,
+  the progress block, the sticky bar and the
+  footer hint all read it. In flight the
+  Generate button is not rendered; one status
+  line with the elapsed time stands in its
+  seat, and a stuck save stops its clock and
+  offers a check-again from both seats. The
+  progress block reads done on the completed
+  status alone, never on a URL the row carries.
+  The Craft headline is the simple average of
+  its parts and says so; the ring carries the
+  number, not the grade; and one craft note
+  stands on the card naming the weakest part
+  with its own fix. Plan beats are bound at
+  generation to the plan's final lines — what
+  is said is the hook line / the script word
+  for word, and the middle ends with the one
+  canonical ending for its camera setup — so
+  the Shot Timeline can never describe a hook
+  that was not written.
