@@ -255,6 +255,17 @@ export function GenerationPanel({ project, onGenerationChange, onProjectChange, 
     project?.backdrop_mode === "demo" &&
     !String(project?.backdrop_demo_asset_id || "").trim();
   const blocked = overflowBlocked || backdropDemoMissing;
+  // The length this project will render at, and whether the selected model
+  // can do it in one pass. Shown before the click because the endpoint
+  // refuses anything longer with a 400: the founder should read that here
+  // rather than spend a click to meet a raw error body. It is a
+  // prediction, not the guarantee — the endpoint still decides. Computed
+  // here, beside the other gates, because the readiness state below
+  // answers to it too.
+  const capability = models?.models?.find((m) => m.key === selectedModel);
+  const pieceSeconds = readPieceSeconds(project, null);
+  const ceiling = singlePassCeiling(capability);
+  const tooLong = exceedsSinglePass(pieceSeconds, capability);
   // A render follows the strategy, so one must exist and must match the plan it
   // was built from. Both checks are the same ones the server makes, so the
   // button is disabled for the real reason instead of letting the founder click
@@ -305,15 +316,34 @@ export function GenerationPanel({ project, onGenerationChange, onProjectChange, 
     (a) => String(a?.kind || "").trim().toLowerCase() === "character_reference"
   );
 
+  // A saved plan that stands un-readied (Kasra's stuck render, Dec 5
+  // 2026): the backend withdraws the approval on ANY content save, and
+  // several saves land outside the wizard's own save handler — the hook
+  // swap, the clearer-hook rewrite — which is the one handler that
+  // re-marks, so a project can sit at draft with its plan saved, every
+  // other render condition green, and no control anywhere that
+  // re-readies it: the save remedy below only scrolls, and regenerating
+  // the plan would throw the edit away. This state is the way back —
+  // Generate stands enabled, and its click re-marks first (see
+  // handleGenerate). It is deliberately narrower than "not ready":
+  // unsaved edits still owe their save, and every other gate keeps its
+  // own block, so this holds only when nothing else is owed at all.
+  const readyOnGenerate =
+    !ready && !hasUnsavedEdits && strategyReady && !noPhoto && !noAngle &&
+    !blocked && !tooLong && Boolean(projectId);
+
   // The plan itself is not saved yet (a content edit returns the project
   // to draft), so saving it is the one action that unblocks the render.
   // Named once so the remedy below and the generate gate further down
   // cannot drift apart: where this holds, the remedy is the only primary
   // action the panel shows (Kasra's one-action rule, extended to the
   // un-saved plan on Nov 14 — a greyed Generate stacked on the bright
-  // save remedy read as two competing actions).
+  // save remedy read as two competing actions). The saved-but-un-readied
+  // plan above is carved out: its edits are already saved, so a save
+  // remedy there would be a dead end, and its way back is Generate.
   const planSaveRequired =
-    !ready && !noPhoto && !noAngle && !staleStrategy && !angleStale && !directionStale;
+    !ready && !noPhoto && !noAngle && !staleStrategy && !angleStale && !directionStale &&
+    !readyOnGenerate;
 
   // Every refusal the panel can name must also name its remedy. Since
   // ADR 0229 the remedies are only the ones this same step can act on:
@@ -321,7 +351,10 @@ export function GenerationPanel({ project, onGenerationChange, onProjectChange, 
   //   angleStale      -> rebuild the strategy on Review & submit (same page)
   //   staleStrategy   -> rebuild the strategy on Review & submit (same page)
   //   directionStale  -> rebuild the strategy on Review & submit (same page)
-  //   !ready          -> Review & submit (same page, save the plan)
+  //   !ready          -> Review & submit (same page, save the plan) —
+  //                      except the saved-but-un-readied plan
+  //                      (readyOnGenerate), whose remedy is Generate
+  //                      itself, so no remedy stands for it
   // A gap that lives on another step (no angle picked, no presenter
   // photo) is named by the panel's own alert in words, and the founder
   // walks there by the rail segments or the sticky bar — the panel
@@ -619,6 +652,28 @@ export function GenerationPanel({ project, onGenerationChange, onProjectChange, 
   }, [trackedGenerationId]);
 
 const handleGenerate = async () => {
+    // The saved-but-un-readied plan (readyOnGenerate above): this click
+    // is its way back. Marking ready re-checks every requirement on the
+    // server and refuses with named reasons; a refusal surfaces here as
+    // the panel's error and nothing generates. On success the settled
+    // row is adopted and the generate below runs in the same click, so
+    // the founder approves the exact saved words they are standing on —
+    // the review the un-ready rule exists to force, without a control
+    // that exists only to say "I saw it".
+    if (!ready && readyOnGenerate) {
+      setBusy(true);
+      setError(null);
+      setNotice(null);
+      try {
+        const settled = await api.markProjectReady(projectId);
+        if (settled) onProjectChange?.(settled);
+      } catch (err) {
+        setError(getErrorMessage(err));
+        setBusy(false);
+        return;
+      }
+      setBusy(false);
+    }
     // "Generate another" runs a second render on a video the founder has
     // already seen. Idempotency stops accidental duplicates of one click, not a
     // deliberate click the founder did not mean, so a re-roll asks first — in
@@ -759,7 +814,6 @@ const handleGenerate = async () => {
     }
   };
 
-  const capability = models?.models?.find((m) => m.key === selectedModel);
   // No camera/model pairing is incompatible (ADR 0225): every model left
   // pins the photo as its first frame, and a fixed submit renders on them
   // — the fixed prompt opens on the presenter already framed, so the
@@ -810,15 +864,6 @@ const handleGenerate = async () => {
   const finishedVideo = Boolean(
     generation && generation.status === "completed" && downloadUrl
   );
-  // The length this project will render at, and whether the selected model can
-  // do it in one pass. Shown before the click because the endpoint refuses
-  // anything longer with a 400: the founder should read that here rather than
-  // spend a click to meet a raw error body. It is a prediction, not the
-  // guarantee — the endpoint still decides.
-  const pieceSeconds = readPieceSeconds(project, null);
-  const ceiling = singlePassCeiling(capability);
-  const tooLong = exceedsSinglePass(pieceSeconds, capability);
-
   // The ready-state invitation (ADR 0144): when nothing holds the founder
   // back — strategy current, plan saved, models loaded, no render in
   // flight — the Generate button below wears the invitation (the play
@@ -838,7 +883,8 @@ const handleGenerate = async () => {
   // never re-registers a stale closure, and unmounting clears the slot.
   const generateReady =
     !rebuildRequired && !strategyMissing && !planSaveRequired &&
-    !busy && !inFlight && Boolean(models) && !hasUnsavedEdits && ready &&
+    !busy && !inFlight && Boolean(models) && !hasUnsavedEdits &&
+    (ready || readyOnGenerate) &&
     !blocked && !tooLong && Boolean(projectId) &&
     strategyReady && !noPhoto && !noAngle;
   const generateLabel = generation ? "Generate another" : "Generate the video";
@@ -950,9 +996,14 @@ const handleGenerate = async () => {
           </AlertDescription>
         </Alert>
       )}
-      {!ready && !noPhoto && (
+      {!ready && !noPhoto && !readyOnGenerate && (
         <p className="text-base text-muted-foreground">
           Review and save your script plan first. A saved plan is checked before rendering.
+        </p>
+      )}
+      {readyOnGenerate && (
+        <p className="text-base text-muted-foreground" data-testid="render-unready-note">
+          Your saved plan is not marked ready yet. Generate checks it and marks it ready before rendering.
         </p>
       )}
       {/* No overflow alert in this panel either: the strategy panel above
@@ -1028,7 +1079,7 @@ const handleGenerate = async () => {
           onClick={handleGenerate}
           className={generateReady ? "generate-invite" : undefined}
           disabled={
-            busy || inFlight || !models || hasUnsavedEdits || !ready || blocked || tooLong || !projectId || !strategyReady || noPhoto || noAngle
+            busy || inFlight || !models || hasUnsavedEdits || (!ready && !readyOnGenerate) || blocked || tooLong || !projectId || !strategyReady || noPhoto || noAngle
           }
           busy={busy || inFlight}
           data-testid="render-generate-button"
