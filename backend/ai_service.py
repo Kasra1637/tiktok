@@ -5832,10 +5832,26 @@ SCRIPT_ANSWER_MAX_TOKENS = 2500
 ANGLE_TITLE_MAX_TOKENS = 2500
 
 
-async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = ""):
+async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = "",
+                               angle_problem: str = ""):
     """Judge hook lines against the app's coverage (Kasra's order,
     Nov 29 2026): does each line's pain, moment and object belong to
     what the app covers, in the app's own words for them?
+
+    Kasra's Dec 6 2026 orders widen the judgment without changing
+    its shape. When the caller hands the picked angle's recorded
+    problem (`angle_problem`, the plan seat), the prompt states it
+    as THE GROUND: coverage is a wider field than the one problem
+    this video exists for, so a line on a different problem — even
+    an in-coverage one — is off. And two charges stand in the
+    judgment on every call, both surfaces: PLAIN WORDS (the
+    problem named the way a person says it out loud — his worked
+    pair is the standard) and BEFORE THE APP (the hook spoken from
+    before she knew the app or any solution existed; a line
+    speaking from after is off). A conviction on any of the three
+    rides the same (on_coverage, reason) verdict, so the standing
+    correction loops on both surfaces charge it by name exactly as
+    they charge an off-coverage line.
 
     The judgment is the craft evaluation's machinery pointed at one
     question (ADR 0312's pattern): the same `_chat_json` transport
@@ -5890,6 +5906,23 @@ async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = ""):
             "moment is inside the coverage by definition — never "
             "judge a line off-coverage for living in it.\n"
         )
+    ground_block = ""
+    if str(angle_problem or "").strip():
+        # THE GROUND (Kasra's order, Dec 6 2026): the picked
+        # angle's recorded problem is the one subject this
+        # generation serves. The coverage above is the app's whole
+        # field; the ground narrows the judgment to this video's
+        # problem, voiced the way the profile's audience lines in
+        # the coverage voice it — a line on a different problem is
+        # off even when the coverage itself would have held it.
+        ground_block = (
+            "\nTHE GROUND — the picked angle's recorded problem, "
+            "the one subject this generation serves: "
+            f"\"{str(angle_problem).strip()}\". A line whose "
+            "subject is a different problem — even one inside the "
+            "coverage above — is off: the line must name THIS "
+            "problem, in the audience's own way of voicing it.\n"
+        )
     prompt = (
         "THE APP'S COVERAGE — everything the app covers, in its own "
         "words (verified profile facts):\n"
@@ -5898,8 +5931,9 @@ async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = ""):
         f"- {summary}\n"
         f"{exclusion_block}"
         f"{moment_block}"
-        "\nJudge each hook line below against that coverage, and "
-        "nothing else:\n"
+        f"{ground_block}"
+        "\nJudge each hook line below against that coverage, its "
+        "ground and its standing charges, and nothing else:\n"
         "- A line is ON coverage when its pain, its moment and the "
         "object it holds belong to that coverage AND its words for "
         "them are the app's own language for its work — the words "
@@ -5918,7 +5952,23 @@ async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = ""):
         "coverage, even when it sits near the app's world: judge "
         "the whole line — its pain and its object must land inside "
         "the coverage, in the app's own words.\n"
-        "- Judge coverage only — not craft, length or shape.\n\n"
+        "- PLAIN WORDS (Kasra's rule, Dec 6 2026): the problem is "
+        "named in plain, natural words a stranger understands on "
+        "first hearing. A line that names it in insider or "
+        "app-familiar phrasing, in a vague coinage, or in a "
+        "written phrase nobody says out loud is off the same way, "
+        "and the reason names the wording: 'I can't find the "
+        "words for how I feel' is the plain way and passes; 'I'm "
+        "losing the words for how I feel' is not plain and fails.\n"
+        "- BEFORE THE APP (Kasra's rule, Dec 6 2026): the hook is "
+        "spoken from the moment before she knew the app — or any "
+        "solution — existed, while she is inside the problem. A "
+        "line that speaks from after — any hint she has found the "
+        "app, a fix, or help, or that something she tried worked "
+        "— is off, and the reason names it.\n"
+        "- Judge coverage, the ground, plain words and the "
+        "before-the-app moment only — not craft, length or "
+        "shape.\n\n"
         f"THE LINES:\n{numbered}\n\n"
         "Return ONLY JSON: {\"verdicts\": [{\"on_coverage\": true, "
         "\"reason\": \"\"}, ...]} — one verdict per line, in the "
@@ -6733,7 +6783,10 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                     f"app's coverage — {reason}. Rewrite the whole "
                     f"reply so the line's pain, moment and object "
                     f"come from the app's coverage, in the app's own "
-                    f"words for them: {summary}. Every other rule "
+                    f"words for them: {summary}. The rewrite names "
+                    f"the problem in plain words a stranger says out "
+                    f"loud, spoken from before she knew the app or "
+                    f"any solution existed. Every other rule "
                     f"stands — one finished sentence of at most "
                     f"{word_budget} words and at most {char_budget} "
                     f"characters."
@@ -6780,9 +6833,12 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                         f"app's coverage — {reason}. Rewrite the whole "
                         f"reply so the line's pain, moment and object "
                         f"come from the app's coverage, in the app's "
-                        f"own words for them: {summary}. Every other "
-                        f"rule stands — one finished sentence of at "
-                        f"most {word_budget} words and at most "
+                        f"own words for them: {summary}. The rewrite "
+                        f"names the problem in plain words a stranger "
+                        f"says out loud, spoken from before she knew "
+                        f"the app or any solution existed. Every "
+                        f"other rule stands — one finished sentence "
+                        f"of at most {word_budget} words and at most "
                         f"{char_budget} characters."
                     )
                 if corrected is None:
@@ -7647,6 +7703,18 @@ def _spoken_line_rules_block() -> str:
     demo/CTA bans and its own one-story rule, so this complements them rather
     than repeating them, and a strategy prompt over its token ceiling truncates
     into a 502 the founder cannot fix.
+
+    Kasra's Dec 6 2026 orders add three bullets at the head of the
+    block: THE PROBLEM IS THE SUBJECT (the hook's subject is the
+    potential user's biggest problem — the picked angle's recorded
+    problem is the ground, the profile's audience lines shape its
+    voicing; the Shape pick governs form only), NAME THE PROBLEM IN
+    PLAIN WORDS (the problem named the way a person says it out
+    loud, his worked pair standing as the example), and BEFORE THE
+    APP (the hook spoken from before she knew the app or any
+    solution existed). The coverage judgment carries the same three
+    charges (`_judge_hook_coverage`), so both hook surfaces are
+    corrected against them before a line is shown.
     """
     return (
         "SPOKEN LINE CRAFT (both spoken lines, every draft):\n"
@@ -7659,6 +7727,37 @@ def _spoken_line_rules_block() -> str:
         "line — nobody says them to their phone. Bad: 'now reflections sound "
         "like me' — name the thing in everyday words instead: 'what I wrote', "
         "'my notes', 'the words on the screen'.\\n"
+        "- THE PROBLEM IS THE SUBJECT (Kasra's rule, Dec 6 2026): the "
+        "hook's subject is the app's potential user's biggest problem "
+        "— the problem the picked angle records for this video "
+        "(where a surface has no angle, the problem the profile's "
+        "own facts name as this app's work) — voiced the way the "
+        "profile's audience lines voice it: their words for it, "
+        "their doubts, their phrasing. A viewer living that problem "
+        "hears their own problem named in the first seconds and "
+        "keeps watching. This binds the subject only: the founder's "
+        "Shape pick still governs the line's form — question, "
+        "statement or command — exactly as the form rules state.\n"
+        "- NAME THE PROBLEM IN PLAIN WORDS (both spoken lines, "
+        "Kasra's rule, Dec 6 2026): the problem itself is named the "
+        "way a person says it out loud to a friend — plain, natural "
+        "words a stranger scrolling past understands on the first "
+        "hearing. No insider phrasing, no app-familiar wording, no "
+        "vague coinage standing in for it. 'I can't find the words "
+        "for how I feel' is the plain way; 'I'm losing the words "
+        "for how I feel' is a written phrase nobody says — the "
+        "plain way wins every time. If the problem's name needs a "
+        "second read, it is not plain: say it the way she would "
+        "actually say it.\n"
+        "- BEFORE THE APP (the hook line only, Kasra's rule, "
+        "Dec 6 2026): the hook is spoken from the moment before "
+        "she knew the app — or any fix for this — existed. She is "
+        "inside the problem; that is why she has it. No hint of "
+        "the solution, the app, or help found: nothing she has "
+        "tried that worked, nothing she does now, no looking back "
+        "from after. The script continues from that same moment "
+        "toward what the demo shows — the answer lives in the "
+        "demo, never in the hook.\n"
         "- HOOK FORM: choose the form from the angle and the problem it "
         "names. A question only when the problem is something viewers "
         "silently ask themselves, like a loop they can't explain. "
@@ -9363,6 +9462,7 @@ async def _enforce_plan_hook_coverage(
     system_message, prompt, facts, picked_moment,
     hook_budget, middle_budget, allows_question,
     certified_outcome, script_band, hook_shape="",
+    angle_problem="",
 ):
     """The plan hook's coverage gate (Kasra's parity order,
     Dec 2 2026): the same judgment HookSnap's hook answers to
@@ -9387,11 +9487,20 @@ async def _enforce_plan_hook_coverage(
     removed the pick from Create the next day.) It runs after
     the hook's line gate and before the shift gate, which still
     judges the settled ending last.
+
+    Since Kasra's Dec 6 2026 grounding order the same value is
+    also handed to the judge as `angle_problem` — THE GROUND the
+    hook's subject must be — and the correction block names it
+    with the plain-words and before-the-app aim, so a hook on a
+    different problem, in written phrasing, or spoken from after
+    the solution is charged and rewritten at this seat exactly as
+    an off-coverage hook is.
     """
     summary = _hook_coverage_summary(facts)
     if not summary:
         return result, hook, script
-    verdicts = await _judge_hook_coverage([hook], facts, picked_moment)
+    verdicts = await _judge_hook_coverage(
+        [hook], facts, picked_moment, angle_problem=angle_problem)
     if verdicts is None or verdicts[0][0]:
         return result, hook, script
     reason = verdicts[0][1] or "its content sits outside the app's coverage"
@@ -9399,13 +9508,25 @@ async def _enforce_plan_hook_coverage(
     charge = (
         f"the hook line \"{hook}\" falls outside the app's "
         f"coverage — {reason}")
+    # The rewrite's standing aim (Kasra's Dec 6 2026 rules): the
+    # hook stands on the picked angle's problem when the plan has
+    # one, named in plain words, spoken from before the app.
+    ground_sentence = (
+        f" The hook's subject is the picked angle's problem — "
+        f"{str(angle_problem).strip()} — named in plain words a "
+        f"stranger says out loud, spoken from before she knew "
+        f"the app or any solution existed."
+        if str(angle_problem or "").strip() else
+        " The hook names its problem in plain words a stranger "
+        "says out loud, spoken from before she knew the app or "
+        "any solution existed.")
     for _attempt in range(3):
         block = (
             "\n\nCOVERAGE CORRECTION: The draft is complete and "
             f"fits, but {charge}. Rewrite the complete plan so "
             "the hook line's pain, moment and object come from "
             "the app's coverage, in the app's own words for "
-            f"them: {summary}. Keep the same story — the script "
+            f"them: {summary}.{ground_sentence} Keep the same story — the script "
             "still answers the hook in its first clause and "
             "lands its shift as its own sentence before the open "
             "last line — the same verified facts, intended "
@@ -9452,7 +9573,8 @@ async def _enforce_plan_hook_coverage(
                 f"own words: {summary}")
             continue
         recheck = await _judge_hook_coverage(
-            [corrected_hook], facts, picked_moment)
+            [corrected_hook], facts, picked_moment,
+            angle_problem=angle_problem)
         if recheck is None or recheck[0][0]:
             adopted = _adopt_plan_correction(
                 corrected, hook, corrected_hook, corrected_script)
@@ -10466,6 +10588,11 @@ async def generate_creative_plan(
         allows_question=allows_question,
         certified_outcome=certified_outcome, script_band=script_band,
         hook_shape=plan_shape,
+        # THE GROUND (Kasra's order, Dec 6 2026): the selected
+        # angle's recorded problem — the same value picked_moment
+        # carries at this seat — handed to the judgment as the one
+        # subject the hook must name.
+        angle_problem=picked_moment,
     )
     # THE SHIFT GATE (Kasra's order, Dec 1 2026): the settled words
     # are judged on the ending's structure — the shift as its own

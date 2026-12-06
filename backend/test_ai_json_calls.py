@@ -3385,7 +3385,24 @@ class TestStrategyBudget:
         # populated prompt now measures 55,249, so the ceiling
         # moves by a measured 150 to 55,850, keeping ~600 of
         # headroom.
-        CEILING = 55_850
+        #
+        # Kasra's grounding order (Dec 6 2026) grows the shared
+        # block once more, measured: the block itself grows by
+        # exactly 1,673 (14,442 -> 16,115) for three bullets at its
+        # head — THE PROBLEM IS THE SUBJECT (the hook's subject is
+        # the potential user's biggest problem: the picked angle's
+        # recorded problem is the ground, the profile's audience
+        # lines shape its voicing, and the Shape pick governs the
+        # form only), NAME THE PROBLEM IN PLAIN WORDS (the problem
+        # named the way a person says it out loud, his worked pair
+        # — 'I can't find the words for how I feel' over 'I'm
+        # losing the words for how I feel' — standing as the
+        # example), and BEFORE THE APP (the hook spoken from
+        # before she knew the app or any solution existed). The
+        # fully populated prompt now measures 56,922, so the
+        # ceiling moves by a measured 1,700 to 57,550, keeping
+        # ~630 of headroom.
+        CEILING = 57_550
         assert len(prompt) <= CEILING, (
             f"fully-populated strategy prompt is {len(prompt)} chars "
             f"(~{len(prompt) // 4} tokens), over the {CEILING} ceiling. "

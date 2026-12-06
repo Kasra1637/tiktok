@@ -2339,3 +2339,19 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   its first angle as a real pick in force; a pick the link
   names, saved or dangling, is never overridden, and a
   resumed project's saved state stands exactly as saved.
+- Hook grounding, plain words, before the app (Dec 6 2026,
+  Kasra's orders): the shared spoken-line block opens with
+  three bullets — the hook's subject is the potential user's
+  biggest problem (the picked angle's recorded problem is
+  the ground, the profile's audience lines shape its
+  voicing; the Shape pick governs form only), the problem
+  is named in plain words a stranger says out loud (his
+  pair: "I can't find the words for how I feel" over "I'm
+  losing the words for how I feel"), and the hook is spoken
+  from before she knew the app or any solution existed.
+  The coverage judgment carries the same three charges —
+  the plan seat hands it the angle's problem as THE GROUND,
+  and plain-words / before-the-app convictions ride the
+  unchanged (on_coverage, reason) verdict into both
+  surfaces' correction loops, whose charges now name the
+  ground, the plain wording and the before-the-app moment.
