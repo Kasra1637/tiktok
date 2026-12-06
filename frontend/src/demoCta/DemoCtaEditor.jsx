@@ -1292,8 +1292,10 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   // The project's own cover text (the ADR 0145 seat): the kit the
   // export save returned carries one when it stands; otherwise the
   // project's drafted or approved cover is what the cover button
-  // paints. A failed read leaves the seat empty — the button then
-  // delivers the plain sharp frame.
+  // paints. A failed read leaves this seat empty — the generation
+  // read's own copy of the stored cover (the coverText resolution
+  // below) still stands behind the kit's, so the button delivers
+  // the plain sharp frame only when no cover stands anywhere.
   useEffect(() => {
     let cancelled = false;
     const projectId = generation?.studio_project_id;
@@ -2156,8 +2158,15 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   // text as it stands — the saved kit's cover first (the project's
   // cover, shipped with the export; on HookSnap it is the
   // moment-built one when a Moment was picked), else the project's
-  // own drafted or approved cover. With neither standing, the cover
-  // is the plain sharp frame. The build walks the finished video
+  // own drafted or approved cover. The project's cover reaches this
+  // seat twice over (Kasra's order, Dec 5 2026 — his export's card
+  // read "No cover text" while the plan's cover stood on the
+  // project): once from the live project read above, and once
+  // riding the generation read itself, which joins the stored
+  // cover beside the demo brief — so the fallback stands even when
+  // the project read fails or lands empty, and the cover never
+  // goes out blank while the project holds words. With none
+  // standing, the cover is the plain sharp frame. The build walks the finished video
   // the Export ready card already holds — no re-export, no render,
   // no model call — and paints the words with this editor's own
   // hook painter, centred in the frame's lower portion, over the
@@ -2170,7 +2179,8 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   // did; the shared textStyle treatment still applies, and the
   // video's on-screen overlays never read the cover picks.
   const kitCoverText = String(saved?.post_kit?.cover_text || "").trim();
-  const coverText = kitCoverText || projectCoverText;
+  const generationCoverText = String(generation?.cover_text || "").trim();
+  const coverText = kitCoverText || projectCoverText || generationCoverText;
   const coverHookWindowEnd = hookEnabled && hookText.trim()
     ? Math.min(hookDuration, baseDuration * 0.45)
     : 0;

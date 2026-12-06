@@ -238,8 +238,15 @@ async def get_generation(generation_id: str, user_id: str = Depends(get_current_
     # standalone case working: a row with no project (an export filed with no
     # Hook + Story behind it, or a project deleted since) simply carries None,
     # and the editor renders no note rather than an empty one.
+    # The project's stored cover text rides the same join (Kasra's order,
+    # Dec 5 2026): the editor's Export Ready cover line falls back to the
+    # plan's cover when the export's kit carries none, and that fallback
+    # must not depend on the editor's second, heavier project read
+    # landing — this read is already in hand before the editor opens.
+    # It is the one joined project word the serializer keeps, beside
+    # demo_brief: _public_generation pops the rest.
     row = await _fetch_one(
-        """SELECT g.*, p.demo_brief, p.hook_line, p.script, p.hook_seconds,
+        """SELECT g.*, p.demo_brief, p.cover_text, p.hook_line, p.script, p.hook_seconds,
                   p.duration_seconds, b.brand_name
              FROM generations g
              LEFT JOIN studio_projects p ON p.id = g.studio_project_id

@@ -401,6 +401,23 @@ class TestExportSaved:
         listed = _run(api.generation_history(user_id=ANON))["generations"]
         assert gen_id in {g["id"] for g in listed}
 
+    def test_the_detail_read_carries_the_projects_stored_cover_text(self, api):
+        """
+        The Demo + CTA editor opens through this read, and its Export
+        Ready cover line falls back to the plan's stored cover text
+        (Kasra's order, Dec 5 2026: the cover never goes out blank
+        when the project holds words). The cover rides the same join
+        as the demo brief beside it — the editor's own read, already
+        in hand before the editor opens — so the fallback does not
+        depend on the second, heavier project read landing.
+        """
+        _, project, gen_id = _completed_generation(api)
+        _run(api._execute(
+            "UPDATE studio_projects SET cover_text = ? WHERE id = ?",
+            ("Chasing words before they fade", project["id"])))
+        detail = _run(api.get_generation(gen_id, user_id=ANON))
+        assert detail["cover_text"] == "Chasing words before they fade"
+
     def test_the_export_appears_in_history_alongside_its_original(self, api):
         """
         The additive guarantee, restated on the listing: both rows are in

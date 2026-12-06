@@ -2090,15 +2090,25 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   unmeasurable extent keeps the old
   frame-led placement. Only new renders
   carry the fix.
-- Template cards lose the WHY IT FITS block (Dec 5 2026, Kasra's
-  order): RecommendationCard renders no fit copy at all — heading,
-  verdict, detail reasons, limitation bullets and the verdict tally
-  are gone whole, and the card's skeleton closes at the moment slot
-  with no space held where the block stood. The "Needs character
-  reference." copy stands nowhere on templates: the cards were its
-  last surface, and the header above the grid already dropped it.
-  The scorer still computes and sends why_it_fits and limitations —
-  the shared notes above the grid and the angle-misfit warning still
-  read from them, and the character-reference requirement, its
-  blocking rule at generation and the required-asset badges are
-  untouched. Angle and goal cards keep their fit lines.
+- Export Ready's cover never goes out
+  blank while the project holds words
+  (Dec 5 2026, Kasra's order, with his
+  photo of the card): his export's kit
+  carried no cover text, so the card read
+  "No cover text" and the cover downloaded
+  as the plain frame, while the plan's
+  cover stood stored on the project. The
+  editor's fallback to that stored cover
+  rode only the kit and a second, heavier
+  project read whose failure is swallowed
+  — the single-generation read now joins
+  the project's cover text beside the
+  demo brief, and the editor's one
+  coverText seat resolves kit first, then
+  the project read, then the copy riding
+  the generation read, so the card and
+  the downloaded cover agree and the
+  fallback survives the project read
+  failing or landing empty. A project
+  with no stored cover anywhere keeps
+  the plain frame, as before.
