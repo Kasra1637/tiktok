@@ -8834,11 +8834,12 @@ async function main() {
         if (!/ready/i.test(hint())) throw new Error("the ready review bar does not say it is ready");
         // A fresh plan lands on the plan half first, and Kasra's tab rule
         // (ADR 0147) scopes the bar's Generate to the render half. On the
-        // plan half the bar's idle face is Regenerate plan (Kasra's
-        // order, Dec 6 2026): a plan that holds words can be regenerated
-        // from the bar, breathing while it waits — the old navigation-
-        // only shortcut is gone from this half, the tabs above switch
-        // halves — and the round forward arrow stays hidden until a
+        // plan half the bar's idle face is Render your video (Kasra's
+        // order, Dec 7 2026, superseding his Dec 6 2026 order for this
+        // face: the breathing Regenerate plan that stood here is gone —
+        // a finished plan's bar offers the way forward, calm, and its
+        // click is navigation only; the dedicated check below pins the
+        // click) — and the round forward arrow stays hidden until a
         // finished render exists.
         const planTab = ctx.container.querySelector('[data-testid="review-tab-plan"]');
         if (!planTab || planTab.getAttribute("aria-selected") !== "true") {
@@ -8852,14 +8853,14 @@ async function main() {
         }
         const idle = ctx.container.querySelector('[data-testid="wizard-bar-action"]');
         if (!idle) throw new Error("the ready review's plan half offers no bar action");
-        if ((idle.textContent || "").trim() !== "Regenerate plan") {
-          throw new Error(`the plan half's idle bar action is not Regenerate plan: ${idle.textContent}`);
+        if ((idle.textContent || "").trim() !== "Render your video") {
+          throw new Error(`the plan half's idle bar action is not Render your video: ${idle.textContent}`);
         }
-        if (!idle.classList.contains("regenerate-breathe")) {
-          throw new Error("the plan half's Regenerate plan does not breathe at idle");
+        if (idle.classList.contains("regenerate-breathe")) {
+          throw new Error("the plan half's Render your video breathes at idle — the glow is the empty plan's alone");
         }
         if (idle.classList.contains("generate-invite") || (idle.innerHTML || "").includes("lucide-play")) {
-          throw new Error("the plan half's Regenerate plan wears Generate's invitation");
+          throw new Error("the plan half's Render your video wears Generate's invitation");
         }
         if (ctx.container.querySelector('[data-testid="wizard-continue-button"]')) {
           throw new Error("the forward arrow shows on a ready review before any render exists");
@@ -8923,6 +8924,106 @@ async function main() {
           throw new Error("the panel's Generate did not run the render");
         }
       });
+    } finally {
+      global.__SMOKE_PARAMS = "";
+      apiCalls.length = 0;
+    }
+  });
+
+  await check("a ready plan's bar offers Render your video on the plan half, and its click only navigates", async (ctx) => {
+    // Kasra's order (Dec 7 2026): he read a finished plan, was happy
+    // with it, and clicked the bar's Regenerate plan expecting the
+    // video step — the bar wore a redo where the way forward should
+    // be. Once the review step is done and nothing is owed, the plan
+    // half's bar action is Render your video: the render icon, no
+    // breathing glow (the glow is the empty plan's invitation), and a
+    // navigation-only click in the ADR 0169 pattern — it switches to
+    // the render half and scrolls to the panel. A render never fires
+    // from the bar (ADR 0122), and no plan regeneration fires either.
+    global.__SMOKE_PARAMS = "?project=p1";
+    try {
+      await withApi(
+        {
+          getStudioProject: async () => ({ ...PROJECT_WITH_STRATEGY, strategy_is_current: true }),
+          getGenerations: async () => ({ generations: [] }),
+        },
+        async () => {
+          await mount(CreateVideo, {})(ctx);
+          await openStep(ctx, "Review & submit");
+          await act(async () => {});
+          const planTab = ctx.container.querySelector('[data-testid="review-tab-plan"]');
+          if (!planTab || planTab.getAttribute("aria-selected") !== "true") {
+            throw new Error("the ready review did not land on the plan half");
+          }
+          const bar = ctx.container.querySelector('[data-testid="wizard-bar-action"]');
+          if (!bar) throw new Error("the ready plan's plan half offers no bar action");
+          if ((bar.textContent || "").trim() === "Regenerate plan") {
+            throw new Error("the plan half still offers Regenerate plan over a ready plan");
+          }
+          if ((bar.textContent || "").trim() !== "Render your video") {
+            throw new Error(`the plan half's bar action is not Render your video: ${bar.textContent}`);
+          }
+          if (bar.classList.contains("regenerate-breathe")) {
+            throw new Error("the ready plan's bar action breathes — the glow is the empty plan's alone");
+          }
+          if (!(bar.innerHTML || "").includes("lucide-clapperboard")) {
+            throw new Error("the plan half's Render your video wears no render icon");
+          }
+          apiCalls.length = 0;
+          await clickEl(ctx, bar, "the bar's Render your video does nothing");
+          await act(async () => {});
+          const renderTab = ctx.container.querySelector('[data-testid="review-tab-render"]');
+          if (!renderTab || renderTab.getAttribute("aria-selected") !== "true") {
+            throw new Error("the bar's Render your video did not land on the render half");
+          }
+          if (apiCalls.includes("generateVideo")) {
+            throw new Error("the bar's Render your video submitted a render");
+          }
+          if (apiCalls.includes("generatePlan")) {
+            throw new Error("the bar's Render your video regenerated the plan");
+          }
+          if (!ctx.container.querySelector('[data-testid="wizard-generate-video"]')) {
+            throw new Error("the render half lost the panel's Generate face after the bar's navigation");
+          }
+        }
+      );
+    } finally {
+      global.__SMOKE_PARAMS = "";
+      apiCalls.length = 0;
+    }
+  });
+
+  await check("a rebuild owed names itself on the bar's line and never reads Ready", async (ctx) => {
+    // Kasra's live case (Dec 7 2026): the plan stood at v4, the
+    // strategy built from v3, the bar's button said Rebuild strategy
+    // — and its line still said "Ready — review the render below.",
+    // calling a blocked state ready. The line now names the owed
+    // rebuild in the panel's own words' family, ahead of the Ready
+    // fall-through; the button keeps its standing face.
+    global.__SMOKE_PARAMS = "?project=p1";
+    try {
+      await withApi(
+        {
+          getStudioProject: async () => ({ ...PROJECT_WITH_STRATEGY, strategy_is_current: false }),
+          getGenerations: async () => ({ generations: [] }),
+        },
+        async () => {
+          await mount(CreateVideo, {})(ctx);
+          await openStep(ctx, "Review & submit");
+          await act(async () => {});
+          const bar = ctx.container.querySelector('[data-testid="wizard-bar-action"]');
+          if (!bar || (bar.textContent || "").trim() !== "Rebuild strategy") {
+            throw new Error(`the bar's button does not read Rebuild strategy: ${bar?.textContent}`);
+          }
+          const hint = (ctx.container.querySelector('[data-testid="wizard-footer-hint"]')?.textContent || "").trim();
+          if (/ready/i.test(hint)) {
+            throw new Error(`the bar's line calls a rebuild-owed state ready: ${JSON.stringify(hint)}`);
+          }
+          if (!/rebuild/i.test(hint)) {
+            throw new Error(`the bar's line does not name the owed rebuild: ${JSON.stringify(hint)}`);
+          }
+        }
+      );
     } finally {
       global.__SMOKE_PARAMS = "";
       apiCalls.length = 0;
@@ -9216,28 +9317,26 @@ async function main() {
     }
   });
 
-  await check("the bar offers Regenerate plan over a plan that holds words, and its tap runs the same regeneration", async (ctx) => {
-    // Kasra's order (Dec 6 2026): the bar's idle face is
-    // Regenerate plan for a words-holding plan too — round two
-    // left the idle offer on the empty plan alone, so a founder
-    // reading a finished plan had no Regenerate on the bar at
-    // all. At idle on the plan half — nothing owed, nothing
-    // rendering — the bar now carries the same button the empty
-    // plan gets: the same words, the same refresh face, the same
-    // breathing glow, and the same confirm-first click into the
-    // same regeneration path. While the regeneration runs the
-    // face stands calm, exactly as the empty plan's does. The
-    // plan stack's removed text link does not come back.
+  await check("the bar offers Render your video over a plan that holds words, and no regeneration stands on the bar", async (ctx) => {
+    // Kasra's order (Dec 7 2026), superseding his Dec 6 2026 order
+    // this check used to pin: the bar's idle face over a
+    // words-holding plan was Regenerate plan — the same words, the
+    // same refresh face, the same breathing glow, the same
+    // confirm-first click into the same regeneration. He clicked
+    // that face expecting the video step, and ordered the bar to
+    // carry the way forward instead: Render your video, calm, the
+    // render icon, a navigation-only click. Regeneration's door on
+    // the bar stands only over an empty or unfinished plan (pinned
+    // by the empty-plan checks above); the busy Regenerating plan
+    // face a flight wears — the timer round's face — is untouched
+    // and stays pinned by the checks that fly a plan from the
+    // empty plan's button. The plan stack's removed text link does
+    // not come back.
     global.__SMOKE_PARAMS = "?project=p1";
-    let releasePlan;
     try {
       await withApi({
         getStudioProject: async () => ({ ...PROJECT_WITH_STRATEGY }),
         getGenerations: async () => ({ generations: [] }),
-        generatePlanAndStrategy: async () => {
-          await new Promise((resolve) => { releasePlan = resolve; });
-          return PROJECT_WITH_STRATEGY;
-        },
       }, async () => {
         await mount(CreateVideo, {})(ctx);
         await openStep(ctx, "Review & submit");
@@ -9248,51 +9347,39 @@ async function main() {
           throw new Error("the bar still offers the render shortcut over a words-holding plan");
         }
         const bar = ctx.container.querySelector('[data-testid="wizard-bar-action"]');
-        if (!bar) throw new Error("the bar offers no Regenerate plan over a words-holding plan");
-        if ((bar.textContent || "").trim() !== "Regenerate plan") {
-          throw new Error(`the bar's idle face over a words-holding plan is not Regenerate plan: ${JSON.stringify(bar.textContent)}`);
+        if (!bar) throw new Error("the bar offers no action over a words-holding plan");
+        if ((bar.textContent || "").trim() !== "Render your video") {
+          throw new Error(`the bar's idle face over a words-holding plan is not Render your video: ${JSON.stringify(bar.textContent)}`);
         }
-        if (!bar.classList.contains("regenerate-breathe")) {
-          throw new Error("the bar's Regenerate plan does not breathe over a words-holding plan");
+        if (bar.classList.contains("regenerate-breathe")) {
+          throw new Error("the bar's Render your video breathes over a words-holding plan");
         }
         if (bar.classList.contains("generate-invite")) {
-          throw new Error("the bar's Regenerate plan wears the Generate glow instead of its own breathe");
+          throw new Error("the bar's Render your video wears the Generate glow");
         }
-        if (!(bar.innerHTML || "").includes("lucide-refresh-cw")) {
-          throw new Error("the bar's Regenerate plan does not wear the refresh face");
+        if (!(bar.innerHTML || "").includes("lucide-clapperboard")) {
+          throw new Error("the bar's Render your video does not wear the render face");
         }
-        if (bar.disabled) throw new Error("the bar's Regenerate plan is disabled at idle");
-        // The same regeneration path the empty plan's button
-        // runs: the branded confirm first, then the one
-        // generation, and the bar's calm busy face during it.
+        if (bar.disabled) throw new Error("the bar's Render your video is disabled at idle");
+        // The tap is navigation only: it lands on the render half,
+        // asks no confirm, and runs no generation of either kind.
         apiCalls.length = 0;
-        await clickEl(ctx, bar, "the bar's Regenerate plan does nothing");
+        await clickEl(ctx, bar, "the bar's Render your video does nothing");
         await act(async () => {});
         const doc = ctx.container.ownerDocument;
-        const dialog = doc.querySelector('[data-testid="regenerate-plan-dialog"]');
-        if (!dialog) throw new Error("the bar's Regenerate plan never asked in the branded dialog");
-        const confirm = dialog.querySelector('[data-testid="regenerate-plan-confirm"]');
-        if (!confirm) throw new Error("the plan dialog carries no confirm button");
-        await clickEl(ctx, confirm, "the plan dialog confirm does nothing");
-        await act(async () => {});
-        if (!apiCalls.includes("generatePlanAndStrategy")) {
-          throw new Error("the bar's confirmed Regenerate did not run the generation");
+        if (doc.querySelector('[data-testid="regenerate-plan-dialog"]')) {
+          throw new Error("the bar's Render your video asked the regenerate confirm");
         }
-        const flying = ctx.container.querySelector('[data-testid="wizard-bar-action"]');
-        if (!flying) throw new Error("the bar offers no Regenerating plan while generation runs");
-        // The face's words open with the action's own words; beside
-        // them stand the declared wait and the elapsed timer of
-        // Kasra's Dec 7 2026 order, pinned in full by the
-        // declared-wait check above.
-        if (!(flying.textContent || "").trim().startsWith("Regenerating plan")) {
-          throw new Error(`the bar's busy face does not carry the action's own words: ${JSON.stringify(flying.textContent)}`);
+        if (apiCalls.includes("generatePlanAndStrategy") || apiCalls.includes("generatePlan")) {
+          throw new Error("the bar's Render your video regenerated the plan");
         }
-        if (flying.classList.contains("regenerate-breathe") || flying.classList.contains("generate-invite")) {
-          throw new Error("the bar's busy face still glows while generation runs");
+        if (apiCalls.includes("generateVideo")) {
+          throw new Error("the bar's Render your video submitted a render");
         }
-        if (!flying.disabled) throw new Error("the bar's busy face is not disabled mid-flight");
-        await act(async () => { releasePlan(); });
-        await act(async () => {});
+        const renderTab = ctx.container.querySelector('[data-testid="review-tab-render"]');
+        if (!renderTab || renderTab.getAttribute("aria-selected") !== "true") {
+          throw new Error("the bar's Render your video did not land on the render half");
+        }
       });
     } finally {
       global.__SMOKE_PARAMS = "";
@@ -9406,9 +9493,10 @@ async function main() {
       await act(async () => ctx.root.render(null));
     }
     // A current strategy: no rebuild on the bar on either half —
-    // the plan half keeps its idle Regenerate plan (Kasra's order,
-    // Dec 6 2026) and the render half keeps the panel's Generate
-    // face.
+    // the plan half keeps its idle Render your video (Kasra's order,
+    // Dec 7 2026, superseding the Dec 6 2026 Regenerate plan face
+    // that stood here) and the render half keeps the panel's
+    // Generate face.
     global.__SMOKE_PARAMS = "?project=p1";
     try {
       await withApi(
@@ -9423,8 +9511,8 @@ async function main() {
           if (barText() === "Rebuild strategy") {
             throw new Error("the bar offers a rebuild for a current strategy on the plan half");
           }
-          if (barText() !== "Regenerate plan") {
-            throw new Error("the plan half lost its idle Regenerate plan for a current strategy");
+          if (barText() !== "Render your video") {
+            throw new Error("the plan half lost its idle Render your video for a current strategy");
           }
           if (ctx.container.querySelector('[data-testid="wizard-goto-render"]')) {
             throw new Error("the plan half still offers the render shortcut for a current strategy");

@@ -1858,6 +1858,28 @@ export default function CreateVideo() {
      refuse to advance past an unfinished step, and the locked visual (padlock
      + dimming + "locked" chip) names what must finish first. */
   const activeStepState = stepStates.find((s) => s.step.key === STEPS[step].key);
+  /* Whether a strategy rebuild is owed, measured here from the
+     project itself on the panels' own three measures (ADR 0142):
+     the server's currency flag, the strategy's angle stamp against
+     the project's angle, and the direction snapshot's drift. The
+     strategy panel registers its rebuild with the bar while it is
+     mounted, but the bar's seat cannot rest on that registration
+     alone — Kasra met the stale-strategy refusal at the render
+     with no rebuild on the bar (Dec 4 2026) — so the chains below
+     derive the seat from this state and only borrow the panel's
+     registered action, handler and all, when it stands. The bar's
+     hint line reads the same measure, so the derivation stands
+     above both. */
+  const strategyStale =
+    Boolean(project?.strategy) && project?.strategy_is_current === false;
+  const strategyAngleStale =
+    Boolean(project?.strategy?.hook_line) &&
+    (project?.strategy?.content_angle_id || "") !==
+      (project?.content_angle_id || "");
+  const strategyDirectionStale =
+    Boolean(project?.strategy?.hook_line) && directionDrifted(project);
+  const rebuildOwed =
+    strategyStale || strategyAngleStale || strategyDirectionStale;
   /* The action bar's one line: what the step in view is waiting on, derived
      from the same states the pills and the rail read. It never restates the
      task line under the title, names only a blocker that is actually true —
@@ -1923,32 +1945,19 @@ export default function CreateVideo() {
     } else {
       footerHint = "Finish this step before rendering.";
     }
+  } else if (rebuildOwed) {
+    // A rebuild is owed (Kasra's live case, Dec 7 2026): the bar's
+    // button says Rebuild strategy, so its line names the same fact
+    // in the panel's own words' family — the plan changed, rebuild
+    // to match it, then render. The line never calls this state
+    // Ready; the owed states above (a save, a photo) still name
+    // themselves first, exactly as the bar's own chain orders them.
+    footerHint = "The plan changed — rebuild the strategy to match it, then render.";
   } else {
     // The review is done: nothing left to ask, so the bar states readiness
     // and the button beside it opens the render half.
     footerHint = "Ready \u2014 review the render below.";
   }
-  /* Whether a strategy rebuild is owed, measured here from the
-     project itself on the panels' own three measures (ADR 0142):
-     the server's currency flag, the strategy's angle stamp against
-     the project's angle, and the direction snapshot's drift. The
-     strategy panel registers its rebuild with the bar while it is
-     mounted, but the bar's seat cannot rest on that registration
-     alone — Kasra met the stale-strategy refusal at the render
-     with no rebuild on the bar (Dec 4 2026) — so the chain below
-     derives the seat from this state and only borrows the panel's
-     registered action, handler and all, when it stands. */
-  const strategyStale =
-    Boolean(project?.strategy) && project?.strategy_is_current === false;
-  const strategyAngleStale =
-    Boolean(project?.strategy?.hook_line) &&
-    (project?.strategy?.content_angle_id || "") !==
-      (project?.content_angle_id || "");
-  const strategyDirectionStale =
-    Boolean(project?.strategy?.hook_line) && directionDrifted(project);
-  const rebuildOwed =
-    strategyStale || strategyAngleStale || strategyDirectionStale;
-
   /* The sticky bar's primary slot (ADR 0133): the ONE action that unblocks
      the step in view, carried by the bar itself — the section's own button,
      same handler, same busy/countdown behavior — and the forward arrow
@@ -2120,19 +2129,28 @@ export default function CreateVideo() {
           },
         };
       } else {
-        // Idle on the plan half (Kasra's order, Dec 6 2026): with
-        // nothing owed and nothing rendering, the bar's action is
-        // Regenerate plan — the same button the empty plan gets
-        // above, the same confirm-first click, the same breathing
-        // glow while the plan waits — so a plan that holds words
-        // can be regenerated from the bar too. The navigation-only
-        // shortcut leaves this half (the tabs above switch halves);
-        // every owed and rendering face above stands untouched,
-        // and the busy face during the flight is the calm
-        // Regenerating plan the chain already carries.
+        // Idle on the plan half (Kasra's order, Dec 7 2026,
+        // superseding the Dec 6 2026 order for this branch alone):
+        // with the plan read, the step done and nothing owed, the
+        // bar's action is Render your video — the way forward, not
+        // a redo. Kasra clicked the old Regenerate plan face here
+        // expecting the video step; a finished plan's bar no longer
+        // offers regeneration — that door stands only while a plan
+        // is empty or unfinished, in the branches above. The face
+        // is calm (no breathing glow — the glow is the empty plan's
+        // invitation) and its click is navigation only, in the ADR
+        // 0169 pattern: it switches to the render half and scrolls
+        // to the render panel, where the panel's own button submits.
+        // A render never fires from the bar (ADR 0122). Every owed
+        // and rendering face above stands untouched, and the busy
+        // face during a plan flight is the calm Regenerating plan
+        // the chain already carries.
         barAction = {
-          label: "Regenerate plan", icon: "refresh", breathe: true,
-          onClick: confirmRegeneratePlan,
+          label: "Render your video", icon: "render",
+          onClick: () => {
+            setReviewTab("render");
+            scrollToSubmit();
+          },
         };
       }
     }
@@ -4476,9 +4494,11 @@ export default function CreateVideo() {
               the same words and invitation as the panel's button — while
               its click only scrolls to the render section, the panel's
               own button being the only one that submits; on the plan
-              half at idle it is Regenerate plan, breathing (Kasra's
-              order, Dec 6 2026 — the navigation-only shortcut stands
-              only as the render half's unregistered fallback); during a
+              half at idle it is Render your video, calm, its click
+              the same navigation only (Kasra's order, Dec 7 2026 —
+              Regenerate plan stands only over an empty or unfinished
+              plan, and the navigation-only shortcut stands only as
+              the render half's unregistered fallback); during a
               flight it is the panel's busy presentation; and once a
               render has finished it retires entirely, leaving the arrow
               as the only way onward. */}

@@ -2523,3 +2523,19 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   never carries two counts. The idle Regenerate faces,
   the calm busy treatment and every other bar face stand
   exactly as they were.
+- A ready plan's bar offers the way forward (Dec 7 2026,
+  Kasra's order): he read a finished plan, was happy with
+  it, and clicked the bar's Regenerate plan expecting the
+  video step. On the plan half, once the review step is
+  done and nothing is owed, the bar's action is now Render
+  your video — calm, the render icon, navigation only in
+  the ADR 0169 pattern (switch to the render half, scroll
+  to the panel; a render never fires from the bar, ADR
+  0122). Regenerate plan's door on the bar stands only
+  while a plan is empty or unfinished; its busy face with
+  the declared wait and timer is untouched. And the bar's
+  hint line agrees with its button: while a strategy
+  rebuild is owed the line names it ("The plan changed —
+  rebuild the strategy to match it, then render.") ahead
+  of the Ready fall-through, which it no longer reaches in
+  that state.
