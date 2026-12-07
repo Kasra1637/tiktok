@@ -9000,10 +9000,15 @@ async function main() {
     // Kasra's order (Dec 6 2026): the breathing glow is an
     // invitation to click. Once the founder has clicked and the
     // regeneration is in flight, the invitation stands down — the
-    // bar's busy face narrates the wait, calm: the same words with
-    // nothing counted onto them, the refresh face instead of the
-    // sparkle, and no pulse or flash of any kind — not the breathe,
-    // not the text-link pulse the old section link wore.
+    // bar's busy face narrates the wait, calm: the refresh face
+    // instead of the sparkle, and no pulse or flash of any kind —
+    // not the breathe, not the text-link pulse the old section
+    // link wore. The face's words opened bare under that order;
+    // Kasra's order of Dec 7 2026 supersedes the bare part: the
+    // declared wait and a live elapsed timer now stand beside the
+    // words (pinned by the check that follows this one), while the
+    // countdown — the Button's count DOWN, holding at 0s — stays
+    // off this face exactly as before.
     global.__SMOKE_PARAMS = "?project=p1";
     let releasePlan;
     try {
@@ -9039,7 +9044,7 @@ async function main() {
         }
         const barFlying = ctx.container.querySelector('[data-testid="wizard-bar-action"]');
         if (!barFlying) throw new Error("the bar offers no Regenerating plan while generation runs");
-        if ((barFlying.textContent || "").trim() !== "Regenerating plan") {
+        if (!(barFlying.textContent || "").trim().startsWith("Regenerating plan")) {
           throw new Error(`the bar's busy face does not carry the action's own words: ${JSON.stringify(barFlying.textContent)}`);
         }
         if (barFlying.querySelector('[data-testid="busy-eta"]') || /·\s*\d+s/.test(barFlying.textContent || "")) {
@@ -9060,6 +9065,90 @@ async function main() {
         }
         await act(async () => { releasePlan(); });
         await act(async () => {});
+      });
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
+  await check("the bar's Regenerating plan face carries the declared wait and a live elapsed timer", async (ctx) => {
+    // Kasra's order (Dec 7 2026, with his photo of the bar mid-flight):
+    // the busy face names the wait it declared — "Regenerating plan
+    // in 50s" — and carries a live elapsed timer in m:ss beside it, so
+    // the founder can track the write. The declared number is the
+    // busyEta table's plan value, read from that table's own source
+    // here so this pin follows the table, never a second copy. The
+    // timer counts UP from the flight's start and keeps counting past
+    // the declared wait; the Button's countdown (which counts down
+    // and holds at 0s) stays off this face, as the standing calm-face
+    // check above pins. When the flight lands, the face — and its
+    // timer — leave with it.
+    global.__SMOKE_PARAMS = "?project=p1";
+    let releasePlan;
+    try {
+      const etaSource = fs.readFileSync(path.join(SRC, "lib", "busyEta.js"), "utf8");
+      const planMatch = /\bplan:\s*(\d+)/.exec(etaSource);
+      if (!planMatch) throw new Error("the busyEta table carries no plan wait to declare");
+      const declared = Number(planMatch[1]);
+      await withApi({
+        getStudioProject: async () => ({ ...PROJECT_WITH_STRATEGY, hook_line: "", script: "" }),
+        getGenerations: async () => ({ generations: [] }),
+        generatePlanAndStrategy: async () => {
+          await new Promise((resolve) => { releasePlan = resolve; });
+          return PROJECT_WITH_STRATEGY;
+        },
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await openStep(ctx, "Review & submit");
+        const regen = ctx.container.querySelector('[data-testid="wizard-bar-action"]');
+        if (!regen) throw new Error("the bar offers no Regenerate plan over an empty plan");
+        await clickEl(ctx, regen, "the bar's Regenerate plan button does nothing");
+        await act(async () => {});
+        const doc = ctx.container.ownerDocument;
+        const dialog = doc.querySelector('[data-testid="regenerate-plan-dialog"]');
+        if (!dialog) throw new Error("the regenerate ask never opened");
+        const confirm = dialog.querySelector('[data-testid="regenerate-plan-confirm"]');
+        if (!confirm) throw new Error("the plan dialog carries no confirm button");
+        await clickEl(ctx, confirm, "the plan dialog confirm does nothing");
+        await act(async () => {});
+        const barFlying = ctx.container.querySelector('[data-testid="wizard-bar-action"]');
+        if (!barFlying) throw new Error("the bar offers no Regenerating plan while generation runs");
+        if (!(barFlying.textContent || "").includes("Regenerating plan")) {
+          throw new Error(`the bar's busy face lost the action's own words: ${JSON.stringify(barFlying.textContent)}`);
+        }
+        const wait = barFlying.querySelector('[data-testid="plan-flight-wait"]');
+        if (!wait) {
+          throw new Error(`the bar's busy face carries no declared wait or timer: ${JSON.stringify(barFlying.textContent)}`);
+        }
+        const waitText = (wait.textContent || "").trim();
+        const waitMatch = new RegExp(`^in ${declared}s · (\\d+):(\\d{2})$`).exec(waitText);
+        if (!waitMatch) {
+          throw new Error(`the busy face does not declare the table's plan wait beside a m:ss timer: ${JSON.stringify(waitText)}`);
+        }
+        if (barFlying.querySelector('[data-testid="busy-eta"]')) {
+          throw new Error("the bar's busy face counts the wait down beside its elapsed timer");
+        }
+        if (!barFlying.disabled) throw new Error("the bar's busy face is not disabled mid-flight");
+        const elapsedOf = () => {
+          const m = /· (\d+):(\d{2})/.exec(barFlying.querySelector('[data-testid="plan-flight-wait"]')?.textContent || "");
+          return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+        };
+        const firstElapsed = elapsedOf();
+        if (firstElapsed === null) throw new Error("the busy face's timer does not read as m:ss");
+        // Real seconds pass; the timer must move with them — a face
+        // frozen at its opening reading is a label, not a timer.
+        await new Promise((resolve) => setTimeout(resolve, 2100));
+        await act(async () => {});
+        const laterElapsed = elapsedOf();
+        if (laterElapsed === null || laterElapsed < firstElapsed + 1) {
+          throw new Error(`the busy face's timer does not tick (saw ${firstElapsed}s, then ${laterElapsed}s)`);
+        }
+        await act(async () => { releasePlan(); });
+        await act(async () => {});
+        await act(async () => {});
+        if (ctx.container.querySelector('[data-testid="plan-flight-wait"]')) {
+          throw new Error("the plan timer outlives the finished flight");
+        }
       });
     } finally {
       global.__SMOKE_PARAMS = "";
@@ -9191,7 +9280,11 @@ async function main() {
         }
         const flying = ctx.container.querySelector('[data-testid="wizard-bar-action"]');
         if (!flying) throw new Error("the bar offers no Regenerating plan while generation runs");
-        if ((flying.textContent || "").trim() !== "Regenerating plan") {
+        // The face's words open with the action's own words; beside
+        // them stand the declared wait and the elapsed timer of
+        // Kasra's Dec 7 2026 order, pinned in full by the
+        // declared-wait check above.
+        if (!(flying.textContent || "").trim().startsWith("Regenerating plan")) {
           throw new Error(`the bar's busy face does not carry the action's own words: ${JSON.stringify(flying.textContent)}`);
         }
         if (flying.classList.contains("regenerate-breathe") || flying.classList.contains("generate-invite")) {

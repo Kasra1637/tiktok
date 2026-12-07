@@ -44,7 +44,7 @@ import { api, getErrorMessage } from "../lib/api";
 import { signalSaved } from "../lib/saveSignal";
 import { useUnsavedChangesGuard } from "../lib/useUnsavedChangesGuard";
 import { templateComparison } from "../lib/templateComparison";
-import { BUSY_ETA_SECONDS } from "../lib/busyEta";
+import { BUSY_ETA_SECONDS, formatBusyElapsed } from "../lib/busyEta";
 import { directionDrifted } from "../lib/strategyStaleness";
 import { recordSignal, recordBehavior, classifyScriptEdit } from "../lib/feedback";
 import { readyRefusalMessage } from "../lib/readyRefusal";
@@ -283,6 +283,33 @@ function stepCompletion({ profileId, objective, angleId, templateId, project, mi
     }
     return { step, state };
   });
+}
+
+/* The declared wait and live timer on the bar's Regenerating plan face
+   (Kasra's order, Dec 7 2026, given with his photo of the bar
+   mid-flight): the face names the wait the busyEta table declares for
+   a plan ("in 50s", read from BUSY_ETA_SECONDS.plan — never a second
+   copy of the number) and tracks the flight beside it as elapsed
+   m:ss. The clock is anchored on the flight's own start
+   (planFlightStartedAt, the anchor the plan flight already keeps), so
+   stepping away and back resumes it where the wait actually is; it
+   counts up and keeps counting past the declared wait — it tracks,
+   it never counts down and never holds at a floor. It ticks once a
+   second while it stands and its interval dies with the face: when
+   the flight lands, the bar's action changes and this leaves with it. */
+function PlanFlightWait({ startedAt }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const started = Number(startedAt);
+  const elapsedMs = Number.isFinite(started) ? now - started : 0;
+  return (
+    <span data-testid="plan-flight-wait" className="font-normal tabular-nums opacity-80">
+      {` in ${BUSY_ETA_SECONDS.plan}s · ${formatBusyElapsed(elapsedMs)}`}
+    </span>
+  );
 }
 
 export default function CreateVideo() {
@@ -1992,14 +2019,21 @@ export default function CreateVideo() {
     } else if (busy && planFlightStartedAt) {
       // The bar's own Regenerating plan face (Kasra's order, Dec 6
       // 2026): the bar owns the action now that the section's text
-      // link is gone — the same words, the same refresh face, and
-      // no countdown, as the link never counted one down either.
-      // It stands calm while the flight runs: no pulse, no flash —
+      // link is gone — the same words, the same refresh face. It
+      // stands calm while the flight runs: no pulse, no flash —
       // the shared Button's busy treatment is the only motion.
-      // Every other flight keeps its count, as below.
+      // The wait it carries is a tracker, never the countdown
+      // (Kasra's order, Dec 7 2026): beside the words stand the
+      // declared plan wait and a live elapsed m:ss, rendered by
+      // PlanFlightWait in the bar below off this action's
+      // planFlight mark and the flight's start. The Button's own
+      // countdown stays off this face — it counts down and holds
+      // at 0s, and one face never carries two counts.
       barAction = {
         label: "Regenerating plan", busy: true, disabled: true,
         icon: "refresh",
+        planFlight: true,
+        busyStartedAt: planFlightStartedAt,
       };
     } else if (planEmpty && !busy) {
       // The bar's own Regenerate plan at rest (Kasra's order, Dec 6
@@ -4486,6 +4520,9 @@ export default function CreateVideo() {
                 <Sparkles className="h-3.5 w-3.5" />
               )}
               {barAction.label}
+              {barAction.planFlight ? (
+                <PlanFlightWait startedAt={barAction.busyStartedAt} />
+              ) : null}
             </Button>
             )
           )}

@@ -66,6 +66,19 @@ export function formatBusyCountdown(seconds) {
  * start, the full estimate remains: the button's own countdown, unchanged.
  * Elapsed time floors to whole seconds and the result holds at 0, so a
  * wait that outruns its estimate reads "· 0s", never negative. */
+/** Elapsed time as m:ss — the tracking shape for a wait that is tracked,
+ * not counted down: it counts up from the wait's start and keeps counting
+ * past any declared estimate, so a long run reads honestly (1:12 beside a
+ * declared 50s) instead of holding at a floor. The same m:ss the render
+ * status lines carry (GenerationPanel's formatElapsed is its first home). */
+export function formatBusyElapsed(ms) {
+  const n = Number(ms);
+  const totalSeconds = Number.isFinite(n) ? Math.max(0, Math.floor(n / 1000)) : 0;
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = String(totalSeconds % 60).padStart(2, "0");
+  return `${minutes}:${seconds}`;
+}
+
 export function busyRemainingSeconds(etaSeconds, startedAtMs, nowMs) {
   const eta = Number(etaSeconds);
   if (!Number.isFinite(eta)) return null;

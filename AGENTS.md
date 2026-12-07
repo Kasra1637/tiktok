@@ -2510,3 +2510,16 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   missing piece, the audience's own words, then the hook
   as the problem itself. Exhaustion still raises the same
   refusal; an off-coverage hook is still never stored.
+- Regenerating plan carries its wait (Dec 7 2026, Kasra's
+  order, given with his photo of the bar mid-flight): the
+  bar's busy Regenerating plan face now names the declared
+  plan wait from the busyEta table ("in 50s", read from
+  BUSY_ETA_SECONDS.plan at runtime) and tracks the flight
+  beside it as a live elapsed m:ss (PlanFlightWait in
+  CreateVideo.jsx, anchored on planFlightStartedAt,
+  formatBusyElapsed in lib/busyEta.js). The timer counts
+  up and keeps counting past the declared wait; the
+  Button's countdown stays off this face, so one face
+  never carries two counts. The idle Regenerate faces,
+  the calm busy treatment and every other bar face stand
+  exactly as they were.
