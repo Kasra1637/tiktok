@@ -231,7 +231,7 @@ class TestPlanHookLineGate:
             result, hook, script,
             system_message="sys", prompt="prompt",
             hook_budget=60, middle_budget=1000,
-            allows_question=False, certified_outcome="", script_band=None,
+            allows_question=False, script_band=None,
         ))
         return out, calls
 
@@ -256,7 +256,7 @@ class TestPlanHookLineGate:
             _plan(HOOK, SCRIPT), HOOK, SCRIPT,
             system_message="sys", prompt="prompt",
             hook_budget=60, middle_budget=1000,
-            allows_question=False, certified_outcome="", script_band=None,
+            allows_question=False, script_band=None,
         ))
         assert (hook, script) == (HOOK, SCRIPT)
         assert result["hook_line"] == HOOK

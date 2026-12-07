@@ -180,11 +180,15 @@ class TestHookBakeOff:
         result = _generate_1(monkeypatch, provider)
         assert result["hook_line"] == "Every morning the blank page wins and work never starts."
 
-    def test_the_certified_outcome_is_a_hard_requirement_not_a_bonus(self, monkeypatch):
-        """In the certified world the highest-scoring candidate (75)
-        promises something else and is filtered; the carrying candidate
-        only ties the draft (70), so the draft stays. (Totals
-        re-measured under the first-person rubric, ADR 0145.)"""
+    def test_the_certified_outcome_no_longer_filters_bakeoff_candidates(self, monkeypatch):
+        """Kasra's Dec 7 2026 order: the certified outcome binds the
+        plan's script at the answer gate, never the hook — so in the
+        certified world the highest-scoring candidate (75) is no
+        longer filtered for promising something else, and wins on
+        its score; the carrying candidate only ties the draft (70).
+        (Under ADR 0127 the same field kept the draft, the 75
+        filtered before scoring. Totals re-measured under the
+        first-person rubric, ADR 0145.)"""
         import ai_service
         script = (
             "The list sits there until the timer starts and the first task feels "
@@ -222,7 +226,7 @@ class TestHookBakeOff:
             objective="demonstrate_feature",
             duration_seconds=15,
         ))
-        assert result["hook_line"] == "Starting is where the setup friction wins."
+        assert result["hook_line"] == "Every morning the list wins and nothing gets finished."
 
     def test_b_among_clean_candidates_the_craft_highest_is_picked(self, monkeypatch):
         provider = _ScriptedProvider(

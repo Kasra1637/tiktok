@@ -2041,7 +2041,6 @@ class TestPlanChainReasoningEffort:
             duration_seconds=15,
             app_name="",
             allows_question=False,
-            certified_outcome="",
             story_context="",
             rules_block="",
             hook_form_block="",

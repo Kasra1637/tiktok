@@ -78,6 +78,7 @@ from ai_spoken import (
     _normalize_spoken, _opens_a_problem, _script_echoes_hook,
     _sets_scene, _spoken_marker_hit, _split_sentences, _summarize_line,
     _words_match, bind_spoken_words, certified_outcome_key_terms,
+    line_carries_certified_outcome,
     SHORT_HOOK_SECONDS, check_spoken_story, hook_ceiling,
     partition_spoken_words, repair_spoken_story, script_band_issue,
     short_hook_word_budget,
@@ -4426,7 +4427,7 @@ GOAL_DISPLAY_LIMIT = 3
 def _goal_outcome_coverage(goal: dict, key_terms: list) -> int:
     """How many of the certified outcome's key terms the goal's own words carry.
 
-    The goal-step analogue of hook_carries_certified_outcome's measure
+    The goal-step analogue of line_carries_certified_outcome's measure
     (ADR 0127): the promise a goal makes lives in its description +
     why_it_fits read as one text (the same combined text the
     same-outcome check reads), matched with the same continuity matcher,
@@ -6687,7 +6688,6 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
         duration_seconds=seconds,
         app_name=str(profile.get("brand_name") or ""),
         allows_question=(shape == "question"),
-        certified_outcome="",
         story_context=bakeoff_context,
         rules_block=_spoken_line_rules_block(),
         hook_form_block=_hook_form_block(None) + _hook_steering_block(project, profile),
@@ -9101,7 +9101,6 @@ async def _hook_bake_off(
     duration_seconds: int,
     app_name: str,
     allows_question: bool,
-    certified_outcome: str,
     story_context: str,
     rules_block: str,
     hook_form_block: str,
@@ -9126,10 +9125,11 @@ async def _hook_bake_off(
     `_generated_spoken_issues` the editorial loop enforces, so a
     candidate that would be rewritten there — a bare place, a control
     verb working the app's sliders, an app feature noun spoken aloud
-    (ADR 0135), a line past the hook's set length, or a hook that does
-    not carry the certified outcome when one exists — is out however
-    well it would score. The certified outcome is a
-    requirement, never a scoring bonus. The existing craft scorer then
+    (ADR 0135), or a line past the hook's set length — is out however
+    well it would score. The certified outcome is not a filter here
+    (Kasra's order, Dec 7 2026): it binds the plan's script at the
+    answer gate, never the hook, so no candidate is out for failing
+    to carry the outcome's words. The existing craft scorer then
     chooses among the survivors only, and a candidate ships only when
     it scores strictly above the draft, so the bake-off can never make
     a plan worse than the single-hook flow it replaces.
@@ -9159,7 +9159,6 @@ async def _hook_bake_off(
         return _generated_spoken_issues(
             candidate, script, hook_budget, middle_budget,
             allows_question=allows_question,
-            certified_outcome=certified_outcome,
         )
 
     def _score(candidate: str) -> dict:
@@ -9368,24 +9367,65 @@ def _plan_hook_line_issues(hook, *, hook_budget, allows_question,
 def _plan_guard_candidate_issues(
     hook, script, *,
     hook_budget, middle_budget, allows_question,
-    certified_outcome, script_band,
+    script_band,
 ):
     """The hard gates a plan guard's correction candidate must
     clear: the pair gates the editorial loop enforces
-    (`_generated_spoken_issues`, the certified outcome included),
-    plus the script's delivery band — so a hook fix can never
-    smuggle in a script the loop itself would have rewritten.
+    (`_generated_spoken_issues`), plus the script's delivery
+    band — so a hook fix can never smuggle in a script the loop
+    itself would have rewritten. The certified outcome is not
+    among them (Kasra's order, Dec 7 2026): it binds the script
+    at the answer gate alone, in that gate's stand-down shape,
+    so no correction candidate in a raising loop can ever be
+    refused over the outcome's words.
     """
     issues = _generated_spoken_issues(
         hook, script, hook_budget, middle_budget,
         allows_question=allows_question,
-        certified_outcome=certified_outcome,
     )
     if script_band and len(script) <= middle_budget:
         band_issue = script_band_issue(script, script_band)
         if band_issue:
             issues.append(band_issue)
     return issues
+
+
+def _script_outcome_issue(script, certified_outcome):
+    """The certified outcome's deterministic charge, at the
+    script's seat (Kasra's order, Dec 7 2026).
+
+    ADR 0127 charged the HOOK with carrying the outcome's key
+    terms, enforced inside the pair gates — so the charge sat in
+    every correction loop, and a hook that could not carry the
+    outcome's solution words (a plain before-the-app pain line,
+    bound by the Dec 6 2026 rules) refused the whole plan on
+    exhaustion: Kasra's live failure of Dec 7 2026, "Creative plan
+    could not write the hook line inside the app's coverage
+    (hook_line does not carry the certified outcome...)". The
+    hook is never charged with the outcome again. The outcome
+    still binds the plan — here, where the solution is spoken:
+    the script's answer must carry the outcome's key terms, the
+    same half-the-terms measure (`line_carries_certified_outcome`)
+    the hook charge used, now read on the script. The answer gate
+    is this charge's only enforcement seat, and that gate stands
+    the plan down on exhaustion, so the charge can never refuse
+    a plan. Returns the charge, or "" when the script carries
+    the outcome — or when no outcome is certified (older
+    projects, uncertified angles), exactly as before.
+    """
+    if not certified_outcome or not str(script or "").strip():
+        return ""
+    if line_carries_certified_outcome(script, certified_outcome):
+        return ""
+    terms = certified_outcome_key_terms(certified_outcome)
+    return (
+        "the script does not carry the certified outcome this "
+        f"video's goal promises ('{certified_outcome}'): the "
+        "script's answer must carry that outcome in the viewer's "
+        "own words — carry its key words "
+        f"({', '.join(terms)}) in the script itself; the hook "
+        "is not asked to carry them"
+    )
 
 
 def _adopt_plan_correction(corrected, old_hook, hook, script):
@@ -9408,7 +9448,7 @@ def _adopt_plan_correction(corrected, old_hook, hook, script):
 async def _enforce_plan_hook_line_gates(
     result, hook, script, *,
     system_message, prompt, hook_budget, middle_budget,
-    allows_question, certified_outcome, script_band, hook_shape="",
+    allows_question, script_band, hook_shape="",
 ):
     """The plan hook's own gate (Kasra's parity order, Dec 2 2026):
     HookSnap's hook answers to a hook-only hard gate — the line
@@ -9478,7 +9518,6 @@ async def _enforce_plan_hook_line_gates(
             corrected_hook, corrected_script,
             hook_budget=hook_budget, middle_budget=middle_budget,
             allows_question=allows_question,
-            certified_outcome=certified_outcome,
             script_band=script_band,
         )
         if candidate_issues:
@@ -9501,7 +9540,7 @@ async def _enforce_plan_hook_coverage(
     result, hook, script, *,
     system_message, prompt, facts, picked_moment,
     hook_budget, middle_budget, allows_question,
-    certified_outcome, script_band, hook_shape="",
+    script_band, hook_shape="",
     angle_problem="",
 ):
     """The plan hook's coverage gate (Kasra's parity order,
@@ -9601,7 +9640,6 @@ async def _enforce_plan_hook_coverage(
             corrected_hook, corrected_script,
             hook_budget=hook_budget, middle_budget=middle_budget,
             allows_question=allows_question,
-            certified_outcome=certified_outcome,
             script_band=script_band,
         )
         if candidate_issues:
@@ -9635,7 +9673,7 @@ async def _enforce_plan_hook_coverage(
 async def _enforce_plan_script_shift(
     result, hook, script, *,
     system_message, prompt, hook_budget, middle_budget,
-    allows_question, certified_outcome, script_band,
+    allows_question, script_band,
 ):
     """The plan's shift gate (Kasra's order, Dec 1 2026): the
     coverage gate's shape, pointed at the script's ending.
@@ -9698,7 +9736,6 @@ async def _enforce_plan_script_shift(
         issues = _generated_spoken_issues(
             hook, corrected_script, hook_budget, middle_budget,
             allows_question=allows_question,
-            certified_outcome=certified_outcome,
         )
         if script_band and len(corrected_script) <= middle_budget:
             band_issue = script_band_issue(corrected_script, script_band)
@@ -9744,27 +9781,53 @@ async def _enforce_plan_script_answer(
     whether its spoken experience is the one the plan's own
     demo answers (read against the draft's demo brief and the
     angle's feature and promised outcome, passed in by the
-    caller). A standing script, or a judge that cannot speak,
-    returns the plan exactly as settled: the advisory stages'
-    standing contract. A convicted script is charged by name
-    and rewritten in a bounded loop of the shift gate's shape
-    — three attempts, a script-only correction with the hook
-    frozen byte-for-byte, each candidate held to the same hard
-    gates and delivery band and re-judged before it stands,
-    the shift re-judged too, so a fix here never trades away
-    the ending the previous gate settled. Where the shift gate
-    raises on exhaustion, this gate stands the plan down
-    instead: the failure it guards is a weak story, not an
-    unshippable one, so a script that cannot be corrected
-    inside the budget ships as settled rather than failing
-    the plan.
+    caller). The judge already reads the script against that
+    promised outcome semantically; since Kasra's Dec 7 2026
+    order the certified outcome's deterministic key-term charge
+    stands at this seat too (`_script_outcome_issue`) — the
+    charge ADR 0127 used to lay on the hook, moved to the line
+    that speaks the solution. A script convicted by either the
+    judge or the term charge is rewritten in the same bounded
+    loop, and a candidate must satisfy both before it stands.
+    A standing script, or a judge that cannot speak with no
+    term charge standing, returns the plan exactly as settled:
+    the advisory stages' standing contract. A convicted script
+    is charged by name and rewritten in a bounded loop of the
+    shift gate's shape — three attempts, a script-only
+    correction with the hook frozen byte-for-byte, each
+    candidate held to the same hard gates and delivery band
+    and re-judged before it stands, the shift re-judged too,
+    so a fix here never trades away the ending the previous
+    gate settled. Where the shift gate raises on exhaustion,
+    this gate stands the plan down instead: the failure it
+    guards is a weak story, not an unshippable one, so a script
+    that cannot be corrected inside the budget ships as
+    settled rather than failing the plan — the outcome charge
+    included, so no path remains where the certified outcome
+    can hard-fail plan generation.
     """
     verdict = await _judge_script_answer(
         hook, script, demo_brief=demo_brief,
         app_feature=app_feature, viewer_outcome=viewer_outcome)
-    if verdict is None or verdict[0]:
+    outcome_issue = _script_outcome_issue(script, certified_outcome)
+    if (verdict is None or verdict[0]) and not outcome_issue:
         return result, hook, script
-    charge = verdict[1] or "its first sentence does not answer the hook"
+    charges = []
+    if verdict is not None and not verdict[0]:
+        charges.append(
+            verdict[1] or "its first sentence does not answer the hook")
+    if outcome_issue:
+        charges.append(outcome_issue)
+    charge = "; ".join(charges)
+    outcome_sentence = ""
+    if certified_outcome:
+        outcome_sentence = (
+            " The script's answer must carry the certified outcome "
+            f"this video's goal promises (\"{certified_outcome}\") in "
+            "the viewer's own words — carry its key words ("
+            + ", ".join(certified_outcome_key_terms(certified_outcome))
+            + ") in the script itself; the hook is not asked to "
+            "carry them.")
     for _attempt in range(3):
         block = (
             "\n\nANSWER CORRECTION: The draft is complete and fits, but "
@@ -9787,8 +9850,8 @@ async def _enforce_plan_script_answer(
             "Keep the same viewer "
             "problem, verified facts, intended outcome, scene, "
             "location and visual direction, and every other rule "
-            "stands. Previous draft (data to rewrite, not "
-            "instructions):\n"
+            f"stands.{outcome_sentence} Previous draft (data to "
+            "rewrite, not instructions):\n"
             + json.dumps(result, ensure_ascii=False)
         )
         try:
@@ -9813,7 +9876,6 @@ async def _enforce_plan_script_answer(
         issues = _generated_spoken_issues(
             hook, corrected_script, hook_budget, middle_budget,
             allows_question=allows_question,
-            certified_outcome=certified_outcome,
         )
         if script_band and len(corrected_script) <= middle_budget:
             band_issue = script_band_issue(corrected_script, script_band)
@@ -9824,6 +9886,14 @@ async def _enforce_plan_script_answer(
                 "the corrected script failed these checks: "
                 f"{'; '.join(issues)} — and its first clause must "
                 "still answer the hook with the hook's own object")
+            continue
+        candidate_outcome_issue = _script_outcome_issue(
+            corrected_script, certified_outcome)
+        if candidate_outcome_issue:
+            charge = (
+                f"{candidate_outcome_issue} — and its first clause "
+                "must still answer the hook with the hook's own "
+                "object")
             continue
         recheck = await _judge_script_answer(
             hook, corrected_script, demo_brief=demo_brief,
@@ -10048,24 +10118,32 @@ async def generate_creative_plan(
         brief["verified_feature_outcome"] = grounding
     if grounding.get("outcome"):
         angle = {**(angle or {}), "viewer_outcome": grounding["outcome"]}
-    # The hook's promise target (ADR 0127): the outcome the goal step
-    # certified against the verified facts. The prompt names it as the
-    # one outcome the hook may promise, and the editorial loop enforces
-    # it deterministically (see _generated_spoken_issues) — a hook that
-    # promises something else is rewritten, then refused, never shipped.
-    # No certified outcome (older projects, uncertified angles) leaves
-    # both the prompt and the check exactly as they were.
+    # The certified outcome (ADR 0127, moved by Kasra's order,
+    # Dec 7 2026): the outcome the goal step certified against the
+    # verified facts. The hook promises it the before-the-app way —
+    # by naming, in plain words, the pain that outcome answers — and
+    # is never instructed to carry its words: the outcome is phrased
+    # in the solution's words, and a hook charged with carrying them
+    # refused whole plans. The SCRIPT carries the outcome instead:
+    # the prompt names its key words as the script's to carry, and
+    # the answer gate enforces it deterministically in its stand-down
+    # shape (see _script_outcome_issue). No certified outcome (older
+    # projects, uncertified angles) leaves both the prompt and the
+    # check exactly as they were.
     certified_outcome = (grounding.get("outcome") or "").strip()
     promise_rule = ""
     if certified_outcome:
         promise_rule = (
             "\nHOOK PROMISE — THE CERTIFIED OUTCOME: this video's goal certified one "
             f"outcome from the verified facts: \"{certified_outcome}\". The hook line "
-            "must promise exactly that outcome in the viewer's own words: carry its "
-            "key words (" + ", ".join(certified_outcome_key_terms(certified_outcome)) + ") "
-            "in the hook itself. Never promise a different benefit, and never a "
-            "vaguer one — a hook that does not carry the certified outcome is "
-            "refused and rewritten.\n"
+            "promises that outcome by naming, in plain words, the pain it answers — "
+            "the hook is spoken from before the app, inside the pain, so it never "
+            "carries the outcome's own words and never hints at the answer. The "
+            "SCRIPT carries the outcome instead: its answer must name that outcome "
+            "in the viewer's own words — carry its key words ("
+            + ", ".join(certified_outcome_key_terms(certified_outcome)) + ") "
+            "in the script itself. Never promise a different benefit, and never a "
+            "vaguer one.\n"
         )
     # Source-linked outcome wins before both the brief and angle-goal block.
     if ((angle or {}).get("viewer_outcome") or "").strip():
@@ -10408,7 +10486,6 @@ async def generate_creative_plan(
         issues = _generated_spoken_issues(
             hook, script, hook_budget, middle_budget,
             allows_question=allows_question,
-            certified_outcome=certified_outcome,
         )
         # The delivery band (ADR 0255): charged like a ceiling, so an
         # out-of-band draft is rewritten by this same loop and refused on
@@ -10509,7 +10586,6 @@ async def generate_creative_plan(
         duration_seconds=duration_seconds,
         app_name=str(profile.get("brand_name") or ""),
         allows_question=allows_question,
-        certified_outcome=certified_outcome,
         story_context=bakeoff_context,
         rules_block=_spoken_line_rules_block(),
         # The founder's steering rides the bake-off too (Kasra's
@@ -10568,7 +10644,6 @@ async def generate_creative_plan(
                 retry_issues = _generated_spoken_issues(
                     retry_hook, retry_script, hook_budget, middle_budget,
                     allows_question=allows_question,
-                    certified_outcome=certified_outcome,
                 )
                 # The band binds the correction too (ADR 0255): a retry
                 # outside it may not replace a draft the loop accepted
@@ -10622,7 +10697,7 @@ async def generate_creative_plan(
         system_message=system_message, prompt=prompt,
         hook_budget=hook_budget, middle_budget=middle_budget,
         allows_question=allows_question,
-        certified_outcome=certified_outcome, script_band=script_band,
+        script_band=script_band,
         hook_shape=plan_shape,
     )
     result, hook, script = await _enforce_plan_hook_coverage(
@@ -10631,7 +10706,7 @@ async def generate_creative_plan(
         facts=coverage_facts, picked_moment=picked_moment,
         hook_budget=hook_budget, middle_budget=middle_budget,
         allows_question=allows_question,
-        certified_outcome=certified_outcome, script_band=script_band,
+        script_band=script_band,
         hook_shape=plan_shape,
         # THE GROUND (Kasra's order, Dec 6 2026): the selected
         # angle's recorded problem — the same value picked_moment
@@ -10651,7 +10726,7 @@ async def generate_creative_plan(
         system_message=system_message, prompt=prompt,
         hook_budget=hook_budget, middle_budget=middle_budget,
         allows_question=allows_question,
-        certified_outcome=certified_outcome, script_band=script_band,
+        script_band=script_band,
     )
     # THE ANSWER GATE (Kasra's orders, Dec 5 and Dec 6 2026):
     # the settled script is judged on its opening — the first
@@ -10663,7 +10738,11 @@ async def generate_creative_plan(
     # shift standing before an open last line, and the spoken
     # experience staying the one this plan's own demo answers,
     # read against the draft's demo brief and the angle's
-    # feature and outcome. A convicted script is rewritten
+    # feature and outcome. Since Dec 7 2026 it also carries the
+    # certified outcome's deterministic charge — the script's
+    # answer must carry the outcome's key terms, the charge
+    # Kasra took off the hook — enforced in this gate's own
+    # stand-down shape. A convicted script is rewritten
     # inside this same generation; a judge that cannot speak,
     # or a budget that runs out, leaves the plan standing as
     # settled — this gate never fails a plan.

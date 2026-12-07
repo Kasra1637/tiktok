@@ -665,15 +665,25 @@ def test_the_plan_loop_refuses_a_script_that_keeps_ending_on_a_question(monkeypa
 
 
 # ---------------------------------------------------------------------------
-# The hook must promise the certified outcome (ADR 0127)
+# The certified outcome binds the script, never the hook (Kasra's
+# order, Dec 7 2026, superseding ADR 0127's hook charge)
 #
-# The goal step fits goals to the angle's certified outcome; the plan is
-# where that promise is either kept or quietly swapped for another one.
-# The check is deterministic, like the script-ending question rule: the
-# hook must carry the certified outcome's key terms, normalized the way
-# the angle grounding near-match normalizes, or the editorial loop
-# rewrites it — and a hook that still promises something else after the
-# bounded attempts refuses the plan rather than shipping.
+# ADR 0127 charged the hook with carrying the certified outcome's key
+# terms, enforced in the plan's pair gates: the hook had to carry the
+# outcome's key terms, normalized the way the angle grounding
+# near-match normalizes, or the editorial loop rewrote it — and a hook
+# that still promised something else after the bounded attempts
+# refused the plan rather than shipping. The Dec 6 rules then bound
+# the hook to plain words spoken from before the app, inside the
+# pain, and an outcome is phrased in the solution's words — the two
+# orders could not both bind one line, and Kasra's first fresh plan
+# under both failed live. The hook is never charged with the outcome
+# now; the script — the line that speaks the solution — carries it,
+# charged deterministically at the answer gate in its stand-down
+# shape (test_plan_outcome_seat.py carries the live failure's own
+# reproduction). The goal step still fits goals to the angle's
+# certified outcome; the plan is still where that promise is kept —
+# by the script.
 # ---------------------------------------------------------------------------
 
 CERTIFIED_PROFILE = {
@@ -701,43 +711,43 @@ GOOD_SCRIPT = (
 OFF_PROMISE_HOOK = "Naming the feeling never worked."
 
 
-def _promise_issues(hook, outcome=CERTIFIED_OUTCOME):
-    return ai_service._generated_spoken_issues(
-        hook, GOOD_SCRIPT, 60, 300, certified_outcome=outcome)
+def test_the_pair_gate_never_charges_a_hook_for_the_certified_outcome():
+    # Carrying the outcome's words or not, the hook is not the
+    # outcome's line: neither hook draws a certified-outcome issue
+    # from the pair gates — the gate takes no outcome at all now.
+    for hook in (GOOD_HOOK, OFF_PROMISE_HOOK):
+        issues = ai_service._generated_spoken_issues(
+            hook, GOOD_SCRIPT, 60, 300)
+        assert not any("certified outcome" in issue for issue in issues)
 
 
-def test_a_hook_carrying_the_certified_outcome_passes():
-    issues = _promise_issues(GOOD_HOOK)
-    assert not any("certified outcome" in issue for issue in issues)
-
-
-def test_a_hook_promising_something_else_is_an_issue():
-    issues = _promise_issues(OFF_PROMISE_HOOK)
-    assert any("certified outcome" in issue and CERTIFIED_OUTCOME in issue
-               for issue in issues)
-
-
-def test_no_certified_outcome_means_no_promise_check():
-    # Older projects and uncertified angles behave exactly as today: the
-    # same hook that fails above is not an issue at all.
-    issues = ai_service._generated_spoken_issues(
-        OFF_PROMISE_HOOK, GOOD_SCRIPT, 60, 300)
-    assert not any("certified outcome" in issue for issue in issues)
+def test_the_script_carries_the_outcome_charge_at_its_own_seat():
+    # GOOD_SCRIPT carries the kettle outcome's key terms (kettle,
+    # start, before); a script without them is charged by name at
+    # the answer gate's seat.
+    assert ai_service._script_outcome_issue(
+        GOOD_SCRIPT, CERTIFIED_OUTCOME) == ""
+    charged = ai_service._script_outcome_issue(
+        "I sit at the counter and wait for the water to heat. "
+        "The morning feels stuck and I cannot settle into anything.",
+        CERTIFIED_OUTCOME)
+    assert "certified outcome" in charged and CERTIFIED_OUTCOME in charged
+    # No certified outcome (older projects, uncertified angles)
+    # means no charge, exactly as before.
+    assert ai_service._script_outcome_issue(GOOD_SCRIPT, "") == ""
 
 
 def test_half_the_key_terms_is_the_bar():
+    # The measure itself is unchanged arithmetic — half the outcome's
+    # key terms, rounded up — now read on the script's line.
     outcome = "fall asleep without checking your phone"
-    passing = ai_service._generated_spoken_issues(
-        "Midnight, and I am still checking my phone.", GOOD_SCRIPT, 60, 300,
-        certified_outcome=outcome)
-    assert not any("certified outcome" in issue for issue in passing)
-    failing = ai_service._generated_spoken_issues(
-        "I keep checking the time at midnight.", GOOD_SCRIPT, 60, 300,
-        certified_outcome=outcome)
-    assert any("certified outcome" in issue for issue in failing)
+    assert ai_service.line_carries_certified_outcome(
+        "Midnight, and I am still checking my phone.", outcome)
+    assert not ai_service.line_carries_certified_outcome(
+        "I keep checking the time at midnight.", outcome)
 
 
-def test_the_plan_prompt_names_the_certified_outcome_as_the_hook_promise(monkeypatch):
+def test_the_plan_prompt_names_the_certified_outcome_as_the_scripts_promise(monkeypatch):
     calls = []
 
     async def fake_chat(**kwargs):
@@ -756,6 +766,10 @@ def test_the_plan_prompt_names_the_certified_outcome_as_the_hook_promise(monkeyp
     assert result["hook_line"] == GOOD_HOOK
     assert "HOOK PROMISE" in calls[0]["prompt"]
     assert CERTIFIED_OUTCOME in calls[0]["prompt"]
+    # The outcome's key words are the script's to carry now — the
+    # hook is promised the pain to name, never the outcome's words.
+    assert "The SCRIPT carries the outcome" in calls[0]["prompt"]
+    assert "in the hook itself" not in calls[0]["prompt"]
     # A compliant first draft needs no correction pass.
     assert all("EDITORIAL CORRECTION" not in c["prompt"] for c in calls)
 
@@ -782,7 +796,10 @@ def test_the_plan_prompt_has_no_promise_rule_without_a_certified_outcome(monkeyp
     assert "HOOK PROMISE" not in calls[0]["prompt"]
 
 
-def test_the_plan_loop_rewrites_a_hook_that_breaks_the_promise(monkeypatch):
+def test_the_plan_loop_leaves_an_off_promise_hook_standing(monkeypatch):
+    # The hook promises by naming the pain now, so a hook carrying
+    # none of the outcome's words is not rewritten for the promise —
+    # even when a carrying hook is what every later call offers.
     bad = _plan(OFF_PROMISE_HOOK, GOOD_SCRIPT)
     good = _plan(GOOD_HOOK, GOOD_SCRIPT)
     calls = []
@@ -800,13 +817,12 @@ def test_the_plan_loop_rewrites_a_hook_that_breaks_the_promise(monkeypatch):
             duration_seconds=15,
         )
     )
-    assert result["hook_line"] == GOOD_HOOK
-    assert len(calls) >= 2
-    # The correction names the broken promise, so the rewrite is targeted.
-    assert "certified outcome" in calls[1]["prompt"]
+    assert result["hook_line"] == OFF_PROMISE_HOOK
 
 
-def test_the_plan_loop_refuses_a_hook_that_keeps_breaking_the_promise(monkeypatch):
+def test_the_plan_loop_never_refuses_an_off_promise_hook(monkeypatch):
+    # The old refusal is gone with the charge: a plan whose hook
+    # never carries the outcome ships with the hook standing.
     bad = _plan(OFF_PROMISE_HOOK, GOOD_SCRIPT)
     calls = []
 
@@ -815,16 +831,15 @@ def test_the_plan_loop_refuses_a_hook_that_keeps_breaking_the_promise(monkeypatc
         return bad
 
     monkeypatch.setattr(ai_service, "_chat_json", fake_chat)
-    with pytest.raises(RuntimeError):
-        asyncio.run(
-            ai_service.generate_creative_plan(
-                profile=dict(CERTIFIED_PROFILE),
-                template={"name": "T", "hook_seconds": 3},
-                angle=dict(CERTIFIED_ANGLE),
-                duration_seconds=15,
-            )
+    result = asyncio.run(
+        ai_service.generate_creative_plan(
+            profile=dict(CERTIFIED_PROFILE),
+            template={"name": "T", "hook_seconds": 3},
+            angle=dict(CERTIFIED_ANGLE),
+            duration_seconds=15,
         )
-    assert len(calls) == 3
+    )
+    assert result["hook_line"] == OFF_PROMISE_HOOK
 
 
 # ---------------------------------------------------------------------------
@@ -1247,7 +1262,6 @@ def _bake_off_kwargs():
         duration_seconds=15,
         app_name="Journal",
         allows_question=False,
-        certified_outcome="",
         story_context="",
         rules_block="",
         hook_form_block="",

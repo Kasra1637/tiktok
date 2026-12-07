@@ -2471,3 +2471,21 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   still never stretches the box. Seat, size (60%), the
   adjust step and the matting model are unchanged; only
   new renders carry the fix.
+- Certified outcome binds the script, never the hook (Dec 7
+  2026, Kasra's order): ADR 0127's charge — the hook must
+  carry at least half the certified outcome's key terms — is
+  removed from the pair gates (_generated_spoken_issues takes
+  no outcome now), the plan guard, both raising correction
+  loops, the editorial loop, the craft retry and the bake-off
+  filter. It collided with the Dec 6 rules (plain words, spoken
+  from before the app) and refused Kasra's first fresh plan
+  whole. The HOOK PROMISE prompt block now has the hook
+  promise by naming the pain the outcome answers; the script
+  carries the outcome's key words, enforced deterministically
+  at the answer gate (_script_outcome_issue, the same
+  half-the-terms measure, line_carries_certified_outcome) in
+  that gate's stand-down shape — no path remains where the
+  outcome can hard-fail plan generation. The coverage judge
+  and the Dec 6 hook charges are untouched; HookSnap never
+  carried the charge (its bake-off always passed no outcome)
+  and is unchanged.

@@ -416,25 +416,33 @@ def certified_outcome_key_terms(outcome: str) -> list:
             terms.append(word)
     return terms
 
-def hook_carries_certified_outcome(hook: str, outcome: str) -> bool:
-    """Whether the hook's own words carry the certified outcome's promise.
+def line_carries_certified_outcome(line: str, outcome: str) -> bool:
+    """Whether a spoken line's own words carry the certified outcome's
+    promise.
 
-    The bar is half the outcome's key terms, rounded up — the hook is
-    one short spoken line, so demanding every term would refuse hooks
-    that plainly promise the outcome, while a single shared word would
-    pass hooks that promise something else entirely. Matching is the
-    continuity matcher (same word, same stem, or one containing the
-    other), so "started" carries "start". An outcome with no key terms
+    The bar is half the outcome's key terms, rounded up — demanding
+    every term would refuse lines that plainly promise the outcome,
+    while a single shared word would pass lines that promise
+    something else entirely. Matching is the continuity matcher
+    (same word, same stem, or one containing the other), so
+    "started" carries "start". An outcome with no key terms
     certifies nothing checkable and always passes: the plan then
     behaves exactly as it did before the promise match existed.
+
+    ADR 0127 measured the HOOK with this; Kasra's Dec 7 2026 order
+    moved the measure to the script — the line that speaks the
+    solution — at the plan's answer gate (see
+    `_script_outcome_issue` in ai_service). The hook is never
+    measured with it: it is spoken from before the app, inside the
+    pain, and an outcome is phrased in the solution's words.
     """
     terms = certified_outcome_key_terms(outcome)
     if not terms:
         return True
-    hook_words = _normalize_spoken(hook).split()
+    line_words = _normalize_spoken(line).split()
     carried = sum(
         1 for term in terms
-        if any(_words_match(term, word) for word in hook_words)
+        if any(_words_match(term, word) for word in line_words)
     )
     return carried >= -(-len(terms) // 2)
 
@@ -652,8 +660,7 @@ def _ending_restates_problem(hook: str, script: str) -> bool:
     return True
 
 def _generated_spoken_issues(hook: str, script: str, hook_budget: int, script_budget: int,
-                              *, allows_question: bool = False,
-                              certified_outcome: str = "") -> list:
+                              *, allows_question: bool = False) -> list:
     """Reject observable draft defects before any sentence-splitting clamp.
 
     This is not a general grammar parser or a semantic coherence score. It
@@ -674,9 +681,14 @@ def _generated_spoken_issues(hook: str, script: str, hook_budget: int, script_bu
     business, not arithmetic. The statement default is the same kind of
     arithmetic: a hook-line question is detectable (it ends in '?'),
     so a non-question plan that drafts one is rewritten through the editorial
-    loop instead of shipped. So is the promise match: when the caller
-    certifies an outcome, the hook either carries that outcome's key terms
-    or it does not — word arithmetic again, never a judgment of quality.
+    loop instead of shipped. The certified outcome is deliberately NOT
+    checked here (Kasra's order, Dec 7 2026): ADR 0127 charged the hook
+    with carrying the outcome's key terms from this seat, and the charge
+    refused whole plans whose hooks were clean pain lines — the outcome
+    is phrased in the solution's words and the hook is spoken from
+    before the app. The outcome binds the script instead, at the plan's
+    answer gate (`_script_outcome_issue` in ai_service), in that gate's
+    stand-down shape, so it can never refuse a plan from here.
     """
     issues = []
     # Prepositions/pronouns CAN end grammatical English ("look forward to",
@@ -841,25 +853,12 @@ def _generated_spoken_issues(hook: str, script: str, hook_budget: int, script_bu
             "line: name what is still unknown in the story's own terms, or the "
             "concrete thing that changed, so the demo reads as the answer"
         )
-    # The hook must promise the outcome this video's goal certified
-    # (ADR 0127). The goal step fitted the goal to the angle's certified
-    # outcome; a hook whose words carry none of that outcome is promising
-    # something else — the same drift as a script ending that leaves the
-    # story's subject, and just as observable: the outcome's key terms
-    # are either in the hook or they are not. Enforced here, in the
-    # bounded editorial loop, for the same reason as the ending rule —
-    # a prompt-only promise drifts. No certified outcome (older
-    # projects, uncertified angles) means no check, exactly as before.
-    if certified_outcome and str(hook or "").strip():
-        if not hook_carries_certified_outcome(hook, certified_outcome):
-            terms = certified_outcome_key_terms(certified_outcome)
-            issues.append(
-                "hook_line does not carry the certified outcome this video's "
-                f"goal promises ('{certified_outcome}'): the hook must promise "
-                "that outcome in the viewer's own words — carry its key words "
-                f"({', '.join(terms)}) in the hook itself rather than "
-                "promising something else"
-            )
+    # No certified-outcome charge stands in this list (Kasra's order,
+    # Dec 7 2026, superseding ADR 0127's hook charge): the hook is
+    # spoken from before the app, inside the pain, and the outcome's
+    # key terms are solution words it cannot honestly carry. The
+    # outcome is enforced on the script at the answer gate — see
+    # `_script_outcome_issue` in ai_service.
     return issues
 def _summarize_line(text: str, spec: dict) -> dict:
     """One line's count, the target it aims at, and the ceiling it must hold."""
