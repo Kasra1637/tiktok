@@ -612,14 +612,29 @@ async def poll_generation(
         # the job is still in the table for the next process's sweep to
         # drain, instead of the save being owed by nobody.
         #
-        # The claimed job runs DETACHED (ADR 0138): this request only
-        # records and claims the save, then answers with the row's current
-        # state. Running the pipeline inline held the poll open past the
-        # client's 120s poll timeout on any long save, and the aborted
-        # request stranded the job under its lease — the live panel sat at
-        # its 85% stage while only an unattached run could ever land the
-        # completion. Detached, the outcome is applied when the save
-        # finishes and the panel's next poll serves the completed row.
+        # The claimed job runs INSIDE this request (ADR 0395,
+        # superseding ADR 0138's detach). The detach was built for the
+        # failure ADR 0138 records — the inline poll aborted at the
+        # client's 120s timeout and stranded the job — but on the
+        # deployed service it starved the save it meant to protect:
+        # the service bills by the request, so a container gets
+        # meaningful CPU only while a request is in flight, and the
+        # detached save — minutes of encode work — advanced only in
+        # bursts between the panel's 6-second polls. A plain save
+        # took ten minutes and more to land, then completed whole;
+        # the Dec 5 2026 17m46s save was the same shape, and ADR
+        # 0138's own record shows only unattached runs ever landed
+        # completions under the old inline design's failure mode.
+        # In-request, the save runs at full pace and this poll's
+        # answer is the completed row. The two failure shapes the
+        # detach guarded against are closed at their own seats: the
+        # client's poll timeout now sits past the server's execution
+        # bound (lib/api.js), so no healthy save is aborted; and the
+        # queue path shields the execution, so a client that goes
+        # away anyway cannot take the save down with it — the save
+        # finishes in this process and applies its own outcome, and
+        # a later poll reconciles from the job's record (ADR 0179)
+        # if even that is lost.
         #
         # The pipeline resolves error precedence for us: a real problem
         # outranks a trim note, so "the upload fell back to local storage"
@@ -628,13 +643,15 @@ async def poll_generation(
         try:
             outcome = await _persist_via_queue(
                 generation_id, user_id, video_url, background_tasks,
-                detach=True, delivered_seconds=delivered_seconds,
+                delivered_seconds=delivered_seconds,
             )
         except Exception as e:
-            # Recording or claiming the job failed before any save ran;
-            # the row still completes with the error named, exactly as it
-            # did when the persist ran inline here. (A failure inside the
-            # detached save itself is applied by its runner, the same way.)
+            # Recording or claiming the job failed before any save ran,
+            # or the save itself raised while this request lived; the
+            # row still completes with the error named, exactly as it
+            # did when the persist ran inline here. (A failure inside a
+            # save whose caller had already gone away is applied by
+            # the execution itself, the same way.)
             storage_error = str(e)[:500]
             logger.warning(f"Generation {generation_id}: storage step failed: {e}")
             await _apply_persist_outcome(
@@ -645,11 +662,12 @@ async def poll_generation(
             if outcome is None:
                 # The persist is not this request's to finish: another
                 # worker holds the job (the startup sweep draining in this
-                # same process), or this process claimed it and is running
-                # it detached. Either way the outcome is applied when the
-                # save finishes; answer with the row's current state
-                # (still generating) and let the panel keep polling, the
-                # same contract as a throttled status check.
+                # same process), or this request was cancelled out from
+                # under a save that runs on without it. Either way the
+                # outcome is applied when the save finishes; answer with
+                # the row's current state (still generating) and let the
+                # panel keep polling, the same contract as a throttled
+                # status check.
                 row["persist_in_flight"] = await _persist_in_flight(generation_id)
                 await _stamp_backdrop_adjust(row, user_id)
                 return await _with_verdicts(_public_generation_detail(row), user_id)

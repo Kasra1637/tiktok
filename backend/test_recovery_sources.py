@@ -373,6 +373,13 @@ class TestCameraMoveRunsInFinalize:
         asyncio.run(api._execute(
             "INSERT INTO studio_projects (id, hook_seconds) VALUES (?, ?)", ("proj-move-2", 3),
         ))
+        # "Already saved" is proven by the processing marker now
+        # (ADR 0395): the earlier finalize that produced this
+        # canonical clip left its witness beside it, so this re-run
+        # reads finished work — a standing file WITHOUT the marker is
+        # a cut save's raw download and is processed instead.
+        api._write_processing_marker(
+            "gen-1", api._processing_fingerprint(row, 3))
         stored, error, _ = asyncio.run(api._persist_generation_clip(row, "anonymous"))
         assert not error
         assert stored == "https://cdn.example/saved.mp4"

@@ -2368,3 +2368,20 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   render face (flight, finished, the render half's
   Generate mirror) stands exactly as it was. The plan
   stack's removed text link does not come back.
+- Save runs inside the poll + processing witness (Dec 6 2026,
+  Kasra's order): the poll that notices a finished render runs
+  its durable save inside its own request again (ADR 0395,
+  superseding ADR 0138's detach) — post-response work on the
+  deployed service is starved of CPU between polls, which is
+  what stretched plain saves past ten minutes before they
+  landed whole. The execution heartbeats its lease on every
+  seat (inline, detached runner, startup drain) and is
+  shielded from its caller's death, so a client that goes away
+  cannot kill the save; the client's poll timeout sits just
+  past the server's 1,800s execution bound. The encode block
+  leaves a processing marker beside the clip: a standing copy
+  with no matching marker is a cut save's raw download and is
+  processed where it stands — never re-downloaded, never
+  re-rendered — and a delivered row's standing copy is never
+  re-processed (the backdrop path keeps its magenta probe as
+  its senior witness).

@@ -217,11 +217,12 @@ class TestPostKitFrozenOnCompletion:
             "SELECT post_kit FROM generations WHERE id = ?", (gen["id"],)))
         assert json.loads(stored["post_kit"]) == KIT
 
-    def test_kit_write_runs_after_the_poll_response(self, api, monkeypatch):
-        """The completion poll must not wait on the durable save or the
-        kit's text call: on HTTP both ride the response's BackgroundTasks
-        (the save since ADR 0138, the kit since it was frozen at
-        completion), and direct callers stay inline.
+    def test_poll_waits_for_the_save_but_not_the_kit_write(self, api, monkeypatch):
+        """The completion poll waits on the durable save — it runs
+        inside the poll's own request (ADR 0395, superseding ADR
+        0138's detach) — but not on the kit's text call: the kit
+        still rides the response's BackgroundTasks, as it has since
+        it was frozen at completion, and direct callers stay inline.
         """
         from starlette.background import BackgroundTasks
 
@@ -240,14 +241,14 @@ class TestPostKitFrozenOnCompletion:
 
         tasks = BackgroundTasks()
         answered = _run(api.poll_generation(gen["id"], ANON, tasks))
-        # The response did not wait for the save, let alone the kit: it
-        # answers with the row's current state and the completion lands
-        # when the background work runs (ADR 0138).
-        assert answered["status"] == "generating"
+        # The save landed before the answer: the row stands completed
+        # when the poll returns. The kit is not part of that wait —
+        # it is scheduled on the response's carrier and has not run.
+        assert answered["status"] == "completed"
         assert answered.get("post_kit") is None
         stored = _run(api._fetch_one(
             "SELECT status, post_kit FROM generations WHERE id = ?", (gen["id"],)))
-        assert stored["status"] == "generating"
+        assert stored["status"] == "completed"
         assert stored["post_kit"] is None
 
         _run(tasks())

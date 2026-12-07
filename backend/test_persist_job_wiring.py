@@ -95,20 +95,19 @@ class TestPollPersistsThroughTheQueue:
 
             monkeypatch.setattr("server._schedule_post_kit", no_kit)
 
-            # The poll answers with the row's current state (ADR 0138): the
-            # persist it just claimed rides the response's BackgroundTasks,
-            # and the completion lands on the row — and on the queue job —
-            # when they run, without the poll request having to outlive
-            # the whole save.
+            # The poll runs the save it claimed inside its own request
+            # (ADR 0395, superseding ADR 0138's detach): the answer it
+            # returns IS the completed row, and the queue job stands
+            # completed beside it — no BackgroundTasks carrier is run,
+            # because none carries the save anymore.
             from starlette.background import BackgroundTasks
 
             tasks = BackgroundTasks()
             out = await api.poll_generation(
                 "gen-poll-1", user_id=ANON, background_tasks=tasks
             )
-            assert out["status"] == "generating"
+            assert out["status"] == "completed"
 
-            await tasks()
             row = await _wait_for_row_status(api, "gen-poll-1", "completed")
             assert row["status"] == "completed"
             assert calls == [("gen-poll-1", ANON, "https://provider.example/v.mp4")]
@@ -126,15 +125,19 @@ class TestPollPersistsThroughTheQueue:
         _run(main())
 
 
-class TestPollDetachesASlowPersist:
-    def test_poll_answers_while_the_persist_is_still_running(self, api, monkeypatch):
+class TestPollRunsASlowPersistInsideTheRequest:
+    def test_poll_holds_the_save_and_a_second_poll_answers_current_state(
+        self, api, monkeypatch
+    ):
         async def main():
             await _insert_generation(api, "gen-detach-1")
 
             started = asyncio.Event()
             release = asyncio.Event()
+            calls = []
 
             async def slow_persist(row, user_id, video_url=""):
+                calls.append(row["id"])
                 started.set()
                 await release.wait()
                 return ("https://storage.example/gen-detach-1.mp4", None, 10)
@@ -151,33 +154,36 @@ class TestPollDetachesASlowPersist:
 
             monkeypatch.setattr("server._schedule_post_kit", no_kit)
 
-            # The founder's freeze, reproduced: the save outlasts any
-            # single request budget. The poll must still answer — with the
-            # row's current state — instead of being held open (and, in the
-            # browser, aborted) until the pipeline finishes.
+            # ADR 0138's freeze, inverted (ADR 0395): the detached save
+            # was the starved one — post-response work on the deployed
+            # service gets only a trickle of CPU between polls, so the
+            # save crept for ten minutes and more. The poll now runs
+            # the save inside its own request: the save starts with the
+            # poll call itself (no BackgroundTasks carrier is run —
+            # under the detach, `started` could only fire from inside
+            # tasks()), and the poll answers when the save lands.
             from starlette.background import BackgroundTasks
 
             tasks = BackgroundTasks()
-            out = await asyncio.wait_for(
+            running = asyncio.create_task(
                 api.poll_generation(
                     "gen-detach-1", user_id=ANON, background_tasks=tasks
-                ),
-                timeout=5,
+                )
             )
-            assert out["status"] == "generating"
-
-            running = asyncio.create_task(tasks())
             await asyncio.wait_for(started.wait(), timeout=5)
 
-            # A second poll while the save runs starts no second save: the
-            # queue dedupe + live lease answer "still generating".
+            # A second poll while the save runs starts no second save:
+            # the queue dedupe + the heartbeated live claim answer
+            # "still generating" with the row's current state.
             out = await asyncio.wait_for(
                 api.poll_generation("gen-detach-1", user_id=ANON), timeout=5
             )
             assert out["status"] == "generating"
+            assert calls == ["gen-detach-1"]
 
             release.set()
-            await asyncio.wait_for(running, timeout=5)
+            out = await asyncio.wait_for(running, timeout=5)
+            assert out["status"] == "completed"
             row = await _wait_for_row_status(api, "gen-detach-1", "completed")
             assert row["status"] == "completed"
 
@@ -347,16 +353,15 @@ class TestPollReportsPersistInFlight:
 
             from starlette.background import BackgroundTasks
 
+            # The save runs inside the first poll's own request (ADR
+            # 0395): the poll is started as a task and the persist is
+            # underway inside it — no carrier is run to start it.
             tasks = BackgroundTasks()
-            out = await asyncio.wait_for(
+            running = asyncio.create_task(
                 api.poll_generation(
                     "gen-signal-2", user_id=ANON, background_tasks=tasks
-                ),
-                timeout=5,
+                )
             )
-            assert out["status"] == "generating"
-
-            running = asyncio.create_task(tasks())
             await asyncio.wait_for(started.wait(), timeout=5)
 
             # The provider is done; the save is the phase in flight, and
@@ -376,7 +381,8 @@ class TestPollReportsPersistInFlight:
             assert row["persist_in_flight"] is True
 
             release.set()
-            await asyncio.wait_for(running, timeout=5)
+            out = await asyncio.wait_for(running, timeout=5)
+            assert out["status"] == "completed"
             row = await _wait_for_row_status(api, "gen-signal-2", "completed")
             assert row["status"] == "completed"
 

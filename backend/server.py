@@ -3226,6 +3226,62 @@ async def _promote_backdrop_candidate(user_id: str,
 _HOOK_HEAD_TRIM_SECONDS = 0.5
 
 
+def _processing_fingerprint(row: dict, hook_seconds) -> str:
+    """The identity of one save's processing (ADR 0395).
+
+    The inputs that decide what the encode block does to the
+    downloaded render — the trim target, the model (its head cut),
+    the camera setup (its move), the backdrop mark (its composite)
+    and the project's hook length (the move's timing). Two executions
+    of the same save read the same fingerprint; a changed plan reads
+    a different one, and its standing file is processed afresh.
+    """
+    payload = {
+        "trim_to": int(row.get("trim_to_seconds") or 0),
+        "model": row.get("model") or "",
+        "camera_setup": row.get("camera_setup") or "",
+        "backdrop_mode": row.get("backdrop_mode") or "",
+        "hook_seconds": hook_seconds,
+    }
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+    ).hexdigest()
+
+
+def _processing_marker_path(generation_id: str) -> Path:
+    """The processing witness's seat: a dot-file beside the clip,
+    the backdrop adjust's sidecar pattern."""
+    return pipeline.VIDEOS_DIR / f".{generation_id}.processed.json"
+
+
+def _processing_marker_matches(generation_id: str, fingerprint: str) -> bool:
+    """Sync read (callers run it in a thread): does the standing
+    clip's marker name THIS save's processing?"""
+    try:
+        data = json.loads(_processing_marker_path(generation_id).read_text())
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict) and data.get("fingerprint") == fingerprint
+
+
+def _write_processing_marker(generation_id: str, fingerprint: str) -> None:
+    """Record that the encode block landed on this generation's clip.
+
+    Best-effort by design: a marker that cannot be written costs a
+    later execution a reprocess of the standing file — wasteful,
+    never wrong — while a save failed over a sidecar would be.
+    """
+    try:
+        _processing_marker_path(generation_id).write_text(
+            json.dumps({"fingerprint": fingerprint}))
+    except OSError as e:
+        logger.warning(
+            f"Generation {generation_id}: the processing marker could "
+            f"not be written ({e}); a later save may reprocess the "
+            "standing clip."
+        )
+
+
 async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "") -> tuple:
     """
     Turn a finished provider render into a playable, durable clip.
@@ -3260,9 +3316,11 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
     poll of an already-saved generation costs nothing. "Existing" means
     container validation, not merely present: a file left truncated by a killed
     process is worthless, and reusing one would persist a clip that cannot
-    play. Trim and rescale therefore run ONLY on a fresh download: both are
-    idempotent in principle, but running them twice would rewrite the canonical
-    file, and an extension bridges its next segment from that file's final
+    play. Trim and rescale therefore run on a fresh download, and on a
+    standing copy ONLY when the processing witness says the copy is the
+    raw download rather than the finished processing (ADR 0395, in the
+    body below): running them twice would rewrite the canonical file,
+    and an extension bridges its next segment from that file's final
     frame.
     """
     generation_id = row["id"]
@@ -3278,6 +3336,40 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
     backdrop_error = None
 
     fresh = not await asyncio.to_thread(storage_service.is_usable_video, local_path)
+    # The project row, read once here instead of inside the processing
+    # block below: the witness decision needs its hook_seconds before
+    # the block's gate, and the block reads the same row.
+    project_row = await _fetch_one(
+        "SELECT kind, hook_seconds, surface FROM studio_projects WHERE id = ?",
+        (row.get("studio_project_id") or "",),
+    )
+    # The processing witness (ADR 0395). A standing local copy is one
+    # of two very different files: the finished processing of an
+    # earlier execution of this same save, or its raw download — an
+    # execution cut after the download landed and before the encode
+    # block finished (a deploy, a killed container, the execution
+    # bound). The old rule read every standing copy as finished, so
+    # the cut execution's retry uploaded the RAW render untouched
+    # while the delivered-length bookkeeping below still credited
+    # the trim — the founder got an untrimmed, unmoved, unscaled
+    # video wearing the finished one's numbers. The backdrop path
+    # has guarded its version of this since Dec 2 2026 with the
+    # magenta probe below; the plain path had no witness at all.
+    # Now the encode block leaves a marker beside the clip the
+    # moment it lands (see the block's end): a standing copy whose
+    # marker matches this save's fingerprint is finished work and
+    # is never redone, and one without a matching marker is the raw
+    # download and is processed — from the bytes already on disk,
+    # never a re-download, never a new render. A row that already
+    # delivered keeps the old rule whole: its standing copy IS its
+    # delivered video, marker or not, so saves finished before this
+    # witness existed are never re-processed.
+    processing_fingerprint = _processing_fingerprint(
+        row, (project_row or {}).get("hook_seconds"))
+    # The decision itself is taken below, beside the backdrop probe:
+    # for a marked row the probe is the senior witness, and only the
+    # plain path reads the marker.
+    process_standing = False
     # Durable only. The provider side is deliberately NOT taken from here: a
     # single "best" URL is what made an expired stored link fatal, and the whole
     # point of the repair is to walk the ordered list further down.
@@ -3372,19 +3464,34 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
                 f"Generation {generation_id}: the standing local copy "
                 "still reads as the raw magenta render; processing it "
                 "as a fresh download so the composite runs.")
-            fresh = True
+            process_standing = True
 
-    if fresh and not restored:
-        async with _FFMPEG_SLOT:
-            # The project row, read once for the whole processing block:
-            # its kind names what a failed beat cut below was cutting
-            # (a legacy story row's renders predate the re-home, ADR
-            # 0244), and its hook_seconds times the camera move further
-            # down.
-            project_row = await _fetch_one(
-                "SELECT kind, hook_seconds, surface FROM studio_projects WHERE id = ?",
-                (row.get("studio_project_id") or "",),
+    if not backdrop_marked and not fresh and not restored \
+            and (row.get("status") or "") not in ("completed", "archived"):
+        # The plain path's witness decision (ADR 0395, stated in
+        # full above): no matching marker means the standing copy is
+        # the raw download of a cut save, and it is processed where
+        # it stands. The backdrop path never reaches here — its
+        # probe above is its own witness, senior to the marker,
+        # because a finished composite proves itself by not being
+        # magenta.
+        process_standing = not await asyncio.to_thread(
+            _processing_marker_matches, generation_id, processing_fingerprint)
+        if process_standing:
+            logger.info(
+                f"Generation {generation_id}: the standing local copy "
+                "carries no matching processing marker, so it is the "
+                "raw download of a cut save; processing it where it "
+                "stands."
             )
+
+    if (fresh or process_standing) and not restored:
+        async with _FFMPEG_SLOT:
+            # The project row was read once above (the witness
+            # decision needed it first): its kind names what a failed
+            # beat cut below was cutting (a legacy story row's renders
+            # predate the re-home, ADR 0244), and its hook_seconds
+            # times the camera move further down.
 
             # A beat cut is a property of the generation row (ADR
             # 0244): the render was requested AT the cut length, which
@@ -3712,6 +3819,15 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
             if want_move and not move_first:
                 local_path = await _apply_move(local_path)
 
+        # The witness lands (ADR 0395): the block has run on this
+        # file, so the next execution reads the standing copy as
+        # finished processing and goes straight to the upload. A
+        # backdrop refusal writes none — its composite never landed,
+        # and the file standing there is still the raw render.
+        if not backdrop_error:
+            await asyncio.to_thread(
+                _write_processing_marker, generation_id, processing_fingerprint)
+
     # Delivery gate (ADR 0347): the finished clip is measured for
     # sharpness THROUGH its length, after every trim and the
     # rescale, before it can be stored as a finished video. A
@@ -4010,6 +4126,35 @@ async def _apply_persist_outcome_guarded(generation_id: str, user_id: str,
         return False
 
 
+@asynccontextmanager
+async def _persist_lease_heartbeat(job: dict):
+    """Heartbeat a claimed persist job's lease while its save runs.
+
+    One copy of the loop every execution seat shares (ADR 0395): the
+    detached runner has heartbeated since ADR 0138, but the inline
+    queue path and the startup drain ran their claimed executions
+    bare — a save outliving the 300s lease on either seat could be
+    re-claimed mid-flight and run twice, two executions fighting over
+    the same clip. The heartbeat extends the lease every
+    _PERSIST_HEARTBEAT_SECONDS until the execution settles, and never
+    outlives it: by the time _execute_claimed_persist_job returns or
+    raises, the job's bookkeeping is already settled (completed, or
+    failed back to the queue), so the claim no longer needs holding
+    while the caller applies the outcome.
+    """
+    async def heartbeat():
+        while True:
+            await asyncio.sleep(_PERSIST_HEARTBEAT_SECONDS)
+            if not await _heartbeat_job(job["id"], _JOB_WORKER):
+                return
+
+    beat = asyncio.create_task(heartbeat())
+    try:
+        yield
+    finally:
+        beat.cancel()
+
+
 async def _run_detached_persist(job: dict, generation_id: str, user_id: str,
                                 video_url: str, delivered_seconds: int) -> None:
     """
@@ -4036,15 +4181,9 @@ async def _run_detached_persist(job: dict, generation_id: str, user_id: str,
     when the bound cuts a hung one off — it never holds a lease past
     the limit.
     """
-    async def heartbeat():
-        while True:
-            await asyncio.sleep(_PERSIST_HEARTBEAT_SECONDS)
-            if not await _heartbeat_job(job["id"], _JOB_WORKER):
-                return
-
-    beat = asyncio.create_task(heartbeat())
     try:
-        outcome = await _execute_claimed_persist_job(job)
+        async with _persist_lease_heartbeat(job):
+            outcome = await _execute_claimed_persist_job(job)
     except Exception as e:
         storage_error = str(e)[:500]
         logger.warning(f"Generation {generation_id}: storage step failed: {e}")
@@ -4057,8 +4196,6 @@ async def _run_detached_persist(job: dict, generation_id: str, user_id: str,
             generation_id, user_id, video_url,
             outcome[0], outcome[1], outcome[2], None,
         )
-    finally:
-        beat.cancel()
 
 
 async def _persist_via_queue(generation_id: str, user_id: str, video_url: str,
@@ -4070,15 +4207,20 @@ async def _persist_via_queue(generation_id: str, user_id: str, video_url: str,
 
     Returns the persist outcome, or None when the outcome is not this
     caller's to apply: another worker already holds the job (the startup
-    sweep draining in this same process), or — with detach=True — this
-    process claimed it and handed it to the response's BackgroundTasks
-    (see _run_detached_persist). Either way that worker applies the
-    outcome when it finishes, and the caller answers with the row's
-    current state, exactly as for a throttled status check.
+    sweep draining in this same process), this caller was cancelled
+    out from under a save that runs on without it (below), or — with
+    detach=True — this process claimed it and handed it to the
+    response's BackgroundTasks (see _run_detached_persist). Either way
+    that worker applies the outcome when it finishes, and the caller
+    answers with the row's current state, exactly as for a throttled
+    status check.
 
     Detach needs the BackgroundTasks carrier a live request provides;
     without one (the sweep's inline calls, direct test calls) the save
     runs inline — the same convention the post-kit scheduling follows.
+    Poll no longer detaches (ADR 0395): the save runs inside the poll
+    request, heartbeated and shielded, for the reasons at the inline
+    branch below.
     """
     # A previous persist for this row may already have LANDED (ADR
     # 0179): its job completed and recorded the outcome, but the outcome
@@ -4122,12 +4264,58 @@ async def _persist_via_queue(generation_id: str, user_id: str, video_url: str,
             delivered_seconds,
         )
         return None
-    outcome = await _execute_claimed_persist_job(job)
-    await _apply_persist_outcome(
-        generation_id, user_id, video_url,
-        outcome[0], outcome[1], outcome[2], background_tasks,
-    )
-    return outcome
+    # Inline (ADR 0395): the asking request runs the save itself, so
+    # the save works at the request's full pace for its whole life —
+    # poll_generation carries why the save moved back inside the
+    # request. Two protections the first inline era lacked ride with
+    # it: the execution heartbeats its lease (the bare inline run
+    # could be re-claimed mid-flight), and the execution is shielded
+    # from the request's own death — if the caller is cancelled (the
+    # client gave up, the tab closed), the save keeps running in
+    # this process, applies its own outcome when it lands, and this
+    # caller answers None, the row's current state, exactly as when
+    # another worker holds the job. A failure the execution meets
+    # while its caller lives raises to the caller as it always has;
+    # one it meets after the caller is gone is applied by the
+    # execution's own settle callback, the detached runner's shape.
+    caller_gone = False
+
+    async def run_inline() -> tuple:
+        async with _persist_lease_heartbeat(job):
+            outcome = await _execute_claimed_persist_job(job)
+        await _apply_persist_outcome(
+            generation_id, user_id, video_url,
+            outcome[0], outcome[1], outcome[2],
+            None if caller_gone else background_tasks,
+        )
+        return outcome
+
+    execution = asyncio.create_task(run_inline())
+    try:
+        return await asyncio.shield(execution)
+    except asyncio.CancelledError:
+        caller_gone = True
+
+        def settle_detached(task: asyncio.Task) -> None:
+            if task.cancelled():
+                return
+            error = task.exception()
+            if error is None:
+                return  # the execution applied its own outcome
+            asyncio.get_running_loop().create_task(
+                _apply_persist_outcome_guarded(
+                    generation_id, user_id, video_url,
+                    None, str(error)[:500], delivered_seconds, None,
+                )
+            )
+
+        execution.add_done_callback(settle_detached)
+        logger.info(
+            "Persist queue: the caller for %s went away mid-save; the "
+            "save runs on in this process and applies its own outcome",
+            generation_id,
+        )
+        return None
 
 
 async def _drain_pending_persist_jobs(limit: int = 10) -> int:
@@ -4149,7 +4337,11 @@ async def _drain_pending_persist_jobs(limit: int = 10) -> int:
             payload = json.loads(job.get("payload") or "{}")
             generation_id = payload.get("generation_id") or ""
             try:
-                outcome = await _execute_claimed_persist_job(job)
+                # Heartbeated like every seat (ADR 0395): the drain
+                # ran its claimed executions bare, so a long save here
+                # could be re-claimed mid-flight by a poll.
+                async with _persist_lease_heartbeat(job):
+                    outcome = await _execute_claimed_persist_job(job)
             except Exception as e:
                 logger.warning(
                     "Persist queue: job for %s did not run (%s: %s)",

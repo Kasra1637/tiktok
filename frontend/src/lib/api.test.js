@@ -86,6 +86,18 @@ describe("Hook + CTA calls (ADR 0244)", () => {
   });
 });
 
+test("the generation poll carries the save's own timeout", async () => {
+  await api.pollGeneration("gen-1");
+  expect(mockPost.mock.calls[0][0]).toBe("/generations/gen-1/poll");
+  expect(mockPost.mock.calls[0][1]).toBeNull();
+  // ADR 0395: the poll that notices a finished render runs the durable
+  // save inside its own request, and the server bounds one save at
+  // 1,800s (_PERSIST_EXECUTION_LIMIT_SECONDS) — the poll's limit sits
+  // just past it, so the browser never aborts a healthy save
+  // mid-flight the way the 120s default once did.
+  expect(mockPost.mock.calls[0][2]).toEqual({ timeout: 1900000 });
+});
+
 test("a small export saves in one request to the generation path", async () => {
   const blob = new Blob([new Uint8Array(100)]);
   const row = await api.saveDemoCtaExport("gen-1", blob, "demo-cta.mp4", "user_alex");

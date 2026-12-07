@@ -94,6 +94,17 @@ const client = axios.create({ baseURL: API, timeout: 120000 });
 const AI_CALL_TIMEOUT = 300000;
 const AI_CHAIN_TIMEOUT = 600000;
 
+// The generation poll gets the save's own limit (ADR 0395): the poll
+// that notices a finished render now runs the durable save inside its
+// own request — post-response work is starved of CPU on the deployed
+// service's request-based billing, which is what stretched plain saves
+// past ten minutes — and the server bounds one save at 1,800s
+// (_PERSIST_EXECUTION_LIMIT_SECONDS in backend/server.py). The poll's
+// limit sits just past that bound so the browser never aborts a
+// healthy save mid-flight the way the 120s default once did; the
+// answer it waits for is the completed row itself.
+const SAVE_POLL_TIMEOUT = 1900000;
+
 /**
  * The session token source, registered once from inside <ClerkProvider> (see
  * components/auth/AuthTokenBridge.jsx). A module slot rather than an import of
@@ -419,7 +430,7 @@ export const api = {
     client.post(`/studio/projects/${projectId}/generate`, payload).then((r) => r.data),
   getGenerations: (params = {}) => client.get("/generations", { params }).then((r) => r.data),
   getGeneration: (id) => client.get(`/generations/${id}`).then((r) => r.data),
-  pollGeneration: (id) => client.post(`/generations/${id}/poll`).then((r) => r.data),
+  pollGeneration: (id) => client.post(`/generations/${id}/poll`, null, { timeout: SAVE_POLL_TIMEOUT }).then((r) => r.data),
   regeneratePostKit: (id) =>
     client.post(`/generations/${id}/post-kit/regenerate`, null, { timeout: AI_CALL_TIMEOUT }).then((r) => r.data),
   retryGeneration: (id) => client.post(`/generations/${id}/retry`).then((r) => r.data),
