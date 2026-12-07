@@ -304,11 +304,15 @@ class TestCameraMoveStandalone:
         # path now runs it at native size first, ADR 0192, but the graph
         # is resolution-relative and both sizes must land).
         # Exercise the centered zoom through the real processing entry point.
+        # The clip is 3.2s, not longer: the move is applied at 2.0 and the
+        # assertions sample 0.5 (before) and 3.0 (after the ramp), so the
+        # tail past 3.0 only fed the per-pixel remap more frames to prove
+        # the same landing.
         source = tmp_path / "src.mp4"
         subprocess.run(
             [FFMPEG, "-y", "-hide_banner", "-loglevel", "error",
-             "-f", "lavfi", "-i", "testsrc=duration=4:size=1080x1920:rate=30",
-             "-f", "lavfi", "-i", "sine=frequency=440:duration=4",
+             "-f", "lavfi", "-i", "testsrc=duration=3.2:size=1080x1920:rate=30",
+             "-f", "lavfi", "-i", "sine=frequency=440:duration=3.2",
              "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
              str(source)],
             check=True,
@@ -328,7 +332,7 @@ class TestCameraMoveStandalone:
         path, warnings = overlays.apply_camera_move_sync(source, 2.0)
         assert warnings == []
         assert path == source
-        assert abs(overlays.probe_duration(source) - 4.0) < 0.3
+        assert abs(overlays.probe_duration(source) - 3.2) < 0.3
         assert source.stat().st_size > 0
         # The reframe must actually move pixels after the boundary: a file
         # whose post-move frames match the source would prove the move silently

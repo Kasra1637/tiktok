@@ -2404,3 +2404,15 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   server on the composite exemption, and a restarted save
   says so on the panel — the check-again tap is that same
   poll, so it now restarts a stalled save and shows it.
+- Check-time cuts (Dec 6 2026): the shared real-MP4 fixture
+  (`mp4_samples.real_mp4`) now encodes at 360x640 instead of
+  720x1280 — its load-bearing property is the index's distance
+  past the probe window, which is set by the frame count, not
+  the frame size, and the completeness suite's drift guard
+  still proves it. The camera-move duration test runs a 3.2s
+  source instead of 4s (its assertions sample at 0.5s and 3.0s;
+  the tail past 3.0s only fed the per-pixel comparison more
+  frames). The zoom pixel test keeps its full 1080x1920 grid:
+  at half size its magnification ratio quantizes to whole
+  pixels and the ±0.006 tolerance becomes unmeasurable, so it
+  stays as it is, named, rather than weakened.

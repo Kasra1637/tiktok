@@ -40,7 +40,15 @@ from pathlib import Path
 # Big enough that the sample tables push the moov tag well past 4KB from EOF,
 # which is the condition the old probe got wrong. A one-second clip's index fits
 # inside the window and would pass either way, so it tests nothing here.
-_REAL_ARGS = ["-f", "lavfi", "-i", "testsrc2=s=720x1280:d=20:r=30"]
+#
+# The index size is set by the SAMPLE COUNT (600 frames), not the frame
+# size: the tables carry one entry per sample either way. Measured: the
+# moov tag sits 7,728 bytes from EOF at 360x640 against 8,012 at
+# 720x1280, both far past the 4KB window — so the fixture encodes at
+# 360x640, the same index for about a third of the encode time. The
+# drift guard in test_mp4_completeness ("fixture drifted") fails loudly
+# if a future shape change ever lets the index shrink back inside it.
+_REAL_ARGS = ["-f", "lavfi", "-i", "testsrc2=s=360x640:d=20:r=30"]
 
 
 def ffmpeg_available() -> bool:
