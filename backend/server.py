@@ -1994,27 +1994,15 @@ async def _submit_generation(
         await _preflight_demo_backdrop(backdrop_scope)
 
     # The craft score of the words this render will speak, frozen onto the
-    # row (ADR 0117). Scored here, over the repaired plan words, with the
-    # same inputs the Review read uses, so the stored report is the score the
-    # founder saw for these exact words — and a later performance snapshot
-    # can be joined against it. Advisory only: computing it can never refuse
-    # the render, and empty words store no report rather than a zero score.
-    # The evaluation is the model's, against the checklist's own rubric
-    # (ADR 0312), with the deterministic scorer as its fallback.
+    # row (ADR 0117). It is scored AFTER the provider submit below, not
+    # here: the evaluation is a model call of a few seconds, and standing
+    # it in front of the submit delayed every render's start by exactly
+    # those seconds for a report nothing on the start line reads. The row
+    # is inserted without it and the score is written onto the row once
+    # the render is under way (see the seat after the submit). Advisory
+    # only, as ever: computing it can never refuse the render, and empty
+    # words store no report rather than a zero score.
     frozen_quality_report = None
-    if plan_words.get("hook_line") or plan_words.get("script"):
-        frozen_quality_report = await ai_service.assess_spoken_quality_with_model(
-            plan_words.get("hook_line"),
-            plan_words.get("script"),
-            hook_seconds=project.get("hook_seconds") or 3,
-            total_seconds=project.get("duration_seconds") or 0,
-            app_name=(profile.get("brand_name") or "").strip(),
-            allows_question=True,
-            # The frozen score is the score the founder saw in Review
-            # for these exact words (ADR 0117), and Review's read scores
-            # the opening whole — cover text included (ADR 0145).
-            cover_text=project.get("cover_text") or "",
-        )
 
     insert_generation = """INSERT INTO generations
            (id, studio_project_id, brand_profile_id, template_id, template_version,
@@ -2168,6 +2156,43 @@ async def _submit_generation(
         (job_id, submitted.get("polling_url") or "", json.dumps(reported), now_iso(),
          generation_id),
     )
+
+    # The frozen craft score (ADR 0117), scored now that the render is
+    # under way and written onto the row it describes. The same inputs
+    # the Review read uses, over the repaired plan words, so the stored
+    # report is the score the founder saw for these exact words — and a
+    # later performance snapshot can be joined against it. The
+    # evaluation is the model's, against the checklist's own rubric
+    # (ADR 0312), with the deterministic scorer as its fallback.
+    # Best-effort by construction: the render is already submitted, so
+    # a scoring failure is logged and the row simply carries no report
+    # — it must never surface as a failed submit for a render that is
+    # in fact running.
+    if plan_words.get("hook_line") or plan_words.get("script"):
+        try:
+            frozen_quality_report = await ai_service.assess_spoken_quality_with_model(
+                plan_words.get("hook_line"),
+                plan_words.get("script"),
+                hook_seconds=project.get("hook_seconds") or 3,
+                total_seconds=project.get("duration_seconds") or 0,
+                app_name=(profile.get("brand_name") or "").strip(),
+                allows_question=True,
+                # The frozen score is the score the founder saw in Review
+                # for these exact words (ADR 0117), and Review's read scores
+                # the opening whole — cover text included (ADR 0145).
+                cover_text=project.get("cover_text") or "",
+            )
+            if frozen_quality_report:
+                await _execute(
+                    "UPDATE generations SET quality_report = ?, updated_at = ? WHERE id = ?",
+                    (json.dumps(frozen_quality_report), now_iso(), generation_id),
+                )
+        except Exception as score_error:
+            logger.warning(
+                "Generation %s: the frozen craft score did not land (%s: %s); "
+                "the render stands and the row carries no report.",
+                generation_id, type(score_error).__name__, str(score_error)[:200],
+            )
 
     # Register with the persistent video store so a completed clip survives a
     # redeploy, exactly like the legacy face-swap path does.
@@ -2616,6 +2641,19 @@ _DOWNLOAD_BACKOFF = (2, 5)
 # a slow-but-moving download of a big 2K file still lands, while a
 # stalled one fails as an ordinary retryable attempt.
 _DOWNLOAD_ATTEMPT_LIMIT_SECONDS = 600
+# The cap above still lets a truly silent source — no bytes at all, but
+# no error either — hold an attempt for the full ten minutes before the
+# retry behaviour even starts, which is most of the wait a founder sees
+# on a stuck save. Silence is therefore bounded separately: an attempt
+# that delivers no bytes for this long is abandoned as stalled and the
+# standing retry takes over. A download that keeps moving, however
+# slowly, is never touched by this bound — it answers only to the
+# per-operation timeout and the attempt cap above.
+_DOWNLOAD_STALL_SECONDS = 60
+
+
+class _DownloadStalled(Exception):
+    """One download attempt went silent past _DOWNLOAD_STALL_SECONDS."""
 # Browser-like headers for the same reason: some provider CDNs refuse
 # non-browser clients while the URL plays fine in a browser.
 _DOWNLOAD_HEADERS = {
@@ -2819,6 +2857,14 @@ async def _download_generation_video(video_url: str, generation_id: str) -> tupl
 
     stamp_state = {"last": 0.0}
 
+    async def _next_chunk(iterator):
+        # StopAsyncIteration becomes a plain None so the stall bound's
+        # wait_for never has to carry it (a task cannot raise it).
+        try:
+            return await iterator.__anext__()
+        except StopAsyncIteration:
+            return None
+
     async def _stream_attempt() -> None:
         async with httpx.AsyncClient(
             timeout=_DOWNLOAD_TIMEOUT,
@@ -2828,7 +2874,17 @@ async def _download_generation_video(video_url: str, generation_id: str) -> tupl
             async with client.stream("GET", video_url) as resp:
                 resp.raise_for_status()
                 with open(target, "wb") as fh:
-                    async for chunk in resp.aiter_bytes():
+                    chunks = resp.aiter_bytes().__aiter__()
+                    while True:
+                        try:
+                            chunk = await asyncio.wait_for(
+                                _next_chunk(chunks),
+                                timeout=_DOWNLOAD_STALL_SECONDS,
+                            )
+                        except (asyncio.TimeoutError, TimeoutError):
+                            raise _DownloadStalled()
+                        if chunk is None:
+                            break
                         fh.write(chunk)
                         # Bytes moving is progress (Dec 6 2026):
                         # stamp it, throttled, so a long honest
@@ -2877,6 +2933,22 @@ async def _download_generation_video(video_url: str, generation_id: str) -> tupl
             # it cannot look reusable, name the stall, back off, retry.
             last_detail = (
                 f"download stalled past {_DOWNLOAD_ATTEMPT_LIMIT_SECONDS}s"
+            )
+            logger.warning(
+                f"Could not download generation video {generation_id} "
+                f"(attempt {attempt}/{_DOWNLOAD_ATTEMPTS}): {last_detail}"
+            )
+            try:
+                target.unlink()
+            except OSError:
+                pass
+        except _DownloadStalled:
+            # The attempt went silent — no bytes at all for the stall
+            # bound — so it is abandoned now rather than at the attempt
+            # cap. The same failed-attempt shape as the cap above: drop
+            # the partial file, name the stall, back off, retry.
+            last_detail = (
+                f"download stalled (no data for {_DOWNLOAD_STALL_SECONDS}s)"
             )
             logger.warning(
                 f"Could not download generation video {generation_id} "
@@ -3036,6 +3108,21 @@ async def _composite_demo_backdrop(row: dict, user_id: str, local_path, *,
         composite_kwargs["demo_offset_seconds"] = offset
     if layout is not None:
         composite_kwargs["demo_layout"] = layout
+    # The presenter's own window, read off the row like the demo's
+    # offset: the model's head cut and the row's length trim. The
+    # persist path used to run both as whole encodes before this
+    # composite and hand it the trimmed file; the composite now takes
+    # the window itself (it re-encodes every frame regardless), and
+    # the backdrop adjust — which composites the retained RAW take —
+    # reads the same window here, so a preview rebuilds the delivered
+    # take rather than the untrimmed render. The arguments reach the
+    # composite only when they carry something, like the ones above.
+    presenter_start = _MODEL_HEAD_TRIM_SECONDS.get(row.get("model") or "", 0)
+    presenter_limit = int(row.get("trim_to_seconds") or 0)
+    if presenter_start > 0:
+        composite_kwargs["presenter_start_seconds"] = float(presenter_start)
+    if presenter_limit > 0:
+        composite_kwargs["presenter_limit_seconds"] = float(presenter_limit)
     composited, warnings, stats = await overlays.composite_over_demo(
         Path(local_path), Path(str(restored)),
         size=BACKDROP_DEFAULT_SIZE,
@@ -3651,8 +3738,16 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
             # camera move — a failed cut is logged and the render is
             # delivered as rendered, because losing the video over
             # 0.2s of blur would be the worse failure by far.
+            #
+            # A demo-backdrop row is the one exception: its composite
+            # below re-encodes every frame anyway, so this cut and the
+            # length trim under it are handed to the composite as its
+            # input window instead of running as two whole encodes of
+            # their own first (see the composite block). Every other
+            # row runs this sequence exactly as it did.
             head_trim = _MODEL_HEAD_TRIM_SECONDS.get(row.get("model") or "", 0)
-            if head_trim > 0 and not beat_cut_applied and not processing_composed:
+            if head_trim > 0 and not beat_cut_applied and not processing_composed \
+                    and not backdrop_marked:
                 head_cut = await pipeline.replace_with_head_trimmed(local_path, head_trim)
                 if head_cut:
                     local_path = head_cut
@@ -3697,7 +3792,9 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
             # the hook otherwise. A hook render whose head+tail
             # composition already landed above (ADR 0250) skips this
             # block entirely — its tail is already cut to the pick.
-            if trim_to > 0 and not beat_cut_applied:
+            # A demo-backdrop row skips this block for the head cut's
+            # reason above: the composite takes the length as its window.
+            if trim_to > 0 and not beat_cut_applied and not backdrop_marked:
                 trimmed = await pipeline.replace_with_trimmed(local_path, trim_to)
                 if trimmed:
                     local_path = trimmed
@@ -3734,21 +3831,28 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
             # The demo backdrop composite (Dec 2 2026, Kasra's
             # order): a marked row's presenter is cut out of her
             # magenta backdrop and composited over the picked demo
-            # HERE — after the head and length trims, so it works on
-            # the take the founder will actually get, at its native
-            # size, before any canvas step — and instead of the
-            # camera move and the rescale below: its output is
-            # already the final canvas, the presenter placed and
-            # sized by the frozen picks. A failure refuses the
-            # delivery outright (backdrop_error, applied beside the
-            # blur gate below): the uncut magenta clip is never
-            # delivered as a fallback.
+            # HERE — on the raw take, at its native size, before any
+            # canvas step — and instead of the camera move and the
+            # rescale below: its output is already the final canvas,
+            # the presenter placed and sized by the frozen picks.
+            # The head and length trims do not run as their own
+            # encodes first for a marked row: the composite takes
+            # them as its window (see _composite_demo_backdrop), so
+            # the take it works on is still the take the founder
+            # gets. A failure refuses the delivery outright
+            # (backdrop_error, applied beside the blur gate below):
+            # the uncut magenta clip is never delivered as a
+            # fallback.
             if backdrop_marked:
                 # The backdrop adjust's retention (Dec 5 2026):
                 # the composite is about to overwrite this file in
                 # place, so the raw character clip is kept first —
                 # it is the adjust step's only raw material, and
-                # this is the last moment it exists.
+                # this is the last moment it exists. The retained
+                # clip is the raw take now (the trims above no longer
+                # run first); _composite_demo_backdrop reads the same
+                # window off the row, so an adjust preview composites
+                # exactly the take that was delivered.
                 await _retain_presenter_clip(
                     user_id, generation_id, local_path)
                 # The composite is the one phase the stall watchdog
@@ -3757,6 +3861,17 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
                 # watchdog (and the page) that this silence is a
                 # phase, not a stall.
                 await _note_persist_progress("composite")
+                # The window's accounting, recorded up front so the
+                # delivered-length math below reads exactly as it did
+                # when the two cuts ran as their own encodes: the head
+                # cut counts as applied (the composite starts past
+                # it), and a non-beat length trim keeps its note. A
+                # refused composite refuses the delivery beside these
+                # numbers, as it did beside the trims'.
+                if head_trim > 0 and not beat_cut_applied:
+                    head_trim_applied = True
+                if trim_to > 0 and not beat_cut_applied and not is_beat_cut:
+                    trim_note = f"Cut down to {trim_to}s."
                 composited, backdrop_error = await _composite_demo_backdrop(
                     row, user_id, local_path)
                 await _note_persist_progress("processing")
@@ -4971,6 +5086,124 @@ async def _sweep_stranded_generations(
 
 
 # ---------------------------------------------------------------------------
+# Generation watch — a render finishes even with no page open
+# ---------------------------------------------------------------------------
+#
+# The sweep above heals renders a DEAD container stranded. This watch
+# covers the ordinary case the sweep's threshold deliberately leaves
+# alone: the founder submits a render and closes the page. Provider
+# completion was only ever discovered by a page polling
+# poll_generation, so with no page open nothing asked the provider,
+# nothing enqueued the durable save, and the finished render sat at
+# `generating` until the founder happened to come back — or, past the
+# sweep's thirty minutes, until the next cold start.
+#
+# The watch is the server asking on the founder's behalf: every
+# interval it polls each in-flight render through poll_generation
+# itself — the one resolve path, with its persist queue, its dedupe
+# and its outcome writer — so a render that finishes while nobody is
+# watching is saved by exactly the machinery a page poll would have
+# driven. It adds no second resolve path and no new spend: the
+# provider status call is the same one the page would have made.
+#
+# Bounds, for the same reasons the sweep has them: a pass is capped,
+# a render is not asked about until it has had a fair head start (the
+# opening minute belongs to the submitter's own first polls), a row a
+# founder is repairing by hand is skipped, and a throttled provider
+# (429) ends the pass rather than being hammered once per row.
+
+_GENERATION_WATCH_INTERVAL_SECONDS = 60
+_GENERATION_WATCH_MIN_AGE_SECONDS = 60
+_GENERATION_WATCH_MAX_ROWS = 10
+
+
+async def _watch_generations_once(
+    min_age_seconds: int = _GENERATION_WATCH_MIN_AGE_SECONDS,
+    limit: int = _GENERATION_WATCH_MAX_ROWS,
+) -> int:
+    """
+    Poll in-flight renders once, server-side. Returns rows completed.
+
+    Only rows that actually reached the provider are considered — a
+    row with no `openrouter_job_id` has nothing to ask about (the
+    sweep owns the never-submitted zombies). Oldest first, like the
+    sweep: the longest-waiting render is the one most owed an answer.
+    """
+    cutoff = (
+        datetime.now(timezone.utc) - timedelta(seconds=max(0, int(min_age_seconds)))
+    ).isoformat()
+    rows = await _fetch_all(
+        "SELECT id, user_id FROM generations "
+        "WHERE status = 'generating' "
+        "AND COALESCE(openrouter_job_id, '') <> '' "
+        "AND COALESCE(created_at, requested_at, started_at) < ? "
+        "ORDER BY COALESCE(created_at, requested_at, started_at) ASC LIMIT ?",
+        (cutoff, max(1, int(limit))),
+    )
+    completed = 0
+    for row in rows:
+        generation_id = row.get("id")
+        if generation_id in _storage_repairs_in_flight:
+            continue
+        _storage_repairs_in_flight.add(generation_id)
+        try:
+            updated = await poll_generation(
+                generation_id, user_id=row.get("user_id") or "anonymous"
+            )
+            if updated and updated.get("status") == "completed":
+                completed += 1
+                logger.info(
+                    "Generation watch: %s finished with no page polling it",
+                    generation_id,
+                )
+        except HTTPException as e:
+            if e.status_code == 429:
+                # The provider is throttling status checks; asking once
+                # per remaining row would only deepen it. End the pass —
+                # the next interval is the retry.
+                logger.info(
+                    "Generation watch: provider throttled the status check; "
+                    "ending this pass early"
+                )
+                break
+            logger.warning(
+                "Generation watch: %s did not reconcile (HTTP %s)",
+                generation_id, e.status_code,
+            )
+        except Exception as e:
+            # One bad row must not abandon the rest of the pass, and a
+            # pass must never take the watcher down with it.
+            logger.warning(
+                "Generation watch: %s did not reconcile (%s: %s)",
+                generation_id, type(e).__name__, str(e)[:200],
+            )
+        finally:
+            _storage_repairs_in_flight.discard(generation_id)
+    return completed
+
+
+async def _watch_generations_safely():
+    """
+    The watch loop, with nothing able to escape it — the sweep's
+    safely pattern, running for the life of the process. A failed pass
+    is logged as one line and the loop carries on: a watcher that died
+    on its first bad pass would be worse than none, because the page
+    polls it replaces would also have stopped being missed.
+    """
+    while True:
+        try:
+            await _watch_generations_once()
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.warning(
+                "Generation watch pass did not complete (%s: %s)",
+                type(e).__name__, str(e)[:200],
+            )
+        await asyncio.sleep(_GENERATION_WATCH_INTERVAL_SECONDS)
+
+
+# ---------------------------------------------------------------------------
 # Feedback
 # ---------------------------------------------------------------------------
 @api_router.get("/feedback/catalog")
@@ -5291,6 +5524,12 @@ async def on_startup():
     # Cloud Run counts request-serving latency, and it must never be able to fail
     # a deploy. Worst case it is skipped, exactly as it was before this existed.
     asyncio.create_task(_sweep_stranded_generations_safely())
+    # Keep asking the provider about in-flight renders for the life of
+    # the process, so a render finishes and saves even when the founder
+    # has closed the page (see _watch_generations_once). A background
+    # task for the same reasons as the sweep: it must never hold a cold
+    # start open or be able to fail a deploy.
+    asyncio.create_task(_watch_generations_safely())
 
 
 async def _sweep_stranded_generations_safely():

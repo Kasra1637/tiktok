@@ -2416,3 +2416,21 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   at half size its magnification ratio quantizes to whole
   pixels and the ±0.006 tolerance becomes unmeasurable, so it
   stays as it is, named, rather than weakened.
+- Render speed, the safe cuts (Dec 6 2026): a marked row's
+  head cut and length trim no longer run as whole encodes
+  before the backdrop composite — the composite takes them
+  as a window on the raw take (presenter_start_seconds /
+  presenter_limit_seconds on composite_over_demo; the frame
+  loop discards the head frames and stops at the limit, the
+  audio input seeks by the same offset), and its demo canvas
+  streams in as raw frames off the same filter graph instead
+  of an intermediate encode the loop decoded back. The
+  retained presenter clip is the raw take now; the adjust
+  seat reads the same window off the row, so a preview
+  rebuilds the delivered take. Downloads abandon an attempt
+  that sends nothing for 60s (the standing retries are
+  unchanged), the frozen craft score is computed after the
+  provider submit and written onto the row (a scoring failure
+  leaves the render standing), and a server-side generation
+  watch polls in-flight rows through poll_generation so a
+  render completes and saves with no page open.

@@ -743,10 +743,13 @@ class TestPersistBackdrop:
 
         async def fake_composite(path, demo, size="medium",
                                  position="bottom_right", fit="fill",
-                                 timeout=1800):
+                                 timeout=1800, presenter_start_seconds=0.0,
+                                 presenter_limit_seconds=0.0):
             calls["composite"].append(
                 {"path": path, "demo": demo, "size": size,
-                 "position": position, "fit": fit})
+                 "position": position, "fit": fit,
+                 "presenter_start_seconds": presenter_start_seconds,
+                 "presenter_limit_seconds": presenter_limit_seconds})
             if composite_result is None:
                 return None, ["stubbed composite failure"], {}
             shutil.copyfile(source, path)
@@ -888,7 +891,8 @@ class TestPersistBackdrop:
 
         async def fake_composite(path, demo, size="medium",
                                  position="bottom_right", fit="fill",
-                                 timeout=1800):
+                                 timeout=1800, presenter_start_seconds=0.0,
+                                 presenter_limit_seconds=0.0):
             calls.append(path)
             shutil.copyfile(sharp, path)
             return path, [], GOOD_STATS

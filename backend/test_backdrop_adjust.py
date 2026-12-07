@@ -433,12 +433,13 @@ class TestPresenterRetention:
 
         async def fake_composite(path, demo, size="medium",
                                  position="bottom_right", fit="fill",
-                                 timeout=1800):
+                                 timeout=1800, presenter_start_seconds=0.0,
+                                 presenter_limit_seconds=0.0):
             sibling = api.pipeline.VIDEOS_DIR / f"{generation_id}.presenter.mp4"
             # The retained clip is the presenter AS THE COMPOSITE
-            # RECEIVES IT — post head/length trims — so the sibling
-            # is compared to the composite's own input, not to the
-            # raw download.
+            # RECEIVES IT — the raw take, since the composite takes
+            # the head/length trims as its window — so the sibling
+            # is compared to the composite's own input.
             seen["presenter_sha_at_composite"] = _sha(path)
             seen["sibling_at_composite"] = (
                 sibling.is_file() and _sha(sibling) == _sha(path))

@@ -15,6 +15,8 @@ import asyncio
 import json
 import logging
 import math
+import os
+import select
 import subprocess
 import uuid
 from pathlib import Path
@@ -350,7 +352,8 @@ def _character_extent_from_mass(col_mass, row_mass) -> "tuple | None":
     )
 
 
-def _measure_character_extent(source: Path, sample_every: int = 6) -> "tuple | None":
+def _measure_character_extent(source: Path, sample_every: int = 6,
+                              start_frame: int = 0) -> "tuple | None":
     """The character's extent over the take, or None when it
     cannot be measured — the caller then keeps the frame-led fit,
     exactly as before this measure existed. A sampled pre-pass
@@ -360,6 +363,11 @@ def _measure_character_extent(source: Path, sample_every: int = 6) -> "tuple | N
     failure reads as None for the same reason: measuring must
     never break a composite that would otherwise run — the main
     pass's own matte still decides the delivery.
+
+    `start_frame` opens the measure part-way in: the composite's
+    presenter window (its head cut) means the first frames are
+    never composited, so they are not measured either — the extent
+    describes the take that is actually delivered.
     """
     try:
         import cv2
@@ -383,7 +391,10 @@ def _measure_character_extent(source: Path, sample_every: int = 6) -> "tuple | N
             ok, frame = cap.read()
             if not ok or frame is None:
                 break
-            if idx % sample_every == 0:
+            if idx < start_frame:
+                idx += 1
+                continue
+            if (idx - start_frame) % sample_every == 0:
                 try:
                     alpha = matter.matte(frame)
                 except matting.MattingError:
@@ -574,6 +585,37 @@ def _demo_canvas_command(demo: Path, output_path: Path, fit: str,
     ]
 
 
+def _demo_canvas_pipe_command(demo: Path, fit: str, duration: float,
+                              fps: float,
+                              layout: "dict | None" = None) -> list:
+    """ffmpeg argv streaming the demo canvas as raw frames on stdout.
+
+    The composite's frame loop is the canvas's only consumer, and it
+    used to be fed by a whole intermediate encode: _demo_canvas_command
+    wrote the canvas to a file at CRF 18 and the loop decoded it back,
+    frame by frame, only to re-encode every frame into the composite.
+    This streams the SAME graph (taken from _demo_canvas_command
+    itself, so the two can never drift) as raw bgr24 — the format the
+    loop already works in — and the intermediate encode and decode
+    both disappear. The demo's pixels reach the composite without the
+    intermediate's lossy generation; everything downstream of the
+    graph is untouched.
+    """
+    probe = _demo_canvas_command(
+        demo, Path("canvas.mp4"), fit, duration, fps, layout=layout)
+    graph = probe[probe.index("-filter_complex") + 1]
+    return [
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-threads", "1",
+        "-stream_loop", "-1", "-i", str(demo),
+        "-filter_complex", graph,
+        "-map", "[outv]", "-an",
+        "-c:v", "rawvideo", "-pix_fmt", "bgr24",
+        "-t", f"{max(0.1, duration):.3f}",
+        "-f", "rawvideo", "-",
+    ]
+
+
 # The cutout delivery gate's bounds (the blur gate's pattern, ADR
 # 0347): a composite whose matte never separated the presenter from
 # her backdrop is not a finished video, and delivering it would hand
@@ -720,6 +762,11 @@ def _build_rotated_demo(demo: Path, offset: float,
     return target
 
 
+class _CanvasStalled(Exception):
+    """The streamed demo canvas went silent mid-composite — the
+    streamed form of the canvas build's timeout."""
+
+
 def composite_over_demo_sync(
     presenter_path: Path,
     demo_path: Path,
@@ -729,6 +776,8 @@ def composite_over_demo_sync(
     timeout: int = 1800,
     demo_offset_seconds: float = 0.0,
     demo_layout: "dict | None" = None,
+    presenter_start_seconds: float = 0.0,
+    presenter_limit_seconds: float = 0.0,
 ) -> tuple:
     """
     Composite the presenter over the picked demo, in place.
@@ -742,6 +791,20 @@ def composite_over_demo_sync(
     itself (presenter_box) is unchanged, and a character who
     already stands clear of the seat's edges composites exactly
     where she always did.
+
+    The presenter window (`presenter_start_seconds` /
+    `presenter_limit_seconds`) is the model's head cut and the
+    row's length trim, taken by the composite itself: the persist
+    path used to run both as whole encodes and hand this function
+    the trimmed file, and the composite then re-encoded every
+    frame a third time. The window discards the head frames as
+    they are read (frame-exact, no seek), seeks the audio input
+    by the same offset, and bounds the output at the limit — the
+    delivered take is the trimmed take, arrived at in one encode
+    instead of three. Both default to 0, which is no window: the
+    call then behaves exactly as it did before the window existed.
+    A window that would leave nothing is ignored rather than
+    refused — the head cut's own soft failure, carried over.
 
     Returns (path_or_None, warnings, stats). Unlike the canvas
     resize beside it, a failure here is NOT soft: the caller refuses
@@ -776,9 +839,23 @@ def composite_over_demo_sync(
     if duration <= 0:
         return None, ["The rendered clip's length could not be read; the demo composite was not run."], {}
 
+    # The presenter window (see the docstring): from here on,
+    # `duration` is the DELIVERED take's length — the raw length less
+    # the head cut, bounded by the length trim — and the demo canvas
+    # and the output both size themselves to it. A window that would
+    # leave less than half a second is dropped whole: the head cut's
+    # soft failure, so a short render still delivers as rendered.
+    win_start = max(0.0, float(presenter_start_seconds or 0.0))
+    win_limit = max(0.0, float(presenter_limit_seconds or 0.0))
+    if win_start > 0 and duration - win_start < 0.5:
+        win_start = 0.0
+    duration = duration - win_start
+    if win_limit > 0:
+        duration = min(duration, win_limit)
+
     box_w, box_h, box_x, box_y = presenter_box(size, position, src_w, src_h)
     temp = source.with_name(f".{source.stem}_demo_{uuid.uuid4().hex}{source.suffix}")
-    demo_canvas = source.with_name(f".{source.stem}_democanvas_{uuid.uuid4().hex}.mp4")
+    canvas_proc = None
     rotated = None
     stats = {"frames": 0, "coverage_mean": 0.0, "bad_frame_fraction": 0.0, "top_corner_mean": 0.0}
     try:
@@ -788,6 +865,13 @@ def composite_over_demo_sync(
         fps = float(presenter_cap.get(cv2.CAP_PROP_FPS) or 0.0)
         if not (1.0 <= fps <= 120.0):
             fps = 30.0
+        # The window's head as a frame count: the loop below reads
+        # and drops this many presenter frames before the first
+        # composited one — decode-and-discard, so the cut lands on
+        # the exact frame the old trim encode cut on, and the
+        # matter's recurrent state starts on the delivered take just
+        # as it did when the trimmed file was handed over.
+        start_frame = int(round(win_start * fps)) if win_start > 0 else 0
 
         # The after-render adjust (Dec 5 2026): an offset rotates
         # the demo source first — one extra pass building the demo
@@ -809,24 +893,42 @@ def composite_over_demo_sync(
                     else:
                         rotated = None
 
-        argv = _demo_canvas_command(
-            canvas_demo, demo_canvas, fit, duration, fps,
-            layout=demo_layout)
+        # The demo canvas streams in as raw frames (see
+        # _demo_canvas_pipe_command): no intermediate file, no
+        # intermediate encode. The reader assembles one frame per
+        # call from the pipe; a canvas that ends early or goes
+        # silent is the preparation failure the file build's
+        # return-code check used to catch, surfaced at the read
+        # that finds it instead of before the loop.
         try:
-            proc = subprocess.run(argv, capture_output=True, text=True, timeout=600)
-        except subprocess.TimeoutExpired:
-            return None, ["Preparing the demo backdrop timed out."], stats
+            canvas_proc = subprocess.Popen(
+                _demo_canvas_pipe_command(
+                    canvas_demo, fit, duration, fps, layout=demo_layout),
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
         except FileNotFoundError as e:
             return None, [f"ffmpeg is not available: {e}"], stats
-        if proc.returncode != 0 or not demo_canvas.exists():
-            detail = (proc.stderr or "").strip().splitlines()
-            tail = detail[-1] if detail else "unknown error"
-            logger.warning("Demo canvas preparation failed: %s", tail)
-            return None, [f"ffmpeg failed while preparing the demo backdrop: {tail[:200]}"], stats
+        canvas_fd = canvas_proc.stdout.fileno()
+        frame_bytes = CANVAS_WIDTH * CANVAS_HEIGHT * 3
+        canvas_buffer = bytearray()
 
-        demo_cap = cv2.VideoCapture(str(demo_canvas))
-        if not demo_cap.isOpened():
-            return None, ["The prepared demo backdrop could not be opened."], stats
+        def read_canvas_frame():
+            """One canvas frame as an array, or None when the stream
+            has ended. Raises _CanvasStalled when the canvas goes
+            silent — the streamed form of the build's timeout."""
+            while len(canvas_buffer) < frame_bytes:
+                ready, _, _ = select.select([canvas_fd], [], [], 120)
+                if not ready:
+                    raise _CanvasStalled()
+                chunk = os.read(canvas_fd, frame_bytes - len(canvas_buffer))
+                if not chunk:
+                    return None
+                canvas_buffer.extend(chunk)
+            frame = np.frombuffer(
+                bytes(canvas_buffer[:frame_bytes]), dtype=np.uint8
+            ).reshape(CANVAS_HEIGHT, CANVAS_WIDTH, 3).copy()
+            del canvas_buffer[:frame_bytes]
+            return frame
 
         # The character fit (Dec 5 2026, Kasra's order): measure
         # where SHE stands in her frame over the take, so the layer
@@ -834,19 +936,26 @@ def composite_over_demo_sync(
         # frame — the frame-led fit sliced her wherever she reached
         # her frame's edge. An unmeasurable extent keeps the
         # frame-led placement, exactly as before.
-        extent = _measure_character_extent(source)
+        extent = _measure_character_extent(source, start_frame=start_frame)
         layer_w, layer_h, layer_x, layer_y = _presenter_layer(
             (box_w, box_h, box_x, box_y), position, src_w, src_h, extent)
 
         # The encode settings are build_upscale_command's own: the
-        # composite IS this render's final encode.
+        # composite IS this render's final encode. With a window, the
+        # audio input seeks by the head cut so voice and picture start
+        # on the same moment the old trimmed file started on; without
+        # one the argv is byte-identical to before the window existed.
+        audio_in = (
+            ["-ss", f"{win_start:.3f}", "-i", str(source)]
+            if win_start > 0 else ["-i", str(source)]
+        )
         encode = [
             "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
             "-threads", "1",
             "-f", "rawvideo", "-pix_fmt", "bgr24",
             "-s", f"{CANVAS_WIDTH}x{CANVAS_HEIGHT}", "-r", f"{fps:.3f}",
             "-i", "-",
-            "-i", str(source),
+            *audio_in,
             "-map", "0:v", "-map", "1:a?",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
             "-pix_fmt", "yuv420p", "-c:a", "aac",
@@ -870,20 +979,48 @@ def composite_over_demo_sync(
         bad_frames = 0
         corner_h = max(1, src_h // 12)
         corner_w = max(1, src_w // 12)
+        skipped = 0
+        last_demo_frame = None
+        expected_frames = int(round(duration * fps))
         try:
             while True:
                 ok_p, pframe = presenter_cap.read()
                 if not ok_p or pframe is None:
                     break
-                ok_d, dframe = demo_cap.read()
-                if not ok_d or dframe is None:
-                    # The demo canvas is built to the presenter's
-                    # length; a short read loops it rather than
-                    # ending the presenter's take early.
-                    demo_cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-                    ok_d, dframe = demo_cap.read()
-                    if not ok_d or dframe is None:
-                        break
+                if skipped < start_frame:
+                    # The window's head: read and dropped, never
+                    # matted or composited (see start_frame above).
+                    skipped += 1
+                    continue
+                if frames >= expected_frames:
+                    # The window's length is spent: the take the old
+                    # flow handed over ENDED here, so the loop stops
+                    # instead of writing past the encode's own bound.
+                    break
+                try:
+                    fresh_demo = read_canvas_frame()
+                except _CanvasStalled:
+                    writer.kill()
+                    return None, ["Preparing the demo backdrop timed out."], stats
+                if fresh_demo is None:
+                    # The canvas is built to the delivered take's
+                    # length; an end inside the last second is the
+                    # frame-count rounding the file build absorbed
+                    # by looping its canvas, so the last canvas frame
+                    # stands in for the tail. An earlier end is a
+                    # failed canvas — the streamed form of the file
+                    # build's non-zero return — and refuses.
+                    if (last_demo_frame is None
+                            or frames < expected_frames - int(fps)):
+                        writer.kill()
+                        return None, [
+                            "ffmpeg failed while preparing the demo "
+                            "backdrop: the demo canvas ended early"
+                        ], stats
+                    dframe = last_demo_frame.copy()
+                else:
+                    dframe = fresh_demo
+                    last_demo_frame = fresh_demo.copy()
                 try:
                     alpha = matter.matte(pframe)
                 except matting.MattingError as e:
@@ -930,7 +1067,17 @@ def composite_over_demo_sync(
                 writer.stdin.write(dframe.tobytes())
         finally:
             presenter_cap.release()
-            demo_cap.release()
+            if canvas_proc is not None:
+                try:
+                    canvas_proc.stdout.close()
+                except Exception:
+                    pass
+                if canvas_proc.poll() is None:
+                    canvas_proc.terminate()
+                    try:
+                        canvas_proc.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        canvas_proc.kill()
         stats = {
             "frames": frames,
             "coverage_mean": (coverage_sum / frames) if frames else 0.0,
@@ -959,7 +1106,6 @@ def composite_over_demo_sync(
         return source, [], stats
     finally:
         temp.unlink(missing_ok=True)
-        demo_canvas.unlink(missing_ok=True)
         if rotated is not None:
             rotated.unlink(missing_ok=True)
 
@@ -973,12 +1119,15 @@ async def composite_over_demo(
     timeout: int = 1800,
     demo_offset_seconds: float = 0.0,
     demo_layout: "dict | None" = None,
+    presenter_start_seconds: float = 0.0,
+    presenter_limit_seconds: float = 0.0,
 ) -> tuple:
     """Async wrapper so the persist path can await this alongside its other work."""
     return await asyncio.to_thread(
         composite_over_demo_sync, presenter_path, demo_path,
         size, position, fit, timeout,
         demo_offset_seconds, demo_layout,
+        presenter_start_seconds, presenter_limit_seconds,
     )
 
 
