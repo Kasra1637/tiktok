@@ -2385,3 +2385,22 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   re-rendered — and a delivered row's standing copy is never
   re-processed (the backdrop path keeps its magenta probe as
   its senior witness).
+- Stalled saves recover themselves (Dec 6 2026, Kasra's
+  order): a persist job's heartbeat proves its holder lives,
+  never that the save moves — so the pipeline stamps real
+  progress on the job (migration 21: progress_at /
+  progress_phase; download stamps as bytes move, then
+  processing, composite, upload), and every poll runs a
+  watchdog before the claim: a claimed save whose progress
+  has been silent past 600s — or whose lease lapsed — is
+  released back to the queue and restarted in the same call
+  from the finished render (never a new render). The
+  composite phase is exempt (one bounded step, no stamp
+  inside it); a job past its attempt budget is left to the
+  execution bound and the fail/park path. The poll answer
+  carries persist_progress_at / persist_phase /
+  persist_restarted; the panels anchor the saving clock on
+  the progress stamp (updated_at fallback), agree with the
+  server on the composite exemption, and a restarted save
+  says so on the panel — the check-again tap is that same
+  poll, so it now restarts a stalled save and shows it.

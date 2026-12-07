@@ -143,6 +143,14 @@ def _live_persist_generation_ids(*a, **k):
     return _cfg("_live_persist_generation_ids")(*a, **k)
 
 
+def _stamp_persist_progress(*a, **k):
+    return _cfg("_stamp_persist_progress")(*a, **k)
+
+
+def _live_persist_progress(*a, **k):
+    return _cfg("_live_persist_progress")(*a, **k)
+
+
 def _apply_persist_outcome(*a, **k):
     return _cfg("_apply_persist_outcome")(*a, **k)
 
@@ -255,8 +263,15 @@ async def list_generations(
     # panel's list read can show the saving stage without a query per
     # row (ADR 0170).
     live_persists = await _live_persist_generation_ids()
+    # The same batch carries each live save's progress stamps, so the
+    # panel's first read already anchors its saving clock on the
+    # save's real state rather than the row's age.
+    live_progress = await _live_persist_progress()
     for r in rows:
         r["persist_in_flight"] = r.get("id") in live_persists
+        progress = live_progress.get(r.get("id")) or (None, None)
+        r["persist_progress_at"] = progress[0]
+        r["persist_phase"] = progress[1]
     out = [_public_generation(r) for r in rows]
     await _with_verdicts(out, user_id)
     return {"generations": out}
@@ -600,6 +615,9 @@ async def poll_generation(
                 f"using the provider content endpoint instead."
             )
     now = now_iso()
+    # The persist queue call below reports a stalled-save recovery
+    # here, so the answer can carry it (see the returns below).
+    persist_events: dict = {}
 
     if status in ("completed", "succeeded", "success") and video_url:
         delivered_seconds = int(row.get("duration") or 0)
@@ -644,6 +662,7 @@ async def poll_generation(
             outcome = await _persist_via_queue(
                 generation_id, user_id, video_url, background_tasks,
                 delivered_seconds=delivered_seconds,
+                events=persist_events,
             )
         except Exception as e:
             # Recording or claiming the job failed before any save ran,
@@ -669,6 +688,14 @@ async def poll_generation(
                 # panel keep polling, the same contract as a throttled
                 # status check.
                 row["persist_in_flight"] = await _persist_in_flight(generation_id)
+                # The save's real state rides this answer (Dec 6
+                # 2026): its progress stamps, so the panel's clock
+                # reads the job — and, when this very poll recovered
+                # a stalled save, the restart flag, so the founder's
+                # check-again tap visibly did something.
+                row["persist_restarted"] = bool(
+                    persist_events.get("persist_restarted"))
+                await _stamp_persist_progress(row)
                 await _stamp_backdrop_adjust(row, user_id)
                 return await _with_verdicts(_public_generation_detail(row), user_id)
     elif status in ("failed", "error", "cancelled", "canceled", "expired"):
@@ -707,6 +734,9 @@ async def poll_generation(
         # The provider may still be rendering, or the detached save may
         # now be the phase in flight; the jobs table knows (ADR 0170).
         final_row["persist_in_flight"] = await _persist_in_flight(generation_id)
+        if persist_events.get("persist_restarted"):
+            final_row["persist_restarted"] = True
+        await _stamp_persist_progress(final_row)
         await _stamp_backdrop_adjust(final_row, user_id)
     return await _with_verdicts(_public_generation_detail(final_row), user_id)
 

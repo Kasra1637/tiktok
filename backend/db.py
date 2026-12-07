@@ -501,6 +501,43 @@ async def _heartbeat_job(job_id: str, worker: str, *,
         return getattr(cursor, "rowcount", 0) == 1
 
 
+async def _progress_job(job_id: str, worker: str, phase: str = "") -> bool:
+    """Stamp real progress on a held job: its work crossed a phase or
+    moved bytes. Deliberately separate from _heartbeat_job — the
+    heartbeat proves the holder's process lives, and a stalled save
+    heartbeated happily through Kasra's ten-minute freeze (Dec 6
+    2026), so only a stamp the work itself makes can tell a moving
+    save from a stalled one. False when the caller no longer holds
+    the job (settled, or its claim was released as stalled)."""
+    now = now_iso()
+    async with get_db() as conn:
+        cursor = await conn.execute(
+            "UPDATE jobs SET progress_at = ?, progress_phase = ?, updated_at = ? "
+            "WHERE id = ? AND status = 'claimed' AND worker = ?",
+            (now, phase or None, now, job_id, worker),
+        )
+        await conn.commit()
+        return getattr(cursor, "rowcount", 0) == 1
+
+
+async def _release_stalled_claim(job_id: str, progress_at) -> bool:
+    """Give a stalled job's claim back to the queue so the work can
+    be picked up again. Guarded on the exact stale progress stamp
+    the caller read: if the holder stamped fresh progress — or
+    settled the job — since that read, the release does not land,
+    so a live holder is never broken by a watchdog racing it.
+    True when the job went back to pending."""
+    async with get_db() as conn:
+        cursor = await conn.execute(
+            "UPDATE jobs SET status = 'pending', worker = NULL, "
+            "lease_expires_at = NULL, updated_at = ? "
+            "WHERE id = ? AND status = 'claimed' AND progress_at IS ?",
+            (now_iso(), job_id, progress_at),
+        )
+        await conn.commit()
+        return getattr(cursor, "rowcount", 0) == 1
+
+
 async def _complete_job(job_id: str, worker: str, result: Optional[dict] = None) -> bool:
     """Mark a held job completed, with an optional JSON result."""
     async with get_db() as conn:

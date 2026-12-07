@@ -914,12 +914,19 @@ const handleGenerate = async () => {
   // your finished video…" for minutes with no way to tell a healthy
   // multi-minute encode (the durable save downloads the clip, then
   // re-encodes it onto TikTok's canvas and bakes the camera move, all
-  // on a small box) from a dead one. The phase's anchor is the row's
-  // updated_at: the backend polls that notice the finish and watch
-  // the save never bump it, so it stands at the moment the save began
-  // (a mid-save poll error can only push it later, never earlier).
+  // on a small box) from a dead one. The phase's anchor is the save's
+  // own last progress, stamped by the backend's persist job as the
+  // work moves (Dec 6 2026): the job's stamp, not the row's age, so
+  // a save that is moving never reads as stuck, a restarted save's
+  // clock starts at its restart, and the panel's stuck line and the
+  // server's stall watchdog read the same silence. Rows the server
+  // did not stamp (an older build) fall back to the row's updated_at
+  // — the moment the save began, as before (a mid-save poll error
+  // can only push it later, never earlier).
   // Past two minutes of watched saving, the panel names the wait.
-  const saveAnchorMs = Date.parse(generation?.updated_at || "");
+  const saveAnchorMs = Date.parse(
+    generation?.persist_progress_at || generation?.updated_at || ""
+  );
   const saveLong =
     Boolean(inFlight) &&
     Boolean(generation?.persist_in_flight) &&
@@ -942,7 +949,9 @@ const handleGenerate = async () => {
         ? "finished"
         : busy || inFlight
           ? generation?.persist_in_flight
-            ? Number.isFinite(saveAnchorMs) && Date.now() - saveAnchorMs > SAVE_STUCK_MS
+            ? Number.isFinite(saveAnchorMs) &&
+              Date.now() - saveAnchorMs > SAVE_STUCK_MS &&
+              generation?.persist_phase !== "composite"
               ? "stuck"
               : "saving"
             : "making"
@@ -1215,7 +1224,9 @@ const handleGenerate = async () => {
         <RenderFlightStatus
           state={renderState}
           startedAt={generation?.created_at}
-          saveStartedAt={generation?.updated_at}
+          saveStartedAt={
+            generation?.persist_progress_at || generation?.updated_at
+          }
           onCheckAgain={() => {
             const current = generationRef.current;
             if (current) pollOnce(current.id);
@@ -1238,6 +1249,23 @@ const handleGenerate = async () => {
             {generateLabel}
           </Button>
         )
+      )}
+
+      {/* A save the server recovered says so (Dec 6 2026): when a poll
+          found the save stalled and restarted it from the finished
+          render, the row carries persist_restarted for that one
+          answer — the founder's check-again tap visibly did
+          something, and the restarted save's clock starts fresh off
+          its own progress stamps, so this line stands beside the
+          flight line for the rest of that save. */}
+      {generation?.persist_restarted && (busy || inFlight) && (
+        <p
+          className="text-sm text-muted-foreground"
+          data-testid="render-save-restarted"
+        >
+          The save had stalled, so it was restarted from your finished
+          render. No new render was made.
+        </p>
       )}
 
       {remedies.length > 0 && !(busy || inFlight) && (

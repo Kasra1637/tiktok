@@ -555,6 +555,21 @@ export default function HookRenderPanel({
     </div>
   ) : null;
 
+  // A save the server recovered says so (Dec 6 2026): when a poll
+  // found the save stalled and restarted it from the finished
+  // render, the row carries persist_restarted for that one answer —
+  // the founder's check-again tap visibly did something.
+  const saveRestartedBlock = generation?.persist_restarted && inFlight ? (
+    <p
+      role="status"
+      data-testid="hook-render-save-restarted"
+      className="text-base text-muted-foreground"
+    >
+      The save had stalled, so it was restarted from your finished
+      render. No new render was made.
+    </p>
+  ) : null;
+
   const progressBlock = busy || inFlight || (generation && (generation.playback_url || generation.r2_url || generation.video_url)) ? (
     <HookRenderProgress
       status={generation?.status || "submitted"}
@@ -690,6 +705,7 @@ export default function HookRenderPanel({
               {generateButton}
               {tooLongLine}
               {pollStalledBlock}
+              {saveRestartedBlock}
               {progressBlock}
               {failedBlock}
             </>

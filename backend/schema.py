@@ -1446,6 +1446,30 @@ async def _migration_0020_backdrop_adjust(conn):
     await conn.commit()
 
 
+async def _migration_0021_job_progress(conn):
+    """A persist job's real progress stamps (Dec 6 2026, Kasra's
+    stuck save): the queue's heartbeat proves the claiming process
+    lives, but it says nothing about whether the save itself is
+    moving — a save whose download drip-stalled sat under a live,
+    heartbeating claim for over ten minutes while every poll was
+    answered "still saving" and the panel's check-again could do
+    nothing. The pipeline now stamps progress_at / progress_phase on
+    the job as its work crosses phases and moves bytes, apart from
+    the heartbeat, so a poll can tell a moving save from a stalled
+    one and recover the stalled one. Nullable with no default: jobs
+    from before this step carry none, and the watchdog reads a
+    missing stamp as the job's creation time. Added only when
+    missing, so a database that already has them passes through
+    untouched."""
+    cursor = await conn.execute("PRAGMA table_info(jobs)")
+    cols = {row[1] for row in await cursor.fetchall()}
+    if "progress_at" not in cols:
+        await conn.execute("ALTER TABLE jobs ADD COLUMN progress_at TEXT")
+    if "progress_phase" not in cols:
+        await conn.execute("ALTER TABLE jobs ADD COLUMN progress_phase TEXT")
+    await conn.commit()
+
+
 MIGRATION_STEPS = (
     (2, "jobs queue for post-render persistence", _migration_0002_jobs),
     (3, "whole-video verdicts with frozen bundles", _migration_0003_video_verdicts),
@@ -1466,6 +1490,7 @@ MIGRATION_STEPS = (
     (18, "project backdrop picks", _migration_0018_project_backdrop),
     (19, "asset poster", _migration_0019_asset_poster),
     (20, "generation backdrop adjust", _migration_0020_backdrop_adjust),
+    (21, "persist job progress stamps", _migration_0021_job_progress),
 )
 
 

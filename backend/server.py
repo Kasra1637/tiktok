@@ -10,6 +10,7 @@ import shutil
 import time
 import uuid
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
@@ -326,6 +327,8 @@ from db import (
     _claim_job,
     _claim_job_by_id,
     _heartbeat_job,
+    _progress_job,
+    _release_stalled_claim,
     _complete_job,
     _fail_job,
     _fetch_job,
@@ -1183,6 +1186,20 @@ def _public_generation(row: dict) -> dict:
     # Callers that know the answer (poll, list) stamp the row first; a
     # row carrying no stamp serializes as not saving.
     out["persist_in_flight"] = bool(row.get("persist_in_flight"))
+    # The save's real progress, when a caller stamped it from the
+    # jobs table (_stamp_persist_progress, the list's batch form):
+    # the panel anchors its saving clock on progress_at — the
+    # current attempt's own last movement — so the page's clock and
+    # the job's state are the same fact. Unstamped rows serialize
+    # as no progress known, and the panel falls back to the row's
+    # updated_at exactly as before.
+    out["persist_progress_at"] = row.get("persist_progress_at")
+    out["persist_phase"] = row.get("persist_phase")
+    # True only on the one poll response that recovered a stalled
+    # save (the watchdog's restart): a one-shot signal, stamped by
+    # poll alone, so the panel can say the save was restarted
+    # instead of the check-again tap appearing to do nothing.
+    out["persist_restarted"] = bool(row.get("persist_restarted"))
     out["approved"] = bool(out.get("approved"))
     out["segment_index"] = int(out.get("segment_index") or 0)
     out["strategy_version"] = int(out.get("strategy_version") or 0)
@@ -2800,6 +2817,8 @@ async def _download_generation_video(video_url: str, generation_id: str) -> tupl
     headers.update(ai_service.provider_download_headers(video_url))
     last_detail = "no attempt made"
 
+    stamp_state = {"last": 0.0}
+
     async def _stream_attempt() -> None:
         async with httpx.AsyncClient(
             timeout=_DOWNLOAD_TIMEOUT,
@@ -2811,8 +2830,19 @@ async def _download_generation_video(video_url: str, generation_id: str) -> tupl
                 with open(target, "wb") as fh:
                     async for chunk in resp.aiter_bytes():
                         fh.write(chunk)
+                        # Bytes moving is progress (Dec 6 2026):
+                        # stamp it, throttled, so a long honest
+                        # download never reads as stalled to the
+                        # persist watchdog — and a source that stops
+                        # sending stops stamping, which is exactly
+                        # the stall the watchdog exists to catch.
+                        now_mono = time.monotonic()
+                        if now_mono - stamp_state["last"] >= _PERSIST_PROGRESS_STAMP_SECONDS:
+                            stamp_state["last"] = now_mono
+                            await _note_persist_progress("download")
 
     for attempt in range(1, _DOWNLOAD_ATTEMPTS + 1):
+        await _note_persist_progress("download")
         try:
             await asyncio.wait_for(
                 _stream_attempt(), timeout=_DOWNLOAD_ATTEMPT_LIMIT_SECONDS
@@ -3390,6 +3420,7 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
             return (row.get("r2_url") or storage_service.public_url(user_id, generation_id),
                     None, int(row.get("duration") or 0))
     if fresh:
+        await _note_persist_progress("download")
         # Private R2 locators are not HTTP download sources; authenticated reads
         # above handle them. An external durable copy precedes the provider.
         if durable and not storage_service.is_managed_url(durable):
@@ -3487,6 +3518,7 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
 
     if (fresh or process_standing) and not restored:
         async with _FFMPEG_SLOT:
+            await _note_persist_progress("processing")
             # The project row was read once above (the witness
             # decision needed it first): its kind names what a failed
             # beat cut below was cutting (a legacy story row's renders
@@ -3719,8 +3751,15 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
                 # this is the last moment it exists.
                 await _retain_presenter_clip(
                     user_id, generation_id, local_path)
+                # The composite is the one phase the stall watchdog
+                # exempts: a single bounded step with no stamp
+                # inside it. Its name on the job is what tells the
+                # watchdog (and the page) that this silence is a
+                # phase, not a stall.
+                await _note_persist_progress("composite")
                 composited, backdrop_error = await _composite_demo_backdrop(
                     row, user_id, local_path)
+                await _note_persist_progress("processing")
                 if composited:
                     local_path = composited
 
@@ -3828,6 +3867,7 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
             await asyncio.to_thread(
                 _write_processing_marker, generation_id, processing_fingerprint)
 
+    await _note_persist_progress("processing")
     # Delivery gate (ADR 0347): the finished clip is measured for
     # sharpness THROUGH its length, after every trim and the
     # rescale, before it can be stored as a finished video. A
@@ -3845,6 +3885,7 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
 
     stored_url = None
     if not blurred and not backdrop_error:
+        await _note_persist_progress("upload")
         stored_url = await asyncio.to_thread(
             storage_service.upload_video, user_id, generation_id, Path(local_path))
     if not blurred and not backdrop_error and not stored_url:
@@ -3933,6 +3974,171 @@ _JOB_WORKER = f"proc-{os.getpid()}"
 _PERSIST_HEARTBEAT_SECONDS = 60
 _PERSIST_EXECUTION_LIMIT_SECONDS = 1800
 
+# Progress, apart from the heartbeat (Dec 6 2026, Kasra's stuck
+# save). The heartbeat proves the claiming process lives; it cannot
+# prove the save is moving — a download drip-stalling inside its own
+# attempt caps heartbeated happily while nothing progressed, every
+# poll was answered "still saving" against the live claim, and the
+# panel's check-again (a bare re-poll) could do nothing, because a
+# poll cannot break a claim it believes is alive. So the pipeline
+# stamps real progress on the job as its work crosses phases and
+# moves bytes (migration 21), and the poll-side watchdog below
+# recovers a save whose progress has gone silent past the same
+# 600s budget the panel reads a save as stuck at — the two clocks
+# are one clock, so the page and the server cannot disagree about
+# whether the save is stuck. The backdrop composite is the one
+# exempt phase: a single bounded step with no stamp inside it,
+# governed by its own timeout and the execution bound above.
+_PERSIST_STALL_SECONDS = 600
+_PERSIST_STALL_EXEMPT_PHASES = frozenset({"composite"})
+_PERSIST_PROGRESS_STAMP_SECONDS = 10
+
+# The executing job's progress channel. A context variable, not a
+# parameter: the pipeline's call sites (the downloader, the repair
+# paths) are shared with callers that owe no job, and the stubs the
+# suites substitute keep the pipeline's standing signature. Set by
+# _execute_persist_job for the execution's duration; noted from
+# wherever the work happens; absent (None) outside a job execution,
+# where noting progress is a no-op.
+_persist_progress_callback: ContextVar = ContextVar(
+    "persist_progress_callback", default=None
+)
+
+
+async def _note_persist_progress(phase: str) -> None:
+    """Record that the running persist's work just progressed.
+
+    Best-effort by construction: a stamp that fails (the claim was
+    just released as stalled, the database hiccuped) must never fail
+    the save it watches, so every error is swallowed here.
+    """
+    callback = _persist_progress_callback.get()
+    if callback is None:
+        return
+    try:
+        await callback(phase)
+    except Exception:
+        pass
+
+
+def _parse_job_timestamp(value):
+    """An ISO timestamp from the jobs table as an aware datetime.
+
+    None for anything missing or unreadable — a stamp that cannot
+    be read is no evidence either way, and the watchdog treats it
+    as absent rather than as ancient.
+    """
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+async def _live_persist_job(generation_id: str):
+    """This generation's live persist job row, or None.
+
+    The full row (claim, lease, progress stamps), where
+    _persist_in_flight reads only existence: the watchdog and the
+    payload stamps below need the job's own facts.
+    """
+    return await _fetch_one(
+        "SELECT * FROM jobs WHERE kind = ? AND dedupe_key = ? "
+        "AND status IN ('pending', 'claimed') "
+        "ORDER BY created_at DESC LIMIT 1",
+        (_PERSIST_JOB_KIND, f"persist:{generation_id}"),
+    )
+
+
+async def _recover_stalled_persist(generation_id: str) -> bool:
+    """
+    Release a claimed persist whose save has stopped progressing.
+
+    Two proofs of a dead save, either sufficient: the claim's lease
+    has lapsed (the holder is gone — the standing claim path would
+    recover this too, and the release simply makes it immediate),
+    or the job's progress stamp has been silent past the stall
+    budget while its holder still heartbeats (the holder lives; the
+    save does not). The release is guarded on the exact stale stamp
+    read here, so a holder that stamped fresh progress in the
+    meantime is never broken. A job already claimed more often than
+    its failure budget is left alone: the execution bound and the
+    fail/park path govern it, and they name the error on the row
+    instead of looping break/reclaim behind the panel's polls.
+
+    Returns True when a claim was released — the caller then runs
+    the standing enqueue/claim path, which restarts the save from
+    the finished render the job's payload already names. No new
+    render is ever submitted by a recovery.
+    """
+    job = await _live_persist_job(generation_id)
+    if not job or job.get("status") != "claimed":
+        return False
+    if int(job.get("attempts") or 0) > int(job.get("max_attempts") or 3):
+        return False
+    now = datetime.now(timezone.utc)
+    lease = _parse_job_timestamp(job.get("lease_expires_at"))
+    if lease is not None and lease <= now:
+        stalled = True
+    elif (job.get("progress_phase") or "") in _PERSIST_STALL_EXEMPT_PHASES:
+        return False
+    else:
+        stamp = (
+            _parse_job_timestamp(job.get("progress_at"))
+            or _parse_job_timestamp(job.get("created_at"))
+        )
+        stalled = (
+            stamp is not None
+            and (now - stamp).total_seconds() > _PERSIST_STALL_SECONDS
+        )
+    if not stalled:
+        return False
+    released = await _release_stalled_claim(job["id"], job.get("progress_at"))
+    if released:
+        logger.warning(
+            "Generation %s: the durable save had stalled (phase %s, "
+            "no progress for over %ss); its claim was released so the "
+            "save restarts from the finished render.",
+            generation_id, job.get("progress_phase") or "unknown",
+            _PERSIST_STALL_SECONDS,
+        )
+    return released
+
+
+async def _stamp_persist_progress(row):
+    """Ride the live persist job's progress stamps on a generation
+    row dict, so the payload the panel reads carries the save's real
+    state (ADR 0170's flag, extended): the page's saving clock
+    anchors on the progress stamp, not the row's updated_at, so a
+    restarted save's clock starts at its restart and a moving save
+    never reads as stuck."""
+    if row is None:
+        return row
+    job = await _live_persist_job(row.get("id") or "")
+    row["persist_progress_at"] = (job or {}).get("progress_at")
+    row["persist_phase"] = (job or {}).get("progress_phase")
+    return row
+
+
+async def _live_persist_progress() -> dict:
+    """Generation id -> (progress_at, progress_phase) for every live
+    persist, the list read's batch form of _stamp_persist_progress."""
+    rows = await _fetch_all(
+        "SELECT dedupe_key, progress_at, progress_phase FROM jobs "
+        "WHERE kind = ? AND status IN ('pending', 'claimed')",
+        (_PERSIST_JOB_KIND,),
+    )
+    return {
+        (r.get("dedupe_key") or "").removeprefix("persist:"): (
+            r.get("progress_at"), r.get("progress_phase")
+        )
+        for r in rows
+    }
+
 
 async def _persist_in_flight(generation_id: str) -> bool:
     """Is this generation's durable save recorded or claimed right now?
@@ -3973,15 +4179,33 @@ async def _enqueue_persist_job(generation_id: str, user_id: str, video_url: str 
 
 
 async def _execute_persist_job(job: dict) -> tuple:
-    """Run one persist job's work: _persist_generation_clip for its row."""
+    """Run one persist job's work: _persist_generation_clip for its row.
+
+    The execution carries the job's progress channel: the pipeline
+    notes its phase crossings and byte movement through it, and each
+    note lands on the job row as a progress stamp — the evidence the
+    watchdog reads to tell this save apart from a stalled one.
+    """
     payload = json.loads(job.get("payload") or "{}")
     generation_id = payload.get("generation_id") or ""
     row = await _fetch_one("SELECT * FROM generations WHERE id = ?", (generation_id,))
     if not row:
         raise RuntimeError(f"persist job names unknown generation {generation_id}")
-    return await _persist_generation_clip(
-        row, payload.get("user_id") or "anonymous", payload.get("video_url") or ""
-    )
+
+    job_id = job.get("id") or ""
+    worker = job.get("worker") or _JOB_WORKER
+
+    async def _progress(phase: str) -> None:
+        await _progress_job(job_id, worker, phase)
+
+    token = _persist_progress_callback.set(_progress)
+    try:
+        await _note_persist_progress("starting")
+        return await _persist_generation_clip(
+            row, payload.get("user_id") or "anonymous", payload.get("video_url") or ""
+        )
+    finally:
+        _persist_progress_callback.reset(token)
 
 
 async def _execute_claimed_persist_job(job: dict) -> tuple:
@@ -4201,7 +4425,8 @@ async def _run_detached_persist(job: dict, generation_id: str, user_id: str,
 async def _persist_via_queue(generation_id: str, user_id: str, video_url: str,
                              background_tasks: BackgroundTasks = None,
                              *, detach: bool = False,
-                             delivered_seconds: int = 0):
+                             delivered_seconds: int = 0,
+                             events: dict = None):
     """
     Poll's path: record the persist job, claim it, run it, apply the outcome.
 
@@ -4221,6 +4446,15 @@ async def _persist_via_queue(generation_id: str, user_id: str, video_url: str,
     Poll no longer detaches (ADR 0395): the save runs inside the poll
     request, heartbeated and shielded, for the reasons at the inline
     branch below.
+
+    Before any of that, the stalled-save watchdog runs
+    (_recover_stalled_persist): a claimed job whose save stopped
+    progressing is released back to the queue, and the claim below
+    restarts the save from the finished render. When `events` is
+    given, a restart is recorded on it as events["persist_restarted"]
+    so the caller can say on the row that this poll recovered the
+    save — the panel's check-again is this same poll, so the tap
+    that used to re-read a dead claim now restarts it and shows it.
     """
     # A previous persist for this row may already have LANDED (ADR
     # 0179): its job completed and recorded the outcome, but the outcome
@@ -4254,6 +4488,13 @@ async def _persist_via_queue(generation_id: str, user_id: str, video_url: str,
                 generation_id,
             )
             return recorded_outcome
+    # The watchdog: a claimed save that stopped progressing is
+    # released before the enqueue/claim below, so the claim restarts
+    # it in this same call. A save that is merely slow keeps
+    # stamping progress and is never touched.
+    if await _recover_stalled_persist(generation_id):
+        if events is not None:
+            events["persist_restarted"] = True
     job_id = await _enqueue_persist_job(generation_id, user_id, video_url)
     job = await _claim_job_by_id(job_id, _JOB_WORKER)
     if job is None:

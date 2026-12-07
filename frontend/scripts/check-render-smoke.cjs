@@ -5312,6 +5312,83 @@ async function main() {
     }
   });
 
+  await check("a save whose progress stamp is fresh reads as saving however old the row is", async (ctx) => {
+    // The panel's saving clock anchors on the save's own progress
+    // stamp (Dec 6 2026): a save that is still moving stamps
+    // progress recently, so an 11-minute-old row with a fresh stamp
+    // is a working save — the stuck face must NOT stand over it.
+    const GenerationPanel = load("components/GenerationPanel.jsx").default;
+    const stuckAgo = new Date(Date.now() - 11 * 60 * 1000).toISOString();
+    const moving = {
+      ...SEGMENT, id: "gen-save-moving", status: "generating", persist_in_flight: true,
+      playback_url: null, r2_url: null, video_url: null, updated_at: stuckAgo,
+      persist_progress_at: new Date().toISOString(), persist_phase: "download",
+    };
+    await withApi({
+      getGenerations: async () => ({ generations: [moving] }),
+      pollGeneration: async () => moving,
+    }, () => mount(GenerationPanel, { project: PROJECT_WITH_STRATEGY })(ctx));
+    const line = ctx.container.querySelector('[data-testid="render-flight-status"]');
+    if (!line || !/Saving your finished video/.test(line.textContent || "")) {
+      throw new Error(`a save with fresh progress does not read as saving: ${line?.textContent}`);
+    }
+    if (/far longer than it should/.test(line.textContent || "")) {
+      throw new Error("a save with fresh progress reads as stuck");
+    }
+  });
+
+  await check("a save the server restarted from the finished render says so", async (ctx) => {
+    // When a poll recovered a stalled save, the answer carries
+    // persist_restarted once (Dec 6 2026): the panel names the
+    // restart, so the founder's check-again tap visibly did
+    // something instead of re-reading a dead claim.
+    const GenerationPanel = load("components/GenerationPanel.jsx").default;
+    const restarted = {
+      ...SEGMENT, id: "gen-save-restarted", status: "generating", persist_in_flight: true,
+      playback_url: null, r2_url: null, video_url: null,
+      updated_at: new Date().toISOString(),
+      persist_progress_at: new Date().toISOString(), persist_phase: "download",
+      persist_restarted: true,
+    };
+    await withApi({
+      getGenerations: async () => ({ generations: [restarted] }),
+      pollGeneration: async () => restarted,
+    }, () => mount(GenerationPanel, { project: PROJECT_WITH_STRATEGY })(ctx));
+    const note = ctx.container.querySelector('[data-testid="render-save-restarted"]');
+    if (!note || !/restarted from your finished render/.test(note.textContent || "")) {
+      throw new Error("a restarted save does not say it was restarted");
+    }
+    if (!/No new render was made/.test(note.textContent || "")) {
+      throw new Error("the restart note does not promise no new render was made");
+    }
+  });
+
+  await check("a save inside its composite phase does not read as stuck", async (ctx) => {
+    // The backdrop composite is the one phase with no stamp inside
+    // it (Dec 6 2026): its silence is a phase, not a stall, and the
+    // server's watchdog exempts it the same way — page and server
+    // agree, so an old progress stamp under the composite phase
+    // still reads as saving.
+    const GenerationPanel = load("components/GenerationPanel.jsx").default;
+    const stuckAgo = new Date(Date.now() - 11 * 60 * 1000).toISOString();
+    const compositing = {
+      ...SEGMENT, id: "gen-save-composite", status: "generating", persist_in_flight: true,
+      playback_url: null, r2_url: null, video_url: null, updated_at: stuckAgo,
+      persist_progress_at: stuckAgo, persist_phase: "composite",
+    };
+    await withApi({
+      getGenerations: async () => ({ generations: [compositing] }),
+      pollGeneration: async () => compositing,
+    }, () => mount(GenerationPanel, { project: PROJECT_WITH_STRATEGY })(ctx));
+    const line = ctx.container.querySelector('[data-testid="render-flight-status"]');
+    if (!line || !/Saving your finished video/.test(line.textContent || "")) {
+      throw new Error(`a save in its composite phase does not read as saving: ${line?.textContent}`);
+    }
+    if (/far longer than it should/.test(line.textContent || "")) {
+      throw new Error("a save in its composite phase reads as stuck");
+    }
+  });
+
   await check("a provider URL on a still-generating row does not flip the progress block to done", async (ctx) => {
     // The progress block used to call itself done the moment ANY
     // URL stood on the row — a provider playback URL lands while
