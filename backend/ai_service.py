@@ -653,6 +653,25 @@ HOOK_COVERAGE_SCHEMA = _strict_object({
 })
 
 
+# The plan seat's extended coverage reply (Kasra's order,
+# Dec 7 2026): the same verdict plus, for a miss, the one coverage
+# element the line lacks — the missing piece the plan's rewrite
+# charge names so the new line adds exactly that piece. Opt-in at
+# the plan seat alone (`missing_element` on _judge_hook_coverage);
+# every other seat — HookSnap's loops, the outcome judge that
+# shares the plain schema — keeps the standing reply untouched.
+HOOK_COVERAGE_MISSING_SCHEMA = _strict_object({
+    "verdicts": {
+        "type": "array",
+        "items": _strict_object({
+            "on_coverage": {"type": "boolean"},
+            "reason": _str_prop(),
+            "missing": _str_prop(),
+        }),
+    },
+})
+
+
 # The angle-title judgment reply (Kasra's order, Dec 3 2026): one
 # verdict per title in the set — clean or convicted, the charge for
 # a conviction, and the judge's own minimal rewrite of the title.
@@ -5852,6 +5871,75 @@ def _hook_coverage_block(facts: dict, picked_moment: str = "") -> str:
     return block
 
 
+def _audience_doubt_texts(facts: dict) -> list:
+    """The audience's own words for their trouble, as plain texts:
+    the objection lines the coverage summary draws on, in the
+    shape `_hook_coverage_summary` reads them (an objection dict's
+    own text, or the line itself)."""
+    texts = []
+    for item in facts.get("viewer_objections") or []:
+        if isinstance(item, dict):
+            text = str(item.get("objection") or "").strip()
+        else:
+            text = str(item or "").strip()
+        if text:
+            texts.append(text)
+    return texts
+
+
+def _plan_hook_ground_block(facts: dict, angle) -> str:
+    """The plan writer's ground — BOTH AT ONCE (Kasra's order,
+    Dec 7 2026): the hook is built from the felt moment AND the
+    covered problem together, so the prompt hands the writer both
+    grounds in one block: the picked angle's recorded problem, and
+    the profile's audience/people lines — their own words for the
+    trouble, and the person the app is for.
+
+    Until this block the audience lines never reached the plan's
+    writer at all: they were fenced into the coverage facts the
+    JUDGE reads (`coverage_facts` in generate_creative_plan) and
+    deliberately kept out of the facts the plan prompt prints, so
+    the Dec 6 grounding rule — the problem voiced the way the
+    audience voices it — was a rule the writer could only be
+    judged against, never write from. Kasra's live failure is the
+    shape that produced: a hook of body signal and vague race
+    ("racing for words") that never named the problem, refused by
+    the judge the block now feeds. Empty when neither an angle's
+    problem nor any audience line stands: a bare profile's plan
+    prompt is then exactly what it was.
+    """
+    problem = str((angle or {}).get("user_problem") or "").strip()
+    doubts = _audience_doubt_texts(facts)
+    icp = str(facts.get("ideal_customer_profile") or "").strip()
+    if icp == "(unstated)":
+        icp = ""
+    if not problem and not doubts and not icp:
+        return ""
+    parts = [
+        "THE HOOK'S GROUND — BOTH AT ONCE: the hook is built from "
+        "two grounds together, never one alone — the felt moment "
+        "(her body signal, grounded in time) AND the problem this "
+        "app covers, named plainly in the same line."
+    ]
+    if problem:
+        parts.append(
+            f"The picked angle's recorded problem: \"{problem}\".")
+    if doubts:
+        parts.append(
+            "The audience's own words for their trouble: "
+            + "; ".join(f"\"{text}\"" for text in doubts) + ".")
+    if icp:
+        parts.append(
+            f"The person it is for, in the profile's words: {icp}.")
+    parts.append(
+        "Name the problem the way those lines name it: 'I can't "
+        "find the words for how I feel' names it — a body signal "
+        "with an effort verb racing at a vague object ('racing for "
+        "words') never does. The signal may open the line; the "
+        "problem, in its plain words, is what the line says.")
+    return " ".join(parts) + "\n"
+
+
 # The budget for the coverage judgment call. The visible answer is a
 # few one-line verdicts, but the shipped text model reasons at Max
 # and bills that reasoning against max_tokens (ADR 0129), so the
@@ -5866,7 +5954,8 @@ ANGLE_TITLE_MAX_TOKENS = 2500
 
 
 async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = "",
-                               angle_problem: str = ""):
+                               angle_problem: str = "",
+                               missing_element: bool = False):
     """Judge hook lines against the app's coverage (Kasra's order,
     Nov 29 2026): does each line's pain, moment and object belong to
     what the app covers, in the app's own words for them?
@@ -5899,6 +5988,15 @@ async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = "",
     silent judge never refuses a line the hard gates accepted, the
     advisory stages' standing contract, and the failure is logged,
     never swallowed.
+
+    `missing_element` (Kasra's order, Dec 7 2026) is the plan
+    seat's opt-in extension: the verdicts come back as
+    (on_coverage, reason, missing) triples, where `missing` names
+    the one coverage element an off-coverage line lacks — the
+    piece its rewrite must add. What the judge accepts and refuses
+    is untouched; only the reply carries the extra field, and only
+    when the caller asks for it. Every standing caller keeps the
+    pair shape exactly.
     """
     lines = [str(line or "") for line in lines]
     summary = _hook_coverage_summary(facts)
@@ -5956,6 +6054,33 @@ async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = "",
             "coverage above — is off: the line must name THIS "
             "problem, in the audience's own way of voicing it.\n"
         )
+    if missing_element:
+        # The extended reply's tail: beside the reason, the judge
+        # names the one coverage element the line lacks, in the
+        # coverage's own words — the piece the plan seat's rewrite
+        # charge hands the writer by name.
+        verdict_tail = (
+            "Return ONLY JSON: {\"verdicts\": [{\"on_coverage\": true, "
+            "\"reason\": \"\", \"missing\": \"\"}, ...]} — one verdict "
+            "per line, in the lines' order. For an off-coverage "
+            "line, the reason names, in one short sentence, what in "
+            "the line falls outside the coverage, and \"missing\" "
+            "names the one coverage element whose absence puts it "
+            "outside — the piece the line must add to stand inside, "
+            "stated in the coverage's own words (the covered "
+            "problem named plainly, the app's moment, the "
+            "audience's own phrasing for the trouble). For an "
+            "on-coverage line, the reason and \"missing\" are both "
+            "empty."
+        )
+    else:
+        verdict_tail = (
+            "Return ONLY JSON: {\"verdicts\": [{\"on_coverage\": true, "
+            "\"reason\": \"\"}, ...]} — one verdict per line, in the "
+            "lines' order. For an off-coverage line, the reason names, "
+            "in one short sentence, what in the line falls outside the "
+            "coverage; for an on-coverage line the reason is empty."
+        )
     prompt = (
         "THE APP'S COVERAGE — everything the app covers, in its own "
         "words (verified profile facts):\n"
@@ -6003,11 +6128,7 @@ async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = "",
         "before-the-app moment only — not craft, length or "
         "shape.\n\n"
         f"THE LINES:\n{numbered}\n\n"
-        "Return ONLY JSON: {\"verdicts\": [{\"on_coverage\": true, "
-        "\"reason\": \"\"}, ...]} — one verdict per line, in the "
-        "lines' order. For an off-coverage line, the reason names, "
-        "in one short sentence, what in the line falls outside the "
-        "coverage; for an on-coverage line the reason is empty."
+        f"{verdict_tail}"
     )
     try:
         data = await _chat_json(
@@ -6023,7 +6144,8 @@ async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = "",
             max_tokens=HOOK_COVERAGE_MAX_TOKENS,
             attempts=2,
             timeout=60,
-            json_schema=HOOK_COVERAGE_SCHEMA,
+            json_schema=(HOOK_COVERAGE_MISSING_SCHEMA if missing_element
+                         else HOOK_COVERAGE_SCHEMA),
         )
     except Exception as exc:
         logger.warning(
@@ -6046,8 +6168,16 @@ async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = "",
                 "Hook coverage check returned a malformed verdict; "
                 "the lines stand unjudged.")
             return None
-        verdicts.append(
-            (entry["on_coverage"], str(entry.get("reason") or "").strip()))
+        if missing_element:
+            verdicts.append((
+                entry["on_coverage"],
+                str(entry.get("reason") or "").strip(),
+                str(entry.get("missing") or "").strip(),
+            ))
+        else:
+            verdicts.append(
+                (entry["on_coverage"],
+                 str(entry.get("reason") or "").strip()))
     return verdicts
 
 
@@ -7755,6 +7885,12 @@ def _spoken_line_rules_block() -> str:
     solution existed). The coverage judgment carries the same three
     charges (`_judge_hook_coverage`), so both hook surfaces are
     corrected against them before a line is shown.
+
+    Kasra's Dec 7 2026 order adds the both-at-once build inside
+    THE PROBLEM IS THE SUBJECT: the felt moment and the problem
+    named plainly stand in the same line — a body signal plus a
+    vague race is not a finished hook (his live plan failure: the
+    judge's "it names only a tight chest and racing for words").
     """
     return (
         "SPOKEN LINE CRAFT (both spoken lines, every draft):\n"
@@ -7775,7 +7911,12 @@ def _spoken_line_rules_block() -> str:
         "profile's audience lines voice it: their words for it, "
         "their doubts, their phrasing. A viewer living that problem "
         "hears their own problem named in the first seconds and "
-        "keeps watching. This binds the subject only: the founder's "
+        "keeps watching. The line is built from both grounds at "
+        "once — the felt moment opens it and that problem, named "
+        "plainly, is what it says: a line carrying only a body "
+        "signal and an effort racing at a vague object ('racing "
+        "for words') never names the problem and is not finished. "
+        "This binds the subject only: the founder's "
         "Shape pick still governs the line's form — question, "
         "statement or command — exactly as the form rules state.\n"
         "- NAME THE PROBLEM IN PLAIN WORDS (both spoken lines, "
@@ -9574,15 +9715,32 @@ async def _enforce_plan_hook_coverage(
     different problem, in written phrasing, or spoken from after
     the solution is charged and rewritten at this seat exactly as
     an off-coverage hook is.
+
+    Kasra's Dec 7 2026 order (his live failure: a hook naming
+    "only a tight chest and racing for words" — the body signal
+    and a vague race, the covered problem never named — refused
+    after three same-aim rewrites) fixes the writing at this
+    seat, never the check: the judge is asked for the missing
+    element beside its reason (`missing_element`), the charge
+    names that piece as WHAT IS MISSING, and the bounded tries
+    change aim as they go — the named missing piece first, then
+    the audience's own words for the trouble, then the hook
+    rewritten as the angle's recorded problem itself. Exhaustion
+    still raises, word for word as before.
     """
     summary = _hook_coverage_summary(facts)
     if not summary:
         return result, hook, script
     verdicts = await _judge_hook_coverage(
-        [hook], facts, picked_moment, angle_problem=angle_problem)
+        [hook], facts, picked_moment, angle_problem=angle_problem,
+        missing_element=True)
     if verdicts is None or verdicts[0][0]:
         return result, hook, script
     reason = verdicts[0][1] or "its content sits outside the app's coverage"
+    # The judge's named missing piece (the extended verdict at
+    # this seat): the one coverage element the line lacks, fed
+    # into the rewrite charge by name below.
+    missing = verdicts[0][2] if len(verdicts[0]) > 2 else ""
     last_failure = f"the hook line is off-coverage: {reason}"
     charge = (
         f"the hook line \"{hook}\" falls outside the app's "
@@ -9599,13 +9757,74 @@ async def _enforce_plan_hook_coverage(
         " The hook names its problem in plain words a stranger "
         "says out loud, spoken from before she knew the app or "
         "any solution existed.")
-    for _attempt in range(3):
+    # EACH TRY CHANGES AIM (Kasra's order, Dec 7 2026): the
+    # bounded tries escalate instead of restating one aim three
+    # ways — the judge's named missing piece first, then the
+    # audience's own words for the trouble, then the hook
+    # rewritten as the recorded problem itself. The aims are
+    # composed in that order before each try (the missing piece
+    # is re-read from the latest verdict), and a try takes the
+    # next aim in line; when the list runs short the strongest
+    # aim stands for the remaining tries.
+    doubts = _audience_doubt_texts(facts)
+    icp = str(facts.get("ideal_customer_profile") or "").strip()
+    if icp == "(unstated)":
+        icp = ""
+    audience_aim = ""
+    if doubts or icp:
+        audience_aim = (
+            "\nTHE AUDIENCE'S OWN WORDS: the people this app is "
+            "for name their trouble like this")
+        if doubts:
+            audience_aim += (
+                ": " + "; ".join(f"\"{text}\"" for text in doubts)
+                + ".")
+        else:
+            audience_aim += "."
+        if icp:
+            audience_aim += f" The person it is for: {icp}."
+        audience_aim += (
+            " Name the problem in their words — the trouble "
+            "itself, said the way they say it — not a race "
+            "around it.")
+    problem_text = str(angle_problem or "").strip()
+    if not problem_text:
+        recorded = [
+            str(value).strip()
+            for value in (facts.get("problems") or [])
+            if str(value).strip()
+        ]
+        problem_text = recorded[0] if recorded else ""
+    problem_aim = ""
+    if problem_text:
+        problem_aim = (
+            "\nWRITE THE HOOK AS THE PROBLEM ITSELF: the problem "
+            f"this video exists for is \"{problem_text}\". Say "
+            "that problem plainly, in the first person, as the "
+            "line's whole subject — its plain name is the line's "
+            "object, and the body signal may ride only as a "
+            "short opening rider. Nothing else stands between "
+            "the viewer and the problem named.")
+    for attempt in range(3):
+        aims = []
+        if missing:
+            aims.append(
+                f"\nWHAT IS MISSING: {missing} — that is the "
+                "piece the line lacks. The rewrite adds exactly "
+                "that piece, in plain words, and keeps the felt "
+                "moment: the body signal may open the line, but "
+                "the missing piece is what the line must say.")
+        if audience_aim:
+            aims.append(audience_aim)
+        if problem_aim:
+            aims.append(problem_aim)
+        aim = aims[min(attempt, len(aims) - 1)] if aims else ""
         block = (
             "\n\nCOVERAGE CORRECTION: The draft is complete and "
             f"fits, but {charge}. Rewrite the complete plan so "
             "the hook line's pain, moment and object come from "
             "the app's coverage, in the app's own words for "
-            f"them: {summary}.{ground_sentence} Keep the same story — the script "
+            f"them: {summary}.{ground_sentence}{aim} Keep the same story — the script "
             "still answers the hook in its first clause and "
             "lands its shift as its own sentence before the open "
             "last line — the same verified facts, intended "
@@ -9652,13 +9871,18 @@ async def _enforce_plan_hook_coverage(
             continue
         recheck = await _judge_hook_coverage(
             [corrected_hook], facts, picked_moment,
-            angle_problem=angle_problem)
+            angle_problem=angle_problem, missing_element=True)
         if recheck is None or recheck[0][0]:
             adopted = _adopt_plan_correction(
                 corrected, hook, corrected_hook, corrected_script)
             return adopted, corrected_hook, corrected_script
         reason = (
             recheck[0][1] or "its content sits outside the app's coverage")
+        if len(recheck[0]) > 2 and recheck[0][2]:
+            # The next try's named piece is the latest verdict's:
+            # what the newest line still lacks, not the first
+            # draft's.
+            missing = recheck[0][2]
         last_failure = f"the hook line is off-coverage: {reason}"
         charge = (
             f"the hook line \"{corrected_hook}\" falls outside "
@@ -10169,6 +10393,13 @@ async def generate_creative_plan(
     # too -- not just the brief's. One prompt naming two viewers is a model
     # free to pick either.
     angle_goal_block = _angle_goal_block(angle, objective, audience, goal_rationale=goal_rationale)
+    # The hook's ground, both at once (Kasra's order, Dec 7 2026):
+    # the angle's recorded problem and the profile's audience
+    # lines, handed to the writer in the prompt itself — until
+    # now those lines lived only in the coverage facts the judge
+    # reads, so the writer was judged against a voicing it had
+    # never seen.
+    hook_ground_block = _plan_hook_ground_block(coverage_facts, angle)
     _recent_hook_lines = [str(h).strip() for h in (recent_hooks or []) if str(h).strip()][-3:]
     _hook_form = _hook_form_block(angle, [hook_form_of(h) for h in _recent_hook_lines], _recent_hook_lines)
     system_message = (
@@ -10256,6 +10487,7 @@ async def generate_creative_plan(
         f"{feedback_context}\n"
         f"{_recent_scripts_block(recent_scripts)}"
         f"{angle_goal_block}\n"
+        f"{hook_ground_block}"
         f"{promise_rule}"
         "CUSTOMER PERSPECTIVE: write every spoken line as a satisfied CUSTOMER describing their "
         "own experience using this app — their situation, what they felt, and the value they get. "
@@ -10269,7 +10501,7 @@ async def generate_creative_plan(
         f"{plan_steering}"
         "Return ONLY a JSON object with this exact schema:\n"
         "{\n"
-        f'  "hook_line": "one complete spoken opening sentence about this viewer problem, in the form the HOOK FORM rule picks for this angle and problem (question only when the problem is a silent self-question, otherwise a statement, confession, or blunt observation — never a fixed default), at most {hook_budget} characters, in the speaker\'s own first-person voice — \'I\' is the voice of the hook, not a ration. It lands in the first second: open with what she is trying to do — the goal for this video as a plain first-person trying-line, never naming or announcing the place (the viewer can already see it) — and name ONE specific, recognizable feeling from this video\'s own story (physical where possible), with one lived detail, spoken to one person in plain spoken words (never like an ad), opening the question the script answers right away — short enough to say in one breath, and never reusing fixed wording (every hook unique to its video)",\n'
+        f'  "hook_line": "one complete spoken opening sentence about this viewer problem, in the form the HOOK FORM rule picks for this angle and problem (question only when the problem is a silent self-question, otherwise a statement, confession, or blunt observation — never a fixed default), at most {hook_budget} characters, in the speaker\'s own first-person voice — \'I\' is the voice of the hook, not a ration. It lands in the first second: open with what she is trying to do — the goal for this video as a plain first-person trying-line, never naming or announcing the place (the viewer can already see it) — and name ONE specific, recognizable feeling from this video\'s own story (physical where possible), with one lived detail — and name the covered problem itself, named plainly, in the same line, the way she would say it (\'I can\'t find the words for how I feel\'): the feeling and the trying open the line, the problem in its plain words is what it says — a body signal plus an effort verb racing at a vague object (\'racing for words\') never names it and fails — spoken to one person in plain spoken words (never like an ad), opening the question the script answers right away — short enough to say in one breath, and never reusing fixed wording (every hook unique to its video)",\n'
         '  "cover_text": "the cover text for this clip, written to the COVER TEXT rules above: 3 to 5 words, first person, the ache up front in plain words, one felt detail, never the place, the resolution withheld — a second angle on the hook\'s moment, never a copy of hook_line",\n'
         '  "script": "MIDDLE ONLY (the story after the hook): two beats max — one concrete action, then one lingering thought — written for the arc problem, then insight, then the shift in feeling — the shift standing in its own sentence, second from last, and the last sentence carrying only the open wonder; cut filler items from lists. Spoken live straight to camera in first person, plain natural spoken words a real person would say out loud: no narration about the speaker or the scene, no stage directions, no quoting own words back as a past event, no quotation marks anywhere. Answer the hook\'s question in the first clause, with the hook\'s own object — its effort, image or feeling — and let no new body signal open the script: a sensation the hook never named enters only after that answer, if at all. Echo the hook\'s single key image or feeling word once, as the payoff — never restate the hook\'s sentence or idea. Include one concrete lived detail and end on the strongest specific line (never a vague \'a word\' or \'that vague sense\'). The last sentence stays open on the question the demo answers — the demo completes it, so never wrap up, resolve, quote, narrate or restate the hook there. And the script\'s experience is the one the demo answers: its action and feeling are the moment this angle\'s feature serves and the demo brief records, the moment the viewer would reach for the app over — never a routine the demo cannot answer, like a body exercise while the demo shows the words being spoken out",\n'
         f'  "beat_timeline": [{{"start": 0, "end": {hook_seconds}, "label": "hook", "text": "the visual action only — the movement first: a rapid movement already underway in the first frame, its snap complete inside the first half second, that physically performs the story\'s central action at its sharpest instant, through the channel this story calls for, never a resting pose or a slow settle. Never the words spoken or what they mean: the studio binds the spoken lines to the timeline itself"}}, {{"start": {hook_seconds}, "end": {duration_seconds}, "label": "middle", "text": "the visual action only — the story\'s action carried with the opening\'s energy, never a soft fade or a passive smile hold. Never the ending: the studio binds the spoken lines and the one ending to the timeline itself"}}],\n'

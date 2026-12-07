@@ -2489,3 +2489,24 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   and the Dec 6 hook charges are untouched; HookSnap never
   carried the charge (its bake-off always passed no outcome)
   and is unchanged.
+- Plan hooks are re-grounded, not re-aimed at the check
+  (Dec 7 2026, Kasra's order): a fresh plan died when its
+  hook named only a tight chest and racing for words — the
+  body signal and a vague race, the covered problem never
+  named — and the coverage loop's three tries all carried
+  the same aim. The writing is fixed, the judge's
+  strictness untouched: the plan prompt now hands the
+  writer the audience/people lines it was only judged
+  against before (_plan_hook_ground_block: the angle's
+  recorded problem plus the audience's own words and the
+  person line — BOTH AT ONCE), the hook field's instruction
+  names the covered problem plainly as what the line must
+  say, and the shared block's problem bullet states the
+  both-at-once build. At the plan seat the coverage judge
+  also names the missing element (opt-in `missing_element`,
+  HOOK_COVERAGE_MISSING_SCHEMA; the standing verdict shape
+  is unchanged everywhere else), the correction charge
+  carries it as WHAT IS MISSING, and the tries escalate —
+  missing piece, the audience's own words, then the hook
+  as the problem itself. Exhaustion still raises the same
+  refusal; an off-coverage hook is still never stored.
