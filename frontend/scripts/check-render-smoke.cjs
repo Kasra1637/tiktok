@@ -5300,7 +5300,7 @@ async function main() {
     }
     const again = [...ctx.container.querySelectorAll("button")]
       .find((b) => (b.textContent || "").includes("Check again now"));
-    if (!again) throw new Error("the stuck state offers no way to check again");
+    if (!again) throw new Error("the stuck state offers no way to check again: flight=" + JSON.stringify(ctx.container.querySelector('[data-testid="render-flight-status"]')?.textContent) + " buttons=" + JSON.stringify([...ctx.container.querySelectorAll("button")].map((b) => (b.textContent || "").trim())));
     if (ctx.container.querySelector('[data-testid="render-save-long"]')) {
       throw new Error("the 'not stuck' note still stands over a stuck save");
     }
@@ -5310,6 +5310,43 @@ async function main() {
     if (ctx.container.querySelector('[data-testid="render-generate-button"]')) {
       throw new Error("the Generate button stands over a stuck save");
     }
+  });
+  await check("the stuck save's check-again stands a checking face while the re-read is in flight (live-walk audit)", async (ctx) => {
+    // Kasra's live walk (Dec 6 2026): his save crossed ten
+    // minutes, the page read stuck, he tapped "Check again now"
+    // and reported "That button doesn't do anything." The tap
+    // fired one silent poll — the row was still saving, so
+    // nothing on screen changed. The tap now stands a checking
+    // face while the re-read is in flight, and when the re-read
+    // lands a finished row the panel flips to finished.
+    const GenerationPanel = load("components/GenerationPanel.jsx").default;
+    const stuckAgo = new Date(Date.now() - 11 * 60 * 1000).toISOString();
+    const stuck = {
+      ...SEGMENT, id: "gen-save-stuck-tap", status: "generating", persist_in_flight: true,
+      playback_url: null, r2_url: null, video_url: null, updated_at: stuckAgo,
+    };
+    let resolvePoll;
+    const hangingPoll = new Promise((resolve) => { resolvePoll = resolve; });
+    await withApi({
+      getGenerations: async () => ({ generations: [stuck] }),
+      pollGeneration: async () => hangingPoll,
+    }, async () => {
+      await mount(GenerationPanel, { project: PROJECT_WITH_STRATEGY })(ctx);
+      const again = [...ctx.container.querySelectorAll("button")]
+        .find((b) => (b.textContent || "").includes("Check again now"));
+      if (!again) throw new Error("the stuck state offers no way to check again");
+      await clickEl(ctx, again, "the stuck save's check-again");
+      const checking = [...ctx.container.querySelectorAll("button")]
+        .find((b) => (b.textContent || "").includes("Checking the save"));
+      if (!checking) throw new Error("the tap stands no checking face while the re-read is in flight");
+      if (!checking.disabled) throw new Error("the checking face still takes presses");
+      resolvePoll({ ...SEGMENT, id: "gen-save-stuck-tap", status: "completed" });
+      await act(async () => { await new Promise((r) => setTimeout(r, 900)); });
+      const line = ctx.container.querySelector('[data-testid="render-flight-status"]');
+      if (line && /far longer than it should/.test(line.textContent || "")) {
+        throw new Error("the panel still reads stuck after the re-read landed a finished row");
+      }
+    });
   });
 
   await check("a save whose progress stamp is fresh reads as saving however old the row is", async (ctx) => {
@@ -9390,8 +9427,10 @@ async function main() {
           // The render is already running, so Kasra's flight rule (ADR
           // 0147) retires the CTA from the bar entirely — no Generate,
           // no shortcut, no forward arrow — and the bar carries the
-          // panel's busy presentation instead: disabled, busy, the
-          // panel's own words for the wait, never Generate's invitation.
+          // panel's busy presentation instead: the panel's own words
+          // for the wait, never Generate's invitation, and (live-walk
+          // fix, Dec 6 2026) a plain status rather than a pressable
+          // button, like every flight face with no click.
           if (ctx.container.querySelector('[data-testid="wizard-generate-video"]')) {
             throw new Error("the bar offers Generate while a render is in flight");
           }
@@ -9403,7 +9442,7 @@ async function main() {
           }
           const progress = ctx.container.querySelector('[data-testid="wizard-render-progress"]');
           if (!progress) throw new Error("the bar carries no render progress during the flight");
-          if (!progress.disabled) throw new Error("the bar's render progress is not disabled");
+          if (progress.tagName === "BUTTON") throw new Error("the bar's render progress still stands as a pressable button");
           if ((progress.textContent || "").trim() !== "Generating video") {
             throw new Error(`the bar's flight presentation is not the panel's busy words: ${progress.textContent}`);
           }
@@ -9507,6 +9546,75 @@ async function main() {
           const hint = (ctx.container.querySelector('[data-testid="wizard-footer-hint"]')?.textContent || "").trim();
           if (!/save looks stuck/.test(hint)) {
             throw new Error(`the footer does not follow the stuck state: ${JSON.stringify(hint)}`);
+          }
+        }
+      );
+    } finally {
+      global.__SMOKE_PARAMS = "";
+      apiCalls.length = 0;
+    }
+  });
+
+  await check("the bar's stuck check-again stands its checking face, and the saving face is a plain status (live-walk audit)", async (ctx) => {
+    // The bar half of Kasra's live walk (Dec 6 2026): the stuck
+    // bar face's tap must visibly act the way the panel's does —
+    // while the re-read is in flight the bar stands its checking
+    // words as a plain status, and when the re-read settles the
+    // pressable check-again returns. And the saving face that
+    // drew Kasra's accidental click ("Saving your video" read as
+    // a button he had never seen) is a plain status element now,
+    // never a pressable control.
+    global.__SMOKE_PARAMS = "?project=p1";
+    try {
+      const stuckAgo = new Date(Date.now() - 11 * 60 * 1000).toISOString();
+      const stuck = { ...SEGMENT, id: "gen-bar-stuck-tap", status: "generating", persist_in_flight: true, playback_url: null, r2_url: null, video_url: null, updated_at: stuckAgo };
+      let resolvePoll;
+      const hangingPoll = new Promise((resolve) => { resolvePoll = resolve; });
+      await withApi(
+        {
+          getGenerations: async () => ({ generations: [stuck] }),
+          pollGeneration: async () => hangingPoll,
+        },
+        async () => {
+          await mount(CreateVideo, {})(ctx);
+          await openStep(ctx, "Review & submit");
+          await act(async () => {});
+          await act(async () => {});
+          const action = ctx.container.querySelector('[data-testid="wizard-render-progress"]');
+          if (!action) throw new Error("the bar carries no action for a stuck save");
+          if (action.tagName !== "BUTTON") throw new Error("the bar's stuck check-again is not a pressable button at rest");
+          await clickEl(ctx, action, "the bar's stuck check-again");
+          const checking = ctx.container.querySelector('[data-testid="wizard-render-progress"]');
+          if (!checking || (checking.textContent || "").trim() !== "Checking the save…") {
+            throw new Error(`the bar does not stand its checking face after the tap: ${checking?.textContent}`);
+          }
+          if (checking.tagName === "BUTTON") throw new Error("the bar's checking face is still a pressable button");
+          resolvePoll(stuck);
+          await act(async () => { await new Promise((r) => setTimeout(r, 900)); });
+          const back = ctx.container.querySelector('[data-testid="wizard-render-progress"]');
+          if (!back || back.tagName !== "BUTTON" || !/Check the save again/.test(back.textContent || "")) {
+            throw new Error("the bar's pressable check-again does not return once the re-read settles");
+          }
+        }
+      );
+      const saving = { ...SEGMENT, id: "gen-bar-saving-plain", status: "generating", persist_in_flight: true, playback_url: null, r2_url: null, video_url: null, updated_at: new Date().toISOString() };
+      await withApi(
+        {
+          getGenerations: async () => ({ generations: [saving] }),
+          pollGeneration: async () => saving,
+        },
+        async () => {
+          await mount(CreateVideo, {})(ctx);
+          await openStep(ctx, "Review & submit");
+          await act(async () => {});
+          await act(async () => {});
+          const progress = ctx.container.querySelector('[data-testid="wizard-render-progress"]');
+          if (!progress) throw new Error("the bar carries no flight state while the video saves");
+          if ((progress.textContent || "").trim() !== "Saving your video") {
+            throw new Error(`the bar's saving words are not the panel's: ${progress.textContent}`);
+          }
+          if (progress.tagName === "BUTTON") {
+            throw new Error("the bar's saving face still stands as a pressable button");
           }
         }
       );
@@ -9732,6 +9840,59 @@ async function main() {
       throw new Error(`the bar does not move to the template phase: ${JSON.stringify(hint())}`);
     }
   });
+  await check("the swung-back angle step's bar follows a second-card pick (live-walk variant)", async (ctx) => {
+    global.__SMOKE_PARAMS = "?project=p1&step=angle";
+    try {
+      await withApi(
+        { getStudioProject: async () => ({ ...PROJECT_WITH_STRATEGY, content_angle_id: "a2" }) },
+        async () => {
+          await mount(CreateVideo, {})(ctx);
+          const picked = ctx.container.querySelector('[data-testid="angle-option-a2"]');
+          if (!picked || picked.getAttribute("aria-pressed") !== "true") {
+            throw new Error("the resumed project's second angle does not stand picked on its card");
+          }
+          const hint = (ctx.container.querySelector('[data-testid="wizard-footer-hint"]')?.textContent || "").trim();
+          if (/pick an angle/i.test(hint)) {
+            throw new Error(`the bar asks for an angle over a standing pick: ${JSON.stringify(hint)}`);
+          }
+          if (!/ready/i.test(hint)) {
+            throw new Error(`the bar does not read ready over the standing pick: ${JSON.stringify(hint)}`);
+          }
+        }
+      );
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
+  await check("the swung-back angle step's bar follows the standing pick (live-walk audit)", async (ctx) => {
+    // Kasra's live walk (Dec 6 2026): he finished the plan on
+    // Review, swung back to the angle step, and the bottom bar
+    // read as though no angle stood picked — "Pick an angle
+    // above to continue." — while an angle card stood selected.
+    // The bar's words derive from the same draft the cards read,
+    // so on a resumed project whose angle, goal, template and
+    // photo all stand, the bar must read ready, never ask for
+    // an angle that already stands.
+    global.__SMOKE_PARAMS = "?project=p1&step=angle";
+    try {
+      await mount(CreateVideo, {})(ctx);
+      const picked = ctx.container.querySelector('[data-testid="angle-option-a1"]');
+      if (!picked || picked.getAttribute("aria-pressed") !== "true") {
+        throw new Error("the resumed project's angle does not stand picked on its card");
+      }
+      const hint = (ctx.container.querySelector('[data-testid="wizard-footer-hint"]')?.textContent || "").trim();
+      if (/pick an angle/i.test(hint)) {
+        throw new Error(`the bar asks for an angle over a standing pick: ${JSON.stringify(hint)}`);
+      }
+      if (!/ready/i.test(hint)) {
+        throw new Error(`the bar does not read ready over the standing pick: ${JSON.stringify(hint)}`);
+      }
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
 
   // Unfinished steps lock Continue: disabled with a padlock and dashed
   // border, instead of reading like a finished step's primary that can walk

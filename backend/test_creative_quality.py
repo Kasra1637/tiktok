@@ -322,3 +322,25 @@ def test_with_score10_fills_a_stored_points_only_report():
         SAMPLE_HOOK, SAMPLE_SCRIPT, hook_seconds=3, total_seconds=15
     )
     assert creative_quality.with_score10(fresh) is fresh
+
+
+def test_the_concreteness_lift_never_sends_a_place_into_the_spoken_line():
+    # Kasra's live walk (Dec 6 2026): the Craft note on a real plan
+    # read "Add one place, one routine and one time trigger so the
+    # line can be seen, not just understood…" — advice the
+    # spoken-line rules forbid: a spoken line may never name a
+    # place (the viewer already sees it; light time grounding may
+    # ride). The lift is quoted into the evaluating model's rubric
+    # verbatim, so this one string is the only seat that words the
+    # advice: it asks for a concrete detail, a routine and a time
+    # trigger instead, so the note can never direct what the rules
+    # forbid.
+    report = creative_quality.assess_spoken_quality(
+        SAMPLE_HOOK, SAMPLE_SCRIPT, hook_seconds=3, total_seconds=15
+    )
+    lift = _dims(report)["concreteness"]["next_step"]
+    assert "place" not in lift.lower()
+    assert "concrete detail" in lift
+    assert "routine" in lift
+    assert "time trigger" in lift
+    assert "Add one place" not in creative_quality.evaluation_rubric()

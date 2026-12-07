@@ -948,9 +948,11 @@ class TestPersistBackdrop:
 class TestCompositeGeometry:
     def test_presenter_box_seats(self):
         # Medium bottom right on a 9:16 source: height-led box,
-        # bottom-anchored, right margin.
+        # bottom-anchored, right margin. Medium is the built-in
+        # default size, and its share is the 60% Kasra picked
+        # (Dec 6 2026) — see the default-seat pin below.
         w, h, x, y = overlays.presenter_box("medium", "bottom_right", 720, 1280)
-        assert h == round(overlays.CANVAS_HEIGHT * 0.56)
+        assert h == round(overlays.CANVAS_HEIGHT * 0.60)
         assert w == round(h * 720 / 1280)
         assert x == overlays.CANVAS_WIDTH - w - overlays.PRESENTER_MARGIN
         assert y == overlays.CANVAS_HEIGHT - h
@@ -965,6 +967,22 @@ class TestCompositeGeometry:
         # Unknown picks heal to the standing defaults.
         assert overlays.presenter_box("huge", "top", 720, 1280) == \
             overlays.presenter_box("medium", "bottom_right", 720, 1280)
+
+    def test_the_default_composite_seat_stands_at_sixty_percent(self):
+        # Kasra's pick (Dec 6 2026, from the side-by-side): the
+        # built-in default size for the character over the demo
+        # is 60% of the frame height — today's measured 56% read
+        # small; 60% stays engaging without covering the demo's
+        # main area. The server forces its BACKDROP_DEFAULT_*
+        # picks into every composite regardless of stored rows,
+        # so the seat those picks resolve to must stand at 0.60.
+        # A founder's own saved demo layout still wins in the
+        # backdrop adjust step — only the untouched default moves.
+        server = importlib.import_module("server")
+        _w, h, _x, _y = overlays.presenter_box(
+            server.BACKDROP_DEFAULT_SIZE,
+            server.BACKDROP_DEFAULT_POSITION, 720, 1280)
+        assert h == round(overlays.CANVAS_HEIGHT * 0.60)
 
     def test_the_gate_verdicts(self):
         assert overlays.cutout_gate_verdict(GOOD_STATS) is None

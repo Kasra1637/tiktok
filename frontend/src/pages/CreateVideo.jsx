@@ -1803,7 +1803,13 @@ export default function CreateVideo() {
     // else the angle that ranks the list. Goal alone names nothing — it is a
     // filter on the angle, not a choice of its own.
     if (key === "angle") {
-      return template?.name || angles.find((a) => a.id === angleId)?.label || null;
+      // The template name is sentence-cased where it is written
+      // (normalize_brand_template, the angle labels' own seat);
+      // its trailing full stop is stripped here at render, the
+      // exact treatment the angle cards give their titles, so the
+      // rail and header never carry the stop the walk saw
+      // (Dec 6 2026).
+      return (template?.name || "").replace(/\.\s*$/, "") || angles.find((a) => a.id === angleId)?.label || null;
     }
     if (key === "review") {
       return project?.script_version ? "Plan saved" : null;
@@ -2310,7 +2316,7 @@ export default function CreateVideo() {
         question: "Which template should carry it?",
         options: visibleRecommendations
           .slice(0, 3)
-          .map((r) => ({ value: r.template.id, label: r.template.name || "" })),
+          .map((r) => ({ value: r.template.id, label: (r.template.name || "").replace(/\.\s*$/, "") })),
         currentValue: templateId || "",
         satisfied: templateChosenByHand.current,
         pending: !objective || tailoring || !recommendationsVisible,
@@ -4443,6 +4449,22 @@ export default function CreateVideo() {
               render has finished it retires entirely, leaving the arrow
               as the only way onward. */}
           {barAction && (
+            barAction.flight && !barAction.onClick ? (
+              /* A flight face with no click is a status, not a
+                 control (live-walk fix, Dec 6 2026): the saving
+                 face stood in this slot as an accent button, and
+                 Kasra clicked "Saving your video" reading it as a
+                 new button. It now stands as plain words with the
+                 same testid, so the bar narrates the wait without
+                 offering a press that does nothing. */
+              <span
+                role="status"
+                data-testid={barAction.testId || "wizard-bar-action"}
+                className="inline-flex items-center gap-1.5 px-1 text-sm text-muted-foreground"
+              >
+                {barAction.label}
+              </span>
+            ) : (
             <Button
               variant="accent"
               size="sm"
@@ -4465,6 +4487,7 @@ export default function CreateVideo() {
               )}
               {barAction.label}
             </Button>
+            )
           )}
           {/* Earns prominence: a finished step turns Continue primary, so the
               way forward lights up the moment there is somewhere to go. An

@@ -442,8 +442,9 @@ def _score_concreteness(hook, script):
         score -= 2
         evidence.append("The payoff is a vague stand-in, not a specific lived thing.")
     return _clamp(score, 0, 10), evidence, (
-        "Add one place, one routine and one time trigger so the line can be "
-        "seen, not just understood; end on a specific payoff, never a vague stand-in."
+        "Add one concrete detail, one routine and one time trigger so the line "
+        "can be seen, not just understood; end on a specific payoff, never a "
+        "vague stand-in."
     )
 
 

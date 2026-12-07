@@ -1176,3 +1176,23 @@ class TestBrandTemplatePrompt:
         assert "The person on the back step" in result[0]["opening_structure"]
 
 
+
+
+class TestBrandTemplateNameCase:
+    def test_a_template_name_is_sentence_cased_at_normalization(self):
+        # Kasra's live walk (Dec 6 2026): the picked template's
+        # name stood in the progress rail and the angle-step
+        # header as "See Emotion Intensity In The Moment." —
+        # Title Case — while angle titles are sentence case. The
+        # name gets the angle label's own treatment at the same
+        # kind of seat: parsed angle labels are sentence-cased in
+        # normalize_content_angles, so a drafted template name is
+        # sentence-cased in normalize_brand_template. The trailing
+        # full stop is the render layer's to strip, exactly as it
+        # already does for angle titles.
+        import ai_service
+        good = ai_service.normalize_brand_template({
+            "name": "See Emotion Intensity In The Moment.",
+            "opening_structure": "Open.",
+        })
+        assert good["name"] == "See emotion intensity in the moment."

@@ -136,7 +136,13 @@ def angle_content_fit(profile: dict, angle: dict) -> dict:
     identically, and a lower-ranked angle that grounds better
     outscores the suggested-first one that does not. The basis
     names the strongest fact so the founder can see WHY, in the
-    same plain style as the template reasons.
+    same plain style as the template reasons. The basis also
+    names the angle's own stated outcome whenever it has one:
+    the live walk (Dec 6 2026) showed the old clause — "its
+    outcome is the one that feature is recorded to deliver" —
+    stating no outcome at all, identical on every card; an
+    angle with no recorded outcome carries no outcome clause
+    rather than the stand-in.
     """
     profile = profile or {}
     angle = angle or {}
@@ -164,9 +170,14 @@ def angle_content_fit(profile: dict, angle: dict) -> dict:
     stated_outcome = str(angle.get("viewer_outcome") or "").strip()
     if certified_outcome and stated_outcome and _fact_key(certified_outcome) == _fact_key(stated_outcome):
         score += 2
-        basis_parts.append("its outcome is the one that feature is recorded to deliver")
+        basis_parts.append(
+            f"its outcome '{stated_outcome}' is the one that feature is recorded to deliver")
     elif certified_outcome:
         score += 1
+        if stated_outcome:
+            basis_parts.append(f"its outcome is '{stated_outcome}'")
+    elif stated_outcome:
+        basis_parts.append(f"its outcome is '{stated_outcome}'")
 
     for field in ("user_problem", "hook_promise"):
         text = str(angle.get(field) or "").strip()

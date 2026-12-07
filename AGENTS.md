@@ -2434,3 +2434,20 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   leaves the render standing), and a server-side generation
   watch polls in-flight rows through poll_generation so a
   render completes and saves with no page open.
+- Live-walk audit bundle (Dec 6 2026, Kasra's walk): the
+  angle bar's following of a standing pick is smoke-pinned
+  on the swung-back state; the Craft concreteness lift asks
+  for a concrete detail, never a place (spoken lines name
+  none); the angle fit basis names the angle's own recorded
+  outcome, or no outcome clause at all; template names are
+  sentence-cased at normalize_brand_template and lose their
+  trailing full stop at render, like angle titles; the plan
+  script judge charges a first sentence that restates the
+  hook's wording and a vague stand-in in ANY sentence; the
+  stuck save's check-again stands a checking face on the
+  panel and the bar while its re-read is in flight, and the
+  bar's flight faces with no click render as plain status,
+  never as buttons. The character's default size over the
+  demo is 60% of frame height (PRESENTER_SIZE_HEIGHTS'
+  medium, Kasra's pick from the side-by-side) — a saved
+  demo layout still wins; only the untouched default moved.

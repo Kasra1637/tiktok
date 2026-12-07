@@ -123,7 +123,7 @@ export function RecommendationCard({ r, selected, onSelect, index = 0 }) {
     >
       <div>
         <span className="block min-h-12 text-base font-semibold" data-slot="name">
-          {r.template.name}
+          {(r.template.name || "").replace(/\.\s*$/, "")}
         </span>
         <span className="mt-1 flex flex-wrap items-center gap-2" data-slot="badges">
           <Badge variant="secondary" className="text-xs">

@@ -504,3 +504,98 @@ class TestPlanPromptArcRelevance:
         draft_prompt = next(p for c, p in prompts if c == "Creative plan")
         assert "the question the demo answers" in draft_prompt
         assert "a routine the demo cannot answer" in draft_prompt
+
+
+# Kasra's live walk (Dec 6 2026) produced this exact pair on a real
+# plan: the script opened by repeating the hook's whole first clause
+# near-verbatim, and a middle line leaned on the vague stand-in
+# "That blank". The gate now charges both.
+WALK_HOOK = "I'm hearing my words reflected back as a clear emotion name."
+WALK_SCRIPT = (
+    "Hearing my words reflected back as a clear emotion name helped when my manager added a task. "
+    "That blank eased a bit. "
+    "I still wonder what name fits it."
+)
+WALK_ANSWERING = (
+    "Out loud, the flat feeling finds its word before breakfast. "
+    "My chest loosens a little as the name lands. "
+    "I still wonder what it will be called tomorrow."
+)
+WALK_DEMO = (
+    "The phone footage shows a voice entry being spoken and the screen "
+    "suggesting a clear emotion label from the person's own words."
+)
+WALK_CHARGE = (
+    "the script's first sentence restates the hook line's own wording instead of "
+    "answering it in fresh words, and a middle sentence leans on the vague "
+    "stand-in 'that blank'"
+)
+
+
+def _walk_plan(script):
+    plan = _plan(script)
+    plan["hook_line"] = WALK_HOOK
+    plan["beat_timeline"] = [
+        {"start": 0, "end": 3, "label": "hook", "text": WALK_HOOK},
+        {"start": 3, "end": 15, "label": "middle", "text": script},
+    ]
+    plan["demo_brief"] = WALK_DEMO
+    return plan
+
+
+def _walk_plan_fake(monkeypatch, corrections):
+    """The plan-chain fake for the walk pair: the first answer
+    judgment convicts on both new charges, the correction stands."""
+    import ai_service
+
+    calls = []
+    answers = [
+        {"stands": False, "charge": WALK_CHARGE},
+        {"stands": True, "charge": ""},
+    ]
+    fixes = list(corrections)
+
+    async def fake(system_message, prompt, context, **kwargs):
+        calls.append((context, prompt))
+        if context == "Script answer check":
+            return answers.pop(0) if answers else {"stands": True, "charge": ""}
+        if context == "Script shift check":
+            return {"stands": True, "charge": ""}
+        if context == "Creative plan answer correction":
+            return _walk_plan(fixes.pop(0) if fixes else WALK_ANSWERING)
+        if context == "Creative plan hook candidates":
+            return {"hooks": []}
+        return _walk_plan(WALK_SCRIPT)
+
+    monkeypatch.setattr(ai_service, "_chat_json", fake)
+    return calls
+
+
+class TestWalkJudgeCharges:
+    def test_the_judge_charges_a_first_sentence_that_restates_the_hook(self, monkeypatch):
+        prompt = _judge_prompt(monkeypatch)
+        assert "restates the hook" in prompt
+
+    def test_the_judge_charges_a_vague_stand_in_in_any_sentence(self, monkeypatch):
+        prompt = _judge_prompt(monkeypatch)
+        assert "ANY sentence" in prompt
+        assert "vague stand-in" in prompt
+
+
+class TestWalkPair:
+    def test_the_walk_pair_is_corrected_once_and_the_hook_is_untouched(self, monkeypatch):
+        import ai_service
+
+        calls = _walk_plan_fake(monkeypatch, [WALK_ANSWERING])
+        result = _run(ai_service.generate_creative_plan(
+            profile={}, template={"hook_seconds": 3}, duration_seconds=15,
+        ))
+        assert result["script"] == WALK_ANSWERING
+        assert result["hook_line"] == WALK_HOOK
+        assert _contexts(calls).count("Creative plan answer correction") == 1
+        # The correction carries the new charges' remedy in words:
+        # answer in fresh words, never restate the hook's wording.
+        correction_prompt = next(
+            prompt for context, prompt in calls
+            if context == "Creative plan answer correction")
+        assert "fresh words" in correction_prompt

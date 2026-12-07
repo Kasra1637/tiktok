@@ -111,3 +111,27 @@ class TestContentFit:
         scores = [angle_content_fit(PROFILE, a)["score"] for a in angles]
         assert scores == [10, 8, 10, 4, 9, 4]
         assert max(scores) - min(scores) >= 5
+
+
+class TestBasisNamesTheOutcome:
+    def test_a_matching_outcome_is_named_on_the_card(self):
+        # Kasra's live walk (Dec 6 2026): every angle card carried
+        # the identical line "its outcome is the one that feature
+        # is recorded to deliver" — a stand-in that states no
+        # outcome at all. The basis now names the angle's own
+        # recorded viewer outcome, so the card shows the outcome
+        # itself: the fixture angle's stated outcome IS the
+        # profile's certified one ("A clearer read on the day").
+        fit = angle_content_fit(PROFILE, _angle())
+        assert "A clearer read on the day" in fit["basis"]
+
+    def test_a_differing_outcome_is_named_on_the_card(self):
+        fit = angle_content_fit(PROFILE, _angle(viewer_outcome="Less stuck at night"))
+        assert "Less stuck at night" in fit["basis"]
+
+    def test_an_angle_with_no_recorded_outcome_shows_no_outcome_clause(self):
+        # No recorded outcome means no outcome clause at all —
+        # nothing rather than the stand-in sentence.
+        fit = angle_content_fit(PROFILE, _angle(viewer_outcome=""))
+        assert "outcome" not in fit["basis"]
+        assert "recorded to deliver" not in fit["basis"]

@@ -166,9 +166,13 @@ const SAVE_STUCK_MS = 600_000;
  * phase began: the row's creation for the making, the row's
  * updated_at for the save (the anchor the long-save note uses).
  * In the stuck state the clock stops and the line names the state
- * plainly, with the panel's check-again beside it.
+ * plainly, with the panel's check-again beside it. While a
+ * check-again is in flight the button stands busy on a checking
+ * face (the live-walk fix, Dec 6 2026): a tap that only fired a
+ * silent poll read as dead when the row was still saving, so the
+ * tap now visibly acts until the re-read settles.
  */
-function RenderFlightStatus({ state, startedAt, saveStartedAt, onCheckAgain }) {
+function RenderFlightStatus({ state, startedAt, saveStartedAt, onCheckAgain, checking }) {
   const anchorRef = useRef({ state: null, ms: 0 });
   if (anchorRef.current.state !== state) {
     const parsed = Date.parse(
@@ -194,8 +198,14 @@ function RenderFlightStatus({ state, startedAt, saveStartedAt, onCheckAgain }) {
         className="flex flex-wrap items-center gap-2 text-base text-muted-foreground"
       >
         <p>The save has run far longer than it should — it may be stuck.</p>
-        <Button variant="secondary" size="sm" onClick={onCheckAgain}>
-          Check again now
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={onCheckAgain}
+          disabled={checking}
+          busy={checking}
+        >
+          {checking ? "Checking the save…" : "Check again now"}
         </Button>
       </div>
     );
@@ -678,6 +688,36 @@ export function GenerationPanel({ project, onGenerationChange, onProjectChange, 
   const schedulePollRef = useRef(schedulePoll);
   schedulePollRef.current = schedulePoll;
 
+  // The check-again behind every "Check again now" / "Check the save
+  // again" seat (live-walk fix, Dec 6 2026): the tap used to fire one
+  // silent poll, and when the row was still in flight nothing on
+  // screen changed, so the tap read as dead. The tap now stands a
+  // checking face — here and on the wizard bar, which registers this
+  // same state — until the re-read settles, holding the face for a
+  // brief minimum so even an instant answer visibly lands; the state
+  // the poll settles is then read true from the server, as before.
+  const [checkingSave, setCheckingSave] = useState(false);
+  const checkingSaveRef = useRef(false);
+  const panelMountedRef = useRef(true);
+  useEffect(() => () => { panelMountedRef.current = false; }, []);
+  const checkSaveAgain = useCallback(async () => {
+    const current = generationRef.current;
+    if (!current || checkingSaveRef.current) return;
+    checkingSaveRef.current = true;
+    setCheckingSave(true);
+    const started = Date.now();
+    try {
+      await pollOnce(current.id);
+    } finally {
+      const remaining = 600 - (Date.now() - started);
+      if (remaining > 0) {
+        await new Promise((resolve) => setTimeout(resolve, remaining));
+      }
+      checkingSaveRef.current = false;
+      if (panelMountedRef.current) setCheckingSave(false);
+    }
+  }, [pollOnce]);
+
   // A backgrounded tab throttles every setTimeout to minutes; when the
   // founder returns the chain may already be dead. Force one poll on
   // visibility return, and re-arm the chain if the row is still in flight.
@@ -1026,7 +1066,7 @@ const handleGenerate = async () => {
   const renderBarSig = generateReady
     ? `ready|${generateLabel}`
     : renderInFlight
-      ? `flight|${generation?.id || "starting"}|${renderState || ""}`
+      ? `flight|${generation?.id || "starting"}|${renderState || ""}|${checkingSave ? "checking" : ""}`
       : "not-ready";
   useEffect(() => {
     if (!onRenderActionChange) return;
@@ -1041,17 +1081,28 @@ const handleGenerate = async () => {
       });
     } else if (renderInFlight && renderState === "stuck") {
       // A stuck save's bar face is the way forward, not a spinner:
-      // the same check-again the panel offers, pressable.
-      onRenderActionChange({
-        label: "Check the save again",
-        flight: true,
-        renderState,
-        testId: "wizard-render-progress",
-        onClick: () => {
-          const current = generationRef.current;
-          if (current) pollOnce(current.id);
-        },
-      });
+      // the same check-again the panel offers, pressable. While
+      // that check is in flight the face stands busy on its
+      // checking words instead (live-walk fix, Dec 6 2026), so
+      // the bar shows the tap acting, exactly as the panel does.
+      if (checkingSave) {
+        onRenderActionChange({
+          label: "Checking the save…",
+          busy: true,
+          disabled: true,
+          flight: true,
+          renderState,
+          testId: "wizard-render-progress",
+        });
+      } else {
+        onRenderActionChange({
+          label: "Check the save again",
+          flight: true,
+          renderState,
+          testId: "wizard-render-progress",
+          onClick: checkSaveAgain,
+        });
+      }
     } else if (renderInFlight) {
       onRenderActionChange({
         label: renderState === "saving" ? "Saving your video" : "Generating video",
@@ -1227,10 +1278,8 @@ const handleGenerate = async () => {
           saveStartedAt={
             generation?.persist_progress_at || generation?.updated_at
           }
-          onCheckAgain={() => {
-            const current = generationRef.current;
-            if (current) pollOnce(current.id);
-          }}
+          checking={checkingSave}
+          onCheckAgain={checkSaveAgain}
         />
       ) : (
         !rebuildRequired && !strategyMissing && !planSaveRequired &&
@@ -1357,12 +1406,11 @@ const handleGenerate = async () => {
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => {
-              const current = generationRef.current;
-              if (current) pollOnce(current.id);
-            }}
+            onClick={checkSaveAgain}
+            disabled={checkingSave}
+            busy={checkingSave}
           >
-            Check again now
+            {checkingSave ? "Checking…" : "Check again now"}
           </Button>
         </div>
       )}

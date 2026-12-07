@@ -3376,6 +3376,19 @@ async def _judge_script_answer(hook, script, *, demo_brief="",
     app serves — the script still never narrates app use or
     names the app.
 
+    Two more charges joined on the live walk (Dec 6 2026):
+    a real plan's script opened by repeating the hook's whole
+    first clause near-verbatim — "Hearing my words reflected
+    back as a clear emotion name helped when…" under the hook
+    "I'm hearing my words reflected back as a clear emotion
+    name." — which reads as an answer while only restating,
+    and a middle line leaned on the vague stand-in "That
+    blank eased a bit.", which the old charge never reached
+    because it watched the last line only. The judge now
+    charges a first sentence that restates the hook's own
+    wording instead of answering it in fresh words, and a
+    vague stand-in in ANY sentence of the script.
+
     It is a model judgment for the shift judge's reason:
     whether a sentence engages the hook's effort, lands the
     shift, or lives the experience the demo answers is a
@@ -3438,7 +3451,11 @@ async def _judge_script_answer(hook, script, *, demo_brief="",
         "action is not an answer by itself: a first sentence "
         "that only says the speaker speaks or talks aloud, or "
         "that opens on a body sensation the hook never named, "
-        "leaves the hook unanswered.\n"
+        "leaves the hook unanswered. A first sentence that "
+        "restates the hook line's own wording near-verbatim — "
+        "the hook's clause carried over, only re-angled into "
+        "the script's grammar — has not answered it either: "
+        "the answer comes in fresh words.\n"
         "- The story holds the hook's ONE object to the end: "
         "the thing the effort aims at stays the story's object. "
         "A sensation may deepen the same moment, but the story "
@@ -3450,6 +3467,11 @@ async def _judge_script_answer(hook, script, *, demo_brief="",
         "question the demo answers, in the story's own terms. "
         "It is never a quote, never a narration line, never a "
         "repeat of the hook, and never a vague stand-in.\n"
+        "- No sentence of the script — first, middle or last "
+        "— leans on a vague stand-in: a placeholder phrase "
+        "that gestures at the feeling ('that blank', 'this "
+        "thing') instead of naming the moment's own concrete "
+        "detail.\n"
         f"{demo_block}\n"
         "Judge this script against that shape, and nothing else "
         "— not its craft or its length:\n"
@@ -3457,6 +3479,10 @@ async def _judge_script_answer(hook, script, *, demo_brief="",
         "hook's effort, object or image — when it opens on the "
         "standing action alone, or on an unrelated new body "
         "signal.\n"
+        "- It FAILS when the first sentence restates the hook "
+        "line's own wording instead of answering it in fresh "
+        "words — the hook's clause carried over near-verbatim, "
+        "however the grammar is re-angled.\n"
         "- It FAILS when the story abandons the hook's object "
         "for a new object midway.\n"
         "- It FAILS when the shift does not stand as its own "
@@ -3469,12 +3495,18 @@ async def _judge_script_answer(hook, script, *, demo_brief="",
         "it, or stands as a quote, a narration line, a repeat "
         "of the hook, or a vague stand-in instead of the "
         "question the demo answers.\n"
+        "- It FAILS when ANY sentence leans on a vague "
+        "stand-in — a placeholder phrase that gestures at the "
+        "feeling instead of naming the moment's own concrete "
+        "detail — wherever in the script it stands, not only "
+        "in the last sentence.\n"
         f"{relevance_charge}"
         "- It STANDS when the first sentence takes up the "
-        "hook's own effort or object, the story holds that "
+        "hook's own effort or object in fresh words rather "
+        "than restating the hook, the story holds that "
         "object to the end, the shift stands before the last "
-        "sentence, and the last sentence is only the open "
-        "wonder.\n\n"
+        "sentence, no sentence leans on a vague stand-in, "
+        "and the last sentence is only the open wonder.\n\n"
         f"THE HOOK: {str(hook or '').strip()}\n\n"
         f"THE SCRIPT, sentence by sentence:\n{numbered}\n\n"
         "Return ONLY JSON: {\"stands\": true, \"charge\": \"\"} — "
@@ -7315,6 +7347,14 @@ def normalize_brand_template(raw: dict) -> Optional[dict]:
         ("name", "opening_structure", "middle_structure", "visual_style",
          "camera_pacing", "outcome"),
     )
+    # The name stands in the progress rail and the step header the way
+    # angle titles stand on their cards — sentence case, not the Title
+    # Case a drafting model defaults to (Kasra's live walk, Dec 6 2026:
+    # "See Emotion Intensity In The Moment." beside sentence-case angle
+    # titles). Parsed angle labels get this exact treatment in
+    # normalize_content_angles; the drafted template name gets it here,
+    # after neutralization, capped the same way the raw name was.
+    draft["name"] = _sentence_case_title(draft["name"])[:TEMPLATE_NAME_MAX]
     # A screen-narration clause ("They pull a phone from a pocket, looking
     # down at the screen") in the stored middle_structure is the failure the
     # defensive strip in angle_scene._development_beat / final_beat.forbidden_hits
@@ -9697,7 +9737,9 @@ async def _enforce_plan_script_answer(
     The settled script — after the hook gates and the shift
     gate — is judged once (`_judge_script_answer`) on whether
     its first sentence answers the hook with the hook's own
-    object and the story holds that object, whether the shift
+    object in fresh words (never a restatement of the hook's
+    own wording), whether any sentence leans on a vague
+    stand-in, whether the story holds that object, whether the shift
     stands as its own sentence before an open last line, and
     whether its spoken experience is the one the plan's own
     demo answers (read against the draft's demo brief and the
@@ -9731,12 +9773,15 @@ async def _enforce_plan_script_answer(
             "line EXACTLY as written — copy it back byte-for-byte. "
             "The script's first clause must answer the hook with the "
             "hook's own object — the effort, image or feeling the hook "
-            "names — and no new body signal may open it; hold that one "
+            "names — in fresh words: never restate the hook line's own "
+            "wording, and no new body signal may open it; hold that one "
             "object to the end, land the shift as its own sentence "
             "before the open last line, the last line staying open on "
             "the question the demo answers — never a quote, a "
             "narration, a repeat of the hook or a vague stand-in — "
-            "and keep the script's spoken experience the one the "
+            "and let no sentence anywhere in the script lean on a "
+            "vague stand-in: name the moment's own concrete detail "
+            "instead. Keep the script's spoken experience the one the "
             "demo answers: the moment the demo brief and the angle's "
             "feature serve, never a routine the demo cannot answer. "
             "Keep the same viewer "

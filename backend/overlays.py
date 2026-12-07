@@ -217,8 +217,13 @@ async def rescale_to_canvas(video_path: Path, timeout: int = 600) -> tuple:
 
 # The presenter's on-canvas height per size pick, as a fraction of
 # the canvas height. Full height right is not a size: the position
-# itself sets the height to the whole canvas.
-PRESENTER_SIZE_HEIGHTS = {"small": 0.40, "medium": 0.56, "large": 0.72}
+# itself sets the height to the whole canvas. Medium is the built-in
+# default the composite forces (the server's BACKDROP_DEFAULT_SIZE),
+# and its share is the 60% Kasra picked on Dec 6 2026 from the
+# side-by-side — the measured 56% read small; 60% stays engaging
+# over the demo without covering its main area. A founder's own
+# saved size pick in the backdrop adjust step is untouched.
+PRESENTER_SIZE_HEIGHTS = {"small": 0.40, "medium": 0.60, "large": 0.72}
 PRESENTER_POSITIONS = ("bottom_right", "bottom_left", "full_height_right")
 PRESENTER_MARGIN = 28
 
