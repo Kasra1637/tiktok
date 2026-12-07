@@ -252,10 +252,9 @@ class TestDespill:
         frame[0, 1] = RIM_BGR                           # hair/screen blend
         frame[0, 2] = SKIN_BGR                          # skin: untouched
         frame[0, 3] = HAIR_BGR                          # hair: untouched
-        strength = overlays._magenta_strength(frame)
         alpha = np.array([[0.0, 0.7, 1.0, 1.0]], dtype=np.float32)
         out = overlays._despill_foreground(
-            frame, strength, alpha).astype(np.float32)
+            frame, alpha).astype(np.float32)
         # The blend pixel's magenta excess is at most half of what
         # it carried in.
         b, g, r = out[0, 1]

@@ -326,7 +326,26 @@ def _presenter_layer(box: tuple, position: str, src_w: int, src_h: int,
     return layer_w, layer_h, x, y
 
 
-def _character_extent_from_mass(col_mass, row_mass) -> "tuple | None":
+def _walk_to_soft_edge(start: int, step: int, soft, bar: float) -> int:
+    """Walk an extent edge outward through the soft mass.
+
+    From the mass box's edge (an exclusive index in the walk
+    direction), the edge advances one row or column at a time
+    while the next line still carries at least `bar` of soft
+    (alpha-weighted) mass, and stops at the first quiet line —
+    so the box grows through her hair's faint continuation but
+    never leaps a gap to a detached speck.
+    """
+    edge = start
+    nxt = start + step
+    while 0 <= nxt < len(soft) and soft[nxt] >= bar:
+        edge = nxt
+        nxt += step
+    return edge
+
+
+def _character_extent_from_mass(col_mass, row_mass,
+                                col_soft=None, row_soft=None) -> "tuple | None":
     """The character's bounding box from accumulated matte mass.
 
     A column or row joins the extent only when it holds a real
@@ -334,6 +353,17 @@ def _character_extent_from_mass(col_mass, row_mass) -> "tuple | None":
     frame cannot stretch the box; the box is then padded a little,
     because the measure samples the take rather than reading every
     frame and a gesture's extreme can fall between samples.
+
+    The mass box alone reads her top low (Dec 6 2026, Kasra's
+    order): the narrow top of the hair mass and the fine strands
+    above it never accumulate the mass the floor demands, so the
+    fit's headroom protection stood down and her hair landed
+    flush on the seat's top edge. When the caller passes the
+    soft (alpha-weighted) mass, each edge of the mass box walks
+    outward through it — a line joins the walk while it carries
+    a hundredth of the axis's peak soft mass — which is how far
+    her hair visibly reaches, strands included. The walk stops
+    at the first quiet line, so the anti-speck property stands.
     """
     import numpy as np
 
@@ -347,13 +377,22 @@ def _character_extent_from_mass(col_mass, row_mass) -> "tuple | None":
         return None
     height = int(row_mass.shape[0])
     width = int(col_mass.shape[0])
+    x0, x1 = int(cols.min()), int(cols.max()) + 1
+    y0, y1 = int(rows.min()), int(rows.max()) + 1
+    if col_soft is not None and row_soft is not None:
+        bar_x = max(1.0, 0.01 * float(col_soft.max()))
+        bar_y = max(1.0, 0.01 * float(row_soft.max()))
+        x0 = _walk_to_soft_edge(x0, -1, col_soft, bar_x) if x0 > 0 else 0
+        x1 = _walk_to_soft_edge(x1 - 1, 1, col_soft, bar_x) + 1
+        y0 = _walk_to_soft_edge(y0, -1, row_soft, bar_y) if y0 > 0 else 0
+        y1 = _walk_to_soft_edge(y1 - 1, 1, row_soft, bar_y) + 1
     pad_x = max(2, int(round(width * 0.015)))
     pad_y = max(2, int(round(height * 0.015)))
     return (
-        max(0, int(cols.min()) - pad_x),
-        max(0, int(rows.min()) - pad_y),
-        min(width, int(cols.max()) + 1 + pad_x),
-        min(height, int(rows.max()) + 1 + pad_y),
+        max(0, x0 - pad_x),
+        max(0, y0 - pad_y),
+        min(width, x1 + pad_x),
+        min(height, y1 + pad_y),
     )
 
 
@@ -391,6 +430,8 @@ def _measure_character_extent(source: Path, sample_every: int = 6,
             return None
         col_mass = None
         row_mass = None
+        col_soft = None
+        row_soft = None
         idx = 0
         while True:
             ok, frame = cap.read()
@@ -409,15 +450,25 @@ def _measure_character_extent(source: Path, sample_every: int = 6,
                 person = alpha >= 0.5
                 cols = person.sum(axis=0).astype(np.float64)
                 rows = person.sum(axis=1).astype(np.float64)
+                # The soft (alpha-weighted) mass rides along: the
+                # extent's edges walk outward through it to where
+                # her hair visibly ends, which the hard mass alone
+                # reads low (see _character_extent_from_mass).
+                soft_cols = alpha.sum(axis=0).astype(np.float64)
+                soft_rows = alpha.sum(axis=1).astype(np.float64)
                 if col_mass is None:
                     col_mass, row_mass = cols, rows
+                    col_soft, row_soft = soft_cols, soft_rows
                 else:
                     col_mass += cols
                     row_mass += rows
+                    col_soft += soft_cols
+                    row_soft += soft_rows
             idx += 1
         if col_mass is None or row_mass is None:
             return None
-        return _character_extent_from_mass(col_mass, row_mass)
+        return _character_extent_from_mass(
+            col_mass, row_mass, col_soft, row_soft)
     except Exception:
         return None
     finally:
@@ -447,7 +498,35 @@ def _magenta_strength(frame_bgr) -> "object":
     return hue_factor * sat_factor * val_factor
 
 
-def _despill_foreground(frame_bgr, strength, alpha) -> "object":
+def _magenta_chroma_strength(frame_bgr) -> "object":
+    """Per-pixel magenta chroma strength in [0, 1]: the hue and
+    saturation factors of _magenta_strength WITHOUT its brightness
+    factor.
+
+    The despill's own read of the screen's colour (Dec 6 2026,
+    Kasra's order). _magenta_strength rewards brightness because
+    it hunts the lit screen itself; a pixel of HER hair blended
+    with the screen is dark, so its brightness factor collapses
+    and the gated strength reads ~0.1 on a rim pixel carrying a
+    heavy cast — the despill then pulled only a third of the cast
+    off exactly the dark blends that ring her head, and the rest
+    printed as the reddish fringe. Hue and saturation carry the
+    screen's signature at any brightness; skin and hair, far from
+    the screen's hue, still read near 0.
+    """
+    import cv2
+    import numpy as np
+
+    hsv = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2HSV).astype(np.float32)
+    hue, sat = hsv[:, :, 0], hsv[:, :, 1]
+    hue_dist = np.abs(hue - 150.0)
+    hue_dist = np.minimum(hue_dist, 180.0 - hue_dist)
+    hue_factor = np.clip(1.0 - hue_dist / 25.0, 0.0, 1.0)
+    sat_factor = np.clip((sat - 90.0) / 165.0, 0.0, 1.0)
+    return hue_factor * sat_factor
+
+
+def _despill_foreground(frame_bgr, alpha) -> "object":
     """The presenter frame with the screen's colour cast removed
     from her edge pixels.
 
@@ -459,11 +538,14 @@ def _despill_foreground(frame_bgr, strength, alpha) -> "object":
     above green); this pulls it out of the transition band only:
     pixels the matte holds solidly hers (alpha at 1) keep their
     exact colour, and pixels the screen owns outright do not
-    matter. The pull scales with the pixel's own magenta strength,
-    so skin and hair — far from the screen's hue — are untouched.
+    matter. The pull scales with the pixel's own magenta CHROMA
+    strength (see _magenta_chroma_strength), so it reaches the
+    cast on dark edge pixels too, while skin and hair — far from
+    the screen's hue — are untouched.
     """
     import numpy as np
 
+    strength = _magenta_chroma_strength(frame_bgr)
     fg = frame_bgr.astype(np.float32)
     blue = fg[:, :, 0]
     green = fg[:, :, 1]
@@ -474,6 +556,36 @@ def _despill_foreground(frame_bgr, strength, alpha) -> "object":
     fg[:, :, 0] = blue - pull
     fg[:, :, 2] = red - pull
     return np.clip(fg, 0.0, 255.0).astype(np.uint8)
+
+
+def _resize_layer(frame_bgr, alpha, layer_w: int, layer_h: int) -> tuple:
+    """The presenter layer at its seat size: (frame, alpha).
+
+    The resize is PREMULTIPLIED (Dec 6 2026, Kasra's order): the
+    colour is weighted by the matte before scaling and divided
+    back after, with colour and alpha sharing one filter. The
+    separate resize it replaces averaged the raw frame — whose
+    empty half is pure screen colour the despill never touches
+    (its band is shut where the matte is empty) — into her edge
+    colours, re-mixing the screen's cast into the rim after the
+    despill had cleaned it: the second half of the fringe. A
+    pixel the matte leaves empty now contributes no colour at
+    any scale, exactly as it contributes no coverage.
+    """
+    import cv2
+    import numpy as np
+
+    src_h, src_w = alpha.shape
+    interp = (cv2.INTER_AREA if layer_h <= src_h and layer_w <= src_w
+              else cv2.INTER_LINEAR)
+    a = alpha.astype(np.float32)
+    premult = frame_bgr.astype(np.float32) * a[:, :, None]
+    pm_small = cv2.resize(premult, (layer_w, layer_h), interpolation=interp)
+    a_small = cv2.resize(a, (layer_w, layer_h), interpolation=interp)
+    colour = np.zeros_like(pm_small)
+    np.divide(pm_small, a_small[:, :, None], out=colour,
+              where=a_small[:, :, None] > 1e-3)
+    return np.clip(colour, 0.0, 255.0).astype(np.uint8), a_small
 
 
 def normalize_backdrop_layout(value) -> "dict | None":
@@ -1051,15 +1163,14 @@ def composite_over_demo_sync(
                 # The despill takes the screen's cast out of her
                 # edge colours themselves — damping the matte
                 # alone left it in the foreground, where it fringed
-                # over the demo — and the layer is fitted by her
-                # measured extent, so the seat's edge never slices
-                # her where she reaches her frame's edge.
-                pres_frame = _despill_foreground(pframe, strength, alpha)
-                pres_small = cv2.resize(
-                    pres_frame, (layer_w, layer_h),
-                    interpolation=cv2.INTER_AREA)
-                alpha_small = cv2.resize(
-                    alpha, (layer_w, layer_h), interpolation=cv2.INTER_LINEAR)
+                # over the demo — the layer resize is premultiplied
+                # so the screen's colour cannot average back into
+                # her edge at the scaling, and the layer is fitted
+                # by her measured extent, so the seat's edge never
+                # slices her where she reaches her frame's edge.
+                pres_frame = _despill_foreground(pframe, alpha)
+                pres_small, alpha_small = _resize_layer(
+                    pres_frame, alpha, layer_w, layer_h)
                 region = dframe[layer_y:layer_y + layer_h,
                                 layer_x:layer_x + layer_w]
                 a3 = alpha_small[:, :, None]

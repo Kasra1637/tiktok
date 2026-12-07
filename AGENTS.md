@@ -2451,3 +2451,23 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   demo is 60% of frame height (PRESENTER_SIZE_HEIGHTS'
   medium, Kasra's pick from the side-by-side) — a saved
   demo layout still wins; only the untouched default moved.
+- Head crop + red halo fix (Dec 6 2026, Kasra's order): the
+  backdrop composite's despill now reads the screen's colour
+  by hue and saturation alone (_magenta_chroma_strength) —
+  the brightness factor in _magenta_strength collapses on
+  dark pixels, so the pull used to leave most of the cast on
+  exactly the dark hair blends that ring her head — and the
+  layer resize is premultiplied (_resize_layer), so raw
+  screen colour from the matte's empty half can no longer
+  average back into her edge at the scaling. The character
+  extent measure also accumulates the matte's soft
+  (alpha-weighted) mass, and each edge of the mass box walks
+  outward through it (_walk_to_soft_edge) to where her hair
+  visibly ends: the hard mass alone read her top tens of
+  pixels low (the narrow crown and fine strands never meet
+  its floor), so the fit's headroom protection stood down
+  and her hair landed flush on the seat's top edge. The
+  walk stops at the first quiet line, so a detached speck
+  still never stretches the box. Seat, size (60%), the
+  adjust step and the matting model are unchanged; only
+  new renders carry the fix.
