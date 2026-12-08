@@ -2611,3 +2611,27 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   floors so the fit can never squeeze it out. Backdrop
   builds only: place prompts are byte-identical, pinned by
   golden hashes in test_backdrop_continuity.py.
+- Backdrop glow + bitten outline, second hunt (Dec 7 2026,
+  Kasra's order): a fresh backdrop video made after the
+  Dec 6 head/halo fix still showed the red glow and her
+  head cut on the left. The fit and seating measured clean;
+  both faults live in the matte's post-processing. (1) The
+  despill's band faded to exactly 0 at alpha 0.98, so a
+  fine-hair clump the matte reads near-solid while its RGB
+  is still a hair/screen blend kept its whole cast (excess
+  81 -> 81), and its chroma read's saturation factor
+  vetoed blends washed pale by compression (sat <= 90)
+  however real their excess. The band now covers every
+  pixel that prints, and saturation scales the chroma
+  read from a floor instead of gating it — hue stays the
+  guard, so skin and hair keep their exact colour. (2)
+  The matte tidy (1 - 0.75 * magenta strength, in the
+  composite loop and the extent measure alike) cut a
+  quarter to a third of the matte off hair/screen blends,
+  thinning her outline before the picture was built and
+  before the fit measured it. One shared definition
+  (_damp_screen_fringe) now feathers the cut in only over
+  the strength's top half: strands up to 60% screen keep
+  all their matte, and the pure screen keeps the full
+  0.75 cut exactly as before. The matting model itself
+  stands untouched. Pinned in test_backdrop_repair.py.

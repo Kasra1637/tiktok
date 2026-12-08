@@ -484,8 +484,7 @@ def _measure_character_extent(source: Path, sample_every: int = 6,
                     alpha = matter.matte(frame)
                 except matting.MattingError:
                     return None
-                alpha = np.clip(
-                    alpha * (1.0 - 0.75 * _magenta_strength(frame)), 0.0, 1.0)
+                alpha = _damp_screen_fringe(alpha, frame)
                 person = alpha >= 0.5
                 cols = person.sum(axis=0).astype(np.float64)
                 rows = person.sum(axis=1).astype(np.float64)
@@ -537,6 +536,41 @@ def _magenta_strength(frame_bgr) -> "object":
     return hue_factor * sat_factor * val_factor
 
 
+# The matte tidy reserves its cut for pixels that read as the
+# screen itself (Dec 7 2026, the second hunt): the shipped form
+# scaled the cut linearly with the magenta strength, so a pixel
+# whose colour is half her hair and half the screen lost a
+# quarter to a third of its matte, and her fine hair — strands
+# that are blends by nature — was tidied away before the
+# picture was built and before the fit measured it. A blend is
+# not the screen: the cut now feathers in only over the
+# strength's top half, so a strand up to 60% screen keeps all
+# of its matte, heavier blends keep most of theirs, and the
+# pure screen (strength 1.0) is cut by the full 0.75 exactly
+# as before.
+_FRINGE_STRENGTH_FLOOR = 0.5
+
+
+def _damp_screen_fringe(alpha, frame_bgr) -> "object":
+    """The matte with the screen's fringe tidied out of it.
+
+    One definition for both seats that tidy the matte — the
+    composite loop and the character extent measure — so the
+    fit keeps measuring the same matte the picture is built
+    from, as it always has. The matte alone decides the
+    cutout; this only cleans the fringe where the matte leaks
+    onto pixels that ARE the screen (see
+    _FRINGE_STRENGTH_FLOOR above).
+    """
+    import numpy as np
+
+    strength = _magenta_strength(frame_bgr)
+    fringe = np.clip(
+        (strength - _FRINGE_STRENGTH_FLOOR) / (1.0 - _FRINGE_STRENGTH_FLOOR),
+        0.0, 1.0)
+    return np.clip(alpha * (1.0 - 0.75 * fringe), 0.0, 1.0)
+
+
 def _magenta_chroma_strength(frame_bgr) -> "object":
     """Per-pixel magenta chroma strength in [0, 1]: the hue and
     saturation factors of _magenta_strength WITHOUT its brightness
@@ -552,6 +586,16 @@ def _magenta_chroma_strength(frame_bgr) -> "object":
     printed as the reddish fringe. Hue and saturation carry the
     screen's signature at any brightness; skin and hair, far from
     the screen's hue, still read near 0.
+
+    Saturation SCALES the read but never vetoes it (Dec 7 2026,
+    the second hunt): the shipped factor read exactly 0 below
+    sat 90, so a blend washed pale by the take's own compression
+    — hue still on the screen's, magenta excess still real —
+    was disqualified by its paleness alone and kept its whole
+    cast. The factor now stands on a floor: hue is the guard
+    (skin and hair sit 40+ hue units away and still read
+    exactly 0), saturation only weighs how much of the pull a
+    saturated pixel earns over a pale one.
     """
     import cv2
     import numpy as np
@@ -561,7 +605,7 @@ def _magenta_chroma_strength(frame_bgr) -> "object":
     hue_dist = np.abs(hue - 150.0)
     hue_dist = np.minimum(hue_dist, 180.0 - hue_dist)
     hue_factor = np.clip(1.0 - hue_dist / 25.0, 0.0, 1.0)
-    sat_factor = np.clip((sat - 90.0) / 165.0, 0.0, 1.0)
+    sat_factor = 0.45 + 0.55 * np.clip((sat - 90.0) / 165.0, 0.0, 1.0)
     return hue_factor * sat_factor
 
 
@@ -574,13 +618,23 @@ def _despill_foreground(frame_bgr, alpha) -> "object":
     that blend — laid over the demo at partial alpha it reads as
     the reddish fringe Kasra's first backdrop render showed. The
     cast is the magenta excess (red and blue standing together
-    above green); this pulls it out of the transition band only:
-    pixels the matte holds solidly hers (alpha at 1) keep their
-    exact colour, and pixels the screen owns outright do not
-    matter. The pull scales with the pixel's own magenta CHROMA
-    strength (see _magenta_chroma_strength), so it reaches the
-    cast on dark edge pixels too, while skin and hair — far from
-    the screen's hue — are untouched.
+    above green); this pulls it wherever the pixel prints. The
+    pull scales with the pixel's own magenta CHROMA strength
+    (see _magenta_chroma_strength), so it reaches the cast on
+    dark edge pixels too, while skin and hair — far from the
+    screen's hue — are untouched.
+
+    The band covers the near-solid matte too (Dec 7 2026, the
+    second hunt): the shipped band faded to exactly 0 at
+    alpha 0.98, on the ground that pixels the matte holds
+    solidly hers keep their exact colour. But the matte's alpha
+    and the frame's colour are different signals — a fine-hair
+    clump over the screen reads near-solid in the matte while
+    its RGB is still a hair/screen blend, and that family kept
+    its WHOLE cast (measured: excess 81 at alpha 0.99, removed
+    0). A pixel that truly is hers carries no magenta excess
+    and no chroma strength, so the pull still leaves it exact;
+    the band now only excludes pixels that do not print at all.
     """
     import numpy as np
 
@@ -590,7 +644,7 @@ def _despill_foreground(frame_bgr, alpha) -> "object":
     green = fg[:, :, 1]
     red = fg[:, :, 2]
     excess = np.clip(np.minimum(red, blue) - green, 0.0, None)
-    band = np.clip((0.98 - alpha) / 0.1, 0.0, 1.0) * (alpha > 0.02)
+    band = (alpha > 0.02).astype(np.float32)
     pull = excess * np.clip(3.0 * strength, 0.0, 1.0) * band
     fg[:, :, 0] = blue - pull
     fg[:, :, 2] = red - pull
@@ -1289,9 +1343,7 @@ def composite_over_demo_sync(
                     return None, [f"The presenter cutout failed: {e}"], stats
                 # The chroma pre-mask tidies the screen's fringe out
                 # of the matte; the matte alone decides the cutout.
-                strength = _magenta_strength(pframe)
-                alpha = alpha * (1.0 - 0.75 * strength)
-                alpha = np.clip(alpha, 0.0, 1.0)
+                alpha = _damp_screen_fringe(alpha, pframe)
 
                 coverage = float((alpha >= 0.5).mean())
                 corners = float(np.concatenate([
