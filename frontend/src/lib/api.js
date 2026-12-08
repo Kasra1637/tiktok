@@ -443,16 +443,22 @@ export const api = {
     client.post(`/generations/${id}/storage/retry`, null, { timeout: 600000 })
       .then((r) => r.data),
   // The backdrop adjust step for a finished demo-backdrop render: the
-  // founder slides which part of the demo plays behind the character
-  // and where it sits, the server makes the true combined video as a
-  // preview, and locking in promotes exactly that preview.
+  // founder lines the demo up behind the character in the panel's
+  // own live combined preview (Dec 7 2026 — no Preview press), and
+  // locking in performs the one server composite from the settings
+  // it is handed and makes that video the saved one.
   getBackdropAdjust: (id) =>
     client.get(`/generations/${id}/backdrop-adjust`).then((r) => r.data),
   previewBackdropAdjust: (id, payload) =>
     client.post(`/generations/${id}/backdrop-adjust/preview`, payload, { timeout: 120000 })
       .then((r) => r.data),
-  lockInBackdropAdjust: (id) =>
-    client.post(`/generations/${id}/backdrop-adjust/lock-in`).then((r) => r.data),
+  // The lock-in's composite is a full local encode of the finished
+  // video — the storage retry's reasoning applies: comfortably past
+  // the default timeout, and a client-side abort would leave the
+  // server working on a lock-in the founder was told had failed.
+  lockInBackdropAdjust: (id, payload) =>
+    client.post(`/generations/${id}/backdrop-adjust/lock-in`, payload, { timeout: 600000 })
+      .then((r) => r.data),
   resetBackdropAdjust: (id) =>
     client.post(`/generations/${id}/backdrop-adjust/reset`).then((r) => r.data),
   discardBackdropAdjust: (id) =>

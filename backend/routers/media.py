@@ -702,3 +702,74 @@ async def serve_backdrop_candidate(filename: str, request: Request,
             "Content-Length": str(end - start + 1),
         },
     )
+
+
+_PRESENTER_SUFFIX = ".presenter.mp4"
+
+
+@router.get("/media/backdrop-presenters/{filename}")
+async def serve_backdrop_presenter(filename: str, request: Request,
+                                   sig: str = "", exp: str = ""):
+    """
+    Serve the retained raw presenter take so the adjust panel's
+    live preview can key her over the demo (Dec 7 2026).
+
+    Signed like the clips themselves (a <video src> cannot carry
+    an Authorization header, and the take is a paid render's raw
+    material). The local file serves when it stands; on a fresh
+    container the durable cloud copy restores it first. Range
+    support mirrors the candidate route beside it — a media
+    element needs it to start playback and to report a duration.
+    A missing take is the same 404 as a missing clip, on purpose.
+    """
+    _require_configured()
+    if not filename.endswith(_PRESENTER_SUFFIX):
+        raise HTTPException(status_code=404, detail="Clip not found")
+    generation_id = filename[: -len(_PRESENTER_SUFFIX)]
+    if not _generated_id_re.match(generation_id or ""):
+        raise HTTPException(status_code=404, detail="Clip not found")
+    if not media_signing.verify(filename, exp, sig):
+        raise HTTPException(status_code=404, detail="Clip not found")
+
+    presenter = pipeline.VIDEOS_DIR / filename
+    if not presenter.is_file() or presenter.stat().st_size <= 0:
+        row = await _fetch_one(
+            "SELECT id, user_id FROM generations WHERE id = ?",
+            (generation_id,),
+        )
+        if row and storage_service.is_configured():
+            try:
+                await asyncio.to_thread(
+                    storage_service.download_presenter,
+                    row["user_id"], row["id"], presenter)
+            except Exception as error:
+                logger.warning(
+                    "Cloud presenter read failed for %s (%s)",
+                    generation_id, type(error).__name__)
+        if not presenter.is_file() or presenter.stat().st_size <= 0:
+            raise HTTPException(status_code=404, detail="Clip not found")
+
+    total = presenter.stat().st_size
+    base_headers = {
+        "Accept-Ranges": "bytes",
+        "Content-Type": storage_service.video_content_type(presenter) or "video/mp4",
+        "Cache-Control": "private, max-age=31536000, immutable",
+    }
+    verdict, span = _parse_byte_range(request.headers.get("range"), total)
+    if verdict == "unsatisfiable":
+        return Response(
+            status_code=416,
+            headers={**base_headers, "Content-Range": f"bytes */{total}"},
+        )
+    if verdict == "none":
+        return FileResponse(str(presenter), headers=base_headers)
+    start, end = span
+    return StreamingResponse(
+        _iter_file_range(presenter, start, end),
+        status_code=206,
+        headers={
+            **base_headers,
+            "Content-Range": f"bytes {start}-{end}/{total}",
+            "Content-Length": str(end - start + 1),
+        },
+    )

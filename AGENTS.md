@@ -2539,3 +2539,35 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   rebuild the strategy to match it, then render.") ahead
   of the Ready fall-through, which it no longer reaches in
   that state.
+- Backdrop adjust, live preview + Ends at (Dec 7 2026,
+  Kasra's order, approved from the live mock): the panel is
+  rebuilt as one container, two equal panels — the finished
+  combined video live on the left (the retained raw take
+  keyed off its magenta in the browser by the pipeline's
+  own magenta measure, seated by presenter_box's numbers,
+  over the demo playing the picked stretch; a colour key,
+  not the learned matte — placement, window and timing are
+  exact, fine edges are the composite's alone), the three
+  steps on the right (Place it / Pick its stretch / Lock
+  it in) over a foot row with Reset as a text link. There
+  is no Preview press: every change shows in the stage at
+  once, and Lock in — dimmed until the first change —
+  performs the one composite itself through
+  _composite_backdrop_to_candidate (the preview job's own
+  seat) and promotes it, recording the settings the
+  composite reports. The Ends at is new: migration 22 adds
+  generations.backdrop_demo_end_seconds (NULL = the demo's
+  full remaining length; a stored start-only record reads
+  as end = full), the composite's window is [start, end)
+  looping inside itself through a cut segment source, and
+  overlays.effective_demo_end is the one normalization —
+  an end at the demo's length or not past its start
+  carries nothing and keeps today's path byte for byte.
+  The retained take reaches the panel through the signed
+  /media/backdrop-presenters route; the stage's play bar is
+  a named white seat in the contrast gate (seat b, over the
+  video). Reset clears start,
+  end and layout together. The Generate section's finished
+  preview loses its Instagram/TikTok toggles and the zone
+  bands with them — the plain video stands, as HookSnap's
+  has since Nov 28 2026.

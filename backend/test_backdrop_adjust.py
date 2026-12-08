@@ -148,6 +148,112 @@ def _demo_patch(frame, x0=30, y0=30, x1=150, y1=150):
     return frame[y0:y1, x0:x1]
 
 
+class TestDemoEndNormalization:
+    """The end's one normalization (Dec 7 2026): an end that
+    carries nothing — unset, at or past the demo's own length, or
+    not past the start — reads as no end, so the composite keeps
+    today's path and the record stores no end. Mirrors the
+    offset's soft discipline: normalized, never refused."""
+
+    def test_unset_and_whole_length_ends_read_as_no_end(self):
+        assert overlays.effective_demo_end(0.0, None, 2.0) is None
+        assert overlays.effective_demo_end(0.0, 2.0, 2.0) is None
+        assert overlays.effective_demo_end(0.5, 2.0, 2.0) is None
+        assert overlays.effective_demo_end(0.0, 25.0, 2.0) is None
+        assert overlays.effective_demo_end(0.0, 0.0, 2.0) is None
+
+    def test_an_end_inside_the_demo_stands(self):
+        assert overlays.effective_demo_end(0.5, 1.5, 2.0) == 1.5
+        assert overlays.effective_demo_end(0.0, 0.5, 2.0) == 0.5
+
+    def test_an_end_not_past_the_start_reads_as_no_end(self):
+        assert overlays.effective_demo_end(1.5, 1.0, 2.0) is None
+        assert overlays.effective_demo_end(1.5, 1.5, 2.0) is None
+
+    def test_the_start_is_taken_modulo_the_demo_first(self):
+        # Offset 25 on a 2s demo starts at 1.0; an end at 1.5
+        # stands against THAT start, not against 25.
+        assert overlays.effective_demo_end(25.0, 1.5, 2.0) == 1.5
+        assert overlays.effective_demo_end(25.0, 0.5, 2.0) is None
+
+    def test_an_unknown_demo_length_keeps_a_sane_end(self):
+        assert overlays.effective_demo_end(0.0, 1.5, 0.0) == 1.5
+        assert overlays.effective_demo_end(0.0, 1.5, None) == 1.5
+        assert overlays.effective_demo_end(1.5, 1.0, None) is None
+
+
+@needs_ffmpeg
+@needs_cv2
+class TestSegmentedDemo:
+    def test_the_segment_holds_exactly_the_window(self, tmp_path):
+        demo = _write_numbered_demo(tmp_path / "demo.mp4")
+        segment = tmp_path / "segment.mp4"
+        built = overlays._build_demo_segment(demo, 0.5, 1.5, segment)
+        assert built is not None
+        frames = _read_frames(segment, 12)
+        assert len(frames) >= 10
+        # Segment frame 0 is demo frame 5 (t=0.5); frame 9 is
+        # demo frame 14 (t=1.4) — the window [0.5, 1.5) whole.
+        assert _nearest_palette_index(_demo_patch(frames[0])) == 5
+        assert _nearest_palette_index(_demo_patch(frames[9])) == 14
+
+
+@needs_ffmpeg
+@needs_cv2
+class TestCompositeEndWindow:
+    def test_an_end_makes_the_demo_loop_inside_its_window(
+            self, tmp_path, _stub_matter):
+        presenter = _write_presenter(tmp_path / "presenter.mp4")
+        demo = _write_numbered_demo(tmp_path / "demo.mp4")
+        out, warnings, stats = overlays.composite_over_demo_sync(
+            presenter, demo,
+            demo_offset_seconds=0.5, demo_end_seconds=1.5)
+        assert out is not None, warnings
+        frames = _read_frames(out, 12)
+        assert len(frames) >= 12
+        # Canvas t=0 shows demo t=0.5 (frame 5); t=0.9 shows
+        # demo t=1.4 (frame 14); t=1.1 is past the window's 1.0s
+        # length, so the demo has looped back to its start:
+        # demo t=0.6 (frame 6) — NOT the rotation's frame 16.
+        assert _nearest_palette_index(_demo_patch(frames[0])) == 5
+        assert _nearest_palette_index(_demo_patch(frames[9])) == 14
+        assert _nearest_palette_index(_demo_patch(frames[11])) == 6
+
+    def test_an_end_at_the_demos_length_feeds_the_canvas_as_today(
+            self, tmp_path, _stub_matter, monkeypatch):
+        presenter = _write_presenter(tmp_path / "presenter.mp4")
+        demo = _write_numbered_demo(tmp_path / "demo.mp4")
+        seen = {}
+        real_command = overlays._demo_canvas_command
+
+        def spy(demo_arg, *a, **k):
+            seen["demo"] = demo_arg
+            return real_command(demo_arg, *a, **k)
+
+        monkeypatch.setattr(overlays, "_demo_canvas_command", spy)
+        out, warnings, stats = overlays.composite_over_demo_sync(
+            presenter, demo, demo_end_seconds=2.0)
+        assert out is not None, warnings
+        assert Path(seen["demo"]) == demo, (
+            "an end at the demo's own length must not build a segment")
+
+    def test_an_end_before_the_start_falls_back_to_the_rotation(
+            self, tmp_path, _stub_matter):
+        presenter = _write_presenter(tmp_path / "presenter.mp4")
+        demo = _write_numbered_demo(tmp_path / "demo.mp4")
+        out, warnings, stats = overlays.composite_over_demo_sync(
+            presenter, demo,
+            demo_offset_seconds=1.5, demo_end_seconds=1.0)
+        assert out is not None, warnings
+        frames = _read_frames(out, 7)
+        assert len(frames) >= 7
+        # The end carries nothing, so the offset's rotation rules:
+        # canvas t=0 shows demo t=1.5 (frame 15), t=0.6 wraps to
+        # demo t=0.1 (frame 1) — exactly the no-end behaviour.
+        assert _nearest_palette_index(_demo_patch(frames[0])) == 15
+        assert _nearest_palette_index(_demo_patch(frames[6])) == 1
+
+
 class TestLayoutNormalization:
     def test_none_and_garbage_read_as_the_default(self):
         assert overlays.normalize_backdrop_layout(None) is None
@@ -376,6 +482,32 @@ class TestMigrationStep20:
             conn.close()
 
 
+class TestMigrationStep22:
+    def test_step_22_stands_recorded_with_its_column(self, api):
+        import schema
+        assert 22 in [step[0] for step in schema.MIGRATION_STEPS]
+        conn = sqlite3.connect(str(api.DB_PATH))
+        try:
+            cols = {row[1] for row in conn.execute(
+                "PRAGMA table_info(generations)")}
+            assert "backdrop_demo_end_seconds" in cols
+            recorded = [row[0] for row in conn.execute(
+                "SELECT version FROM schema_migrations WHERE version = 22")]
+            assert recorded == [22]
+        finally:
+            conn.close()
+
+    def test_the_boot_path_runs_twice_clean(self, api):
+        _run(api.init_db())
+        conn = sqlite3.connect(str(api.DB_PATH))
+        try:
+            recorded = [row[0] for row in conn.execute(
+                "SELECT version FROM schema_migrations WHERE version = 22")]
+            assert recorded == [22]
+        finally:
+            conn.close()
+
+
 @needs_ffmpeg
 class TestPresenterRetention:
     """The persist keeps the raw character clip before the
@@ -540,46 +672,68 @@ class TestAdjustEndpoints:
         payload = _run(history.preview_backdrop_adjust(
             "adjust-flow",
             BackdropAdjustPreviewRequest(
-                offset_seconds=1.5,
+                offset_seconds=1.5, end_seconds=1.75,
                 layout=BackdropAdjustLayoutRequest(
                     scale=0.5, x=0.0, y=0.0)),
             user_id=ANON, background_tasks=None))
         assert payload["adjustable"] is True
         assert payload["demo_duration_seconds"] == 2.0
+        # Nothing stored yet: the end reads as the full length, and
+        # the payload carries the retained presenter for the panel's
+        # live preview (Dec 7 2026: the preview is the panel's own
+        # combined stage, no Preview press).
+        assert payload["end_seconds"] is None
+        assert "backdrop-presenters" in payload["presenter_url"]
+        assert payload["presenter_start_seconds"] == 0
+        assert payload["presenter_limit_seconds"] == 0
         candidate = payload["candidate"]
         assert candidate["state"] == "ready", candidate
         assert candidate["offset_seconds"] == 1.5
+        assert candidate["end_seconds"] == 1.75
         assert candidate["layout"] == {"scale": 0.5, "x": 0.0, "y": 0.0}
         assert "backdrop-candidates" in candidate["url"]
         candidate_file = (
             api.pipeline.VIDEOS_DIR / "adjust-flow.backdrop-candidate.mp4")
         assert candidate_file.is_file()
-        candidate_sha = _sha(candidate_file)
         assert _sha(standing) == standing_sha, (
             "a preview never touches the standing video")
 
+        # Lock-in (Dec 7 2026) takes the settings and performs the
+        # ONE composite itself — no preview stands behind it. The
+        # standing video is replaced by that composite's bytes and
+        # the row records start AND end.
         locked = _run(history.lock_in_backdrop_adjust(
-            "adjust-flow", user_id=ANON, background_tasks=None))
+            "adjust-flow",
+            BackdropAdjustPreviewRequest(
+                offset_seconds=1.5, end_seconds=1.75,
+                layout=BackdropAdjustLayoutRequest(
+                    scale=0.5, x=0.0, y=0.0)),
+            user_id=ANON, background_tasks=None))
         assert locked["offset_seconds"] == 1.5
+        assert locked["end_seconds"] == 1.75
         assert locked["layout"] == {"scale": 0.5, "x": 0.0, "y": 0.0}
-        assert _sha(standing) == candidate_sha, (
-            "lock-in makes the previewed bytes the standing video")
+        assert _sha(standing) != standing_sha, (
+            "lock-in replaces the standing video with the composite")
+        locked_sha = _sha(standing)
         assert not candidate_file.exists(), (
-            "the candidate is consumed by the lock-in")
+            "the candidate seat is consumed by the lock-in")
         row = _run(api._fetch_one(
             "SELECT * FROM generations WHERE id = ?", ("adjust-flow",)))
         assert row["backdrop_demo_offset_seconds"] == 1.5
+        assert row["backdrop_demo_end_seconds"] == 1.75
 
         reset = _run(history.reset_backdrop_adjust(
             "adjust-flow", user_id=ANON))
         assert reset["offset_seconds"] == 0
+        assert reset["end_seconds"] is None
         assert reset["layout"] is None
         row = _run(api._fetch_one(
             "SELECT * FROM generations WHERE id = ?", ("adjust-flow",)))
         assert row["backdrop_demo_offset_seconds"] is None
+        assert row["backdrop_demo_end_seconds"] is None
         assert row["backdrop_demo_layout"] is None
         # Reset does not re-make the video: the locked-in bytes stand.
-        assert _sha(standing) == candidate_sha
+        assert _sha(standing) == locked_sha
 
     def test_preview_refuses_a_place_render(self, api, tmp_path, _stub_matter):
         from fastapi import HTTPException
@@ -606,16 +760,98 @@ class TestAdjustEndpoints:
         assert caught.value.status_code == 409
         assert caught.value.detail == api._BACKDROP_ADJUST_NOT_KEPT_ERROR
 
-    def test_lock_in_without_a_preview_is_refused(
+    def test_lock_in_composites_without_any_preview(
+            self, api, tmp_path, _stub_matter):
+        """Supersedes test_lock_in_without_a_preview_is_refused
+        (Dec 7 2026): with the live preview in the panel there is
+        no Preview press, so lock-in performs the composite itself
+        from the settings it is handed — and the standing video
+        honours the [start, end) window it records."""
+        history = self._handlers()
+        from models import BackdropAdjustPreviewRequest
+        standing = self._seed(api, tmp_path, "adjust-direct")
+        standing_sha = _sha(standing)
+        locked = _run(history.lock_in_backdrop_adjust(
+            "adjust-direct",
+            BackdropAdjustPreviewRequest(
+                offset_seconds=0.5, end_seconds=1.5),
+            user_id=ANON, background_tasks=None))
+        assert locked["offset_seconds"] == 0.5
+        assert locked["end_seconds"] == 1.5
+        assert _sha(standing) != standing_sha
+        frames = _read_frames(standing, 12)
+        assert len(frames) >= 12
+        # The locked-in video opens on demo t=0.5 (frame 5) and,
+        # past the window's 1.0s length, has looped back inside
+        # the window (frame 6 at t=1.1, not the rotation's 16).
+        assert _nearest_palette_index(_demo_patch(frames[0])) == 5
+        assert _nearest_palette_index(_demo_patch(frames[11])) == 6
+        row = _run(api._fetch_one(
+            "SELECT * FROM generations WHERE id = ?", ("adjust-direct",)))
+        assert row["backdrop_demo_offset_seconds"] == 0.5
+        assert row["backdrop_demo_end_seconds"] == 1.5
+
+    def test_lock_in_records_no_end_for_a_whole_demo_window(
+            self, api, tmp_path, _stub_matter):
+        history = self._handlers()
+        from models import BackdropAdjustPreviewRequest
+        self._seed(api, tmp_path, "adjust-whole-end")
+        locked = _run(history.lock_in_backdrop_adjust(
+            "adjust-whole-end",
+            BackdropAdjustPreviewRequest(
+                offset_seconds=0.0, end_seconds=2.0),
+            user_id=ANON, background_tasks=None))
+        assert locked["end_seconds"] is None
+        row = _run(api._fetch_one(
+            "SELECT * FROM generations WHERE id = ?", ("adjust-whole-end",)))
+        assert row["backdrop_demo_end_seconds"] is None
+
+    def test_lock_in_refuses_a_place_render(
             self, api, tmp_path, _stub_matter):
         from fastapi import HTTPException
+        from models import BackdropAdjustPreviewRequest
         history = self._handlers()
-        self._seed(api, tmp_path, "adjust-no-preview")
+        self._seed(api, tmp_path, "adjust-lock-place", backdrop_mode="place")
         with pytest.raises(HTTPException) as caught:
             _run(history.lock_in_backdrop_adjust(
-                "adjust-no-preview", user_id=ANON, background_tasks=None))
+                "adjust-lock-place", BackdropAdjustPreviewRequest(),
+                user_id=ANON, background_tasks=None))
         assert caught.value.status_code == 409
-        assert caught.value.detail == api._BACKDROP_ADJUST_NO_PREVIEW_ERROR
+        assert caught.value.detail == api._BACKDROP_ADJUST_NOT_BACKDROP_ERROR
+
+    def test_lock_in_refuses_a_render_whose_clip_was_not_kept(
+            self, api, tmp_path, _stub_matter):
+        from fastapi import HTTPException
+        from models import BackdropAdjustPreviewRequest
+        history = self._handlers()
+        self._seed(api, tmp_path, "adjust-lock-not-kept", kept=False)
+        with pytest.raises(HTTPException) as caught:
+            _run(history.lock_in_backdrop_adjust(
+                "adjust-lock-not-kept", BackdropAdjustPreviewRequest(),
+                user_id=ANON, background_tasks=None))
+        assert caught.value.status_code == 409
+        assert caught.value.detail == api._BACKDROP_ADJUST_NOT_KEPT_ERROR
+
+    def test_a_gate_refusal_at_lock_in_keeps_the_standing_video(
+            self, api, tmp_path, monkeypatch):
+        from fastapi import HTTPException
+        from models import BackdropAdjustPreviewRequest
+        monkeypatch.setattr(matting, "FrameMatter", _FullMatter)
+        history = self._handlers()
+        standing = self._seed(api, tmp_path, "adjust-lock-gate")
+        standing_sha = _sha(standing)
+        with pytest.raises(HTTPException) as caught:
+            _run(history.lock_in_backdrop_adjust(
+                "adjust-lock-gate",
+                BackdropAdjustPreviewRequest(offset_seconds=0.5),
+                user_id=ANON, background_tasks=None))
+        assert caught.value.status_code == 409
+        assert caught.value.detail == overlays.CUTOUT_GATE_ERROR
+        assert _sha(standing) == standing_sha
+        row = _run(api._fetch_one(
+            "SELECT * FROM generations WHERE id = ?", ("adjust-lock-gate",)))
+        assert row["backdrop_demo_offset_seconds"] is None
+        assert row["backdrop_demo_end_seconds"] is None
 
     def test_a_gate_refusal_keeps_the_standing_video_untouched(
             self, api, tmp_path, monkeypatch):

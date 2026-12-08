@@ -139,6 +139,10 @@ def _promote_backdrop_candidate(*a, **k):
     return _cfg("_promote_backdrop_candidate")(*a, **k)
 
 
+def _composite_backdrop_to_candidate(*a, **k):
+    return _cfg("_composite_backdrop_to_candidate")(*a, **k)
+
+
 def _live_persist_generation_ids(*a, **k):
     return _cfg("_live_persist_generation_ids")(*a, **k)
 
@@ -338,25 +342,34 @@ def _job_json(value):
 
 async def _backdrop_adjust_payload(row, user_id):
     """The adjust step's whole state for one generation: the stored
-    (locked-in) settings, the demo's own facts, and the standing
-    preview candidate's state — none, working, ready or failed —
-    with the candidate's own settings when one stands, so the page
-    can tell a current preview from a stale one."""
+    (locked-in) settings — start, end and layout — the demo's own
+    facts, the retained presenter's signed seat and window for the
+    panel's live preview, and the standing preview candidate's
+    state — none, working, ready or failed — with the candidate's
+    own settings when one stands, so the page can tell a current
+    preview from a stale one."""
     info = await _backdrop_adjust_info(row, user_id)
     stored_offset = row.get("backdrop_demo_offset_seconds")
+    stored_end = row.get("backdrop_demo_end_seconds")
     payload = {
         "generation_id": row.get("id"),
         "adjustable": bool(info["backdrop_adjustable"]),
         "offset_seconds": (
             float(stored_offset) if stored_offset is not None else 0),
+        "end_seconds": (
+            float(stored_end) if stored_end is not None else None),
         "layout": overlays.normalize_backdrop_layout(
             row.get("backdrop_demo_layout")),
         "demo_duration_seconds": info["backdrop_demo_duration_seconds"],
         "demo_url": info["backdrop_demo_url"],
+        "presenter_url": info["backdrop_presenter_url"],
+        "presenter_start_seconds": info["backdrop_presenter_start_seconds"],
+        "presenter_limit_seconds": info["backdrop_presenter_limit_seconds"],
         "delivered_duration_seconds": int(row.get("duration") or 0),
         "candidate": {
             "state": "none", "url": None,
-            "offset_seconds": None, "layout": None, "error": None,
+            "offset_seconds": None, "end_seconds": None,
+            "layout": None, "error": None,
         },
     }
     job = await _latest_backdrop_adjust_job(row.get("id"))
@@ -374,6 +387,9 @@ async def _backdrop_adjust_payload(row, user_id):
                 result_offset = result.get("offset_seconds")
                 candidate["offset_seconds"] = (
                     float(result_offset) if result_offset is not None else 0)
+                result_end = result.get("end_seconds")
+                candidate["end_seconds"] = (
+                    float(result_end) if result_end is not None else None)
                 candidate["layout"] = overlays.normalize_backdrop_layout(
                     result.get("layout"))
         elif status == "failed":
@@ -451,12 +467,20 @@ async def preview_backdrop_adjust(
     except (TypeError, ValueError):
         offset = 0.0
     offset = min(3600.0, max(0.0, offset))
+    end = payload.end_seconds
+    if end is not None:
+        try:
+            end = float(end)
+        except (TypeError, ValueError):
+            end = None
+        if end is not None:
+            end = min(3600.0, max(0.0, end))
     # A fresh ask supersedes any standing candidate: it was made
     # with settings the founder has already moved away from.
     await _delete_backdrop_candidate(user_id, generation_id)
     try:
         await _backdrop_adjust_via_queue(
-            generation_id, user_id, offset, layout, background_tasks)
+            generation_id, user_id, offset, layout, background_tasks, end)
     except Exception:
         pass  # an inline refusal rides the job row; the payload reports it
     fresh = await _fetch_one(
@@ -466,36 +490,66 @@ async def preview_backdrop_adjust(
 
 @router.post("/generations/{generation_id}/backdrop-adjust/lock-in")
 async def lock_in_backdrop_adjust(
-    generation_id: str, user_id: str = Depends(get_current_user_id),
+    generation_id: str, payload: BackdropAdjustPreviewRequest,
+    user_id: str = Depends(get_current_user_id),
     background_tasks: BackgroundTasks = None,
 ):
-    """Make the previewed candidate the standing video and record
-    ITS settings on the row — read from the completed preview job,
-    never from the client, so what is locked in is exactly what
-    was watched. The promotion moves bytes between the app's own
-    storage seats only; no render is re-made."""
+    """Lock the panel's current look in (Dec 7 2026): the panel
+    previews live, so no candidate stands behind this call — the
+    lock-in performs the ONE composite itself, from the settings
+    it is handed, through the same seat the preview job uses,
+    promotes the result exactly as a preview candidate was
+    promoted, and records the settings the completed composite
+    reports (its end normalized against the demo's own length),
+    never the client's raw ask. The promotion moves bytes
+    between the app's own storage seats only; the character
+    render is never re-made and no second composite runs."""
     row = await _require_backdrop_row(generation_id, user_id)
-    job = await _latest_backdrop_adjust_job(generation_id)
-    result = (
-        _job_json(job.get("result"))
-        if job and job.get("status") == "completed" else {})
-    if not result or not await _backdrop_candidate_available(
-            user_id, generation_id):
+    if not await _backdrop_presenter_available(user_id, generation_id):
         raise HTTPException(
             status_code=409,
-            detail=_cfg("_BACKDROP_ADJUST_NO_PREVIEW_ERROR"))
+            detail=_cfg("_BACKDROP_ADJUST_NOT_KEPT_ERROR"))
+    # The layout rides raw (not pre-normalized): a full-frame
+    # layout dict must reach the composite as an explicit
+    # override, or it would fall back to the stored layout.
+    layout = (
+        payload.layout.model_dump() if payload.layout is not None else None)
+    try:
+        offset = float(payload.offset_seconds or 0)
+    except (TypeError, ValueError):
+        offset = 0.0
+    offset = min(3600.0, max(0.0, offset))
+    end = payload.end_seconds
+    if end is not None:
+        try:
+            end = float(end)
+        except (TypeError, ValueError):
+            end = None
+        if end is not None:
+            end = min(3600.0, max(0.0, end))
+    # A standing candidate was made with settings the founder has
+    # already moved away from; the lock-in's composite replaces it.
+    await _delete_backdrop_candidate(user_id, generation_id)
+    try:
+        settings = await _composite_backdrop_to_candidate(
+            row, user_id, offset, end, layout)
+    except RuntimeError as refusal:
+        raise HTTPException(status_code=409, detail=str(refusal))
     promoted = await _promote_backdrop_candidate(user_id, generation_id)
     if not promoted:
         raise HTTPException(
             status_code=409,
-            detail=_cfg("_BACKDROP_ADJUST_NO_PREVIEW_ERROR"))
-    offset = result.get("offset_seconds")
-    layout = overlays.normalize_backdrop_layout(result.get("layout"))
+            detail=_cfg("_BACKDROP_ADJUST_LOCK_IN_ERROR"))
+    offset = settings.get("offset_seconds")
+    end = settings.get("end_seconds")
+    layout = overlays.normalize_backdrop_layout(settings.get("layout"))
     await _execute(
         "UPDATE generations SET backdrop_demo_offset_seconds = ?, "
-        "backdrop_demo_layout = ?, updated_at = ? WHERE id = ?",
+        "backdrop_demo_end_seconds = ?, backdrop_demo_layout = ?, "
+        "updated_at = ? WHERE id = ?",
         (
             float(offset) if offset else None,
+            float(end) if end is not None else None,
             json.dumps(layout) if layout is not None else None,
             now_iso(), generation_id,
         ),
@@ -511,13 +565,14 @@ async def reset_backdrop_adjust(
     generation_id: str, user_id: str = Depends(get_current_user_id),
 ):
     """Put the stored settings back to untouched: the demo from its
-    start, filling the frame. The standing video is NOT re-made —
-    it keeps its last locked-in look until the founder previews
-    and locks in again, which the page says in plain words."""
+    start, to its end, filling the frame. The standing video is NOT
+    re-made — it keeps its last locked-in look until the founder
+    locks in again, which the page says in plain words."""
     row = await _require_backdrop_row(generation_id, user_id)
     await _execute(
         "UPDATE generations SET backdrop_demo_offset_seconds = NULL, "
-        "backdrop_demo_layout = NULL, updated_at = ? WHERE id = ?",
+        "backdrop_demo_end_seconds = NULL, backdrop_demo_layout = NULL, "
+        "updated_at = ? WHERE id = ?",
         (now_iso(), generation_id),
     )
     await _delete_backdrop_candidate(user_id, generation_id)

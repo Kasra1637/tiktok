@@ -879,6 +879,82 @@ def _build_rotated_demo(demo: Path, offset: float,
     return target
 
 
+def effective_demo_end(offset_seconds, end_seconds, demo_duration):
+    """The end that stands for a demo window, or None.
+
+    The one normalization every seat that reads an Ends at uses
+    (Dec 7 2026): an end carries something only when it lands
+    inside the demo, past the window's start. Unset, zero, at or
+    past the demo's own length (the whole remaining demo is the
+    window — the behaviour from before the end existed), or not
+    past the start (itself taken modulo the demo, the way the
+    offset is read) all read as no end. With no known demo
+    length only the start comparison can be made. Mirrors the
+    offset's discipline: normalized into the demo, never refused.
+    """
+    if end_seconds is None:
+        return None
+    end = float(end_seconds)
+    if end <= 0:
+        return None
+    duration = float(demo_duration or 0.0)
+    offset = float(offset_seconds or 0.0)
+    if duration > 0:
+        end = min(end, duration)
+        if end >= duration - 0.05:
+            return None
+        start = offset % duration
+    else:
+        start = offset
+    if end <= start + 0.05:
+        return None
+    return end
+
+
+def _demo_segment_command(demo: Path, output_path: Path,
+                          start: float, end: float) -> list:
+    """ffmpeg argv for the demo segment source: exactly the
+    [start, end) stretch, cut once, so a player that starts at 0
+    and loops shows the window looping inside itself. One pass,
+    video only — the canvas command drops the demo's audio by
+    design either way."""
+    return [
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-threads", "1",
+        "-i", str(demo),
+        "-filter_complex",
+        (f"[0:v]trim=start={start:.3f}:end={end:.3f},"
+         "setpts=PTS-STARTPTS[outv]"),
+        "-map", "[outv]", "-an",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+        "-pix_fmt", "yuv420p",
+        str(output_path),
+    ]
+
+
+def _build_demo_segment(demo: Path, start: float, end: float,
+                        target: Path) -> "Path | None":
+    """Build the demo segment source beside the composite's work.
+
+    Soft by construction, like the rotation beside it: a failed
+    cut returns None and the caller falls back to the rotated or
+    plain demo rather than losing the composite over an adjust.
+    """
+    try:
+        proc = subprocess.run(
+            _demo_segment_command(demo, target, start, end),
+            capture_output=True, text=True, timeout=600)
+    except (subprocess.TimeoutExpired, FileNotFoundError) as e:
+        logger.warning("Demo segment did not run: %s", e)
+        return None
+    if proc.returncode != 0 or not target.is_file():
+        detail = (proc.stderr or "").strip().splitlines()
+        tail = detail[-1] if detail else "unknown error"
+        logger.warning("Demo segment failed: %s", tail)
+        return None
+    return target
+
+
 class _CanvasStalled(Exception):
     """The streamed demo canvas went silent mid-composite — the
     streamed form of the canvas build's timeout."""
@@ -895,6 +971,7 @@ def composite_over_demo_sync(
     demo_layout: "dict | None" = None,
     presenter_start_seconds: float = 0.0,
     presenter_limit_seconds: float = 0.0,
+    demo_end_seconds: float = 0.0,
 ) -> tuple:
     """
     Composite the presenter over the picked demo, in place.
@@ -974,6 +1051,7 @@ def composite_over_demo_sync(
     temp = source.with_name(f".{source.stem}_demo_{uuid.uuid4().hex}{source.suffix}")
     canvas_proc = None
     rotated = None
+    segment = None
     stats = {"frames": 0, "coverage_mean": 0.0, "bad_frame_fraction": 0.0, "top_corner_mean": 0.0}
     try:
         presenter_cap = cv2.VideoCapture(str(source))
@@ -997,18 +1075,45 @@ def composite_over_demo_sync(
         # at 0 and loops it, shows demo time (offset + t) mod the
         # demo's length. Offset 0 builds nothing and feeds the
         # canvas the demo itself, byte-identical to before.
+        #
+        # The Ends at (Dec 7 2026) extends the same window: when
+        # an end stands inside the demo, the canvas source is the
+        # [start, end) segment itself, so the canvas's own loop
+        # loops inside the window. An end that carries nothing
+        # (effective_demo_end reads None) leaves the rotation path
+        # exactly as it was; a failed segment build falls back to
+        # it the same soft way the rotation's own failure does.
         canvas_demo = demo
-        if demo_offset_seconds and float(demo_offset_seconds) > 0:
+        demo_duration = 0.0
+        if (demo_offset_seconds and float(demo_offset_seconds) > 0) or (
+                demo_end_seconds and float(demo_end_seconds) > 0):
             demo_duration = probe_duration(demo)
-            if demo_duration > 0:
-                offset = float(demo_offset_seconds) % demo_duration
-                if 0.05 <= offset <= demo_duration - 0.05:
-                    rotated = source.with_name(
-                        f".{source.stem}_demorot_{uuid.uuid4().hex}.mp4")
-                    if _build_rotated_demo(demo, offset, rotated) is not None:
-                        canvas_demo = rotated
-                    else:
-                        rotated = None
+        end_value = None
+        if demo_duration > 0:
+            end_value = effective_demo_end(
+                float(demo_offset_seconds or 0.0),
+                float(demo_end_seconds) if demo_end_seconds else None,
+                demo_duration)
+        start_offset = 0.0
+        if demo_duration > 0 and demo_offset_seconds \
+                and float(demo_offset_seconds) > 0:
+            start_offset = float(demo_offset_seconds) % demo_duration
+        if end_value is not None:
+            segment = source.with_name(
+                f".{source.stem}_demoseg_{uuid.uuid4().hex}.mp4")
+            if _build_demo_segment(
+                    demo, start_offset, end_value, segment) is not None:
+                canvas_demo = segment
+            else:
+                segment = None
+        if canvas_demo is demo and 0.05 <= start_offset \
+                <= demo_duration - 0.05:
+            rotated = source.with_name(
+                f".{source.stem}_demorot_{uuid.uuid4().hex}.mp4")
+            if _build_rotated_demo(demo, start_offset, rotated) is not None:
+                canvas_demo = rotated
+            else:
+                rotated = None
 
         # The demo canvas streams in as raw frames (see
         # _demo_canvas_pipe_command): no intermediate file, no
@@ -1224,6 +1329,8 @@ def composite_over_demo_sync(
         temp.unlink(missing_ok=True)
         if rotated is not None:
             rotated.unlink(missing_ok=True)
+        if segment is not None:
+            segment.unlink(missing_ok=True)
 
 
 async def composite_over_demo(
@@ -1237,6 +1344,7 @@ async def composite_over_demo(
     demo_layout: "dict | None" = None,
     presenter_start_seconds: float = 0.0,
     presenter_limit_seconds: float = 0.0,
+    demo_end_seconds: float = 0.0,
 ) -> tuple:
     """Async wrapper so the persist path can await this alongside its other work."""
     return await asyncio.to_thread(
@@ -1244,6 +1352,7 @@ async def composite_over_demo(
         size, position, fit, timeout,
         demo_offset_seconds, demo_layout,
         presenter_start_seconds, presenter_limit_seconds,
+        demo_end_seconds,
     )
 
 

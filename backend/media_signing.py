@@ -150,6 +150,21 @@ def build_signed_candidate_path(filename: str, ttl_seconds: int = DEFAULT_TTL_SE
     return f"/api/media/backdrop-candidates/{filename}?{_EXP_PARAM}={expires_at}&{_SIG_PARAM}={make_signature(filename, expires_at)}"
 
 
+def build_signed_presenter_path(filename: str, ttl_seconds: int = DEFAULT_TTL_SECONDS) -> str:
+    """
+    The retained-presenter path for `filename` (e.g.
+    `{id}.presenter.mp4`), carrying its own signature and expiry.
+
+    The adjust panel's live preview plays the retained raw take
+    (Dec 7 2026), so it is signed like the clips themselves (a
+    <video src> cannot carry an Authorization header either).
+    The signature scheme is identical (filename:expiry); only
+    the route prefix differs.
+    """
+    expires_at = int(time.time()) + int(ttl_seconds)
+    return f"/api/media/backdrop-presenters/{filename}?{_EXP_PARAM}={expires_at}&{_SIG_PARAM}={make_signature(filename, expires_at)}"
+
+
 def sign_stored_path(stored: str | None, ttl_seconds: int = DEFAULT_TTL_SECONDS) -> str | None:
     """
     Re-sign a media path that was persisted unsigned.

@@ -3056,8 +3056,16 @@ BACKDROP_DEFAULT_POSITION = "bottom_right"
 BACKDROP_DEFAULT_FIT = "fill"
 
 
+# The end override's "read the row" marker: a lock-in can carry an
+# explicit None (the founder cleared a stored end back to the
+# demo's full length), which must not fall back to the stored end
+# the way an absent override does.
+_BACKDROP_END_FROM_ROW = object()
+
+
 async def _composite_demo_backdrop(row: dict, user_id: str, local_path, *,
                                    offset_override=None,
+                                   end_override=_BACKDROP_END_FROM_ROW,
                                    layout_override=None) -> tuple:
     """Run the demo-backdrop composite for one marked generation row.
 
@@ -3077,6 +3085,12 @@ async def _composite_demo_backdrop(row: dict, user_id: str, local_path, *,
     a preview passes its candidate values as overrides instead.
     The new arguments reach the composite only when they carry
     something — an untouched row calls it exactly as before.
+
+    The Ends at (Dec 7 2026) rides it the same way: the end
+    resolves from the row's locked-in value, and an adjust run
+    passes its candidate end as an override — an explicit None
+    (the window cleared back to the demo's full length) included,
+    told apart from no override by the sentinel above.
     """
     asset_id = str(row.get("backdrop_demo_asset_id") or "").strip()
     if not asset_id:
@@ -3098,6 +3112,11 @@ async def _composite_demo_backdrop(row: dict, user_id: str, local_path, *,
         offset = float(offset_override or 0)
     else:
         offset = float(row.get("backdrop_demo_offset_seconds") or 0)
+    if end_override is not _BACKDROP_END_FROM_ROW:
+        end = float(end_override) if end_override is not None else None
+    else:
+        stored_end = row.get("backdrop_demo_end_seconds")
+        end = float(stored_end) if stored_end is not None else None
     if layout_override is not None:
         layout = overlays.normalize_backdrop_layout(layout_override)
     else:
@@ -3106,6 +3125,8 @@ async def _composite_demo_backdrop(row: dict, user_id: str, local_path, *,
     composite_kwargs = {}
     if offset > 0:
         composite_kwargs["demo_offset_seconds"] = offset
+    if end is not None:
+        composite_kwargs["demo_end_seconds"] = end
     if layout is not None:
         composite_kwargs["demo_layout"] = layout
     # The presenter's own window, read off the row like the demo's
@@ -3165,9 +3186,9 @@ _BACKDROP_ADJUST_NOT_BACKDROP_ERROR = (
 _BACKDROP_ADJUST_NOT_FINISHED_ERROR = (
     "The backdrop can be adjusted only once the video is finished."
 )
-_BACKDROP_ADJUST_NO_PREVIEW_ERROR = (
-    "Preview the combined video first — what you lock in is "
-    "exactly the preview you watched."
+_BACKDROP_ADJUST_LOCK_IN_ERROR = (
+    "The combined video could not be put in place. "
+    "Try locking in again."
 )
 
 
@@ -4741,12 +4762,14 @@ _BACKDROP_ADJUST_JOB_KIND = "backdrop_adjust_preview"
 
 
 async def _enqueue_backdrop_adjust_job(generation_id: str, user_id: str,
-                                       offset: float, layout) -> str:
+                                       offset: float, layout,
+                                       end_seconds=None) -> str:
     """Record that a backdrop adjust preview is owed. Deduped per render."""
     return await _enqueue_job(
         _BACKDROP_ADJUST_JOB_KIND,
         {"generation_id": generation_id, "user_id": user_id,
-         "offset_seconds": float(offset or 0), "layout": layout},
+         "offset_seconds": float(offset or 0),
+         "end_seconds": end_seconds, "layout": layout},
         dedupe_key=f"backdrop-adjust:{generation_id}",
     )
 
@@ -4760,25 +4783,21 @@ async def _latest_backdrop_adjust_job(generation_id: str) -> "dict | None":
     )
 
 
-async def _execute_backdrop_adjust_job(job: dict) -> dict:
-    """Run one adjust preview: composite the retained raw character
-    clip over the picked demo with the job's candidate settings,
-    into the candidate seat. Raises the named refusal on any
+async def _composite_backdrop_to_candidate(row: dict, user_id: str,
+                                           offset: float, end,
+                                           layout) -> dict:
+    """Composite the retained raw character clip over the picked
+    demo with the given adjust settings, into the candidate seat,
+    and return the settings that stand: the offset as given, the
+    layout normalized, and the end normalized against the demo's
+    own length (overlays.effective_demo_end — an end that carries
+    nothing records as no end). Raises the named refusal on any
     failure; the standing video is never touched — the composite
-    runs on a working copy of the retained clip."""
-    payload = json.loads(job.get("payload") or "{}")
-    generation_id = payload.get("generation_id") or ""
-    user_id = payload.get("user_id") or "anonymous"
-    offset = float(payload.get("offset_seconds") or 0)
-    layout = overlays.normalize_backdrop_layout(payload.get("layout"))
-    row = await _fetch_one(
-        "SELECT * FROM generations WHERE id = ?", (generation_id,))
-    if not row:
-        raise RuntimeError(f"adjust job names unknown generation {generation_id}")
-    if (row.get("backdrop_mode") or "") != "demo":
-        raise RuntimeError(_BACKDROP_ADJUST_NOT_BACKDROP_ERROR)
-    if row.get("status") != "completed":
-        raise RuntimeError(_BACKDROP_ADJUST_NOT_FINISHED_ERROR)
+    runs on a working copy of the retained clip. The one seat
+    both the preview job and the lock-in (Dec 7 2026: lock-in
+    performs the composite itself, there is no Preview press)
+    run their composite through."""
+    generation_id = row.get("id") or ""
     working = pipeline.VIDEOS_DIR / f".{generation_id}.adjust-work-{uuid.uuid4().hex}.mp4"
     try:
         restored = await _restore_presenter_clip(user_id, generation_id, working)
@@ -4786,7 +4805,8 @@ async def _execute_backdrop_adjust_job(job: dict) -> dict:
             raise RuntimeError(_BACKDROP_ADJUST_NOT_KEPT_ERROR)
         composited, refusal = await _composite_demo_backdrop(
             row, user_id, working,
-            offset_override=offset, layout_override=layout)
+            offset_override=offset, end_override=end,
+            layout_override=layout)
         if not composited:
             raise RuntimeError(refusal or _BACKDROP_COMPOSITE_ERROR)
         candidate = _candidate_local_path(generation_id)
@@ -4801,8 +4821,46 @@ async def _execute_backdrop_adjust_job(job: dict) -> dict:
                 f"failed ({type(e).__name__}); the local copy serves.")
     finally:
         working.unlink(missing_ok=True)
+    asset = await _fetch_one(
+        "SELECT duration_seconds FROM assets WHERE id = ? AND user_id = ?",
+        (str(row.get("backdrop_demo_asset_id") or ""), user_id))
+    demo_duration = None
+    if asset and asset.get("duration_seconds"):
+        try:
+            demo_duration = float(asset["duration_seconds"])
+        except (TypeError, ValueError):
+            demo_duration = None
     return {"generation_id": generation_id,
-            "offset_seconds": offset, "layout": layout}
+            "offset_seconds": float(offset or 0),
+            "end_seconds": overlays.effective_demo_end(
+                offset, end, demo_duration),
+            "layout": overlays.normalize_backdrop_layout(layout)}
+
+
+async def _execute_backdrop_adjust_job(job: dict) -> dict:
+    """Run one adjust preview: composite the retained raw character
+    clip over the picked demo with the job's candidate settings,
+    into the candidate seat. Raises the named refusal on any
+    failure; the standing video is never touched. A job recorded
+    before the Ends at existed carries no end and reads as the
+    demo's full remaining length."""
+    payload = json.loads(job.get("payload") or "{}")
+    generation_id = payload.get("generation_id") or ""
+    user_id = payload.get("user_id") or "anonymous"
+    offset = float(payload.get("offset_seconds") or 0)
+    end = payload.get("end_seconds")
+    end = float(end) if end is not None else None
+    layout = overlays.normalize_backdrop_layout(payload.get("layout"))
+    row = await _fetch_one(
+        "SELECT * FROM generations WHERE id = ?", (generation_id,))
+    if not row:
+        raise RuntimeError(f"adjust job names unknown generation {generation_id}")
+    if (row.get("backdrop_mode") or "") != "demo":
+        raise RuntimeError(_BACKDROP_ADJUST_NOT_BACKDROP_ERROR)
+    if row.get("status") != "completed":
+        raise RuntimeError(_BACKDROP_ADJUST_NOT_FINISHED_ERROR)
+    return await _composite_backdrop_to_candidate(
+        row, user_id, offset, end, layout)
 
 
 async def _execute_claimed_backdrop_adjust_job(job: dict) -> dict:
@@ -4854,13 +4912,14 @@ async def _run_detached_backdrop_adjust(job: dict) -> None:
 
 async def _backdrop_adjust_via_queue(generation_id: str, user_id: str,
                                      offset: float, layout,
-                                     background_tasks: BackgroundTasks = None):
+                                     background_tasks: BackgroundTasks = None,
+                                     end_seconds=None):
     """Record an adjust preview, claim it, and run it — detached
     when the request carries BackgroundTasks, inline otherwise (the
     persist queue's convention). Returns the job row when this
     caller claimed it, else None."""
     job_id = await _enqueue_backdrop_adjust_job(
-        generation_id, user_id, offset, layout)
+        generation_id, user_id, offset, layout, end_seconds)
     job = await _claim_job_by_id(job_id, _JOB_WORKER)
     if job is None:
         return None
@@ -4917,13 +4976,19 @@ async def _drain_pending_backdrop_adjust_jobs(limit: int = 10) -> int:
 
 async def _backdrop_adjust_info(row: dict, user_id: str) -> dict:
     """The adjust step's facts for one finished backdrop row: the
-    demo's own length and signed seat, and whether the raw
-    character clip stands. Read by the history detail/poll seats
-    only — never the list serializer, which does no I/O."""
+    demo's own length and signed seat, the locked-in end, the
+    retained character clip's signed seat and the window the
+    composite plays it through, and whether that clip stands.
+    Read by the history detail/poll seats only — never the list
+    serializer, which does no I/O."""
     info = {
         "backdrop_adjustable": False,
         "backdrop_demo_duration_seconds": None,
         "backdrop_demo_url": None,
+        "backdrop_end_seconds": None,
+        "backdrop_presenter_url": None,
+        "backdrop_presenter_start_seconds": 0,
+        "backdrop_presenter_limit_seconds": 0,
     }
     if not row or row.get("status") != "completed":
         return info
@@ -4941,8 +5006,27 @@ async def _backdrop_adjust_info(row: dict, user_id: str) -> dict:
                     asset["duration_seconds"])
             except (TypeError, ValueError):
                 pass
+    stored_end = row.get("backdrop_demo_end_seconds")
+    if stored_end is not None:
+        try:
+            info["backdrop_end_seconds"] = float(stored_end)
+        except (TypeError, ValueError):
+            pass
+    # The presenter window the composite itself reads (the model's
+    # head cut, the row's length trim — see _composite_demo_backdrop):
+    # the panel's live preview plays the retained raw take through
+    # the same window, so what it shows is the take that stands.
+    info["backdrop_presenter_start_seconds"] = float(
+        _MODEL_HEAD_TRIM_SECONDS.get(row.get("model") or "", 0))
+    presenter_limit = int(row.get("trim_to_seconds") or 0)
+    info["backdrop_presenter_limit_seconds"] = (
+        float(presenter_limit) if presenter_limit > 0 else 0)
     info["backdrop_adjustable"] = await _backdrop_presenter_available(
         user_id, row.get("id") or "")
+    if info["backdrop_adjustable"]:
+        info["backdrop_presenter_url"] = (
+            media_signing.build_signed_presenter_path(
+                f"{row.get('id')}.presenter.mp4"))
     return info
 
 

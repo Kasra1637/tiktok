@@ -171,6 +171,7 @@ for (const name of ["primary-foreground", "destructive-foreground"]) {
 const TEXT_WHITE_SEATS = {
   "components/AppShell.jsx": "skip link text on the indigo fill (seat a); mobile logo tile glyph (seat b)",
   "components/Chip.jsx": "the selected chip's text on the indigo fill (seat a)",
+  "components/BackdropAdjustSection.jsx": "the live stage's play bar over the video — its play glyph and time readout on the dark scrim (seat b)",
   "components/LazyHeroVideo.jsx": "the play/pause glyph over the hero video (seat b)",
   "components/LegalPage.jsx": "the logo tile glyph (seat b)",
   "components/Marketing.jsx": "the logo tile glyphs (seat b)",

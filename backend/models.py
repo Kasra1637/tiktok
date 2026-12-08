@@ -731,10 +731,14 @@ class BackdropAdjustLayoutRequest(BaseModel):
 
 
 class BackdropAdjustPreviewRequest(BaseModel):
-    """One backdrop adjust preview ask: where the demo starts, and
-    where it stands. A null layout is the built-in default — the
-    demo filling the frame."""
+    """One backdrop adjust ask: where the demo starts, where it
+    ends, and where it stands. A null layout is the built-in
+    default — the demo filling the frame; a null end is the
+    demo's full remaining length. The same body serves the
+    preview and the lock-in (Dec 7 2026: the lock-in performs
+    the composite from these settings)."""
     offset_seconds: float = 0
+    end_seconds: Optional[float] = None
     layout: Optional[BackdropAdjustLayoutRequest] = None
 
 

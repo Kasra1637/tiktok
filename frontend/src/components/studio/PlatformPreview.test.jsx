@@ -18,9 +18,6 @@ async function mount(props = {}) {
   };
 }
 
-const heightPct = (px) => `${(px / 1920) * 100}%`;
-const widthPct = (px) => `${(px / 1080) * 100}%`;
-
 describe("PlatformPreview", () => {
   test("shows the honest placeholder before any render", async () => {
     const view = await mount();
@@ -44,36 +41,28 @@ describe("PlatformPreview", () => {
     await view.unmount();
   });
 
-  test("renders the Instagram zones with the recovered geometry", async () => {
+  // Dec 7 2026 (Kasra's order): the Instagram / TikTok toggles are
+  // gone from the finished preview, and the safe-zone bands went
+  // with them — the frame is the plain video, as HookSnap's has
+  // stood since Nov 28 2026. These two tests supersede the zone
+  // geometry and toggle tests that stood here under ADR 0245.
+  test("renders no platform toggles and no zones", async () => {
     const view = await mount({ videoUrl: "/api/media/videos/gen-1.mp4" });
-    const zones = view.q("platform-preview-zones");
-    expect(zones.dataset.platform).toBe("instagram");
-    const bands = [...zones.children];
-    // Top, bottom, left, right — no rail on Instagram.
-    expect(bands).toHaveLength(4);
-    expect(bands[0].style.height).toBe(heightPct(250));
-    expect(bands[1].style.height).toBe(heightPct(340));
-    expect(bands[2].style.width).toBe(widthPct(65));
-    expect(bands[3].style.width).toBe(widthPct(65));
+    expect(view.q("platform-preview-platform-instagram")).toBeNull();
+    expect(view.q("platform-preview-platform-tiktok")).toBeNull();
+    expect(view.q("platform-preview-zones")).toBeNull();
+    expect(view.container.textContent).toContain("Preview");
     await view.unmount();
   });
 
-  test("the toggle switches to the TikTok zones, rail included, and never the video", async () => {
-    const view = await mount({ videoUrl: "/api/media/videos/gen-1.mp4" });
-    await act(async () => { view.q("platform-preview-platform-tiktok").click(); });
-    const zones = view.q("platform-preview-zones");
-    expect(zones.dataset.platform).toBe("tiktok");
-    const bands = [...zones.children];
-    expect(bands).toHaveLength(5);
-    expect(bands[0].style.height).toBe(heightPct(240));
-    expect(bands[1].style.height).toBe(heightPct(660));
-    expect(bands[2].style.width).toBe(widthPct(120));
-    const rail = bands[4];
-    expect(rail.style.width).toBe(widthPct(300));
-    expect(rail.style.top).toBe(heightPct(840));
-    expect(rail.style.height).toBe(heightPct(1920 - 660 - 840));
-    // The video itself is untouched by the toggle.
-    expect(view.q("platform-preview-video").getAttribute("src")).toContain("/api/media/videos/gen-1.mp4");
+  test("keeps the video's controls contract and its poster", async () => {
+    const view = await mount({
+      videoUrl: "/api/media/videos/gen-1.mp4",
+      posterUrl: "/api/media/posters/gen-1.jpg",
+    });
+    const video = view.q("platform-preview-video");
+    expect(video.getAttribute("controlsList")).toBe("nodownload noremoteplayback");
+    expect(video.getAttribute("poster")).toContain("/api/media/posters/gen-1.jpg");
     await view.unmount();
   });
 });

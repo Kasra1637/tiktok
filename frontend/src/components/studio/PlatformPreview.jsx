@@ -1,92 +1,30 @@
-import { useState } from "react";
-
 /**
  * The platform phone-frame preview (ADR 0245): a CSS phone frame
- * holding a finished clip as the founder will post it, with each
- * platform's safe zones drawn as quiet guides and a toggle between
- * the two platforms' furniture.
+ * holding a finished clip as the founder will post it.
  *
- * The geometry is RECOVERED, not reinvented: it is the retired
- * Stories preview's (ADR 0236, removed with that page in ADR 0243),
- * whose numbers Kasra approved — on the 1080x1920 canvas, Instagram
- * keeps the top 250px for the handle, the bottom 340px for the
- * caption, and 65px at the sides; TikTok's overlay takes the top
- * 240px, the bottom 660px and 120px at the sides, with its right
- * rail (300px wide, from y≈840) over the frame's right edge.
+ * Dec 7 2026 (Kasra's order): the Instagram / TikTok toggle and
+ * the safe-zone bands it switched are gone — the frame is the
+ * plain video in its frame, the way HookSnap's finished preview
+ * has stood since Nov 28 2026. Nothing else about the frame
+ * changes: the same recovered 9:16 seat, the same controls
+ * contract on the clip.
  *
- * A viewer, nothing more: the toggle switches only the overlay
- * zones and the platform label — never the video. The zones are
- * guides, not masks: the clip stays fully visible beneath them, and
- * nothing is burned in. Before a render exists the frame holds the
- * same honest placeholder the retired preview used, never a fake
- * video. A clip the browser cannot play says so inside the frame,
- * in the panels' own words; the host panel owns that state and any
- * retry it offers.
- *
- * The bands carry no words (ADR 0287, Kasra's order): the HANDLE
- * ZONE / CAPTION ZONE labels and the dashed-zones helper line under
- * the frame are gone — the founder does not need the platforms'
- * furniture named, only kept clear of — and the whole preview
- * column hugs the frame's own width instead of spanning its card.
+ * A viewer, nothing more. Before a render exists the frame holds
+ * the same honest placeholder the retired Stories preview used,
+ * never a fake video. A clip the browser cannot play says so
+ * inside the frame, in the panels' own words; the host panel owns
+ * that state and any retry it offers.
  */
-const CANVAS_W = 1080;
-const CANVAS_H = 1920;
-
-const ZONES = {
-  instagram: {
-    label: "Instagram",
-    top: 250, bottom: 340, side: 65, rail: null,
-  },
-  tiktok: {
-    label: "TikTok",
-    top: 240, bottom: 660, side: 120, rail: { width: 300, fromY: 840 },
-  },
-};
-
-const heightPct = (px) => `${(px / CANVAS_H) * 100}%`;
-const widthPct = (px) => `${(px / CANVAS_W) * 100}%`;
-
-function ZoneBand({ style }) {
-  return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none absolute border border-dashed border-white/35 bg-white/5"
-      style={style}
-    />
-  );
-}
-
 export default function PlatformPreview({
   videoUrl = "",
   posterUrl = "",
   videoBroken = false,
   onVideoError,
 }) {
-  const [platform, setPlatform] = useState("instagram");
-  const zones = ZONES[platform];
-
   return (
     <div className="mx-auto w-full max-w-[280px] space-y-3" data-testid="platform-preview">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-semibold">Preview</p>
-        <div className="flex gap-2" role="group" aria-label="Safe zones for">
-          {Object.entries(ZONES).map(([key, zone]) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={platform === key}
-              onClick={() => setPlatform(key)}
-              data-testid={`platform-preview-platform-${key}`}
-              className={`rounded-full border px-3 py-1 text-xs font-semibold ${
-                platform === key
-                  ? "border-[color:var(--indigo-35)] bg-[color:var(--indigo-6)] text-[color:var(--brand-indigo)]"
-                  : "border-[color:var(--hairline)] text-muted-foreground"
-              }`}
-            >
-              {zone.label}
-            </button>
-          ))}
-        </div>
       </div>
 
       <div className="relative aspect-[9/16] w-full overflow-hidden rounded-[1.6rem] border border-[color:var(--hairline-strong)] bg-neutral-900 shadow-lg">
@@ -123,33 +61,6 @@ export default function PlatformPreview({
             </p>
           </div>
         )}
-
-        {/* The safe zones for the picked platform, as quiet guides —
-            dashed bands only, no words on them (ADR 0287). */}
-        <div data-testid="platform-preview-zones" data-platform={platform}>
-          <ZoneBand
-            style={{ top: 0, left: 0, right: 0, height: heightPct(zones.top) }}
-          />
-          <ZoneBand
-            style={{ bottom: 0, left: 0, right: 0, height: heightPct(zones.bottom) }}
-          />
-          <ZoneBand
-            style={{ top: 0, bottom: 0, left: 0, width: widthPct(zones.side) }}
-          />
-          <ZoneBand
-            style={{ top: 0, bottom: 0, right: 0, width: widthPct(zones.side) }}
-          />
-          {zones.rail && (
-            <ZoneBand
-              style={{
-                right: 0,
-                top: heightPct(zones.rail.fromY),
-                height: heightPct(CANVAS_H - zones.bottom - zones.rail.fromY),
-                width: widthPct(zones.rail.width),
-              }}
-            />
-          )}
-        </div>
       </div>
     </div>
   );

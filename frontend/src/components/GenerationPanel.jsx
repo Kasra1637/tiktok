@@ -1661,6 +1661,7 @@ const handleGenerate = async () => {
           <BackdropAdjustSection
             generationId={generation.id}
             onLockedIn={handleBackdropLockedIn}
+            downloadUrl={saveUrl}
           />
         </div>
       )}

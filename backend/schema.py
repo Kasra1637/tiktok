@@ -1470,6 +1470,24 @@ async def _migration_0021_job_progress(conn):
     await conn.commit()
 
 
+async def _migration_0022_backdrop_end(conn):
+    """The backdrop adjust's Ends at (Dec 7 2026, Kasra's order):
+    the demo window the founder locks in gains an end —
+    backdrop_demo_end_seconds records it beside the offset from
+    step 20. NULL is the untouched state: the demo plays its
+    full remaining length from the start, exactly as every
+    render before this step behaved, and a start-only record
+    from an earlier video reads the same way. Added only when
+    missing, so a database that already has it passes through
+    untouched."""
+    cursor = await conn.execute("PRAGMA table_info(generations)")
+    cols = {row[1] for row in await cursor.fetchall()}
+    if "backdrop_demo_end_seconds" not in cols:
+        await conn.execute(
+            "ALTER TABLE generations ADD COLUMN backdrop_demo_end_seconds REAL")
+    await conn.commit()
+
+
 MIGRATION_STEPS = (
     (2, "jobs queue for post-render persistence", _migration_0002_jobs),
     (3, "whole-video verdicts with frozen bundles", _migration_0003_video_verdicts),
@@ -1491,6 +1509,7 @@ MIGRATION_STEPS = (
     (19, "asset poster", _migration_0019_asset_poster),
     (20, "generation backdrop adjust", _migration_0020_backdrop_adjust),
     (21, "persist job progress stamps", _migration_0021_job_progress),
+    (22, "generation backdrop demo end", _migration_0022_backdrop_end),
 )
 
 
