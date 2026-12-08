@@ -20846,11 +20846,18 @@ async function runHookCtaChecks() {
   await check("HookSnap's manual Location pick wears the Moment's qualifier on its slider face (Nov 30 2026)", async (ctx) => {
     // Kasra's example, verbatim: the Moment "In bed at night
     // and can't name what I felt" over a Balcony chair pick
-    // reads "Balcony chair at night" — the label the founder
+    // read "Balcony chair at night" — the label the founder
     // sees is the resolved location the backend stores and
     // the render states, while the pick's own value stays the
     // bare place and the stops stay the sentinel plus the
-    // first three offered places.
+    // first three offered places. Superseded in part by
+    // Kasra's Dec 8 2026 order: this Moment NAMES its place
+    // ("In bed…"), so the slider now names the Moment's place
+    // with its qualifier — "Bed at night" — the place the
+    // render will actually use; the pick's own value and the
+    // stops below stand exactly as pinned. The qualifier
+    // composition itself is pinned on a place-less moment by
+    // the order checks further down.
     const NIGHT_MOMENT = "In bed at night and can't name what I felt";
     let row = blankRow({
       id: "hook-cta-1",
@@ -20887,11 +20894,65 @@ async function runHookCtaChecks() {
           throw new Error(`Location's stops are ${JSON.stringify(stops)}, not App chooses plus the first three places`);
         }
         const value = group.querySelector('[data-testid="hook-cta-location-direction-slider-value"]');
-        if (!value || value.textContent.trim() !== "Balcony chair at night") {
-          throw new Error(`the Location slider names "${value?.textContent.trim()}", not "Balcony chair at night"`);
+        if (!value || value.textContent.trim() !== "Bed at night") {
+          throw new Error(`the Location slider names "${value?.textContent.trim()}", not "Bed at night"`);
         }
       }
     );
+  });
+
+  // Kasra's order (Dec 8 2026), his exact case: the Moment
+  // "I'm in the kitchen before anyone wakes and feel blank"
+  // already said kitchen, so the Location row follows the
+  // Moment — its value line names the kitchen, the place the
+  // render will use — while the pick itself stands untouched
+  // on its own stop, under "App chooses" and under a
+  // conflicting manual pick alike. One mount per check (the
+  // qualifier checks' rule below).
+  const kitchenScenario = async (ctx, storedPick) => {
+    const KITCHEN_MOMENT = "I'm in the kitchen before anyone wakes and feel blank";
+    let row = blankRow({
+      id: "hook-cta-1",
+      hook_moment: KITCHEN_MOMENT,
+      hook_location_pick: storedPick,
+      visual_direction: "Wardrobe one",
+    });
+    await inHookCta(
+      ctx,
+      {
+        createHookCtaProject: async () => row,
+        getAppProfile: async () => ({ ...PROFILE, usage_moments: [KITCHEN_MOMENT, "Waking up with a tight chest"] }),
+        updateStudioProject: async (_id, patch) => {
+          row = { ...row, ...patch };
+          return row;
+        },
+        getDirectionOptions: async () => ({
+          group: "default",
+          location: ["Balcony chair", "Location two", "Location three", "Location four"],
+          wardrobe: ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"],
+          setting: [], lighting: [], voice: [], tone: [],
+        }),
+        getGenerations: async () => ({ generations: [] }),
+      },
+      "",
+      async () => {
+        const group = ctx.container.querySelector('[data-testid="hook-cta-location-direction"]');
+        if (!group) throw new Error("the Location group did not render");
+        if (group.getAttribute("data-value") !== storedPick) {
+          throw new Error(`the Location pick stands at "${group.getAttribute("data-value")}", not the stored "${storedPick}" — the Moment's place must not rewrite the pick`);
+        }
+        const value = group.querySelector('[data-testid="hook-cta-location-direction-slider-value"]');
+        if (!value || value.textContent.trim() !== "Kitchen") {
+          throw new Error(`the Location slider names "${value?.textContent.trim()}", not the Moment's place "Kitchen"`);
+        }
+      }
+    );
+  };
+  await check("HookSnap's Location row follows the Moment's named place under App chooses (Dec 8 2026)", async (ctx) => {
+    await kitchenScenario(ctx, "App chooses");
+  });
+  await check("HookSnap's Location row follows the Moment's named place over a conflicting pick (Dec 8 2026)", async (ctx) => {
+    await kitchenScenario(ctx, "Balcony chair");
   });
 
     // Create wears the same sliders (Nov 27 2026, the unified
@@ -21431,11 +21492,20 @@ async function runHookCtaChecks() {
   // as two checks below: one mount per check, since a second
   // mount of the same page inside one check reconciles into
   // the first mount's draft instead of starting fresh.
+  //
+  // The night fixture below is a place-less night moment on
+  // purpose (Kasra's Dec 8 2026 order): the bed moment this
+  // scenario once used NAMES its place, and a named place now
+  // wins over the pick on the slider face too — that rule has
+  // its own checks (the slider-face check above and the
+  // kitchen checks below). The qualifier composition these two
+  // checks pin governs the moments that name no place, so the
+  // fixture is one of those, carrying the same "at night".
   const qualifierScenario = async (ctx, firstPick) => {
     const LOCATIONS = ["Balcony chair", "Location two", "Location three", "Location four"];
     const WARDROBES = ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"];
     const PLAIN = "Waking up with a tight chest";
-    const NIGHT = "In bed at night and can't name what I felt";
+    const NIGHT = "Lying awake at night and can't name what I felt";
     const MOMENTS = [PLAIN, NIGHT, "At the desk, overwhelmed by the inbox", "Trying to sleep while thoughts race"];
     const labelOf = (card) => {
       const el = card.querySelector('[data-testid="hook-cta-location-direction-slider-value"]');

@@ -292,6 +292,68 @@ export function qualifyLocationLabel(place, moment) {
 }
 
 /**
+ * The place the Moment itself NAMES (Kasra's order, Dec 8 2026):
+ * the mirror of `moment_named_place` in ai_service.py. A closed
+ * set of concrete place nouns, each read only inside a locative
+ * frame — in / at / on, an optional article or possessive, then
+ * the noun ("in the kitchen", "at my desk", "on the train",
+ * "in bed"). Abstract phrases name no place ("in my head",
+ * "in a loop", "in this feeling"), an implication is not a
+ * naming, and a time anchor is not a frame ("before bed" is
+ * the qualifier's phrase, its bed a time). Compounds stand
+ * first so a tie at the same word goes to the fuller place;
+ * across the text the FIRST place named wins. The label is the
+ * bare place, keeping the Moment's own word for it. When this
+ * returns a place, that place is the scene's place whatever
+ * the Location pick says — the backend resolver resolves the
+ * same way — and HookSnap's Location row names it instead of
+ * the pick the render will not use.
+ */
+const MOMENT_PLACE_FRAME =
+  /\b(?:in|at|on)(?:\s+(?:the|a|an|my|this|that|our|his|her|their))?\s+/;
+const MOMENT_PLACE_NOUNS = [
+  ["living room", "Living room"],
+  ["dining room", "Dining room"],
+  ["kitchen table", "Kitchen table"],
+  ["bus stop", "Bus stop"],
+  ["kitchen", "Kitchen"],
+  ["desk", "Desk"],
+  ["train", "Train"],
+  ["bed", "Bed"],
+  ["couch", "Couch"],
+  ["sofa", "Sofa"],
+  ["park", "Park"],
+  ["shower", "Shower"],
+  ["bathroom", "Bathroom"],
+  ["bedroom", "Bedroom"],
+  ["office", "Office"],
+  ["gym", "Gym"],
+  ["car", "Car"],
+  ["bus", "Bus"],
+  ["garden", "Garden"],
+  ["street", "Street"],
+  ["balcony", "Balcony"],
+];
+const MOMENT_PLACE_PATTERNS = MOMENT_PLACE_NOUNS.map(([noun, label]) => [
+  new RegExp(
+    MOMENT_PLACE_FRAME.source + noun.replace(/ /g, "\\s+") + "\\b"),
+  label,
+]);
+export function momentNamedPlace(moment) {
+  const text = String(moment || "").split(/\s+/).join(" ").trim().toLowerCase();
+  if (!text) return "";
+  let best = null;
+  MOMENT_PLACE_PATTERNS.forEach(([pattern, label], index) => {
+    const match = text.match(pattern);
+    if (match && (!best || match.index < best.index
+      || (match.index === best.index && index < best.order))) {
+      best = { index: match.index, order: index, label };
+    }
+  });
+  return best ? best.label : "";
+}
+
+/**
  * The Moment pick (Kasra's own idea, Nov 30 2026): HookSnap's own
  * pick beside Location — the exact situation a potential user is
  * in when they reach for the app, one of the profile's recorded

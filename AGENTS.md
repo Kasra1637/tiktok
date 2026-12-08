@@ -2635,3 +2635,19 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   all their matte, and the pure screen keeps the full
   0.75 cut exactly as before. The matting model itself
   stands untouched. Pinned in test_backdrop_repair.py.
+- The Moment's named place wins (Dec 8 2026, Kasra's
+  order): a HookSnap Moment that NAMES a concrete place
+  ("I'm in the kitchen…") hands the scene that place, over
+  the Location pick, the model's place and the derivation
+  alike — the Moment statement carries its words verbatim,
+  so any other resolved place handed the model two places
+  at once. moment_named_place reads a closed set of place
+  nouns in locative frames only (abstract phrases and
+  implications name nothing); resolve_hook_location and
+  rebind_derived_location apply it, the stored pick is
+  never rewritten, and a place-less Moment restores the
+  standing rules byte-identically. The page follows: the
+  Location slider's value line names the effective place
+  (the pick's stop and data-value untouched), and the
+  Wardrobe refresh grounds on it. HookSnap only. Pinned in
+  test_hook_location_app_chooses.py and the render smoke.

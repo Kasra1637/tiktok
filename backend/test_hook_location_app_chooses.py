@@ -76,6 +76,23 @@ PROFILE = {
 # The wellness group's offered locations (template_library):
 # Garden bench, Living room, Home balcony, Home desk.
 
+# The Moment's named place (Kasra's order, Dec 8 2026): a Moment
+# that NAMES a concrete place hands the scene that place, over
+# both the Location pick and the derivation. His case, verbatim
+# from his photo: the kitchen moment beside an "App chooses"
+# Location — "it already said kitchen".
+KITCHEN_MOMENT = "I'm in the kitchen before anyone wakes and feel blank"
+MEETING_MOMENT = "I feel blank after the meeting"
+AWAKE_NIGHT_MOMENT = "Lying awake at night, thoughts racing"
+DESK_MOMENT = "At my desk, overwhelmed by the inbox"
+PROFILE_NAMED = {
+    **PROFILE,
+    "usage_moments": [
+        KITCHEN_MOMENT, MEETING_MOMENT, AWAKE_NIGHT_MOMENT,
+        TRAIN_MOMENT, DESK_MOMENT,
+    ],
+}
+
 
 @pytest.fixture(scope="module")
 def api():
@@ -289,6 +306,88 @@ class TestMomentQualifier:
             "Balcony chair at night", NIGHT_MOMENT) == "Balcony chair at night"
 
 
+# ------------------------------------------- the Moment's named place
+
+class TestMomentNamedPlace:
+    """The extraction (Kasra's order, Dec 8 2026): a read of the
+    Moment's own text that returns the place it NAMES — a
+    concrete place stated in a locative frame — or nothing.
+    The set is closed: an abstract phrase names no place, and
+    an implication is not a naming."""
+
+    def test_kasras_kitchen_case(self):
+        import ai_service
+        assert ai_service.moment_named_place(KITCHEN_MOMENT) == "Kitchen"
+
+    def test_the_named_place_variants(self):
+        import ai_service
+        cases = {
+            DESK_MOMENT: "Desk",
+            TRAIN_MOMENT: "Train",
+            NIGHT_MOMENT: "Bed",
+            "On the couch in the evening, too tired to move": "Couch",
+            "At the park, trying to clear my head": "Park",
+            "In the shower, rehearsing what to say": "Shower",
+        }
+        for moment, place in cases.items():
+            assert ai_service.moment_named_place(moment) == place, moment
+
+    def test_compounds_and_the_moments_own_word(self):
+        """A compound names its whole place, and the label keeps
+        the Moment's own word for it: a sofa moment reads Sofa,
+        not a synonym the moment never said."""
+        import ai_service
+        assert ai_service.moment_named_place(
+            "At the kitchen table, mail everywhere") == "Kitchen table"
+        assert ai_service.moment_named_place(
+            "Sitting in the living room, blank") == "Living room"
+        assert ai_service.moment_named_place(
+            "On the sofa in the evening, too tired to move") == "Sofa"
+
+    def test_the_first_place_named_wins(self):
+        """A moment naming two places opens in the first: the
+        extraction reads the text in its own order, not the
+        vocabulary's."""
+        import ai_service
+        assert ai_service.moment_named_place(
+            "On the train home, thinking of the kitchen") == "Train"
+
+    def test_abstract_phrases_name_no_place(self):
+        """The false-positive pins: "in my head", "in a loop",
+        "in this feeling", "in a fog" are situations, not
+        places — the closed set extracts nothing from them."""
+        import ai_service
+        for moment in (
+            "Stuck in my head again",
+            "Going in a loop all morning",
+            "Lost in this feeling",
+            "In a fog since breakfast",
+        ):
+            assert ai_service.moment_named_place(moment) == "", moment
+
+    def test_an_implication_is_not_a_naming(self):
+        """Brushing your teeth happens in a bathroom, but the
+        moment names no place — nothing extracts."""
+        import ai_service
+        assert ai_service.moment_named_place("I'm brushing my teeth") == ""
+
+    def test_placeless_moments_extract_nothing(self):
+        import ai_service
+        for moment in (
+            MEETING_MOMENT,
+            PLAIN_MOMENT,
+            AWAKE_NIGHT_MOMENT,
+            "Trying to sleep while thoughts race",
+            # A time anchor, not a locative frame: "before bed"
+            # is the qualifier vocabulary's phrase, and the bed
+            # in it is a time, not the scene's place.
+            "Before bed, thoughts racing",
+            "",
+            None,
+        ):
+            assert ai_service.moment_named_place(moment) == "", moment
+
+
 # ------------------------------------------------------ the derivation
 
 class TestDeriveLocationForMoment:
@@ -334,30 +433,42 @@ class TestDeriveLocationForMoment:
 
 class TestResolveHookLocation:
     def test_app_chooses_resolves_to_the_derived_qualified_place(self):
+        """Superseded in part by Kasra's Dec 8 2026 order: the
+        standing night moment NAMES its place ("In bed…"), so
+        the Moment's place is what resolves. The derivation this
+        test was named for now governs only moments naming no
+        place (TestDeriveLocationForMoment, TestMomentPlaceWins)."""
         import ai_service
         pick, resolved = ai_service.resolve_hook_location(
             {"hook_location_pick": APP_CHOOSES, "hook_moment": NIGHT_MOMENT},
             PROFILE)
         assert pick == APP_CHOOSES
-        assert resolved == "Living room at night"
+        assert resolved == "Bed at night"
 
     def test_no_pick_stored_rests_on_app_chooses(self):
         """The resting stop: a project with no location pick and
-        no legacy place resolves as "App chooses" — the derived
-        place — exactly what the page shows standing."""
+        no legacy place resolves as "App chooses" — under the
+        Dec 8 order the night moment's own named place is what
+        that resolution carries."""
         import ai_service
         pick, resolved = ai_service.resolve_hook_location(
             {"hook_moment": NIGHT_MOMENT}, PROFILE)
         assert pick == APP_CHOOSES
-        assert resolved == "Living room at night"
+        assert resolved == "Bed at night"
 
-    def test_a_manual_pick_is_qualified_by_the_moment(self):
+    def test_a_manual_pick_yields_to_the_moments_named_place(self):
+        """Was "a manual pick is qualified by the moment" (the
+        Dec 5 composition): for THIS moment the Dec 8 2026
+        order supersedes it — the moment names the bed, so the
+        bed is the place, and the pick comes back raw. The
+        composition itself stands for place-less moments
+        (TestMomentPlaceWins)."""
         import ai_service
         pick, resolved = ai_service.resolve_hook_location(
             {"hook_location_pick": "Balcony chair",
              "hook_moment": NIGHT_MOMENT}, PROFILE)
         assert pick == "Balcony chair"
-        assert resolved == "Balcony chair at night"
+        assert resolved == "Bed at night"
 
     def test_a_manual_pick_under_a_plain_moment_stands_plain(self):
         import ai_service
@@ -374,34 +485,137 @@ class TestResolveHookLocation:
         pick, resolved = ai_service.resolve_hook_location(
             {"location": "Park bench", "hook_moment": NIGHT_MOMENT}, PROFILE)
         assert pick == "Park bench"
-        assert resolved == "Park bench at night"
+        # The pick itself stands as stored; the resolved place
+        # is the moment's own named place (Dec 8 2026 order).
+        assert resolved == "Bed at night"
 
-    def test_a_model_place_wins_over_the_offer_list(self):
-        """At hook generation the derivation is the hook call's
-        own place — the model's judgment, written with the line
-        and the moment in view — split to its bare place and
-        qualified; the offered-list derivation is the fallback
-        for callers with no hook reply in hand (the asserts
-        above, which pass no model place)."""
+    def test_a_model_place_yields_to_the_moments_named_place(self):
+        """Was "a model place wins over the offer list": the
+        model's place still beats the offer list, but under
+        Kasra's Dec 8 2026 order the Moment's own named place
+        beats them both — two places at once is the conflict
+        being fixed, whoever the second one came from. The
+        model-place doctrine stands for place-less moments
+        (TestMomentPlaceWins)."""
         import ai_service
         pick, resolved = ai_service.resolve_hook_location(
             {"hook_location_pick": APP_CHOOSES, "hook_moment": NIGHT_MOMENT},
             PROFILE, model_location="A quiet bedroom in the evening")
         assert pick == APP_CHOOSES
-        assert resolved == "A quiet bedroom at night"
+        assert resolved == "Bed at night"
 
     def test_the_derivation_follows_a_moment_change(self):
         """Same pick ("App chooses"), new moment: the resolved
         location follows — the sync recomputes from the current
-        pick state, never from a frozen place."""
+        pick state, never from a frozen place. Under the Dec 8
+        order both standing moments name their places, so the
+        follow is place to place."""
         import ai_service
         project = {"hook_location_pick": APP_CHOOSES,
                    "hook_moment": NIGHT_MOMENT}
         _p, before = ai_service.resolve_hook_location(project, PROFILE)
         project["hook_moment"] = TRAIN_MOMENT
         _p, after = ai_service.resolve_hook_location(project, PROFILE)
-        assert before == "Living room at night"
-        assert after != before
+        assert before == "Bed at night"
+        assert after == "Train"
+
+
+# ------------------------------------- the Moment's place wins (Dec 8)
+
+class TestMomentPlaceWins:
+    """Kasra's order (Dec 8 2026): when the Moment names a
+    place, THAT is the scene's place — for a specific pick and
+    for "App chooses" alike. The stored pick is never
+    rewritten; the override is derived at resolution time, so
+    changing the Moment changes the place, and a place-less
+    Moment restores the pick's rule untouched."""
+
+    def test_kasras_case_under_app_chooses(self):
+        import ai_service
+        project = {"hook_moment": KITCHEN_MOMENT,
+                   "hook_location_pick": "App chooses"}
+        assert ai_service.resolve_hook_location(
+            project, PROFILE_NAMED) == ("App chooses", "Kitchen")
+
+    def test_kasras_case_under_a_conflicting_pick(self):
+        import ai_service
+        project = {"hook_moment": KITCHEN_MOMENT,
+                   "hook_location_pick": "Balcony chair"}
+        pick, resolved = ai_service.resolve_hook_location(
+            project, PROFILE_NAMED)
+        # The scene's place is the kitchen; the stored pick
+        # comes back raw, exactly as stored — never rewritten.
+        assert resolved == "Kitchen"
+        assert pick == "Balcony chair"
+
+    def test_the_moments_place_beats_the_model_place(self):
+        """The hook call's own place for the moment yields too:
+        two places at once is the conflict being fixed, whoever
+        the second one came from."""
+        import ai_service
+        project = {"hook_moment": KITCHEN_MOMENT,
+                   "hook_location_pick": "App chooses"}
+        _pick, resolved = ai_service.resolve_hook_location(
+            project, PROFILE_NAMED,
+            model_location="A quiet bedroom in the evening")
+        assert resolved == "Kitchen"
+
+    def test_the_time_phrase_rides_on_the_named_place(self):
+        """qualify_location still applies on top: a kitchen
+        moment in the morning reads as the kitchen with its
+        time phrase."""
+        import ai_service
+        moment = "In the kitchen in the morning, before anyone wakes"
+        profile = {**PROFILE_NAMED, "usage_moments": [moment]}
+        project = {"hook_moment": moment,
+                   "hook_location_pick": "App chooses"}
+        assert ai_service.resolve_hook_location(
+            project, profile) == ("App chooses", "Kitchen in the morning")
+
+    def test_changing_the_moment_changes_the_place(self):
+        import ai_service
+        project = {"hook_moment": KITCHEN_MOMENT,
+                   "hook_location_pick": "App chooses"}
+        assert ai_service.resolve_hook_location(
+            project, PROFILE_NAMED)[1] == "Kitchen"
+        project["hook_moment"] = TRAIN_MOMENT
+        assert ai_service.resolve_hook_location(
+            project, PROFILE_NAMED)[1] == "Train"
+
+    def test_a_placeless_moment_restores_the_pick_exactly(self):
+        """The no-place path is today's path: the specific pick
+        stands (qualified by nothing — the meeting moment
+        carries no time phrase), and "App chooses" resolves by
+        the standing derivation."""
+        import ai_service
+        project = {"hook_moment": MEETING_MOMENT,
+                   "hook_location_pick": "Balcony chair"}
+        assert ai_service.resolve_hook_location(
+            project, PROFILE_NAMED) == ("Balcony chair", "Balcony chair")
+        project["hook_location_pick"] = "App chooses"
+        assert ai_service.resolve_hook_location(
+            project, PROFILE_NAMED) == ("App chooses", "Garden bench")
+
+    def test_the_qualifier_still_composes_for_a_placeless_moment(self):
+        """The composition the Dec 5 round pinned survives on
+        the moments it was pinned for — ones naming no place."""
+        import ai_service
+        project = {"hook_moment": AWAKE_NIGHT_MOMENT,
+                   "hook_location_pick": "Balcony chair"}
+        assert ai_service.resolve_hook_location(
+            project, PROFILE_NAMED) == (
+                "Balcony chair", "Balcony chair at night")
+
+    def test_the_model_place_still_wins_when_no_place_is_named(self):
+        """The Dec 5 doctrine stands where the Moment names no
+        place: the hook call's place beats the offer list."""
+        import ai_service
+        project = {"hook_moment": AWAKE_NIGHT_MOMENT,
+                   "hook_location_pick": "App chooses"}
+        assert ai_service.resolve_hook_location(
+            project, PROFILE_NAMED,
+            model_location="A quiet bedroom in the evening",
+        ) == ("App chooses", "A quiet bedroom at night")
 
 
 # ------------------------------------------------- the submit rebind
@@ -411,14 +625,17 @@ class TestRebindDerivedLocation:
         """The derived place carries the model's judgment from
         hook generation: with the moment unchanged, the submit
         rebind keeps it verbatim — it does not fall back to the
-        offered list's place."""
+        offered list's place. The fixture moved to a place-less
+        moment under Kasra's Dec 8 2026 order: the night moment
+        names the bed, and a named place now wins at the rebind
+        too (pinned just below)."""
         import ai_service
-        scene = {"location": "A quiet bedroom at night",
-                 "moment": NIGHT_MOMENT}
+        scene = {"location": "A quiet bedroom",
+                 "moment": PLAIN_MOMENT}
         out = ai_service.rebind_derived_location(
-            {"hook_location_pick": APP_CHOOSES, "hook_moment": NIGHT_MOMENT},
+            {"hook_location_pick": APP_CHOOSES, "hook_moment": PLAIN_MOMENT},
             PROFILE, scene)
-        assert out == "A quiet bedroom at night"
+        assert out == "A quiet bedroom"
 
     def test_a_moment_change_requalifies_the_frozen_place(self):
         import ai_service
@@ -434,7 +651,34 @@ class TestRebindDerivedLocation:
         out = ai_service.rebind_derived_location(
             {"hook_location_pick": APP_CHOOSES, "hook_moment": NIGHT_MOMENT},
             PROFILE, {})
-        assert out == "Living room at night"
+        # The resolution the fallback reaches now carries the
+        # moment's own named place (Dec 8 2026 order).
+        assert out == "Bed at night"
+
+    def test_the_frozen_place_yields_to_the_moments_named_place(self):
+        """The submit seat of the Dec 8 2026 order: a strategy
+        frozen under the night moment carries a model's
+        bedroom, but the standing moment names the bed — the
+        render's place is the bed, not the frozen room."""
+        import ai_service
+        scene = {"location": "A quiet bedroom at night",
+                 "moment": NIGHT_MOMENT}
+        out = ai_service.rebind_derived_location(
+            {"hook_location_pick": APP_CHOOSES, "hook_moment": NIGHT_MOMENT},
+            PROFILE, scene)
+        assert out == "Bed at night"
+
+    def test_a_moment_change_to_a_place_naming_moment_moves_the_rebind(self):
+        """The frozen discipline governs place-less moments; a
+        change to a moment naming its own place moves the
+        render's place to that place."""
+        import ai_service
+        scene = {"location": "Kitchen", "moment": KITCHEN_MOMENT}
+        out = ai_service.rebind_derived_location(
+            {"hook_location_pick": APP_CHOOSES,
+             "hook_moment": TRAIN_MOMENT},
+            PROFILE_NAMED, scene)
+        assert out == "Train"
 
 
 # ----------------------------------------------------------- storage
@@ -489,72 +733,90 @@ class TestResolvedLocationEndToEnd:
             self, api, monkeypatch):
         """Order 2 end to end: moment picked first, then "App
         chooses" — the hook generation's scene location is the
-        derived place: the hook call's own place for this moment
-        (the stub's "A quiet bedroom in the evening"), split to
-        its bare place and qualified by the moment ("…at
-        night"). The project row stores the resolved location
-        while the pick column keeps the pick."""
+        resolved place. Under Kasra's Dec 8 2026 order that is
+        the night moment's own named place ("In bed…" → the
+        bed, qualified "…at night"), not the hook call's place
+        this test pinned before the order. The project row
+        stores the resolved location while the pick column
+        keeps the pick."""
         project, _profile = _hook_cta(api, "Location Derives")
         _patch(api, project["id"], hook_moment=NIGHT_MOMENT)
         _patch(api, project["id"], hook_location_pick=APP_CHOOSES)
         _write_hook(api, project["id"], monkeypatch)
-        assert _stored_scene(api, project["id"])["location"] == "A quiet bedroom at night"
+        assert _stored_scene(api, project["id"])["location"] == "Bed at night"
         fresh = _run(api.get_studio_project(project["id"], ANON))
-        assert fresh["location"] == "A quiet bedroom at night"
+        assert fresh["location"] == "Bed at night"
         assert fresh["hook_location_pick"] == APP_CHOOSES
 
     def test_a_manual_pick_syncs_in_either_pick_order(
             self, api, monkeypatch):
         """Order 3: location-then-moment and moment-then-location
         land on the same resolved location — the sync recomputes
-        on either pick changing."""
+        on either pick changing. Under the Dec 8 2026 order the
+        night moment names the bed, so both orders land on the
+        Moment's place; the pick stored on each row is still
+        the founder's "Balcony chair"."""
         first, _p = _hook_cta(api, "Location Then Moment")
         _patch(api, first["id"], hook_location_pick="Balcony chair")
         _patch(api, first["id"], hook_moment=NIGHT_MOMENT)
         _write_hook(api, first["id"], monkeypatch)
-        assert _stored_scene(api, first["id"])["location"] == "Balcony chair at night"
+        assert _stored_scene(api, first["id"])["location"] == "Bed at night"
 
         second, _p = _hook_cta(api, "Moment Then Location")
         _patch(api, second["id"], hook_moment=NIGHT_MOMENT)
         _patch(api, second["id"], hook_location_pick="Balcony chair")
         _write_hook(api, second["id"], monkeypatch)
-        assert _stored_scene(api, second["id"])["location"] == "Balcony chair at night"
+        assert _stored_scene(api, second["id"])["location"] == "Bed at night"
 
     def test_a_moment_change_after_generation_reaches_the_render(
             self, api, monkeypatch):
         """The rebind: the hook was written under "App chooses" +
-        the night moment (derived "A quiet bedroom at night");
-        the founder then changes the Moment, and the submit's
-        scene carries the derived place re-qualified against
-        the NEW moment — the frozen qualification does not win."""
+        the night moment (the Moment's place, "Bed at night");
+        the founder then changes the Moment to Kasra's kitchen
+        moment, and the submit's scene carries the NEW moment's
+        named place — changing the Moment changes the place
+        (Kasra's Dec 8 2026 order). The frozen-place requalify
+        this test pinned before the order still governs
+        place-less moments (TestRebindDerivedLocation). The
+        train moment's change is pinned at the resolver and
+        rebind seats (TestResolveHookLocation,
+        TestRebindDerivedLocation): the prompt's WHERE line is
+        not its carrier — the codebase's place vocabulary reads
+        a bare vehicle word as no place, a property older than
+        this round and shared with every producer of a bare
+        "Train", so the scene lock is what states it there."""
         from models import GenerateHookRequest
-        project, _profile = _hook_cta(api, "Location Rebind")
+        project, _profile = _hook_cta(
+            api, "Location Rebind",
+            moments=(NIGHT_MOMENT, KITCHEN_MOMENT))
         _patch(api, project["id"], hook_moment=NIGHT_MOMENT)
         _patch(api, project["id"], hook_location_pick=APP_CHOOSES)
         _write_hook(api, project["id"], monkeypatch)
-        assert _stored_scene(api, project["id"])["location"] == "A quiet bedroom at night"
-        _patch(api, project["id"], hook_moment=PLAIN_MOMENT)
+        assert _stored_scene(api, project["id"])["location"] == "Bed at night"
+        _patch(api, project["id"], hook_moment=KITCHEN_MOMENT)
         _attach_face(api, project)
         calls = _mock_submit(api, monkeypatch)
         _silence_poster(api, monkeypatch)
         _run(api.generate_hook_cta(
             project["id"], GenerateHookRequest(), ANON))
         prompt = calls[0]["prompt"]
-        # The new moment carries no qualifier, so the derived
-        # place stands plain: the frozen "…at night" is gone.
-        assert "A quiet bedroom" in prompt
-        assert "bedroom at night" not in prompt
+        assert "Kitchen" in prompt
+        assert "Bed at night" not in prompt
 
     def test_a_location_repick_after_generation_reaches_the_render(
             self, api, monkeypatch):
         """The same rebind from the other seat: a manual Location
         re-pick after generation replaces the derived place in
-        the render, qualified by the standing moment."""
+        the render. The fixture stands on a place-less moment
+        now: under Kasra's Dec 8 2026 order a re-pick reaches
+        the render only when the standing Moment names no
+        place (the place-naming case is pinned just below)."""
         from models import GenerateHookRequest
         project, _profile = _hook_cta(api, "Location Repick")
-        _patch(api, project["id"], hook_moment=NIGHT_MOMENT)
+        _patch(api, project["id"], hook_moment=PLAIN_MOMENT)
         _patch(api, project["id"], hook_location_pick=APP_CHOOSES)
         _write_hook(api, project["id"], monkeypatch)
+        assert _stored_scene(api, project["id"])["location"] == "A quiet bedroom"
         _patch(api, project["id"], hook_location_pick="Home desk")
         _attach_face(api, project)
         calls = _mock_submit(api, monkeypatch)
@@ -563,5 +825,30 @@ class TestResolvedLocationEndToEnd:
             project["id"], GenerateHookRequest(), ANON))
         prompt = calls[0]["prompt"]
         assert "Home desk" in prompt
-        assert "night" in prompt.lower()
-        assert "Living room" not in prompt
+        assert "quiet bedroom" not in prompt.lower()
+
+    def test_a_location_repick_does_not_reach_a_place_naming_render(
+            self, api, monkeypatch):
+        """Kasra's exact case, end to end (Dec 8 2026): the
+        kitchen moment generates under "App chooses" with the
+        kitchen as the scene's place; a Location re-pick after
+        generation does NOT move the render to the re-picked
+        place — the Moment already said kitchen, and the page
+        never hands the model two places at once."""
+        from models import GenerateHookRequest
+        project, _profile = _hook_cta(
+            api, "Location Moment Wins",
+            moments=(KITCHEN_MOMENT, PLAIN_MOMENT))
+        _patch(api, project["id"], hook_moment=KITCHEN_MOMENT)
+        _patch(api, project["id"], hook_location_pick=APP_CHOOSES)
+        _write_hook(api, project["id"], monkeypatch)
+        assert _stored_scene(api, project["id"])["location"] == "Kitchen"
+        _patch(api, project["id"], hook_location_pick="Home desk")
+        _attach_face(api, project)
+        calls = _mock_submit(api, monkeypatch)
+        _silence_poster(api, monkeypatch)
+        _run(api.generate_hook_cta(
+            project["id"], GenerateHookRequest(), ANON))
+        prompt = calls[0]["prompt"]
+        assert "Kitchen" in prompt
+        assert "Home desk" not in prompt

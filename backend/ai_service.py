@@ -5361,6 +5361,78 @@ def qualify_location(place, moment) -> str:
     return f"{place} {qualifier}"
 
 
+# The place the Moment itself NAMES (Kasra's order, Dec 8 2026):
+# a closed set of concrete place nouns, each read only inside a
+# locative frame — in / at / on, an optional article or
+# possessive, then the noun ("in the kitchen", "at my desk",
+# "on the train", "in bed"). The set is closed on purpose:
+# abstract phrases name no place ("in my head", "in a loop",
+# "in this feeling", "in a fog" match nothing here), and an
+# implication is not a naming ("I'm brushing my teeth" carries
+# no frame at all). A time anchor is not a frame either —
+# "before bed" stays the qualifier vocabulary's phrase, its
+# bed a time, not the scene's place. Compounds stand first so
+# a tie at the same word goes to the fuller place ("kitchen
+# table" over "kitchen"); across the text, the FIRST place
+# named wins — the moment opens where it opens. Each label is
+# the bare place in the app's standing location style, keeping
+# the Moment's own word for it (a sofa moment reads "Sofa").
+_MOMENT_PLACE_FRAME = (
+    r"\b(?:in|at|on)"
+    r"(?:\s+(?:the|a|an|my|this|that|our|his|her|their))?\s+"
+)
+_MOMENT_PLACE_NOUNS = (
+    ("living room", "Living room"),
+    ("dining room", "Dining room"),
+    ("kitchen table", "Kitchen table"),
+    ("bus stop", "Bus stop"),
+    ("kitchen", "Kitchen"),
+    ("desk", "Desk"),
+    ("train", "Train"),
+    ("bed", "Bed"),
+    ("couch", "Couch"),
+    ("sofa", "Sofa"),
+    ("park", "Park"),
+    ("shower", "Shower"),
+    ("bathroom", "Bathroom"),
+    ("bedroom", "Bedroom"),
+    ("office", "Office"),
+    ("gym", "Gym"),
+    ("car", "Car"),
+    ("bus", "Bus"),
+    ("garden", "Garden"),
+    ("street", "Street"),
+    ("balcony", "Balcony"),
+)
+_MOMENT_PLACE_PATTERNS = tuple(
+    (_MOMENT_PLACE_FRAME + noun.replace(" ", r"\s+") + r"\b", label)
+    for noun, label in _MOMENT_PLACE_NOUNS
+)
+
+
+def moment_named_place(moment) -> str:
+    """The concrete place the picked Moment NAMES, or "".
+
+    A read of the moment's own text, beside the qualifier read:
+    the qualifier takes the moment's TIME ("at night"); this
+    takes its PLACE, when it states one. Kasra's case: "I'm in
+    the kitchen before anyone wakes and feel blank" names the
+    kitchen — and a scene resolved to any other place hands
+    the model two places at once, because the Moment statement
+    in the prompt carries the moment's words verbatim.
+    """
+    text = " ".join(str(moment or "").split()).strip().lower()
+    if not text:
+        return ""
+    best = None
+    for index, (pattern, label) in enumerate(_MOMENT_PLACE_PATTERNS):
+        match = re.search(pattern, text)
+        if match and (best is None
+                      or (match.start(), index) < (best[0], best[1])):
+            best = (match.start(), index, label)
+    return best[2] if best else ""
+
+
 def derive_location_for_moment(profile: dict, moment) -> str:
     """The place "App chooses" derives for one Moment, from the
     app's own offered locations (the direction list its profile
@@ -5458,9 +5530,30 @@ def resolve_hook_location(project: dict, profile: dict, model_location=""):
     at hook generation and rebound at submit, so a Moment or
     Location change after generation re-resolves from the
     current picks and reaches the render.
+
+    Above both seats stands the Moment's own named place
+    (Kasra's order, Dec 8 2026): when the picked Moment names
+    a concrete place, that place — qualified by the Moment —
+    is the resolved location whatever the pick says, and the
+    pick is returned exactly as stored.
     """
     moment = hook_moment_pick(project, profile)
     pick = hook_location_pick(project)
+    named = moment_named_place(moment)
+    if named:
+        # The Moment's named place wins (Kasra's order, Dec 8
+        # 2026): the moment statement in the prompt carries the
+        # moment's words verbatim, so a scene resolved to any
+        # other place — the pick's, the model's, the derived
+        # one — hands the model two places at once. The named
+        # place is the scene's place for both pick kinds alike,
+        # qualified by the moment as any place is. The pick
+        # itself is returned raw and never rewritten: the
+        # override is derived here, at resolution time, so
+        # changing the Moment changes the place, and a
+        # place-less Moment restores the rules below untouched.
+        return (pick if pick else APP_CHOOSES_LOCATION), qualify_location(
+            named, moment)
     if not pick or pick == APP_CHOOSES_LOCATION:
         base = hook_location_base(model_location)
         if not base:
@@ -5480,8 +5573,20 @@ def rebind_derived_location(project: dict, profile: dict, scene: dict) -> str:
     generation. No frozen place falls back to the plain
     resolution (the offered-list derivation), so the rebind
     never leaves the scene placeless while the profile offers
-    any location."""
+    any location. The one seat above the frozen discipline is
+    the standing Moment's own named place (Kasra's order,
+    Dec 8 2026), which resolves exactly as resolve_hook_location
+    resolves it."""
     moment = hook_moment_pick(project, profile)
+    named = moment_named_place(moment)
+    if named:
+        # The Moment's named place wins at the submit seat too
+        # (Kasra's order, Dec 8 2026): the frozen discipline
+        # below governs derived places, and a place the standing
+        # Moment names itself is not one — a frozen room from an
+        # earlier generation never outranks the kitchen the
+        # current moment already said.
+        return qualify_location(named, moment)
     frozen = " ".join(str((scene or {}).get("location") or "").split()).strip()
     frozen_moment = " ".join(
         str((scene or {}).get("moment") or "").split()).strip()

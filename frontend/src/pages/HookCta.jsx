@@ -18,7 +18,7 @@ import EmptyState from "../components/EmptyState";
 import { AppPicker } from "../components/AppPicker";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
-import { DirectionSelect, MomentSelect, profileMomentOptions, qualifyLocationLabel } from "../components/studio/ReviewPanels";
+import { DirectionSelect, MomentSelect, momentNamedPlace, profileMomentOptions, qualifyLocationLabel } from "../components/studio/ReviewPanels";
 import { PresenterPhotoControl } from "../components/studio/SelectionPanels";
 import HookLineEditor from "../components/studio/HookLineEditor";
 import HookRenderPanel from "../components/studio/HookRenderPanel";
@@ -654,12 +654,26 @@ export default function HookCta() {
   // resolver stores and the render states. Under "App chooses"
   // the stop names itself — the derived place is the backend's
   // resolution, shown by the render, not by this stop.
-  const locationOptionLabels =
-    locationPick && locationPick !== APP_CHOOSES_LOCATION
+  //
+  // The Moment's named place wins (Kasra's order, Dec 8 2026):
+  // when the standing Moment names a concrete place ("I'm in
+  // the kitchen…"), that place is the scene's place whatever
+  // the pick says — the backend resolver resolves the same
+  // way — so the current stop's label names the effective
+  // place instead of a pick the render will not use, and the
+  // Wardrobe refresh grounds on it too. The pick itself is
+  // never rewritten: the knob still rests on the founder's
+  // stop, its data-value is unchanged, and a Moment naming no
+  // place restores the face above exactly.
+  const momentPlace = momentNamedPlace(momentValue);
+  const locationOptionLabels = momentPlace
+    ? { [locationPick]: qualifyLocationLabel(momentPlace, momentValue) }
+    : locationPick && locationPick !== APP_CHOOSES_LOCATION
       ? { [locationPick]: qualifyLocationLabel(locationPick, momentValue) }
       : null;
-  wardrobeLocationRef.current =
-    locationPick === APP_CHOOSES_LOCATION
+  wardrobeLocationRef.current = momentPlace
+    ? qualifyLocationLabel(momentPlace, momentValue)
+    : locationPick === APP_CHOOSES_LOCATION
       ? dirSel.location || ""
       : qualifyLocationLabel(locationPick, momentValue);
 
