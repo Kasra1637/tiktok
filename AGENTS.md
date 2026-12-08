@@ -2593,3 +2593,21 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   lean, bottom anchored, never centred. The extent still
   only sees what the take holds — a shoulder the camera
   never caught cannot be fitted into the frame.
+- Backdrop wardrobe continuity lock (Dec 7 2026, Kasra's
+  order): in demo-backdrop builds her clothing switched
+  mid-video — the exact-wardrobe statement binds the hook
+  surface alone and the scene lock carries the pick as one
+  field in a list, so nothing held the middle to the
+  opening's outfit. A whole-take lock now stands beside the
+  magenta statement at every tier (_BACKDROP_WARDROBE_
+  CONTINUITY and its condensed/tightest forms): the scene's
+  wardrobe pick, clipped absolute, is the outfit for the
+  whole take — same garment, same colour, unchanged first
+  frame to last, hook and middle alike, no piece added,
+  removed or replaced — and her face, hair and appearance
+  stay the same throughout. It stands only when a wardrobe
+  stands on the scene, and _backdrop_floor_extra (now
+  strategy-aware) prices its full formatted length into the
+  floors so the fit can never squeeze it out. Backdrop
+  builds only: place prompts are byte-identical, pinned by
+  golden hashes in test_backdrop_continuity.py.

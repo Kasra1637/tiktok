@@ -490,7 +490,7 @@ def _silent_floor_extra(condensed: bool) -> int:
     return len(_SILENT_PERFORMANCE) - len(_TALKING_PERFORMANCE)
 
 
-def _backdrop_floor_extra(condensed: bool) -> int:
+def _backdrop_floor_extra(strategy, condensed: bool) -> int:
     """The magenta backdrop statement's net length over the WHERE
     label it replaces, in the form the budget selects (Dec 2 2026,
     Kasra's order; the _silent_floor_extra pattern).
@@ -504,10 +504,29 @@ def _backdrop_floor_extra(condensed: bool) -> int:
     divide by room this text already spent, and the 4,090 fit
     guarantee would rest on the retry loop alone. The sections
     resolve here, at call time, because they are defined below this
-    function in the module."""
+    function in the module.
+
+    The wardrobe continuity lock joins the extra (Dec 7 2026): it
+    replaces nothing, so its whole formatted length is fixed text
+    this build adds — the tier's template plus the scene's wardrobe
+    name it formats, measured with the assembler's own absolute
+    clip. With no wardrobe on the scene the statement does not
+    stand and prices nothing. The tightest tier rides the
+    condensed form's price, like the magenta statement's: its own
+    forms are shorter, so the price over-counts — the safe
+    direction."""
     if condensed:
-        return len(_CONDENSED_MAGENTA_BACKDROP) - len(_WHERE_LABEL)
-    return len(_MAGENTA_BACKDROP) - len(_WHERE_LABEL)
+        extra = len(_CONDENSED_MAGENTA_BACKDROP) - len(_WHERE_LABEL)
+        form = _CONDENSED_BACKDROP_WARDROBE_CONTINUITY
+    else:
+        extra = len(_MAGENTA_BACKDROP) - len(_WHERE_LABEL)
+        form = _BACKDROP_WARDROBE_CONTINUITY
+    name = _clip(
+        ((strategy or {}).get("scene") or {}).get("wardrobe"),
+        100, absolute=True)
+    if name:
+        extra += len(form) - len("{wardrobe}") + len(name)
+    return extra
 
 
 def _prompt_floors(strategy, condensed: bool, hook_surface: bool = False,
@@ -533,7 +552,7 @@ def _prompt_floors(strategy, condensed: bool, hook_surface: bool = False,
     if silent:
         floor += _silent_floor_extra(condensed)
     if backdrop_demo:
-        floor += _backdrop_floor_extra(condensed)
+        floor += _backdrop_floor_extra(strategy, condensed)
     return floor
 
 
@@ -876,6 +895,49 @@ _TIGHTEST_MAGENTA_BACKDROP = (
     "saturated magenta backdrop fills the whole background behind "
     "her — a plain solid colour screen showing nothing, no room "
     "or objects behind her, for the whole take."
+)
+
+# The whole-take wardrobe and appearance lock for demo builds
+# (Dec 7 2026, Kasra's order): the composite holds her position
+# and the background steady, so an outfit that drifts mid-take
+# stands fully exposed — and drift it did, live, her clothing
+# switching mid-video. The exact-wardrobe statement binds the
+# hook surface alone, and on the Create surface it does not stand
+# at all; the scene lock carries the wardrobe as one field in a
+# list, the weak form that already failed once. Nothing held the
+# middle to the opening's outfit. This statement stands beside
+# the magenta statement, at every tier in the tier's own form,
+# naming the scene's wardrobe pick (clipped absolute, as the
+# exact statement's seat clips it): the named outfit is the
+# outfit for the whole take, unchanged from the first frame to
+# the last, and her face, hair and appearance with it. It stands
+# only when a wardrobe stands on the scene — with no pick there
+# is nothing to name — and its length is priced into the floors
+# through _backdrop_floor_extra like the magenta statement's, so
+# the fit can never squeeze it out.
+_BACKDROP_WARDROBE_CONTINUITY = (
+    "HER OUTFIT AND APPEARANCE NEVER CHANGE: she wears {wardrobe} "
+    "for the whole take — the same garment in the same colour, worn "
+    "unchanged from the first frame to the last, in the hook and in "
+    "the middle alike. The outfit never changes, swaps or restyles "
+    "mid-video, and no piece of it is added, removed or replaced. "
+    "Her face, hair and appearance stay one and the same throughout."
+)
+
+_CONDENSED_BACKDROP_WARDROBE_CONTINUITY = (
+    "Her outfit and appearance never change: she wears {wardrobe} "
+    "for the whole take — the same garment in the same colour, "
+    "unchanged from the first frame to the last, in the hook and "
+    "the middle alike. It never changes, swaps or restyles "
+    "mid-video, and no piece is added, removed or replaced; her "
+    "face, hair and appearance stay the same throughout."
+)
+
+_TIGHTEST_BACKDROP_WARDROBE_CONTINUITY = (
+    "Outfit and appearance fixed for the whole take: she wears "
+    "{wardrobe} unchanged, first frame to last, hook and middle — "
+    "no change, swap, restyle, added or removed piece mid-video; "
+    "face and hair the same throughout."
 )
 
 # The WHERE section's fixed label in its full form, stated once for
@@ -3422,6 +3484,30 @@ def _assemble_prompt(
             if _PROMPT_TIGHTEST.get() else
             _CONDENSED_MAGENTA_BACKDROP if condensed else _MAGENTA_BACKDROP
         )
+        # The whole-take wardrobe and appearance lock (Dec 7 2026,
+        # Kasra's order), standing beside the backdrop statement so
+        # it binds the whole piece rather than the hook surface
+        # alone: the exact-wardrobe statement below stands only on
+        # that surface, and the scene lock carries the pick as one
+        # field in a list — neither held the middle to the opening's
+        # outfit, and a backdrop build's outfit switched mid-video
+        # live. The value is the strategy scene's wardrobe, clipped
+        # absolute like the exact statement's seat, because a
+        # squeezed stub of an outfit is a different outfit. With no
+        # wardrobe on the scene the statement does not stand, and
+        # the floors price it only when it stands
+        # (_backdrop_floor_extra).
+        backdrop_wardrobe = _clip(
+            (strategy.get("scene") or {}).get("wardrobe"), 100,
+            absolute=True)
+        if backdrop_wardrobe:
+            sections.append(
+                (_TIGHTEST_BACKDROP_WARDROBE_CONTINUITY
+                 if _PROMPT_TIGHTEST.get() else
+                 _CONDENSED_BACKDROP_WARDROBE_CONTINUITY if condensed
+                 else _BACKDROP_WARDROBE_CONTINUITY
+                 ).format(wardrobe=backdrop_wardrobe)
+            )
     if location and not backdrop_demo:
         # The tightest tier shortens the label (ADR 0327): the scene lock
         # below carries the one-place rule in full, so the label's own
