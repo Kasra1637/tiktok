@@ -2571,3 +2571,25 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   preview loses its Instagram/TikTok toggles and the zone
   bands with them — the plain video stands, as HookSnap's
   has since Nov 28 2026.
+- Backdrop character at 50%, her whole extent inside the
+  frame (Dec 7 2026, Kasra's orders): the built-in medium
+  size drops from 60% to 50% of the frame height
+  (PRESENTER_SIZE_HEIGHTS, superseding his Dec 6 2026
+  pick), so her hand movements, arm gestures, upper chest,
+  arms and hands always show — the composite path only;
+  real-place videos never touch it. And the character fit
+  learns her width: the standing fit was height-led and
+  held her extent only against the seat's top and far
+  edges, so her near edge landed on the seat's near edge
+  with no inset of its own — on a flush seat, the frame's
+  edge itself — and his fresh backdrop video sliced her
+  left shoulder there while every protection stood green.
+  _presenter_layer now bounds the scale by her extent's
+  whole width against the frame's inset span (the width
+  leads when it needs the smaller size) and shifts the
+  placed layer by the smallest amount that leaves her
+  whole extent CHARACTER_FIT_INSET inside the frame's
+  left and right edges. The seat never moves: bottom-right
+  lean, bottom anchored, never centred. The extent still
+  only sees what the take holds — a shoulder the camera
+  never caught cannot be fitted into the frame.

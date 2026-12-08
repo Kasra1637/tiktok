@@ -219,11 +219,13 @@ async def rescale_to_canvas(video_path: Path, timeout: int = 600) -> tuple:
 # the canvas height. Full height right is not a size: the position
 # itself sets the height to the whole canvas. Medium is the built-in
 # default the composite forces (the server's BACKDROP_DEFAULT_SIZE),
-# and its share is the 60% Kasra picked on Dec 6 2026 from the
-# side-by-side — the measured 56% read small; 60% stays engaging
-# over the demo without covering its main area. A founder's own
-# saved size pick in the backdrop adjust step is untouched.
-PRESENTER_SIZE_HEIGHTS = {"small": 0.40, "medium": 0.60, "large": 0.72}
+# and its share is the 50% Kasra ordered on Dec 7 2026, superseding
+# his Dec 6 2026 pick of 60%: at 60% her gestures crowded the frame
+# and her shoulder rode its edge, and 50% keeps her hand movements,
+# arm gestures, upper chest, arms and hands in the picture while
+# the demo behind her gains room. A founder's own saved size pick
+# in the backdrop adjust step is untouched.
+PRESENTER_SIZE_HEIGHTS = {"small": 0.40, "medium": 0.50, "large": 0.72}
 PRESENTER_POSITIONS = ("bottom_right", "bottom_left", "full_height_right")
 PRESENTER_MARGIN = 28
 
@@ -291,6 +293,20 @@ def _presenter_layer(box: tuple, position: str, src_w: int, src_h: int,
     extent CHARACTER_FIT_INSET inside that edge. A character who
     already stands clear of those edges composites exactly where
     she always did, at exactly her standing size.
+
+    The width measure (Dec 7 2026, Kasra's order): the seat
+    checks above are height-led and never held her extent
+    against the FRAME — her near edge landed on the seat's near
+    edge with no inset of its own, so on a flush seat her
+    shoulder stood on the canvas's edge itself, sliced there,
+    while every protection stood green. Her extent's own width
+    now bounds the scale too (the whole width must fit the
+    frame's inset span, and when her width needs the smaller
+    size the width leads), and the placed layer shifts by the
+    smallest amount that leaves her whole extent
+    CHARACTER_FIT_INSET inside the frame's left and right edges.
+    Her bottom stays anchored — the bottom is her ground, not
+    an edge she can be sliced on.
     """
     box_w, box_h, box_x, box_y = box
     if not extent or not src_w or not src_h:
@@ -310,6 +326,13 @@ def _presenter_layer(box: tuple, position: str, src_w: int, src_h: int,
         scale = min(scale, (box_w - CHARACTER_FIT_INSET) / reach_w)
     if reach_h > 0:
         scale = min(scale, (box_h - CHARACTER_FIT_INSET) / reach_h)
+    # Her width as its own measure: the whole extent, side to
+    # side, must fit the frame's inset span — when her width
+    # needs the smaller size, the width leads the scale.
+    extent_w = float(ex1 - ex0)
+    if extent_w > 0:
+        scale = min(
+            scale, (CANVAS_WIDTH - 2 * CHARACTER_FIT_INSET) / extent_w)
     if scale <= 0:
         return box_w, box_h, box_x, box_y
     layer_w = max(2, int(round(src_w * scale)))
@@ -323,6 +346,22 @@ def _presenter_layer(box: tuple, position: str, src_w: int, src_h: int,
     layer_h = min(layer_h, box_h)
     x = max(0, min(x, CANVAS_WIDTH - layer_w))
     y = max(0, min(y, CANVAS_HEIGHT - layer_h))
+    # The frame's own edges: the seat checks never held her near
+    # edge, so the placed layer shifts by the smallest amount
+    # that leaves her whole extent inset from the frame's left
+    # and right. The width bound above leaves room for both
+    # insets at once; if a rounding ever leaves room for only
+    # one, the near edge — the shoulder side — keeps its inset.
+    sx = layer_w / float(src_w)
+    lo = CHARACTER_FIT_INSET - ex0 * sx
+    hi = CANVAS_WIDTH - CHARACTER_FIT_INSET - ex1 * sx
+    if lo <= hi:
+        x = int(round(max(lo, min(x, hi))))
+    elif position == "bottom_left":
+        x = int(round(lo))
+    else:
+        x = int(round(hi))
+    x = max(0, min(x, CANVAS_WIDTH - layer_w))
     return layer_w, layer_h, x, y
 
 
