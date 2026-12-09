@@ -2666,3 +2666,17 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   gates and to coverage. Exhaustion never refuses: the
   settled package ships. Create has no Opening pick and is
   untouched. Pinned in test_hook_opening_gate.py.
+- Ember 1.1 is the app's writer (Dec 8 2026, Kasra's
+  order): DEFAULT_TEXT_MODEL and DEFAULT_VISION_MODEL are
+  now meta/muse-ember-1.1:free — Meta's successor to Ember,
+  released that day and listed on OpenRouter only as a free
+  listing, so it carries a daily request cap. _post_chat
+  holds the one bounded fallback: a call to the 1.1 slug
+  refused with the free cap/down shape (429, an error body
+  carrying code 429, or a no-endpoints 404) retries ONCE on
+  the previous Ember (EMBER_FALLBACK_MODEL) with identical
+  parameters, logged; no other error and no other model
+  falls back. Remove the fallback when a paid 1.1 listing
+  exists. The Voice way's speech call and every video seat
+  are untouched. Pinned in test_ai_json_calls.py
+  (TestEmber11FreeTierFallback).
