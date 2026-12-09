@@ -183,6 +183,16 @@ _PROMPT_TIGHTEST: ContextVar = ContextVar("hookforge_prompt_tightest", default=F
 # caller that passes no mode builds the talking prompt it always built.
 _PROMPT_SILENT: ContextVar = ContextVar("hookforge_prompt_silent", default=False)
 
+# The founder's Energy pick for THIS generation (Kasra's order,
+# Dec 9 2026), resolved by the submit path to one of steady /
+# lively / bold — Lively the default, so a caller that passes no
+# level builds the Lively prompt — and read by the assemblers,
+# which state the level as their ENERGY section beside the
+# performance block it modulates. Like the voice mode above, it
+# is set and cleared around the whole assembly by the builders.
+_PROMPT_ENERGY: ContextVar = ContextVar(
+    "hookforge_prompt_energy", default="lively")
+
 # The HookSnap starting shot for THIS generation (Kasra's order, Nov 29
 # 2026). build_segment_prompt rolls the generation's opening angle once
 # and sets the framed shot here, so every fit attempt assembles the
@@ -355,8 +365,20 @@ CONDENSE_BELOW = 5000
 # (2951 -> 3146, measured below); its condensed builds count the
 # arms section through an extra at the floor, like the silent
 # section's.
-FULL_PROMPT_FLOOR = 4329
-CONDENSED_PROMPT_FLOOR = 2801
+#
+# Dec 9 2026 (Kasra's order): the ENERGY section joins both
+# assemblies, immediately after the performance block — the
+# founder's Energy pick stated as the performance's overall
+# level. Measured on the empty assembly: the full floors rose
+# 393 (the Lively full form plus its separator), the condensed
+# floors 104 (the condensed form plus its separator). The
+# single-pass floor rose only 98: that builder carries its own
+# compact form of the section (see _ENERGY_SINGLE_PASS), priced
+# the same way. Lively is the builders'
+# default, so its section is inside these constants whole; the
+# other two levels price their swap through _energy_floor_extra.
+FULL_PROMPT_FLOOR = 4722
+CONDENSED_PROMPT_FLOOR = 2905
 
 # The same floors for a FIXED camera (ADR 0255). The pair above is the
 # handheld assembly's: a fixed camera swaps the handheld sentences for
@@ -368,8 +390,8 @@ CONDENSED_PROMPT_FLOOR = 2801
 # the final walk stopped short of the scale that actually fits. Measured
 # the same way, on the same empty assembly: full 3981, condensed 2581.
 # A test pins both, as it pins the pair above.
-FIXED_FULL_PROMPT_FLOOR = 4176
-FIXED_CONDENSED_PROMPT_FLOOR = 2776
+FIXED_FULL_PROMPT_FLOOR = 4569
+FIXED_CONDENSED_PROMPT_FLOOR = 2880
 
 # The same measurement for the OTHER builder, taken at the same duration (10s)
 # so the two are comparable, and identical at 8s and 15s: this builder's fixed
@@ -391,7 +413,7 @@ FIXED_CONDENSED_PROMPT_FLOOR = 2776
 # frame (no lead-in pause or silent beat before the first word) and the
 # opening sentence states the half-second snap and the sharpest instant.
 # Measured: this floor rose 123 (2835 -> 2958), then fell 7 to 2951 (ADR 0256).
-SINGLE_PASS_PROMPT_FLOOR = 3146
+SINGLE_PASS_PROMPT_FLOOR = 3244
 
 # The app's own name, in the prompt, clipped.
 #
@@ -490,6 +512,40 @@ def _silent_floor_extra(condensed: bool) -> int:
     return len(_SILENT_PERFORMANCE) - len(_TALKING_PERFORMANCE)
 
 
+def _resolve_prompt_energy(energy) -> str:
+    """The Energy level a build renders at: the pick's closed set,
+    with anything unset or stale resolving to the default, Lively
+    (Kasra's order, Dec 9 2026 — the deliberate middle default)."""
+    level = str(energy or "").strip().lower()
+    return level if level in ("steady", "lively", "bold") else "lively"
+
+
+def _energy_floor_extra(energy, condensed: bool) -> int:
+    """The ENERGY section's net length over the default level's
+    section, in the form the budget selects (Kasra's order,
+    Dec 9 2026; the _silent_floor_extra pattern).
+
+    The measured floor constants are taken on a Lively assembly —
+    Lively is the builders' default — so they already carry
+    Lively's section whole. Another level's build swaps that
+    section for its own: the extra is the difference, and it can
+    be negative (a shorter section hands room back). Uncounted,
+    the correction would divide by room the section already
+    spent, and the 4,090 fit guarantee would rest on the retry
+    loop alone. The tightest tier rides the condensed form's
+    price: the section gives way there, so the price
+    over-counts — the safe direction. The
+    sections resolve here, at call time, because they are
+    defined below this function in the module."""
+    level = _resolve_prompt_energy(energy)
+    if condensed:
+        return (
+            len(_CONDENSED_ENERGY_PERFORMANCE[level])
+            - len(_CONDENSED_ENERGY_PERFORMANCE["lively"])
+        )
+    return len(_ENERGY_PERFORMANCE[level]) - len(_ENERGY_PERFORMANCE["lively"])
+
+
 def _backdrop_floor_extra(strategy, condensed: bool) -> int:
     """The magenta backdrop statement's net length over the WHERE
     label it replaces, in the form the budget selects (Dec 2 2026,
@@ -531,7 +587,8 @@ def _backdrop_floor_extra(strategy, condensed: bool) -> int:
 
 def _prompt_floors(strategy, condensed: bool, hook_surface: bool = False,
                    silent: bool = False, hook_extra: int = 0,
-                   backdrop_demo: bool = False) -> int:
+                   backdrop_demo: bool = False,
+                   energy: str = "lively") -> int:
     """The measured fixed-text floor for this render's camera (ADR 0255).
 
     `hook_extra` is the hook build's own variable-length fixed text,
@@ -553,6 +610,9 @@ def _prompt_floors(strategy, condensed: bool, hook_surface: bool = False,
         floor += _silent_floor_extra(condensed)
     if backdrop_demo:
         floor += _backdrop_floor_extra(strategy, condensed)
+    # The ENERGY section (Dec 9 2026): Lively is priced into the
+    # measured constants; another level's swap is priced here.
+    floor += _energy_floor_extra(energy, condensed)
     return floor
 
 
@@ -812,6 +872,121 @@ _TIGHTEST_TALKING_PERFORMANCE = (
     "aloud on camera, voice from frame one, lips moving with the "
     "words — never acted silently."
 )
+
+# The Energy level's own statement (Kasra's order, Dec 9 2026),
+# standing immediately after the performance block in both
+# assemblers: the pick sets how alive the presenter is overall —
+# voice delivery and movement together — while the standing
+# performance rules shape the specific moves: the mid-motion
+# opening, the sharp close at the opening's energy, the hook
+# style's directives and the Opening pick all stand exactly as
+# they are, played at this level. Lively, the middle stop and
+# the default, is the researched level: alive and animated,
+# delivery varying in pace, grounded and serious when the topic
+# is serious — never flat, never constant full hype. In a silent
+# build the level steers face, hands and body only; the mouth
+# stays closed, as the silent block above already holds. Lively's
+# forms are priced into the measured floor constants (it is the
+# builders' default); the other levels price their difference
+# through _energy_floor_extra.
+_ENERGY_PERFORMANCE = {
+    "steady": (
+        "ENERGY — STEADY: natural and grounded — small, true movements and a real-person delivery, nothing performed or pushed. The level sets how alive she is overall; the opening move, hook style and Opening pick shape the specific moves. In a silent take it steers face, hands and body only, mouth closed."
+    ),
+    "lively": (
+        "ENERGY — LIVELY: alive and animated — more expression, bigger movement, delivery varying in pace (speed-ups, drops, pauses), grounded and serious when the topic is serious; never flat, never constant full hype. The level sets how alive she is overall; the opening move, hook style and Opening pick shape the specific moves. In a silent take it steers face, hands and body only, mouth closed."
+    ),
+    "bold": (
+        "ENERGY — BOLD: full force — big reactions, strong movement, urgent delivery, everything at its largest. The level sets how alive she is overall; the opening move, hook style and Opening pick shape the specific moves. In a silent take it steers face, hands and body only, mouth closed."
+    ),
+}
+
+# The condensed forms carry the level and its core alone (the
+# tier's own trim doctrine, ADR 0327): a saturated strategy at
+# the catalog's 4,090 ceiling leaves the condensed assembly
+# only ~120 characters of fixed headroom — the Dec 1 2026
+# ledger's arithmetic — so the blending sentence and the
+# silent-take clause stand in the full form above and in the
+# strategy and plan prompts' own statement of the pick, and
+# the strategy's action and delivery words, written under
+# them, carry the level into this tier's prompt. The silent
+# block above states the closed mouth in every form it has.
+_CONDENSED_ENERGY_PERFORMANCE = {
+    "steady": (
+        "ENERGY — STEADY: natural, grounded; small true movements; real-person delivery, nothing pushed."
+    ),
+    "lively": (
+        "ENERGY — LIVELY: alive, animated; pace varies; serious when the topic is; never flat, never full hype."
+    ),
+    "bold": (
+        "ENERGY — BOLD: full force; big reactions, strong movement, urgent delivery."
+    ),
+}
+
+# At the tightest tier the section GIVES WAY, in both builders
+# (the talking block's single-pass precedent, Dec 1 2026): a
+# saturated build that reaches that tier has almost no fixed
+# headroom left — the saturated fixed fixture at the 3,631
+# budget had 17 characters at baseline — and the level still
+# steers there through the strategy's own action and delivery
+# words, which were written under the level in the strategy
+# prompt and ride as variable text. What gives way is only the
+# restatement, never the steering the words already carry.
+#
+# The single-pass builder carries its own compact forms, at
+# both of its tiers: that builder's floor is measured once, on
+# the full assembly, and its scale at the catalog's 4,090
+# ceiling is what a realistic plan's own lines are clipped by —
+# the full form's 393 characters priced there starved the
+# plan's payoff line out of the prompt (the prompt_dedup
+# regression's shape, Dec 1 2026). The compact forms state the
+# level and its core in the fallback builder's terser voice;
+# the segment builder, where production renders are built,
+# carries the full statements above.
+_ENERGY_SINGLE_PASS = {
+    "steady": (
+        "ENERGY — STEADY: natural, grounded; small true movements; real-person delivery."
+    ),
+    "lively": (
+        "ENERGY — LIVELY: alive, animated; pace varies; serious if the topic is; never flat or full hype."
+    ),
+    "bold": (
+        "ENERGY — BOLD: full force; big reactions, strong movement, urgent delivery."
+    ),
+}
+
+
+def _energy_section(condensed: bool) -> str:
+    """This build's ENERGY section, in the form the budget
+    selects — the condensed or full form of the level the
+    builders set on _PROMPT_ENERGY — or nothing at the
+    tightest tier, where the section gives way (see the note
+    above the single-pass forms)."""
+    if _PROMPT_TIGHTEST.get():
+        return ""
+    level = _resolve_prompt_energy(_PROMPT_ENERGY.get())
+    if condensed:
+        return _CONDENSED_ENERGY_PERFORMANCE[level]
+    return _ENERGY_PERFORMANCE[level]
+
+
+def _energy_single_pass_section() -> str:
+    """The single-pass builder's ENERGY section: its own
+    compact form of the level the builders set on
+    _PROMPT_ENERGY, or nothing at the tightest tier."""
+    if _PROMPT_TIGHTEST.get():
+        return ""
+    return _ENERGY_SINGLE_PASS[_resolve_prompt_energy(_PROMPT_ENERGY.get())]
+
+
+def _energy_single_pass_floor_extra(energy) -> int:
+    """The single-pass ENERGY section's net length over the
+    default level's compact form: the single-pass floor
+    constant is measured on an assembly carrying Lively's
+    compact form, so another level's swap is priced by the
+    difference, the _silent_floor_extra pattern."""
+    level = _resolve_prompt_energy(energy)
+    return len(_ENERGY_SINGLE_PASS[level]) - len(_ENERGY_SINGLE_PASS["lively"])
 
 # The two-arms rule for a selfie take (Dec 1 2026, Kasra's order, from
 # the same render): the frame showed three hands/arms at once — one
@@ -1966,6 +2141,7 @@ def build_single_pass_prompt(
     prompt_budget: Optional[int] = None,
     script_sacred: bool = False,
     silent: bool = False,
+    energy: str = "lively",
 ) -> str:
     """
     Build the render prompt for a project that has no video strategy yet.
@@ -1992,7 +2168,14 @@ def build_single_pass_prompt(
     as acting — the words are the moment lived, never spoken or mouthed —
     and carries the whole-clip no-phone rule; its floor counts the silent
     performance section, so the fit arithmetic prices it the same way.
+
+    `energy` carries the same meaning as in `build_segment_prompt`
+    (Kasra's order, Dec 9 2026): the founder's Energy pick, already
+    resolved — steady, lively or bold, Lively the default. Its
+    section stands after the performance block, and its floor
+    prices the swap from Lively's section the same way.
     """
+    energy = _resolve_prompt_energy(energy)
     if prompt_budget is None:
         prompt_budget = RENDER_PROMPT_LIMIT
     try:
@@ -2011,7 +2194,7 @@ def build_single_pass_prompt(
     # measured constant, untouched.
     prompt_floor = SINGLE_PASS_PROMPT_FLOOR + (
         _silent_floor_extra(condensed) if silent else 0
-    )
+    ) + _energy_single_pass_floor_extra(energy)
     # The same arithmetic as _budget_scale, against this builder's own floor.
     scale = max(
         MIN_SCALE,
@@ -2028,11 +2211,13 @@ def build_single_pass_prompt(
         t_protect = _PROMPT_PROTECT.set(attempt == 0)
         t_sacred = _PROMPT_SCRIPT_SACRED.set(bool(script_sacred))
         t_silent = _PROMPT_SILENT.set(bool(silent))
+        t_energy = _PROMPT_ENERGY.set(energy)
         try:
             prompt = _assemble_single_pass_prompt(
                 plan, profile, template, duration, segment, is_extension,
             )
         finally:
+            _PROMPT_ENERGY.reset(t_energy)
             _PROMPT_SILENT.reset(t_silent)
             _PROMPT_SCRIPT_SACRED.reset(t_sacred)
             _PROMPT_PROTECT.reset(t_protect)
@@ -2069,11 +2254,13 @@ def build_single_pass_prompt(
             t_protect = _PROMPT_PROTECT.set(False)
             t_sacred = _PROMPT_SCRIPT_SACRED.set(bool(script_sacred))
             t_silent = _PROMPT_SILENT.set(bool(silent))
+            t_energy = _PROMPT_ENERGY.set(energy)
             try:
                 prompt = _assemble_single_pass_prompt(
                     plan, profile, template, duration, segment, is_extension,
                 )
             finally:
+                _PROMPT_ENERGY.reset(t_energy)
                 _PROMPT_SILENT.reset(t_silent)
                 _PROMPT_SCRIPT_SACRED.reset(t_sacred)
                 _PROMPT_PROTECT.reset(t_protect)
@@ -2095,11 +2282,13 @@ def build_single_pass_prompt(
             t_sacred = _PROMPT_SCRIPT_SACRED.set(bool(script_sacred))
             t_tightest = _PROMPT_TIGHTEST.set(True)
             t_silent = _PROMPT_SILENT.set(bool(silent))
+            t_energy = _PROMPT_ENERGY.set(energy)
             try:
                 prompt = _assemble_single_pass_prompt(
                     plan, profile, template, duration, segment, is_extension,
                 )
             finally:
+                _PROMPT_ENERGY.reset(t_energy)
                 _PROMPT_SILENT.reset(t_silent)
                 _PROMPT_TIGHTEST.reset(t_tightest)
                 _PROMPT_SCRIPT_SACRED.reset(t_sacred)
@@ -2274,6 +2463,17 @@ def _assemble_single_pass_prompt(
                 if _PROMPT_CONDENSED.get() else
                 _TALKING_PERFORMANCE
             )
+
+    # The Energy level, immediately after the performance block
+    # it modulates (Kasra's order, Dec 9 2026), in this
+    # builder's own compact form. At this builder's tightest
+    # tier it gives way, on the talking block's precedent
+    # directly above: the level still steers there through the
+    # plan's own action and delivery words, which ride as
+    # variable text.
+    _energy_text = _energy_single_pass_section()
+    if _energy_text:
+        sections.append(_energy_text)
 
     if script:
         sections.append(
@@ -2885,6 +3085,7 @@ def build_segment_prompt(
     script_sacred: bool = False,
     angle: Optional[dict] = None,
     silent: bool = False,
+    energy: str = "lively",
 ) -> str:
     """
     Build the prompt for the whole generated piece: a hook and a middle.
@@ -2949,6 +3150,16 @@ def build_segment_prompt(
             the submit path appended the silence direction at the very
             tail, after every speaking instruction it had to override,
             and the model dropped the behavior that hung on the speech.
+        energy: the render's resolved Energy level (Kasra's order,
+            Dec 9 2026) — steady, lively or bold, handed here already
+            resolved by the submit path, Lively the default. The
+            assembler states it as the ENERGY section immediately
+            after the performance block: it sets the performance's
+            overall aliveness, in voice and movement together,
+            while the standing rules shape the specific moves; in
+            a silent build it steers face, hands and body only.
+            The floors price the section's swap from Lively's, so
+            the fit arithmetic holds at every level.
     """
     require_camera_setup_directions(strategy)
     # A strategy stored before the identity rule was enforced still carries its
@@ -3026,6 +3237,11 @@ def build_segment_prompt(
     backdrop_demo = (
         str((plan or {}).get("backdrop_mode") or "place").strip().lower() == "demo"
     )
+    # The Energy pick (Kasra's order, Dec 9 2026), resolved once
+    # for the whole build like the voice mode: every fit attempt
+    # assembles the same level from the contextvar, and the
+    # floors price its section's swap from the default's.
+    energy = _resolve_prompt_energy(energy)
     # This generation's opening angle, rolled ONCE here (Kasra's
     # order, Nov 29 2026): every fit attempt below assembles the
     # same framed shot from the contextvar, so one generation opens
@@ -3072,7 +3288,7 @@ def build_segment_prompt(
             ((strategy or {}).get("scene") or {}).get("moment") or ""
         ).split()).strip()
         hook_extra += max(0, min(len(hook_moment), 200) - len("{moment}"))
-    scale = _budget_scale(budget, condensed, _prompt_floors(strategy, condensed, hook_surface, silent, hook_extra, backdrop_demo=backdrop_demo))
+    scale = _budget_scale(budget, condensed, _prompt_floors(strategy, condensed, hook_surface, silent, hook_extra, backdrop_demo=backdrop_demo, energy=energy))
 
     # Protected values hold their full budget, so the scale is no longer a
     # reliable predictor of the assembled length and can undershoot on a very
@@ -3087,11 +3303,13 @@ def build_segment_prompt(
         token3 = _PROMPT_PROTECT.set(attempt == 0)
         token4 = _PROMPT_SCRIPT_SACRED.set(bool(script_sacred))
         token5 = _PROMPT_SILENT.set(bool(silent))
+        token_energy = _PROMPT_ENERGY.set(energy)
         token_hf = _PROMPT_HOOK_FRAMING.set(hook_framing)
         try:
             prompt = _assemble_prompt(strategy, profile, template, duration, assets, plan)
         finally:
             _PROMPT_HOOK_FRAMING.reset(token_hf)
+            _PROMPT_ENERGY.reset(token_energy)
             _PROMPT_SILENT.reset(token5)
             _PROMPT_SCRIPT_SACRED.reset(token4)
             _PROMPT_PROTECT.reset(token3)
@@ -3113,7 +3331,7 @@ def build_segment_prompt(
         # pass inside.
         if scale <= MIN_SCALE:
             break
-        fixed = _prompt_floors(strategy, condensed, hook_surface, silent, hook_extra, backdrop_demo=backdrop_demo)
+        fixed = _prompt_floors(strategy, condensed, hook_surface, silent, hook_extra, backdrop_demo=backdrop_demo, energy=energy)
         variable = max(1, len(prompt) - fixed)
         room = budget - fixed
         if room <= 0:
@@ -3137,7 +3355,7 @@ def build_segment_prompt(
     # ceiling becomes a guarantee rather than a hope that every value reaching
     # the prompt happens to be clipped.
     if budget and len(prompt) > budget:
-        fixed = _prompt_floors(strategy, condensed, hook_surface, silent, hook_extra, backdrop_demo=backdrop_demo)
+        fixed = _prompt_floors(strategy, condensed, hook_surface, silent, hook_extra, backdrop_demo=backdrop_demo, energy=energy)
         variable = max(1, len(prompt) - fixed)
         room = budget - fixed
         # Walk the scale down and MEASURE, rather than predicting one value and
@@ -3185,6 +3403,7 @@ def build_segment_prompt(
             token3 = _PROMPT_PROTECT.set(False)
             token4 = _PROMPT_SCRIPT_SACRED.set(bool(script_sacred))
             token5 = _PROMPT_SILENT.set(bool(silent))
+            token_energy = _PROMPT_ENERGY.set(energy)
             token_hf = _PROMPT_HOOK_FRAMING.set(
                 hook_starting_shot(hook_angle, condensed, tightest=True)
                 if hook_framing else hook_framing)
@@ -3193,6 +3412,7 @@ def build_segment_prompt(
                     strategy, profile, template, duration, assets, plan)
             finally:
                 _PROMPT_HOOK_FRAMING.reset(token_hf)
+                _PROMPT_ENERGY.reset(token_energy)
                 _PROMPT_SILENT.reset(token5)
                 _PROMPT_SCRIPT_SACRED.reset(token4)
                 _PROMPT_PROTECT.reset(token3)
@@ -3222,6 +3442,7 @@ def build_segment_prompt(
             token4 = _PROMPT_SCRIPT_SACRED.set(bool(script_sacred))
             token5 = _PROMPT_TIGHTEST.set(True)
             token6 = _PROMPT_SILENT.set(bool(silent))
+            token_energy = _PROMPT_ENERGY.set(energy)
             token_hf = _PROMPT_HOOK_FRAMING.set(
                 hook_starting_shot(hook_angle, condensed, tightest=True)
                 if hook_framing else hook_framing)
@@ -3230,6 +3451,7 @@ def build_segment_prompt(
                     strategy, profile, template, duration, assets, plan)
             finally:
                 _PROMPT_HOOK_FRAMING.reset(token_hf)
+                _PROMPT_ENERGY.reset(token_energy)
                 _PROMPT_SILENT.reset(token6)
                 _PROMPT_TIGHTEST.reset(token5)
                 _PROMPT_SCRIPT_SACRED.reset(token4)
@@ -3405,6 +3627,16 @@ def _assemble_prompt(
             _CONDENSED_TALKING_PERFORMANCE
             if condensed else _TALKING_PERFORMANCE
         )
+
+    # The Energy level, immediately after the performance block
+    # it modulates (Kasra's order, Dec 9 2026): the pick sets
+    # the performance's overall aliveness — voice, face, hands
+    # and body together — while the block above and the hook's
+    # own directives shape the specific moves. At the tightest
+    # tier the section gives way and nothing stands here.
+    _energy_text = _energy_section(condensed)
+    if _energy_text:
+        sections.append(_energy_text)
 
     hook_line = _clip(strategy.get("hook_line"), 200, protect=True, sacred=True)
     hook_concept = _clip(strategy.get("hook_concept"), 120, protect=True)

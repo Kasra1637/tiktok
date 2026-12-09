@@ -25,7 +25,12 @@ SCRIPT = (
     "I move the two sliders for how pleasant and calm I feel, warm paper "
     "bag in my hand. What sets it off is still unclear."
 )
-COVER = "Bakery queue, words won't come"
+# Dec 9 2026: the comma leaves it — the text-hook formula Kasra
+# folded into his cover rule that day bans punctuation anywhere
+# in a cover (superseding the comma this fixture carried). The
+# apostrophe in "won't" stands: it is a letter's companion, not
+# punctuation, and the formula does not charge it.
+COVER = "Bakery queue words won't come"
 
 
 @pytest.fixture(scope="module")

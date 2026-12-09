@@ -3,6 +3,7 @@ import { DirectionSelect, PlanPhaseLine } from "../components/studio/ReviewPanel
 import HookLineEditor from "../components/studio/HookLineEditor";
 import VoiceModeControl from "../components/studio/VoiceModeControl";
 import WardrobeWearerControl from "../components/studio/WardrobeWearerControl";
+import EnergyControl from "../components/studio/EnergyControl";
 import { HookShapeSelect, PickSlider } from "../components/studio/HookPicksControl";
 import VoiceWayBar from "../components/VoiceWayBar";
 import { BackdropDemoPicker } from "../components/studio/BackdropDemoPicker";
@@ -1570,6 +1571,14 @@ export default function CreateVideo() {
   const applyVoiceMode = (value) => {
     dispatchDraft({ type: "edit-field", field: "voice_mode", value, omitDefault: true, fallback: "talking" });
   };
+  // The Energy pick's write (Kasra's order, Dec 9 2026): the
+  // same omitDefault shape as the voice pick's — the read path
+  // resolves an unset energy to "lively", so picking the
+  // resting Lively over a stored level writes, and over an
+  // unset project writes nothing.
+  const applyEnergy = (value) => {
+    dispatchDraft({ type: "edit-field", field: "energy", value, omitDefault: true, fallback: "lively" });
+  };
   const applyBackdropMode = (value) => {
     dispatchDraft({ type: "edit-field", field: "backdrop_mode", value, omitDefault: true, fallback: "place" });
   };
@@ -2415,6 +2424,22 @@ export default function CreateVideo() {
         sectionTarget: '[data-testid="voice-mode-slider"]',
       },
       {
+        // The Energy pick rides the walk beside the voice pick
+        // (Kasra's order, Dec 9 2026), asked and set the same
+        // way: the spoken answer lands through applyEnergy, the
+        // very dispatch the on-screen slider's change makes.
+        id: "energy",
+        question: "How alive should the character be?",
+        options: [
+          { value: "steady", label: "Steady" },
+          { value: "lively", label: "Lively" },
+          { value: "bold", label: "Bold" },
+        ],
+        currentValue: editValue("energy", "lively"),
+        satisfied: Boolean(editPick("energy", "lively")),
+        sectionTarget: '[data-testid="energy-slider"]',
+      },
+      {
         id: "backdrop",
         question: "What stands behind the character?",
         options: [
@@ -2517,6 +2542,7 @@ export default function CreateVideo() {
     else if (question.id === "photo") applyVoicePhotoPick(option.asset);
     else if (question.id === "camera") applyCameraSetup(option.value);
     else if (question.id === "voice") applyVoiceMode(option.value);
+    else if (question.id === "energy") applyEnergy(option.value);
     else if (question.id === "backdrop") applyBackdropMode(option.value);
     else if (question.id === "demo") applyBackdropDemoPick(option.asset);
     else if (question.id === "location") pickScenePart("location")(option.value);
@@ -2916,8 +2942,12 @@ export default function CreateVideo() {
                   see the group's own note below), and the row
                   re-spells itself with the quad's four equal
                   columns on the same mechanism, so no empty
-                  cell stands where Location stood. */}
-              <div className={backdropModeValue === "demo" ? "section-trio section-quad" : "section-trio section-quint"}>
+                  cell stands where Location stood. Dec 9 2026
+                  (Kasra's order): the Energy group joins the
+                  row beside Voice in both modes, so the counts
+                  stand at five groups with the demo (the quint)
+                  and six with the place (the sext). */}
+              <div className={backdropModeValue === "demo" ? "section-trio section-quint" : "section-trio section-sext"}>
               <div className="space-y-2">
                 <GroupLabel icon={Camera}>Camera setup</GroupLabel>
                 {/* The unified slider (Kasra's order, Nov 27 2026):
@@ -2970,6 +3000,20 @@ export default function CreateVideo() {
                   pickedValue={editPick("voice_mode", "talking")}
                   asSlider
                   onChange={applyVoiceMode}
+                  disabled={busy}
+                />
+              </div>
+              {/* The Energy pick (Kasra's order, Dec 9 2026)
+                  stands beside the Voice pick it belongs with:
+                  how alive she is on screen, in her voice, face,
+                  hands and body. A render-time pick like the
+                  voice — the plan's words never move — saving
+                  through the same draft edit and resting on
+                  Lively, the middle stop. */}
+              <div className="space-y-2">
+                <EnergyControl
+                  value={editValue("energy", "lively")}
+                  onChange={applyEnergy}
                   disabled={busy}
                 />
               </div>

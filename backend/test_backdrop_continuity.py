@@ -153,16 +153,26 @@ class TestContinuityLockStands:
 # (b) Real-place builds are byte-identical to before the round
 # ---------------------------------------------------------------------------
 
-# Golden hashes of the pre-change tree's place prompts for these
-# exact inputs, captured before the fix landed. A place build must
-# keep matching them byte for byte: the lock is backdrop-fenced,
-# and a place prompt that moves by one character is a broken pin.
+# Golden hashes of the place prompts for these exact inputs. A
+# place build must keep matching them byte for byte: the lock is
+# backdrop-fenced, and a place prompt that moves by one character
+# is a broken pin.
+#
+# Re-based Dec 9 2026 (Kasra's order): the Energy pick's section
+# now stands in every render prompt, place builds included — the
+# diff against the pre-change tree was verified seat by seat and
+# is that section alone at the create budgets (at the tightest
+# tier the section gives way and create_2400 / hook_4090 stand
+# unchanged); at hook_6800 the section stands and the fit loop's
+# scale correction clips the plan's own words deeper to pay for
+# it, the standing trade at a near-saturated budget. The pin now
+# guards against any FURTHER movement of a place prompt.
 PLACE_GOLDENS = {
-    "create_6800": "6c959ed0d4c278056b5989139393abe524758cf0405dacdda7108b3e7bb2552c",
-    "create_4090": "e8b600f95ba9e1151159bb14b6862f024b4f052718008cc34ba0efd23eac0512",
+    "create_6800": "366a9e5392e1aa6c14d6d456e764d1101a299d09ade27e0e82e6aa26a050705a",
+    "create_4090": "00cbc1afb4d46c5379527d495d48c6e67c0c47194142ba148bbdc3bc16c9370e",
     "create_2400": "a2d4bd1e26439572ceb756e7d9b34ed3e774199d8051dc12a8217e86b286d3a8",
-    "create_fixed_4090": "66e8ddb4026fa5eb8ced1b02232f69711047acf8977cae825ce4c3fed45b3732",
-    "hook_6800": "1b8e187ef0bdbf4c9bfb9e1ab24846266ac6796a8cbd0504a9824f0b2675b3e8",
+    "create_fixed_4090": "a82d5b83abe45aa6e26e38c49c2b5532b5782522138c7ba4ef8ab630099c4125",
+    "hook_6800": "c311ccb680e42a46562ce0dcd0d78916935c97abe8f2e8aa4dda11180f55d4b0",
     "hook_4090": "aa070f914e4dd901dfdf0fdf40e7a0a6eff83b72099e00881dfcf7c6089710da",
 }
 

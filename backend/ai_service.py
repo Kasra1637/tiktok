@@ -37,6 +37,7 @@ from template_library import (
     normalize_category,
     normalize_objective,
     normalize_wardrobe_wearer,
+    resolve_energy,
     direction_options_for_profile,
     location_setting,
     OBJECTIVE_OUTCOMES,
@@ -813,6 +814,18 @@ SCRIPT_SHIFT_SCHEMA = _strict_object({
 # that object — and for a failure, the charge the correction
 # loop names.
 SCRIPT_ANSWER_SCHEMA = _strict_object({
+    "stands": {"type": "boolean"},
+    "charge": _str_prop(),
+})
+
+
+# The script lock-in judgment reply (Kasra's order, Dec 9 2026):
+# do the script's opening sentences lock the viewer in — the
+# hook's promise confirmed on the same topic, and one concrete
+# proof detail drawn from the app's recorded facts standing
+# inside them — and for a failure, the charge the correction
+# loop names.
+SCRIPT_LOCK_IN_SCHEMA = _strict_object({
     "stands": {"type": "boolean"},
     "charge": _str_prop(),
 })
@@ -3711,6 +3724,132 @@ async def _judge_script_answer(hook, script, *, demo_brief="",
     return data["stands"], str(data.get("charge") or "").strip()
 
 
+def _lock_in_block_sentences(script) -> list:
+    """The script's lock-in block (Kasra's order, Dec 9 2026):
+    its opening sentences — the sentences the lock-in judgment
+    reads. Two to four in a full story; one to two in a short
+    script. The block never reaches the script's last two
+    sentences when the script is long enough to hold them apart:
+    those are the ending's ground (the shift and the open
+    wonder), and a lock-in that swallowed the ending would
+    charge the script for a structure the ending rules own."""
+    sentences = _split_sentences(str(script or "").strip())
+    if len(sentences) <= 2:
+        return sentences
+    return sentences[:min(4, len(sentences) - 2)]
+
+
+async def _judge_script_lock_in(hook, script, facts: dict):
+    """Judge a presenter script's lock-in block (Kasra's order,
+    Dec 9 2026): the first sentences after the hook confirm the
+    hook's promise on the same topic, and one concrete proof
+    detail drawn from the app's recorded facts stands inside
+    them.
+
+    The judgment is the coverage judgment's machinery pointed
+    at the script's opening (ADR 0312's pattern): the same
+    `_chat_json` transport and reasoning, a strict verdict
+    schema, the profile's recorded facts stated in the prompt
+    as the only ground proof may come from — no parallel
+    system. It is a model judgment for the answer judge's
+    reason: whether a sentence stays on the hook's topic or a
+    detail is the profile's own fact restated inside her
+    moment is a reading, not arithmetic — the same words can
+    carry a recorded feature or an invented claim, and only
+    the reading against the facts tells them apart.
+
+    Returns (stands, charge), or None when there is nothing to
+    judge — no script, no recorded facts to ground proof in,
+    or the judge cannot speak (a provider error, an unusable
+    reply): a silent judge never refuses words the hard gates
+    accepted, the advisory stages' standing contract, and the
+    failure is logged, never swallowed.
+    """
+    body = str(script or "").strip()
+    if not body:
+        return None
+    summary = _hook_coverage_summary(facts or {})
+    if not summary:
+        return None
+    block = _lock_in_block_sentences(body)
+    if not block:
+        return None
+    numbered = "\n".join(
+        f"{index + 1}. {sentence}"
+        for index, sentence in enumerate(block))
+    prompt = (
+        "A presenter script for a short TikTok video continues "
+        "the hook line that opens the video. Its first sentences "
+        "after the hook are the LOCK-IN BLOCK — the sentences "
+        "below, the script's opening — and they have two jobs:\n"
+        "- CONFIRM THE PROMISE: the block stays on the hook's "
+        "own topic — the same effort, the same object, the same "
+        "moment the hook names — while the speaker stays inside "
+        "her moment. A block that switches to a new topic, a "
+        "new problem or a new object has not confirmed anything.\n"
+        "- PROOF, EARLY: inside the block stands one concrete, "
+        "real detail drawn from the app's recorded facts below "
+        "— something the app verifiably does, an outcome fact "
+        "the profile states, an exact number the profile itself "
+        "holds — carried inside her moment, in her own words.\n\n"
+        "THE APP'S RECORDED FACTS — the only ground proof may "
+        "come from (verified profile facts):\n"
+        f"- App: {(facts or {}).get('app_name') or ''} — "
+        f"{(facts or {}).get('category') or ''}\n"
+        f"- {summary}\n\n"
+        "Judge the lock-in block against those two jobs, and "
+        "nothing else — not craft, length, the script's ending "
+        "or its later sentences:\n"
+        "- It FAILS when the block switches topic: its effort, "
+        "object or moment is no longer the hook's.\n"
+        "- It FAILS when no sentence in the block carries a "
+        "concrete detail traceable to the recorded facts — "
+        "the block is all feeling and effort, with no proof "
+        "inside it.\n"
+        "- It FAILS when the block's only concrete detail is "
+        "one the facts do not record — an invented number, "
+        "result, user count or claim is not proof, however "
+        "concrete it sounds.\n"
+        "- It STANDS when the block holds the hook's topic "
+        "and one of its sentences carries a detail the facts "
+        "record.\n\n"
+        f"THE HOOK (context only): {str(hook or '').strip()}\n\n"
+        f"THE LOCK-IN BLOCK, sentence by sentence:\n{numbered}\n\n"
+        "Return ONLY JSON: {\"stands\": true, \"charge\": \"\"} — "
+        "or, when it fails, {\"stands\": false, \"charge\": \"...\"} "
+        "with the charge naming, in one short sentence, which "
+        "of the failures it is."
+    )
+    try:
+        data = await _chat_json(
+            system_message=(
+                "You are the script lock-in evaluator inside a "
+                "TikTok studio app. You judge whether a short "
+                "presenter script's opening sentences confirm "
+                "its hook's promise on the same topic and carry "
+                "one concrete proof detail drawn from the app's "
+                "recorded facts, and return only the JSON object."
+            ),
+            prompt=prompt,
+            context="Script lock-in check",
+            max_tokens=SCRIPT_LOCK_IN_MAX_TOKENS,
+            attempts=2,
+            timeout=60,
+            json_schema=SCRIPT_LOCK_IN_SCHEMA,
+        )
+    except Exception as exc:
+        logger.warning(
+            "Script lock-in check failed (%s); the script stands "
+            "unjudged.", exc)
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("stands"), bool):
+        logger.warning(
+            "Script lock-in check returned an unusable verdict; "
+            "the script stands unjudged.")
+        return None
+    return data["stands"], str(data.get("charge") or "").strip()
+
+
 # The recent-scripts lessons (Kasra's order, Dec 1 2026): the app's
 # own most recent scripts, each with the exact reason it lost
 # ground, steering the next script the way the verdict bundles
@@ -5102,12 +5241,49 @@ def _cover_gate_issues(cover):
     ]
 
 
+# The text-hook formula's two bans (Kasra's order, Dec 9 2026,
+# folded into his standing cover rule): no punctuation anywhere
+# in a cover — the words stand bare — and no joining words: a
+# cover is trigger words, not a sentence. Sentence punctuation
+# is the banned set; an apostrophe inside a word ('won't') is a
+# letter's companion, not punctuation, and is not charged.
+COVER_FORMULA_PUNCTUATION = ".,!?;:"
+COVER_JOINING_WORDS = ("and", "but", "or")
+
+
+def _cover_formula_issues(cover):
+    """The ways a drafted cover can break the text-hook formula's
+    two bans (Kasra's order, Dec 9 2026): punctuation standing in
+    it, or a joining word joining its words. Deterministic, like
+    the caps: the formula's subject-first half is the prompt's
+    business (`_cover_text_rules_block`), but the bans are
+    arithmetic, so they are charged here, by name."""
+    issues = []
+    text = str(cover or "")
+    found = [ch for ch in COVER_FORMULA_PUNCTUATION if ch in text]
+    if found:
+        issues.append(
+            "cover text carries punctuation ("
+            + ", ".join(repr(ch) for ch in found)
+            + ") — a cover stands bare, with no comma, period "
+            "or question mark")
+    words = re.findall(r"[a-z]+(?:'[a-z]+)?", text.lower())
+    joined = [word for word in words if word in COVER_JOINING_WORDS]
+    if joined:
+        issues.append(
+            f"cover text joins its words with '{joined[0]}' — a "
+            "cover carries no joining words (and, but, or)")
+    return issues
+
+
 def _cover_text_issues(cover):
     """Every way a drafted cover can fail the cover rules (ADR 0232).
 
     The caps of ADR 0206 — at most COVER_TEXT_MAX_CHARS characters
     and COVER_TEXT_MAX_WORDS words, the counts named — plus the
-    finished-cover gate of ADR 0231. This is the one validation the
+    finished-cover gate of ADR 0231, plus the text-hook formula's
+    two bans (Kasra's order, Dec 9 2026: no punctuation, no
+    joining words). This is the one validation the
     plan's first draft and the post kit's model cover answer to, so
     a drafted cover is validated whole or not used at all — never
     sliced down to a size that fits.
@@ -5122,6 +5298,7 @@ def _cover_text_issues(cover):
             f"cover text has {len(cover.split())} words, "
             f"past the {COVER_TEXT_MAX_WORDS} a cover holds")
     issues.extend(_cover_gate_issues(cover))
+    issues.extend(_cover_formula_issues(cover))
     return issues
 
 
@@ -5224,6 +5401,24 @@ async def generate_cover_text(
                 "\n\nCORRECTION: that cover is cut off mid-thought: "
                 + "; ".join(gate_issues)
                 + ". Write a complete cover — a few whole words that stand on their own."
+            )
+            continue
+        # The text-hook formula's two bans (Kasra's order, Dec 9
+        # 2026): the suggestion answers to the same deterministic
+        # bans the plan's draft and the kit's cover answer to —
+        # no punctuation, no joining words — with the same one
+        # bounded correction naming them.
+        formula_issues = _cover_formula_issues(cover)
+        if formula_issues:
+            refusal = (
+                "The cover text kept breaking the cover formula; "
+                "try again, or write the cover yourself."
+            )
+            prompt += (
+                "\n\nCORRECTION: that cover breaks the cover formula: "
+                + "; ".join(formula_issues)
+                + ". Write the cover as bare trigger words — the subject "
+                "first, then the pain, the outcome, or the change coming."
             )
             continue
         return cover
@@ -6225,6 +6420,9 @@ HOOK_COVERAGE_MAX_TOKENS = 2500
 HOOK_OPENING_MAX_TOKENS = 2500
 SCRIPT_SHIFT_MAX_TOKENS = 2500
 SCRIPT_ANSWER_MAX_TOKENS = 2500
+# The lock-in judgment's budget, on the same basis: one verdict
+# and a one-line charge, the reasoning billed against it.
+SCRIPT_LOCK_IN_MAX_TOKENS = 2500
 # The angle-title judgment's budget, on the same basis: four short
 # verdicts with one-line rewrites, the reasoning billed against it.
 ANGLE_TITLE_MAX_TOKENS = 2500
@@ -6251,6 +6449,14 @@ async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = "",
     rides the same (on_coverage, reason) verdict, so the standing
     correction loops on both surfaces charge it by name exactly as
     they charge an off-coverage line.
+
+    Kasra's Dec 9 2026 order amends the BEFORE THE APP charge:
+    the no-hint law is repealed, and HER NEXT STEP stands in its
+    place — her own brief stated next act, in her own words, is
+    inside the moment and never a hint of the answer, so the
+    charge now refuses only a line speaking from after in the
+    old sense: a hint she found the app, a fix, or help, or
+    that something she tried worked.
 
     The judgment is the craft evaluation's machinery pointed at one
     question (ADR 0312's pattern): the same `_chat_json` transport
@@ -6395,12 +6601,17 @@ async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = "",
         "and the reason names the wording: 'I can't find the "
         "words for how I feel' is the plain way and passes; 'I'm "
         "losing the words for how I feel' is not plain and fails.\n"
-        "- BEFORE THE APP (Kasra's rule, Dec 6 2026): the hook is "
-        "spoken from the moment before she knew the app — or any "
-        "solution — existed, while she is inside the problem. A "
-        "line that speaks from after — any hint she has found the "
-        "app, a fix, or help, or that something she tried worked "
-        "— is off, and the reason names it.\n"
+        "- BEFORE THE APP (Kasra's rule, Dec 6 2026, amended by "
+        "his order, Dec 9 2026): the hook is spoken from inside "
+        "the problem, from the moment before she knew the app — "
+        "or any solution — existed. A line that speaks from "
+        "after — any hint she has found the app, a fix, or help, "
+        "or that something she tried worked — is off, and the "
+        "reason names it. Her own next step, stated briefly in "
+        "her own words ('and I'll name it in ten seconds'), is "
+        "NOT speaking from after: it is her act, inside the "
+        "moment, before any app — never judge it as a hint of "
+        "the answer.\n"
         "- Judge coverage, the ground, plain words and the "
         "before-the-app moment only — not craft, length or "
         "shape.\n\n"
@@ -7012,8 +7223,11 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
         "ride along. Never name the place — the viewer can already "
         "see it. Never name the app or a feature. The resolution "
         "stays withheld: no payoff, no result, no relief yet — and "
-        "the line ends on the open ache, pointing forward, so the "
-        "demo that follows lands as the answer to this exact pain.\n"
+        "the line ends on her own next step, stated briefly in her "
+        "own words (Kasra's order, Dec 9 2026: 'I'll name it in ten "
+        "seconds' — her act, never the app's), or on the open ache, "
+        "pointing forward, so the demo that follows lands as the "
+        "answer to this exact pain.\n"
         f"{coverage_bullet}"
         f"- hook_line is ONE finished sentence of at most {word_budget} "
         f"words and at most {char_budget} characters — what {seconds} "
@@ -7367,8 +7581,10 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                     f"come from the app's coverage, in the app's own "
                     f"words for them: {summary}. The rewrite names "
                     f"the problem in plain words a stranger says out "
-                    f"loud, spoken from before she knew the app or "
-                    f"any solution existed. Every other rule "
+                    f"loud, spoken from inside the problem — her "
+                    f"own next step stated briefly in her own words "
+                    f"is welcome; the app and any solution stay "
+                    f"unhinted. Every other rule "
                     f"stands — one finished sentence of at most "
                     f"{word_budget} words and at most {char_budget} "
                     f"characters."
@@ -7417,8 +7633,10 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                         f"come from the app's coverage, in the app's "
                         f"own words for them: {summary}. The rewrite "
                         f"names the problem in plain words a stranger "
-                        f"says out loud, spoken from before she knew "
-                        f"the app or any solution existed. Every "
+                        f"says out loud, spoken from inside the "
+                        f"problem — her own next step stated briefly "
+                        f"in her own words is welcome; the app and "
+                        f"any solution stay unhinted. Every "
                         f"other rule stands — one finished sentence "
                         f"of at most {word_budget} words and at most "
                         f"{char_budget} characters."
@@ -7656,8 +7874,18 @@ def _description_carries_link(text: str) -> bool:
 
 def _caption_spec() -> str:
     return (
-        "one TikTok post description that TEACHES what this clip "
-        "teaches: it carries at least as much value as the video "
+        "one TikTok post description whose FIRST LINE is a hook "
+        "and whose body TEACHES what this clip teaches. The first "
+        "line stands on its own line, before everything else: "
+        "one short line that names the clip's subject and its "
+        "stakes in plain words, in the voice of the clip's own "
+        "hook — the felt moment and what it costs, never a "
+        "summary of the clip, never its title, never an "
+        "announcement that a lesson follows. It is the line a "
+        "scrolling stranger reads above the fold, and it earns "
+        "the rest of the description the way the hook earns the "
+        "clip. After that first line, the description teaches: "
+        "it carries at least as much value as the video "
         "itself, if not more — lay out the thing the clip shows in "
         "plain steps a stranger can follow, and go deeper than the "
         "clip\u2019s seconds allow, adding the why and the how the "
@@ -7815,7 +8043,7 @@ async def generate_post_kit(project: dict, profile: dict) -> dict:
         '    "about (the low-competition classification anchor), one or two "\n'
         '    "from the niche\'s own community or interest vocabulary, and one "\n'
         '    "broad app-category tag; the app\'s own name may be one of them"],\n'
-        '  "cover_text": "the cover text, written to these rules: 3 to 5 words, eye catching, punchy and enticing, first person in the person\'s own voice (never a label or title), the ache up front in plain words with one concrete felt detail, never the place, the resolution withheld — a second angle on the hook\'s moment, never a copy of the hook line"\n'
+        '  "cover_text": "the cover text, written to these rules: 3 to 5 words, eye catching, punchy and enticing, first person in the person\'s own voice (never a label or title), the ache up front in plain words with one concrete felt detail, never the place, the resolution withheld — a second angle on the hook\'s moment, never a copy of the hook line. The text-hook formula rides it (Kasra\'s order, Dec 9 2026): the subject named first, in its real name, then the pain, the outcome, or a change that is coming, the racing verb and the cost carried; no punctuation anywhere, and no joining words — no and, no but, no or"\n'
         "}\n"
         f"{cover_moment_block}"
         "Rules: use ONLY the hook, script, CTA, plan, and profile facts above. "
@@ -8446,6 +8674,17 @@ def _cover_text_rules_block() -> str:
     copy of the spoken line. The sizing is ADR 0206: 3 to 5 words —
     the two seconds are all a viewer gets, and the looser sizing
     before it kept producing covers that read long.
+
+    Kasra's Dec 9 2026 order folds the text-hook formula into the
+    standing rule, merged where the two pull apart: the subject
+    named first, in its real name, then one of the pain, the
+    outcome, or a change that is coming — with the race and the
+    cost carried as they always were — and the formula's two
+    bans winning outright: no punctuation anywhere, and no
+    joining words (and, but, or). The bans are deterministic
+    (`_cover_formula_issues`, inside `_cover_text_issues`), so a
+    drafted cover that breaks them is refused whole like any
+    other rule break, never sliced into compliance.
     """
     return (
         "COVER TEXT — the words that sit on the video's opening frame (post copy, never spoken):\n"
@@ -8459,7 +8698,17 @@ def _cover_text_rules_block() -> str:
         "- THE RACE IN MINIATURE (ADR 0350, Kasra's rule): the cover carries the hook's race "
         "compressed into its few words — a verb in motion and what she stands to lose "
         "('Chasing it before it slips'), never a plain question and never a bare topic "
-        "label; the motion and the cost do the stopping."
+        "label; the motion and the cost do the stopping.\n"
+        "- THE TEXT-HOOK FORMULA (Kasra's order, Dec 9 2026, folded into the "
+        "standing rule): the subject is named FIRST, in its real name — the "
+        "feeling, the object, the thing itself, in the plain words the hook "
+        "uses for it — and what follows is one of three: the pain, the "
+        "outcome, or a change that is coming, carried in the race's own form "
+        "above ('Words racing before they slip'). NO punctuation anywhere "
+        "in the cover — no comma, no period, no question mark: the words "
+        "stand bare. NO joining words — no 'and', no 'but', no 'or': a "
+        "cover is trigger words, not a sentence. And never more than two "
+        "lines when the cover is drawn."
     )
 
 
@@ -8490,6 +8739,17 @@ def _spoken_line_rules_block() -> str:
     solution existed). The coverage judgment carries the same three
     charges (`_judge_hook_coverage`), so both hook surfaces are
     corrected against them before a line is shown.
+
+    Kasra's Dec 9 2026 order amends the third: he repealed the
+    no-hint law outright ("Fuck the rule. Remove the rule.") and
+    put HER NEXT STEP in its place — the hook still opens inside
+    the problem, from before the app, and the line now also
+    states, briefly and in her own words, what SHE is about to
+    do about the feeling ('and I'll name it in ten seconds'):
+    her act, never the app, its name or its mechanics, and a
+    promise of effort, never of outcome. The bullet below and
+    the coverage judgment's charge carry the amended rule, so
+    both hook surfaces are corrected against it the same way.
 
     Kasra's Dec 7 2026 order adds the both-at-once build inside
     THE PROBLEM IS THE SUBJECT: the felt moment and the problem
@@ -8535,15 +8795,24 @@ def _spoken_line_rules_block() -> str:
         "plain way wins every time. If the problem's name needs a "
         "second read, it is not plain: say it the way she would "
         "actually say it.\n"
-        "- BEFORE THE APP (the hook line only, Kasra's rule, "
-        "Dec 6 2026): the hook is spoken from the moment before "
-        "she knew the app — or any fix for this — existed. She is "
-        "inside the problem; that is why she has it. No hint of "
-        "the solution, the app, or help found: nothing she has "
-        "tried that worked, nothing she does now, no looking back "
-        "from after. The script continues from that same moment "
-        "toward what the demo shows — the answer lives in the "
-        "demo, never in the hook.\n"
+        "- BEFORE THE APP, AND HER NEXT STEP (the hook line only, "
+        "Kasra's rule, Dec 6 2026, amended by his order, Dec 9 "
+        "2026): the hook is spoken from inside the problem, from "
+        "the moment before she knew the app — or any fix for "
+        "this — existed. She is inside the problem; that is why "
+        "she has it. No hint of the app, of a solution found, of "
+        "help, or of anything she has tried that worked, and no "
+        "looking back from after. What the line DOES carry, as "
+        "its close, is her own next step, stated briefly in her "
+        "own words — what SHE is about to do about the feeling, "
+        "in the next breath ('I'm racing my thought before it "
+        "slips, and I'll name it in ten seconds'): her act, on "
+        "her own object, never the app, never its name, never "
+        "how anything works. The step is a promise of effort, "
+        "not of outcome — whether it works stays unspoken — and "
+        "it leads straight into the demo, which is still the "
+        "answer. The script continues from that same moment "
+        "toward what the demo shows.\n"
         "- HOOK FORM: choose the form from the angle and the problem it "
         "names. A question only when the problem is something viewers "
         "silently ask themselves, like a loop they can't explain. "
@@ -8614,7 +8883,12 @@ def _spoken_line_rules_block() -> str:
         "trying — one clear object is named plainly and held the "
         "whole way, and the end stays a live race on that same "
         "object: it can slip, vanish, fade or hide, never a settled "
-        "loss and never a new abstract object. The shape that earns "
+        "loss and never a new abstract object. Her stated next "
+        "step, when the line carries one (Kasra's order, Dec 9 "
+        "2026), rides this same object — she says what she will "
+        "do with IT ('and I'll name it in ten seconds') — and "
+        "the step never switches the object or settles the race: "
+        "the doing is stated, the catch is not. The shape that earns "
         "it: 'Tight throat after dinner, I'm racing for my words "
         "before they vanish' — the signal opens it, the racing verb "
         "carries it, and the words are the one object from the "
@@ -8683,8 +8957,11 @@ def _spoken_line_rules_block() -> str:
         "puts her mid-effort from the first word, against the loss the "
         "line names. Pick the verb the moment earns — it changes with "
         "the scenario, so no two hooks open the same way. "
-        "WITHHOLD THE RESOLUTION: name the problem and stop there — no fix, "
-        "no payoff, no what worked — and the last words leave the pain "
+        "WITHHOLD THE RESOLUTION: name the problem, state her next "
+        "step briefly in her own words when the line carries one "
+        "(Kasra's order, Dec 9 2026), and stop there — no fix, "
+        "no payoff, no what worked: her stated step is what she "
+        "will DO, never what it will GET her — and the last words leave the pain "
         "pointing forward, so the demo that follows lands as the answer "
         "to this exact ache. END MID-RACE, NOT ON THE VERDICT: never "
         "close the line by announcing the loss as settled fact — 'and "
@@ -8736,6 +9013,27 @@ def _spoken_line_rules_block() -> str:
         "viewer to the demo, or the score falls. And the script as a "
         "whole is never a quote, never a narration, never a repeat of "
         "the hook, and never a vague stand-in (ADR 0348, Kasra's rule).\n"
+        "- THE LOCK-IN BLOCK (the script's opening, Kasra's order, "
+        "Dec 9 2026): the first sentences after the hook are the "
+        "lock-in — two to four sentences in a full story, one to "
+        "two in a short middle — and they do three things in "
+        "order. (1) CONFIRM THE PROMISE: they stay on the hook's "
+        "own topic — the same effort, the same object, the same "
+        "moment, no topic switch — and she stays inside her "
+        "moment, her body signal still present, while the answer "
+        "begins. (2) PROOF, EARLY: inside those sentences lands "
+        "one concrete, real detail drawn from the app's recorded "
+        "facts — something the app verifiably does, an outcome "
+        "fact the profile states, an exact number the profile "
+        "itself holds — carried inside her moment, never as an "
+        "ad. Never invent a number, a result, a count of users "
+        "or another person's words: the proof is only ever what "
+        "the profile records. (3) Then the story flows on "
+        "exactly as it does today — the middle beats and the "
+        "two-sentence ending stand as they are, and the demo "
+        "that follows is still the payoff. An opening that "
+        "wanders to a new topic, or that runs out with no "
+        "recorded proof detail inside it, has not locked in.\n"
         "- LIVE POV: spoken live straight to camera in first person, every "
         "word something a real person would say out loud. No narration "
         "about the speaker or the scene, no stage directions, no 'I said "
@@ -8843,6 +9141,63 @@ def _behavior_direction_rules_block() -> str:
         "hold. Where a setup adds the final physical beat itself at render time, "
         "the middle's last action still ends sharp and unfinished rather than "
         "settling."
+    )
+
+
+# The Energy pick's three levels, in the words the strategy and
+# plan prompts carry (Kasra's order, Dec 9 2026). Lively is the
+# default and the research target: alive and animated, delivery
+# varying in pace, grounded and serious when the topic is
+# serious — never flat, never constant full hype. The render
+# prompt carries its own restatement of the same three levels in
+# generation_planning, priced into its fit floors.
+_ENERGY_LEVEL_TEXT = {
+    "steady": (
+        "natural and grounded — small, true movements and a "
+        "real-person delivery, like someone talking honestly to "
+        "one person; nothing performed, nothing pushed"
+    ),
+    "lively": (
+        "alive and animated — more expression, bigger hand and "
+        "body movement, and a delivery that varies in pace, with "
+        "speed-ups, drops and pauses; grounded and serious when "
+        "the topic is serious; never flat, and never constant "
+        "full hype"
+    ),
+    "bold": (
+        "full force — big reactions, strong movement and urgent "
+        "delivery, everything at its largest from the first "
+        "frame to the last"
+    ),
+}
+
+
+def _energy_rules_block(energy: str) -> str:
+    """The Energy pick as prompt text, for every prompt that
+    writes performance direction (the creative plan and the video
+    strategy; the render prompt restates it in
+    generation_planning).
+
+    Energy sets the performance's overall level — how alive the
+    presenter is in voice, face, hands and body — while the
+    standing rules shape the specific moves: the mid-motion
+    opening, the sharp close, the hook style's directives and
+    the Opening pick all stand exactly as they are, played at
+    this level. In a silent video the level steers face, hands
+    and body only; the mouth stays closed, as the silent rule
+    already holds.
+    """
+    level = resolve_energy(energy)
+    return (
+        "ENERGY — how alive the presenter is on screen, in her voice, "
+        "face, hands and body (the founder's Energy pick): this "
+        f"video's level is {level.upper()} — {_ENERGY_LEVEL_TEXT[level]}. "
+        "Write every action line, the hook action, the movement and "
+        "the voice delivery at that level: it sets the performance's "
+        "overall aliveness, while the hook's style and the opening "
+        "shape the specific moves. In a silent video it steers the "
+        "face, hands and body only — the mouth stays closed and "
+        "nothing is spoken."
     )
 
 
@@ -10350,18 +10705,23 @@ async def _enforce_plan_hook_coverage(
     charge = (
         f"the hook line \"{hook}\" falls outside the app's "
         f"coverage — {reason}")
-    # The rewrite's standing aim (Kasra's Dec 6 2026 rules): the
-    # hook stands on the picked angle's problem when the plan has
-    # one, named in plain words, spoken from before the app.
+    # The rewrite's standing aim (Kasra's Dec 6 2026 rules, the
+    # third amended by his Dec 9 2026 order): the hook stands on
+    # the picked angle's problem when the plan has one, named in
+    # plain words, spoken from inside the problem — her own
+    # next step stated briefly in her own words is welcome; the
+    # app and any solution stay unhinted.
     ground_sentence = (
         f" The hook's subject is the picked angle's problem — "
         f"{str(angle_problem).strip()} — named in plain words a "
-        f"stranger says out loud, spoken from before she knew "
-        f"the app or any solution existed."
+        f"stranger says out loud, spoken from inside the "
+        f"problem, her own next step stated briefly in her own "
+        f"words welcome, the app and any solution unhinted."
         if str(angle_problem or "").strip() else
         " The hook names its problem in plain words a stranger "
-        "says out loud, spoken from before she knew the app or "
-        "any solution existed.")
+        "says out loud, spoken from inside the problem, her own "
+        "next step stated briefly in her own words welcome, "
+        "the app and any solution unhinted.")
     # EACH TRY CHANGES AIM (Kasra's order, Dec 7 2026): the
     # bounded tries escalate instead of restating one aim three
     # ways — the judge's named missing piece first, then the
@@ -10749,6 +11109,124 @@ async def _enforce_plan_script_answer(
     return result, hook, script
 
 
+async def _enforce_plan_script_lock_in(
+    result, hook, script, *,
+    system_message, prompt, hook_budget, middle_budget,
+    allows_question, script_band, facts,
+):
+    """The plan's lock-in gate (Kasra's order, Dec 9 2026): the
+    answer gate's shape, pointed at the script's opening.
+
+    The settled script — after the hook gates, the shift gate
+    and the answer gate — is judged once (`_judge_script_lock_in`)
+    on its lock-in block: the first sentences after the hook
+    confirm the hook's promise on the same topic, and one
+    concrete proof detail drawn from the app's recorded facts
+    stands inside them. A convicted script is charged by name
+    and rewritten in a bounded loop of the answer gate's shape
+    — three attempts, a script-only correction with the hook
+    frozen byte-for-byte, each candidate held to the same hard
+    gates and delivery band and re-judged before it stands,
+    the shift re-judged too, so a fix here never trades away
+    the ending the earlier gates settled. Like the answer
+    gate, this gate never fails a plan: the failure it guards
+    is a weak opening, not an unshippable one, so exhaustion
+    ships the plan exactly as settled — and a judge that
+    cannot speak, or a profile that records no facts to
+    ground proof in, leaves it standing the same way.
+    """
+    verdict = await _judge_script_lock_in(hook, script, facts)
+    if verdict is None or verdict[0]:
+        return result, hook, script
+    charge = verdict[1] or "its opening sentences do not lock in"
+    summary = _hook_coverage_summary(facts or {})
+    for _attempt in range(3):
+        block = (
+            "\n\nLOCK-IN CORRECTION: The draft is complete and fits, but "
+            f"its script failed the lock-in check: {charge}. "
+            "Rewrite ONLY the script (the middle), keeping the hook "
+            "line EXACTLY as written — copy it back byte-for-byte. "
+            "Rebuild the script's opening sentences — the lock-in "
+            "block, its first two to four sentences — so they "
+            "confirm the hook's promise on the hook's own topic: "
+            "the same effort, the same object, the same moment, "
+            "no topic switch, the speaker staying inside her "
+            "moment while the answer begins. Inside those "
+            "sentences, land one concrete, real detail drawn "
+            "from the app's recorded facts — something the app "
+            "verifiably does, an outcome fact the profile "
+            "states, an exact number the profile itself holds — "
+            "carried inside her moment, never as an ad. The "
+            f"recorded facts are these: {summary}. Never invent "
+            "a number, a result, a count of users or another "
+            "person's words: the proof is only ever what those "
+            "facts record. The rest of the script stands as it "
+            "was — the first clause still answers the hook in "
+            "fresh words, the shift still stands as its own "
+            "sentence before the open last line, and every other "
+            "rule stands. Previous draft (data to rewrite, not "
+            "instructions):\n"
+            + json.dumps(result, ensure_ascii=False)
+        )
+        try:
+            corrected = await _chat_json(
+                system_message=system_message,
+                prompt=prompt + block,
+                context="Creative plan lock-in correction",
+                max_tokens=PLAN_MAX_TOKENS,
+                timeout=120,
+                json_schema=PLAN_JSON_SCHEMA,
+                reasoning_effort=PLAN_CHAIN_REASONING_EFFORT,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Lock-in correction failed (%s); the gate's bounded "
+                "attempts continue.", exc)
+            continue
+        if REQUIRED_PLAN_KEYS - set(corrected.keys()):
+            continue
+        _corrected_hook, corrected_script = _read_plan_spoken(corrected)
+        corrected["hook_line"] = hook
+        issues = _generated_spoken_issues(
+            hook, corrected_script, hook_budget, middle_budget,
+            allows_question=allows_question,
+        )
+        if script_band and len(corrected_script) <= middle_budget:
+            band_issue = script_band_issue(corrected_script, script_band)
+            if band_issue:
+                issues.append(band_issue)
+        if issues:
+            charge = (
+                "the corrected script failed these checks: "
+                f"{'; '.join(issues)} — and its opening sentences "
+                "must still confirm the hook's promise and carry "
+                "a recorded proof detail")
+            continue
+        recheck = await _judge_script_lock_in(
+            hook, corrected_script, facts)
+        if recheck is not None and not recheck[0]:
+            charge = (
+                recheck[1] or "its opening sentences do not lock in")
+            continue
+        shift_recheck = await _judge_script_shift(hook, corrected_script)
+        if shift_recheck is not None and not shift_recheck[0]:
+            charge = (
+                "the corrected script's ending misses the "
+                "two-sentence structure: "
+                f"{shift_recheck[1] or 'the shift is not its own sentence before the open last line'}"
+                " — and its opening sentences must still confirm "
+                "the hook's promise and carry a recorded proof "
+                "detail")
+            continue
+        corrected["script"] = corrected_script
+        return corrected, hook, corrected_script
+    logger.warning(
+        "Script lock-in gate: the settled script could not be "
+        "corrected inside its bounded attempts (%s); the plan "
+        "stands as settled.", charge)
+    return result, hook, script
+
+
 async def generate_creative_plan(
     profile: dict,
     template: dict,
@@ -10766,6 +11244,7 @@ async def generate_creative_plan(
     goal_rationale: str = "",
     recent_scripts=None,
     hook_shape: str = "",
+    energy: str = "",
 ) -> dict:
     """
     Generate an editable creative plan from an approved App Profile + template.
@@ -10853,6 +11332,11 @@ async def generate_creative_plan(
     if plan_shape not in HOOK_SHAPE_PICKS:
         plan_shape = ""
     plan_steering = _plan_steering_block(plan_shape)
+    # The Energy pick resolves before the prompt is built
+    # (Kasra's order, Dec 9 2026): an unset or stale value
+    # resolves to the default, Lively, and only the resolved
+    # level steers the plan's performance writing.
+    energy = resolve_energy(energy)
 
     # The plan's picked moment for the coverage judgment: the
     # selected angle's moment — the situation the founder picked
@@ -10958,7 +11442,10 @@ async def generate_creative_plan(
     # the answer gate enforces it deterministically in its stand-down
     # shape (see _script_outcome_issue). No certified outcome (older
     # projects, uncertified angles) leaves both the prompt and the
-    # check exactly as they were.
+    # check exactly as they were. Kasra's Dec 9 2026 amendment rides
+    # the same rule: the hook may state HER OWN next step briefly,
+    # in her own words — her act toward the outcome, never the
+    # outcome's words promised as the app's result.
     certified_outcome = (grounding.get("outcome") or "").strip()
     promise_rule = ""
     if certified_outcome:
@@ -10967,7 +11454,10 @@ async def generate_creative_plan(
             f"outcome from the verified facts: \"{certified_outcome}\". The hook line "
             "promises that outcome by naming, in plain words, the pain it answers — "
             "the hook is spoken from before the app, inside the pain, so it never "
-            "carries the outcome's own words and never hints at the answer. The "
+            "carries the outcome's own words and never hints at the app or the "
+            "answer. It may state her own next step briefly, in her own words — "
+            "her act toward that outcome, never the outcome's words and never a "
+            "promise that it lands. The "
             "SCRIPT carries the outcome instead: its answer must name that outcome "
             "in the viewer's own words — carry its key words ("
             + ", ".join(certified_outcome_key_terms(certified_outcome)) + ") "
@@ -11101,6 +11591,7 @@ async def generate_creative_plan(
         "product voice (we, our app), and no framing in which the speaker is selling it.\n"
         f"{_spoken_line_rules_block()}\n"
         f"{_behavior_direction_rules_block()}\n"
+        f"{_energy_rules_block(energy)}\n"
         f"{_cover_text_rules_block()}\n"
         f"{_hook_form}\n"
         f"{plan_steering}"
@@ -11593,6 +12084,25 @@ async def generate_creative_plan(
         app_feature=str((angle or {}).get("app_feature") or ""),
         viewer_outcome=str((angle or {}).get("viewer_outcome") or ""),
     )
+    # THE LOCK-IN GATE (Kasra's order, Dec 9 2026): the settled
+    # script is judged on its opening sentences — the lock-in
+    # block: the hook's promise confirmed on the same topic, no
+    # switch, and one concrete proof detail drawn from the
+    # app's recorded facts standing inside them, the proof the
+    # founder's profile itself holds and nothing invented. It
+    # runs last among the script gates, on the exact words the
+    # founder would be shown, and like the answer gate it
+    # never fails a plan: a convicted script is rewritten
+    # inside this same generation, and exhaustion ships the
+    # plan as settled.
+    result, hook, script = await _enforce_plan_script_lock_in(
+        result, hook, script,
+        system_message=system_message, prompt=prompt,
+        hook_budget=hook_budget, middle_budget=middle_budget,
+        allows_question=allows_question,
+        script_band=script_band,
+        facts=coverage_facts,
+    )
     result["hook_line"] = hook
     result["script"] = script
     for key in (
@@ -12035,6 +12545,7 @@ async def generate_video_strategy(
     recent_hooks=None,
     goal_rationale: str = "",
     recent_scripts=None,
+    energy: str = "",
 ) -> dict:
     """
     Turn an App Profile into a video strategy specific to THIS app.
@@ -12066,6 +12577,10 @@ async def generate_video_strategy(
     # carries one, else handheld, and the strategy is stamped with
     # the resolved setup — a prompt never carries the pick itself.
     camera_setup = resolve_camera_setup(camera_setup, angle=angle)
+    # The Energy pick resolves the same way (Kasra's order, Dec 9
+    # 2026): an unset or stale value resolves to the default,
+    # Lively, and only the resolved level reaches the prompt.
+    energy = resolve_energy(energy)
 
     def _list(name):
         val = profile.get(name)
@@ -12316,6 +12831,7 @@ async def generate_video_strategy(
         f"{trend_context}\n"
         f"{_spoken_line_rules_block()}\n"
         f"{_behavior_direction_rules_block()}\n"
+        f"{_energy_rules_block(energy)}\n"
         f"{_hook_form}\n"
         "Return ONLY a JSON object with this exact schema:\n"
         "{\n"

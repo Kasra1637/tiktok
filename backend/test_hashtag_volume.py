@@ -226,8 +226,12 @@ CAPTION = "I stopped fighting my phone and cleared one list instead — you?"
 
 
 def _kit_payload(tags):
+    # Dec 9 2026: the mock cover loses its comma — the text-hook
+    # formula Kasra folded into the cover rule that day bans
+    # punctuation in a cover, so a comma'd reply is one the kit
+    # now refuses, not a valid reply this fixture can hand it.
     return {"caption": CAPTION, "hashtags": tags,
-            "cover_text": "One list, not eleven"}
+            "cover_text": "One list not eleven"}
 
 
 class TestGeneratePostKitResearch:

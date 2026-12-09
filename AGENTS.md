@@ -2774,3 +2774,35 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   through the same code. Pinned by the render smoke's lock
   check, which measures the box with all five cards
   collapsed and each expanded in turn.
+- Hook carries her next step + the lock-in block + caption
+  and cover hooks (Dec 9 2026, Kasra's order): the spoken
+  hook line now states her brief next step in her own words
+  after the race (her act, never the app or its outcome),
+  superseding the Dec 6 2026 withhold-the-resolution law in
+  the shared block and the coverage judge. The first
+  sentences after the hook form a lock-in block — confirm
+  the promise on the same topic, proof early drawn only
+  from the profile's recorded facts, never invented —
+  judged silently at the plan seat (bounded script-only
+  rebuild, exhaustion ships). The post kit caption's first
+  line is a hook in the video hook's voice. Cover text
+  follows the merged formula: subject named first, race
+  and cost carried, no punctuation, no joining words, at
+  most two lines when drawn. Pinned in
+  backend/test_script_lock_in.py and
+  backend/test_caption_cover_formula.py.
+- Energy pick (Dec 9 2026, Kasra's order): a third
+  per-project pick beside Voice and Wardrobe — Steady /
+  Lively / Bold (template_library.ENERGY_LEVELS, migration
+  step 24) — steering the whole performance (voice, face,
+  hands, body; face, hands and body only when silent) in
+  the strategy and plan prompts and in a priced section of
+  every render prompt. It rests on LIVELY — the one
+  deliberate exception to the left-stop default rule,
+  recorded where the default is defined; an unset or stale
+  stored value resolves to Lively on read, in planning and
+  at render. It stands on HookSnap's Place and wardrobe row
+  and in Create's direction row beside Voice, and the
+  Create voice way asks it like Moment and Shape. Pinned
+  in backend/test_energy_pick.py, the EnergyControl Jest
+  tests and the render smoke.

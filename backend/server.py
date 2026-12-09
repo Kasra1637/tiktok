@@ -1605,6 +1605,15 @@ async def _submit_generation(
     silent = resolved_voice_mode == "silent"
     if silent:
         generate_audio = False
+    # The Energy pick (Kasra's order, Dec 9 2026), resolved here
+    # like the voice pick: the builders take the resolved level —
+    # steady, lively or bold — and an unset or stale value
+    # resolves to Lively, the pick's default, so an old project
+    # renders at Lively's behaviour exactly as the read path
+    # serves it. The level steers the whole performance in the
+    # prompt; in a silent build it steers face, hands and body
+    # only, the builders' own sections carrying that rule.
+    energy = template_library.resolve_energy(project.get("energy"))
     # The demo backdrop picks (Dec 2 2026, Kasra's order): resolved
     # here like the voice pick — the mode and the demo asset heal
     # from the project — because the render, the prompt and the
@@ -1863,6 +1872,7 @@ async def _submit_generation(
                 script_sacred=video_providers.script_is_sacred(model_key),
                 angle=content_angle,
                 silent=silent,
+                energy=energy,
             )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=_with_request_id(str(exc))) from exc
@@ -1883,6 +1893,7 @@ async def _submit_generation(
             prompt_budget=prompt_budget,
             script_sacred=video_providers.script_is_sacred(model_key),
             silent=silent,
+            energy=energy,
         )
 
     # No ceiling guard stands here any more (ADR 0327). It used to refuse

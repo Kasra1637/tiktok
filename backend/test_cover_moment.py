@@ -44,7 +44,10 @@ assert 50 <= len(CAPTION) <= 80 and CAPTION.endswith("?")
 MOMENT = "Trying to sleep while thoughts race"
 FIRST_MOMENT = "After dinner, when the day lands"
 # Kasra's example shape: the moment above, sharpened into cover form.
-MOMENT_COVER = "Trying to sleep, thoughts racing"
+# Dec 9 2026: the comma leaves it — the text-hook formula Kasra
+# folded into his cover rule that day bans punctuation anywhere
+# in a cover (superseding the comma this fixture carried).
+MOMENT_COVER = "Trying to sleep thoughts racing"
 assert MOMENT_COVER != MOMENT
 assert 30 <= len(MOMENT_COVER) <= 35 and 3 <= len(MOMENT_COVER.split()) <= 5
 assert ai_service._cover_text_issues(MOMENT_COVER) == []

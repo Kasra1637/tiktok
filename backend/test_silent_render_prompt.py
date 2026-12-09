@@ -115,7 +115,13 @@ class TestSilentHookPrompt:
         """The silent prompt carries the performance itself, up front:
         the words are the moment being lived, and the feeling they
         name is acted through gesture, posture and expression."""
-        prompt = _hook_prompt(6800, silent=True)
+        # The roomy budget is 7,600 since Dec 9 2026: the Energy
+        # section grew the hook build's fixed text by ~390 chars
+        # at the full tier, and 6,800 already stood within ~100
+        # chars of saturation for these builds — at 6,800 the fit
+        # loop now rightly drops a tier, and this pin judges the
+        # FULL forms standing whole.
+        prompt = _hook_prompt(7600, silent=True)
         assert "SILENT PERFORMANCE" in prompt
         assert "does not speak" in prompt
         assert "no lip movement" in prompt
@@ -128,7 +134,7 @@ class TestSilentHookPrompt:
         the silent render is directed to perform: the chest gesture
         from Kasra's example reaches the silent prompt verbatim, and
         the hook surface's standing physical direction stands."""
-        prompt = _hook_prompt(6800, silent=True)
+        prompt = _hook_prompt(7600, silent=True)
         assert "presses flat over the chest" in prompt
         assert "FOR THIS HOOK, THE OPENING IS PHYSICAL" in prompt
         assert "THE SCENE STAYS ALIVE" in prompt
@@ -188,7 +194,10 @@ class TestTalkingHookPromptStands:
         """The talking path is untouched apart from the widened phone
         guard: the line is spoken on camera, the voice starts with
         the first frame, and no silence direction appears."""
-        prompt = _hook_prompt(6800, silent=False)
+        # Roomy budget 7,600 since Dec 9 2026 — see the silent
+        # acting pin above: the Energy section's fixed text leaves
+        # 6,800 too tight for the hook line to stand whole.
+        prompt = _hook_prompt(7600, silent=False)
         assert f'The spoken hook line, delivered on camera: "{HOOK_LINE}"' in prompt
         assert "already speaking" in prompt
         assert "SILENT PERFORMANCE" not in prompt

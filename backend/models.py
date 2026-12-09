@@ -390,6 +390,16 @@ STUDIO_EDITABLE_FIELDS = STUDIO_TEXT_FIELDS + (
     # same save, so an outfit chosen under the other setting can
     # never reach filming.
     "wardrobe_wearer",
+    # The Energy pick (Kasra's own idea, Dec 9 2026): how alive
+    # the presenter is on screen — "steady", "lively" or
+    # "bold", a closed set validated in the update path
+    # (migration step 24). Deliberately NOT a studio text field,
+    # like the picks above it: it steers the character's whole
+    # performance in the filming instructions and nothing else —
+    # never the words already written, never the place, never
+    # the wardrobe. No pick resolves to Lively, the middle stop
+    # (the deliberate default exception in template_library).
+    "energy",
 )
 
 
@@ -486,6 +496,11 @@ class UpdateStudioProjectRequest(BaseModel):
     # a closed set validated in the update path like the voice
     # pick above; empty clears the pick back to unset.
     wardrobe_wearer: Optional[str] = None
+    # The Energy pick (Dec 9 2026): "steady", "lively" or
+    # "bold", a closed set validated in the update path like
+    # the voice pick above; empty clears the pick back to
+    # unset, which resolves to Lively at every read.
+    energy: Optional[str] = None
     # The cover text (ADR 0145): post copy drafted with the plan. It is
     # editable like the plan's words, but it is not plan content — the
     # update path writes it without a version bump or a stale strategy.

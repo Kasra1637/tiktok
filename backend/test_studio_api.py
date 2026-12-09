@@ -1580,7 +1580,10 @@ class TestGeneratedPlanEditorialFlow:
         # + 1 script answer check on the accepted plan (Dec 5 2026:
         # the canned reply carries no verdict, so the judge cannot
         # speak and the script stands — the same contract).
-        assert len(rec.payloads) == 9
+        # + 1 script lock-in check on the accepted plan (Dec 9 2026:
+        # the canned reply carries no verdict, so the judge cannot
+        # speak and the script stands — the same contract).
+        assert len(rec.payloads) == 10
 
     def test_generation_uses_project_hook_length_not_template_length(self, api, monkeypatch):
         from models import GeneratePlanRequest, UpdateStudioProjectRequest

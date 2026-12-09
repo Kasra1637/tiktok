@@ -2088,10 +2088,11 @@ class TestCreativePlanBudget:
             f"returned empty content in production on the grown plan prompt, "
             f"so the start must clear it with headroom, not match it"
         )
-        assert src.count("max_tokens=PLAN_MAX_TOKENS") == 6, (
+        assert src.count("max_tokens=PLAN_MAX_TOKENS") == 7, (
             "the plan calls — the draft/editorial loop, the craft "
-            "correction, the shift correction, the answer correction "
-            "and the parity hook corrections (line gates and coverage, "
+            "correction, the shift correction, the answer correction, "
+            "the lock-in correction (Dec 9 2026) and the parity hook "
+            "corrections (line gates and coverage, "
             "Dec 2 2026) — must route through PLAN_MAX_TOKENS"
         )
 
@@ -2375,7 +2376,11 @@ class TestPostKitBudget:
             "#doomscrolling", "#productivitytok", "#productivity",
             "#FocusTimer", "#deepwork", "#phonehabits",
         ],
-        "cover_text": "One list, not eleven",
+        # Dec 9 2026: the mock cover loses its comma — the
+        # text-hook formula Kasra folded into the cover rule
+        # that day bans punctuation in a cover, so a comma'd
+        # reply is one the kit now refuses.
+        "cover_text": "One list not eleven",
     }
 
     def test_post_kit_uses_a_budget_that_fits_its_reasoning(self):
@@ -3635,7 +3640,19 @@ class TestStrategyBudget:
         # fully populated prompt now measures 56,922, so the
         # ceiling moves by a measured 1,700 to 57,550, keeping
         # ~630 of headroom.
-        CEILING = 57_550
+        #
+        # Kasra's Dec 9 2026 combined order grows the shared
+        # block and this prompt once more, measured: the block's
+        # hook bullet is restated for the hook's own next step
+        # (the Dec 6 withholding law repealed by Kasra himself)
+        # and gains THE LOCK-IN BLOCK bullet — the sentences
+        # after the hook confirm its promise and land one
+        # recorded proof detail early — and the Energy pick's
+        # block joins this prompt beside the behavior block.
+        # The fully populated prompt now measures 59,912, so the
+        # ceiling moves by a measured 3,000 to 60,550, keeping
+        # ~640 of headroom.
+        CEILING = 60_550
         assert len(prompt) <= CEILING, (
             f"fully-populated strategy prompt is {len(prompt)} chars "
             f"(~{len(prompt) // 4} tokens), over the {CEILING} ceiling. "
@@ -4005,7 +4022,7 @@ class TestGeneratedStoryRepair:
         ))
         assert result["hook_line"] == good["hook_line"]
         assert result["script"] == good["script"]
-        assert len(rec.payloads) == 7  # +1 hook candidates call (ADR 0130), +1 script shift check (Dec 1 2026), +1 hook coverage check (parity, Dec 2 2026), +1 script answer check (Dec 5 2026)
+        assert len(rec.payloads) == 8  # +1 hook candidates call (ADR 0130), +1 script shift check (Dec 1 2026), +1 hook coverage check (parity, Dec 2 2026), +1 script answer check (Dec 5 2026), +1 script lock-in check (Dec 9 2026)
         correction = rec.payloads[1]["messages"][1]["content"]
         assert bad["hook_line"] in correction
         assert "Rewrite" in correction

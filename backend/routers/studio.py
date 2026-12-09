@@ -323,6 +323,15 @@ def _public_project(row: dict, brand_name: str = "") -> dict:
     # the app alone. A standing pick reads as itself.
     out["wardrobe_wearer"] = template_library.normalize_wardrobe_wearer(
         out.get("wardrobe_wearer"))
+    # The Energy pick (Kasra's own idea, Dec 9 2026): a row from
+    # before migration step 24 carries no pick at all, and a
+    # stored value outside the closed set is a value no control
+    # offers — both read as the resolved level, Lively, the
+    # middle stop: the deliberate default exception recorded in
+    # template_library (DEFAULT_ENERGY), so an unset project
+    # shows and renders Lively, never a dead pick. A standing
+    # pick reads as itself.
+    out["energy"] = template_library.resolve_energy(out.get("energy"))
     # The demo backdrop picks (Dec 2 2026, Kasra's order): a row from
     # before migration step 18, and every HookSnap row, carries no
     # picks at all — it reads as the standing defaults, the place
@@ -1684,6 +1693,22 @@ async def update_studio_project(
                     row.get("wardrobe_wearer")):
                 wearer_changed = True
             value = value or None
+        elif key == "energy":
+            # The Energy pick (Kasra's own idea, Dec 9 2026) is
+            # a closed set like the voice pick above: steady,
+            # lively or bold — how alive the presenter is on
+            # screen. Anything else is a value no control
+            # offers, refused in words. An empty value clears
+            # the pick back to unset, which resolves to Lively
+            # at every read — the deliberate default exception:
+            # the middle stop is the default, not the left one.
+            value = (value or "").strip().lower()
+            if value not in ("steady", "lively", "bold", ""):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Energy is steady, lively, or bold.",
+                )
+            value = value or None
         elif key == "hook_shape":
             # The hook shape pick (ADR 0247) is a closed set like the
             # voice pick above: a question, a statement, or a
@@ -2527,6 +2552,10 @@ async def generate_plan(
                 # it from Create on Dec 5 2026; the stored
                 # hook_moment stays on the row, unread here.)
                 hook_shape=row.get("hook_shape") or "",
+                # The founder's Energy pick rides the plan the
+                # same way (Kasra's order, Dec 9 2026): unset
+                # resolves to Lively inside the plan.
+                energy=row.get("energy") or "",
             ),
             user_id,
             brand_profile_id=row.get("brand_profile_id"),
@@ -2974,6 +3003,11 @@ async def generate_project_strategy(
                 recent_hooks=recent_hooks,
                 recent_scripts=recent_scripts,
                 goal_rationale=goal_rationale,
+                # The founder's Energy pick, raw off the row
+                # (Kasra's order, Dec 9 2026): the strategy
+                # resolves it — unset reads as the default,
+                # Lively — before it steers the performance.
+                energy=row.get("energy") or "",
             ),
             user_id,
             brand_profile_id=row.get("brand_profile_id"),
@@ -3230,6 +3264,10 @@ async def suggest_strategy_refresh(
                 recent_scripts=recent_scripts,
                 goal_rationale=goal_rationale,
                 hook_shape=row.get("hook_shape") or "",
+                # The founder's Energy pick rides the plan the
+                # same way (Kasra's order, Dec 9 2026): unset
+                # resolves to Lively inside the plan.
+                energy=row.get("energy") or "",
             ),
             user_id,
             brand_profile_id=row.get("brand_profile_id"),

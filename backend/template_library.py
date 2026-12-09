@@ -682,6 +682,47 @@ def normalize_wardrobe_wearer(value) -> str:
     return wearer if wearer in WARDROBE_WEARERS else ""
 
 
+# The Energy pick (Kasra's own idea, Dec 9 2026 — his design from
+# separate short-form research, not from any single video): how
+# alive the presenter is on screen, in her voice, face, hands
+# and body. Three stops — Steady (natural and grounded, small
+# true movements), Lively (more expression, bigger movement,
+# delivery varying in pace), Bold (full force, big reactions,
+# urgent delivery) — and the pick steers the character's whole
+# performance in the filming instructions: the strategy's
+# action and delivery writing and the render prompt's own
+# performance section. It touches nothing else: not the words,
+# not the place, not the wardrobe.
+#
+# THE DEFAULT IS THE MIDDLE STOP, deliberately (Kasra's order):
+# an unset project — fresh or old — resolves to Lively, the
+# researched level: alive and animated, pace varying, grounded
+# and serious when the topic is serious, never flat, never
+# constant full hype. That is a deliberate exception to the
+# standing left-stop default rule every other pick follows;
+# it is recorded here, at the seat that defines the default,
+# so the exception is never mistaken for an oversight.
+ENERGY_LEVELS = ("steady", "lively", "bold")
+DEFAULT_ENERGY = "lively"
+
+
+def normalize_energy(value) -> str:
+    """The Energy pick as stored: one of ENERGY_LEVELS, or ""
+    when no pick stands — anything else a row or a request
+    carries reads as unset, so a value no control offers
+    steers nothing."""
+    level = " ".join(str(value or "").split()).strip().lower()
+    return level if level in ENERGY_LEVELS else ""
+
+
+def resolve_energy(value) -> str:
+    """The Energy level a generation actually uses: the standing
+    pick, or DEFAULT_ENERGY (Lively, the middle stop) when no
+    pick stands — the deliberate default exception recorded
+    above, so an old project's behaviour is Lively's."""
+    return normalize_energy(value) or DEFAULT_ENERGY
+
+
 DIRECTION_WARDROBE_BY_WEARER = {
     "woman": {
         "wellness": [

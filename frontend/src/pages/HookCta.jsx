@@ -23,6 +23,7 @@ import HookLineEditor from "../components/studio/HookLineEditor";
 import HookRenderPanel from "../components/studio/HookRenderPanel";
 import VoiceModeControl from "../components/studio/VoiceModeControl";
 import WardrobeWearerControl from "../components/studio/WardrobeWearerControl";
+import EnergyControl from "../components/studio/EnergyControl";
 import HookPicksControl, { profileOutcomeLines, profileOutcomeMenuStale } from "../components/studio/HookPicksControl";
 import { DemoCtaGenerationEditor } from "./DemoCtaStudio";
 import { useWizardDirections } from "./useWizardDirections";
@@ -946,7 +947,11 @@ export default function HookCta() {
                     slider and its New options link are gone, the
                     Moment alone drives the scene's place, and the
                     row stands on the trio's three areas again:
-                    Voice, Moment and Wardrobe. The voice pick
+                    Voice, Moment and Wardrobe. Dec 9 2026
+                    (Kasra's order): the Energy pick joins as the
+                    fourth area and the row stands on the quad
+                    variant once more — Voice, Moment, Wardrobe,
+                    Energy. The voice pick
                     itself is unchanged
                     (ADR 0246): the character talks, or stays silent
                     and TikTok's text-to-speech carries the line
@@ -966,7 +971,7 @@ export default function HookCta() {
                     plan-default line stands under the row. Below
                     1024px the trio stacks and the stylesheet's
                     rhythm puts a hairline between each two groups. */}
-                <div className="section-trio">
+                <div className="section-trio section-quad">
                   <div className="space-y-2">
                     <VoiceModeControl
                       value={editValue("voice_mode", "talking")}
@@ -1024,6 +1029,24 @@ export default function HookCta() {
                       placeholder="Choose wardrobe…"
                       refresh={directionRefreshProps("wardrobe", "hook-cta-wardrobe-refresh")}
                       asSlider
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    {/* The Energy pick (Kasra's order, Dec 9
+                        2026) joins the row as its fourth area —
+                        the row stands on the quad variant again:
+                        how alive she is on screen, resting on
+                        Lively, steering the whole performance at
+                        render time and nothing else here. It
+                        rides the draft like the voice pick:
+                        picking the resting Lively over a stored
+                        level writes, and over an unset project
+                        writes nothing, the server resolving
+                        unset to Lively on read. */}
+                    <EnergyControl
+                      testId="hook-cta-energy"
+                      value={editValue("energy", "lively")}
+                      onChange={(value) => editField("energy", value, { omitDefault: true, fallback: "lively" })}
                     />
                   </div>
                 </div>

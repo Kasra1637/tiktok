@@ -1510,6 +1510,29 @@ async def _migration_0023_project_wardrobe_wearer(conn):
     await conn.commit()
 
 
+async def _migration_0024_project_energy(conn):
+    """The Energy pick (Kasra's own idea, Dec 9 2026): how alive
+    the presenter is on screen — "steady", "lively" or "bold" —
+    rides its own column (energy) beside the other closed picks,
+    validated in the update path like them. The pick steers the
+    character's whole performance in the filming instructions
+    (the strategy's action and delivery writing, the render
+    prompt's performance section) and nothing else. Nullable
+    with no default: rows from before this step carry no pick,
+    and no pick resolves to Lively — the middle stop, the
+    deliberate default exception recorded in template_library
+    (DEFAULT_ENERGY) — so an old project's behaviour is
+    Lively's. Added only when missing, so a database that
+    already has it passes through untouched."""
+    cursor = await conn.execute("PRAGMA table_info(studio_projects)")
+    cols = {row[1] for row in await cursor.fetchall()}
+    if "energy" not in cols:
+        await conn.execute(
+            "ALTER TABLE studio_projects ADD COLUMN energy TEXT"
+        )
+    await conn.commit()
+
+
 MIGRATION_STEPS = (
     (2, "jobs queue for post-render persistence", _migration_0002_jobs),
     (3, "whole-video verdicts with frozen bundles", _migration_0003_video_verdicts),
@@ -1533,6 +1556,7 @@ MIGRATION_STEPS = (
     (21, "persist job progress stamps", _migration_0021_job_progress),
     (22, "generation backdrop demo end", _migration_0022_backdrop_end),
     (23, "project wardrobe wearer", _migration_0023_project_wardrobe_wearer),
+    (24, "project energy", _migration_0024_project_energy),
 )
 
 
