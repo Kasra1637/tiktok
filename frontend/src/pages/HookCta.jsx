@@ -6,7 +6,6 @@ import {
   Clock,
   Compass,
   Film,
-  MapPin,
   Shirt,
   Sparkles,
   Zap,
@@ -586,14 +585,11 @@ export default function HookCta() {
   // stored "fixed" value on an older draft changes nothing here,
   // and the submit forces handheld again on the server side.
   const dispatchDraft = dispatch;
-  // The Location pick's resolved place, for the Wardrobe
-  // refresh's grounding (Nov 30 2026): wardrobe reads the
-  // location the render will show — the derived place under
-  // "App chooses", the Moment-qualified place under a manual
-  // pick — computed below once dirSel stands, and read through
+  // The Wardrobe refresh's grounding (Nov 30 2026): wardrobe
+  // reads the location the render will show — the Moment-driven
+  // place, computed below once dirSel stands, and read through
   // the ref at refresh time.
   const wardrobeLocationRef = useRef("");
-  const locationPickRef = useRef("App chooses");
   const {
     directionOptions,
     dirSel,
@@ -606,76 +602,25 @@ export default function HookCta() {
     angle: null,
     dispatchDraft,
     cameraSetup: "handheld",
-    onLocationPick: (value) =>
-      changePickRef.current?.("hook_location_pick", value, { omitDefault: true, fallback: "" }),
     wardrobeLocationRef,
-    locationPickRef,
   });
 
-  // The Location pick (Kasra's orders, Nov 30 2026): HookSnap's
-  // Location toggle always shows exactly four stops, and its
-  // FIRST stop is "App chooses" — a deliberate Location-only
-  // exception to the Nov 28 2026 App's choice removal (Create's
-  // Location, which has no Moment, gets no such stop). "App
-  // chooses" is the resting stop: the stored pick wins; a legacy
-  // row's saved place (the shared hook's derivation) is its
-  // manual pick; nothing stored at all rests on "App chooses",
-  // and the backend derives the place from the picked Moment.
-  // The raw pick rides the draft as hook_location_pick through
-  // changePick, the hook picks' own autosave. The slider's stops
-  // are the sentinel plus the offered places — four standing,
-  // the sentinel always first and never a generated option (the
-  // refresh's avoid list is the offered list alone).
-  const APP_CHOOSES_LOCATION = "App chooses";
-  const storedLocationPick = editValue("hook_location_pick", "");
-  const locationPick = storedLocationPick || dirSel.location || APP_CHOOSES_LOCATION;
-  locationPickRef.current = locationPick;
-  // Exactly four stops: the sentinel plus the first three
-  // offered places. A standing manual pick the offered list no
-  // longer carries in those three (a refreshed place, after a
-  // reload returns the offered list to the standing set) holds
-  // the last seat — the refresh merge's own rule — so the pick
-  // the backend honours is the pick the slider shows.
-  const locationOptions = (() => {
-    if (!directionOptions) return undefined;
-    const stops = [APP_CHOOSES_LOCATION, ...(directionOptions.location || []).slice(0, 3)];
-    if (
-      locationPick &&
-      locationPick !== APP_CHOOSES_LOCATION &&
-      !stops.includes(locationPick)
-    ) {
-      if (stops.length > 1) stops[stops.length - 1] = locationPick;
-      else stops.push(locationPick);
-    }
-    return stops;
-  })();
-  // The label sync: a manual pick's label carries the picked
-  // Moment's qualifier, the same composition the backend
-  // resolver stores and the render states. Under "App chooses"
-  // the stop names itself — the derived place is the backend's
-  // resolution, shown by the render, not by this stop.
-  //
-  // The Moment's named place wins (Kasra's order, Dec 8 2026):
-  // when the standing Moment names a concrete place ("I'm in
-  // the kitchen…"), that place is the scene's place whatever
-  // the pick says — the backend resolver resolves the same
-  // way — so the current stop's label names the effective
-  // place instead of a pick the render will not use, and the
-  // Wardrobe refresh grounds on it too. The pick itself is
-  // never rewritten: the knob still rests on the founder's
-  // stop, its data-value is unchanged, and a Moment naming no
-  // place restores the face above exactly.
+  // The Moment drives the location (Kasra's order, Dec 8 2026,
+  // evening): HookSnap has no Location pick any more — the
+  // toggle is removed from the row below, the backend resolves
+  // the scene's place from the picked Moment alone (its named
+  // place, else the app's choice), a stored hook_location_pick
+  // is ignored there, and this page no longer writes it. The
+  // Wardrobe refresh grounds on the same effective place the
+  // render will show: the Moment's named place, qualified,
+  // when the Moment names one (the standing Dec 8 2026 rule);
+  // else the place standing on the row — the resolved place
+  // the last hook generation stored — exactly the grounding
+  // the app's choice always read here.
   const momentPlace = momentNamedPlace(momentValue);
-  const locationOptionLabels = momentPlace
-    ? { [locationPick]: qualifyLocationLabel(momentPlace, momentValue) }
-    : locationPick && locationPick !== APP_CHOOSES_LOCATION
-      ? { [locationPick]: qualifyLocationLabel(locationPick, momentValue) }
-      : null;
   wardrobeLocationRef.current = momentPlace
     ? qualifyLocationLabel(momentPlace, momentValue)
-    : locationPick === APP_CHOOSES_LOCATION
-      ? dirSel.location || ""
-      : qualifyLocationLabel(locationPick, momentValue);
+    : dirSel.location || "";
 
   const refreshProject = useCallback(async () => {
     if (!project?.id) return;
@@ -815,8 +760,12 @@ export default function HookCta() {
   const photoAttached = (project?.assets || []).some(
     (asset) => Boolean(asset) && asset.kind === "character_reference"
   );
+  // The direction step's completion (ADR 0357): the Wardrobe
+  // pick alone — the Location term the gate used to carry was
+  // always satisfied (the pick rested on "App chooses"), and
+  // since the Dec 8 2026 evening order removed the Location
+  // toggle the gate reads as it always behaved.
   const directionPicked =
-    Boolean(String(locationPick || "").trim()) &&
     Boolean(String(dirSel.wardrobe || "").trim());
   const hookSectionOpen = directionPicked || hasHook;
   const renderSectionOpen = photoAttached || hookFinished;
@@ -986,12 +935,15 @@ export default function HookCta() {
                     three areas, dividers between them. Nov 30 2026
                     (Kasra's own idea): the Moment pick joins the
                     row beside Location, as its OWN pick — the row
-                    stands on the trio's four-column variant
+                    stood on the trio's four-column variant
                     (.section-quad), the same divider mechanism at
-                    four areas, and the Location/Wardrobe pair's
-                    centered-divider rule is untouched. Voice stood
-                    full-width above the Location/Wardrobe pair
-                    until now. The voice pick itself is unchanged
+                    four areas. Dec 8 2026 (Kasra's evening order):
+                    the Location pick leaves the row whole — its
+                    slider and its New options link are gone, the
+                    Moment alone drives the scene's place, and the
+                    row stands on the trio's three areas again:
+                    Voice, Moment and Wardrobe. The voice pick
+                    itself is unchanged
                     (ADR 0246): the character talks, or stays silent
                     and TikTok's text-to-speech carries the line
                     instead; it reads pickedValue the way Create
@@ -1010,27 +962,12 @@ export default function HookCta() {
                     plan-default line stands under the row. Below
                     1024px the trio stacks and the stylesheet's
                     rhythm puts a hairline between each two groups. */}
-                <div className="section-trio section-quad">
+                <div className="section-trio">
                   <div className="space-y-2">
                     <VoiceModeControl
                       value={editValue("voice_mode", "talking")}
                       pickedValue={editPick("voice_mode", "talking")}
                       onChange={(value) => editField("voice_mode", value, { omitDefault: true, fallback: "talking" })}
-                      asSlider
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <DirectionSelect
-                      id="hook-cta-location-direction"
-                      testId="hook-cta-location-direction"
-                      label="Location"
-                      labelIcon={MapPin}
-                      value={locationPick}
-                      onPick={(value) => changePick("hook_location_pick", value, { omitDefault: true, fallback: "" })}
-                      options={locationOptions}
-                      optionLabels={locationOptionLabels}
-                      placeholder="Choose a Location…"
-                      refresh={directionRefreshProps("location", "hook-cta-location-refresh")}
                       asSlider
                     />
                   </div>

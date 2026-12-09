@@ -35,6 +35,23 @@ The raw pick rides its own column (hook_location_pick,
 migration step 17) like hook_moment beside it: the resolved
 place cannot carry the pick, because a Moment change must
 re-resolve from the pick the founder actually made.
+
+UPDATE (Kasra's order, Dec 8 2026, evening): the Moment
+drives the location ALONE. HookSnap's Location toggle is
+removed from the page, and the pick is retired at every seat
+that consumed it: a stored hook_location_pick — a manual
+place, the "App chooses" sentinel, a legacy row's place read
+as a pick — is IGNORED at resolution and at the submit
+rebind, and the page no longer writes it. What resolves is
+the Moment's own named place when it names one, else exactly
+the app's-choice path above (the hook call's place at
+generation, the deterministic derivation otherwise), and the
+resolver reports "App chooses" for every project. The manual
+pick's sync bullet above and the pick-return assertions the
+Dec 8 order left standing are superseded; the tests below
+were amended to say so where they stood. The column itself
+still stores and reads back (TestLocationPickStorage) — that
+is stored data, not a resolution.
 """
 import asyncio
 import importlib
@@ -267,18 +284,24 @@ class TestMomentQualifier:
             "Balcony chair", "Heavy chest tonight, racing for a name",
         ) == "Balcony chair tonight"
 
-    def test_a_legacy_place_with_a_qualifier_recovers_its_bare_pick(self):
-        """A row whose stored place already carries a qualifier
-        (a resolved value saved before the pick column, or one
-        the generation stored) resolves from its BARE place:
-        the qualifier is re-derived from the standing moment,
-        never stacked or frozen."""
+    def test_a_legacy_place_with_a_qualifier_no_longer_reads_as_a_pick(self):
+        """Was "a legacy place with a qualifier recovers its
+        bare pick": a row whose stored place already carries a
+        qualifier used to resolve from its BARE place through
+        the pick's legacy fallback. The pick is retired (Dec 8
+        2026, evening), so the location column reads as no
+        pick at the resolution seat: a place-less moment
+        derives, and the stored qualified place is neither
+        recovered nor stacked. The never-stacked discipline
+        itself survives where it now lives — the submit
+        rebind's re-qualification of the frozen place
+        (TestRebindDerivedLocation)."""
         import ai_service
         pick, resolved = ai_service.resolve_hook_location(
             {"location": "Balcony chair at night",
              "hook_moment": PLAIN_MOMENT}, PROFILE)
-        assert pick == "Balcony chair"
-        assert resolved == "Balcony chair"
+        assert pick == APP_CHOOSES
+        assert resolved == "Living room"
 
     def test_a_moment_with_no_time_or_situation_yields_no_qualifier(self):
         import ai_service
@@ -456,38 +479,54 @@ class TestResolveHookLocation:
         assert pick == APP_CHOOSES
         assert resolved == "Bed at night"
 
-    def test_a_manual_pick_yields_to_the_moments_named_place(self):
-        """Was "a manual pick is qualified by the moment" (the
-        Dec 5 composition): for THIS moment the Dec 8 2026
-        order supersedes it — the moment names the bed, so the
-        bed is the place, and the pick comes back raw. The
-        composition itself stands for place-less moments
-        (TestMomentPlaceWins)."""
+    def test_a_stored_manual_pick_is_ignored_under_a_naming_moment(self):
+        """Was "a manual pick yields to the Moment's named
+        place" (itself the Dec 8 2026 supersession of the Dec 5
+        composition): under Kasra's Dec 8 2026 evening order
+        the pick is retired whole — the moment names the bed,
+        the bed is the place, and the resolution no longer
+        returns the stored pick at all: it reports the app's
+        choice, the only pick the page can stand on now."""
         import ai_service
         pick, resolved = ai_service.resolve_hook_location(
             {"hook_location_pick": "Balcony chair",
              "hook_moment": NIGHT_MOMENT}, PROFILE)
-        assert pick == "Balcony chair"
+        assert pick == APP_CHOOSES
         assert resolved == "Bed at night"
 
-    def test_a_manual_pick_under_a_plain_moment_stands_plain(self):
+    def test_a_stored_manual_pick_is_ignored_under_a_plain_moment(self):
+        """Was "a manual pick under a plain moment stands
+        plain": the pick is dead on HookSnap (Dec 8 2026,
+        evening), so a place-less moment over a stored manual
+        pick resolves exactly as the app's choice resolves —
+        the derivation from the profile's offered places —
+        never the stored place."""
         import ai_service
-        _pick, resolved = ai_service.resolve_hook_location(
+        pick, resolved = ai_service.resolve_hook_location(
             {"hook_location_pick": "Balcony chair",
              "hook_moment": PLAIN_MOMENT}, PROFILE)
-        assert resolved == "Balcony chair"
+        assert pick == APP_CHOOSES
+        assert resolved == "Living room"
+        assert resolved != "Balcony chair"
 
-    def test_a_legacy_rows_place_is_its_manual_pick(self):
-        """Rows from before the pick column carry their place in
-        the location column: that place is the manual pick, and
-        it syncs to the moment the same way."""
+    def test_a_legacy_rows_place_no_longer_reads_as_a_pick(self):
+        """Was "a legacy row's place is its manual pick": rows
+        from before the pick column carry their place in the
+        location column, and that place used to read as the
+        founder's pick. The pick is retired (Dec 8 2026,
+        evening), so the column no longer reads as a pick at
+        this seat either: a naming moment resolves to its own
+        place, and a place-less one to the derivation — the
+        row's stored place is neither."""
         import ai_service
         pick, resolved = ai_service.resolve_hook_location(
             {"location": "Park bench", "hook_moment": NIGHT_MOMENT}, PROFILE)
-        assert pick == "Park bench"
-        # The pick itself stands as stored; the resolved place
-        # is the moment's own named place (Dec 8 2026 order).
+        assert pick == APP_CHOOSES
         assert resolved == "Bed at night"
+        pick, resolved = ai_service.resolve_hook_location(
+            {"location": "Park bench", "hook_moment": PLAIN_MOMENT}, PROFILE)
+        assert pick == APP_CHOOSES
+        assert resolved == "Living room"
 
     def test_a_model_place_yields_to_the_moments_named_place(self):
         """Was "a model place wins over the offer list": the
@@ -528,7 +567,14 @@ class TestMomentPlaceWins:
     for "App chooses" alike. The stored pick is never
     rewritten; the override is derived at resolution time, so
     changing the Moment changes the place, and a place-less
-    Moment restores the pick's rule untouched."""
+    Moment restores the pick's rule untouched.
+
+    Kasra's evening order the same day retired the pick
+    itself: the override below is now the whole law — a
+    place-less Moment no longer restores any pick's rule, it
+    resolves by the app's choice, and the resolver reports
+    "App chooses" whatever is stored. The tests that pinned
+    the pick's return or restoration were amended to say so."""
 
     def test_kasras_case_under_app_chooses(self):
         import ai_service
@@ -543,10 +589,28 @@ class TestMomentPlaceWins:
                    "hook_location_pick": "Balcony chair"}
         pick, resolved = ai_service.resolve_hook_location(
             project, PROFILE_NAMED)
-        # The scene's place is the kitchen; the stored pick
-        # comes back raw, exactly as stored — never rewritten.
+        # The scene's place is the kitchen. Under the evening
+        # order the stored pick is not returned either: the
+        # resolution reports the app's choice — the pick is
+        # retired, not merely outvoted. (Before the order this
+        # test pinned the pick coming back raw.)
         assert resolved == "Kitchen"
-        assert pick == "Balcony chair"
+        assert pick == APP_CHOOSES
+
+    def test_kasras_case_with_a_stored_park_pick_and_with_none(self):
+        """Kasra's exact case, his evening order's terms: the
+        kitchen moment resolves to the qualified Kitchen with
+        a stored pick of "Park" standing on the row, and with
+        no pick stored at all — the stored pick moves nothing
+        either way."""
+        import ai_service
+        project = {"hook_moment": KITCHEN_MOMENT,
+                   "hook_location_pick": "Park"}
+        assert ai_service.resolve_hook_location(
+            project, PROFILE_NAMED) == (APP_CHOOSES, "Kitchen")
+        project = {"hook_moment": KITCHEN_MOMENT}
+        assert ai_service.resolve_hook_location(
+            project, PROFILE_NAMED) == (APP_CHOOSES, "Kitchen")
 
     def test_the_moments_place_beats_the_model_place(self):
         """The hook call's own place for the moment yields too:
@@ -582,29 +646,35 @@ class TestMomentPlaceWins:
         assert ai_service.resolve_hook_location(
             project, PROFILE_NAMED)[1] == "Train"
 
-    def test_a_placeless_moment_restores_the_pick_exactly(self):
-        """The no-place path is today's path: the specific pick
-        stands (qualified by nothing — the meeting moment
-        carries no time phrase), and "App chooses" resolves by
-        the standing derivation."""
+    def test_a_placeless_moment_ignores_the_stored_pick(self):
+        """Was "a place-less moment restores the pick exactly":
+        under the evening order there is no pick to restore.
+        A place-less moment resolves by the app's choice — the
+        standing derivation (the meeting moment carries no
+        time phrase, so the place stands unqualified) — and
+        the answer is the same whatever is stored: a manual
+        place, the sentinel, or nothing."""
         import ai_service
-        project = {"hook_moment": MEETING_MOMENT,
-                   "hook_location_pick": "Balcony chair"}
-        assert ai_service.resolve_hook_location(
-            project, PROFILE_NAMED) == ("Balcony chair", "Balcony chair")
-        project["hook_location_pick"] = "App chooses"
-        assert ai_service.resolve_hook_location(
-            project, PROFILE_NAMED) == ("App chooses", "Garden bench")
+        for stored in ("Park", "Balcony chair", APP_CHOOSES, None):
+            project = {"hook_moment": MEETING_MOMENT}
+            if stored is not None:
+                project["hook_location_pick"] = stored
+            assert ai_service.resolve_hook_location(
+                project, PROFILE_NAMED) == (APP_CHOOSES, "Garden bench"), stored
 
     def test_the_qualifier_still_composes_for_a_placeless_moment(self):
         """The composition the Dec 5 round pinned survives on
-        the moments it was pinned for — ones naming no place."""
+        the moments it was pinned for — ones naming no place.
+        Its carrier changed under the evening order: the
+        qualifier now composes on the DERIVED place (the
+        night moment derives the offer's indoor room), never
+        on a stored pick."""
         import ai_service
         project = {"hook_moment": AWAKE_NIGHT_MOMENT,
                    "hook_location_pick": "Balcony chair"}
         assert ai_service.resolve_hook_location(
             project, PROFILE_NAMED) == (
-                "Balcony chair", "Balcony chair at night")
+                APP_CHOOSES, "Living room at night")
 
     def test_the_model_place_still_wins_when_no_place_is_named(self):
         """The Dec 5 doctrine stands where the Moment names no
@@ -679,6 +749,26 @@ class TestRebindDerivedLocation:
              "hook_moment": TRAIN_MOMENT},
             PROFILE_NAMED, scene)
         assert out == "Train"
+
+    def test_a_stored_pick_is_never_consulted_at_the_rebind(self):
+        """Kasra's evening order at the submit seat: a stored
+        manual pick ("Park") standing on the row moves nothing
+        — a Moment change to a place-less Moment re-qualifies
+        the frozen place exactly as it does under the app's
+        choice, and with no frozen place the fallback
+        resolution derives, never landing on the stored pick."""
+        import ai_service
+        scene = {"location": "A quiet bedroom at night",
+                 "moment": NIGHT_MOMENT}
+        out = ai_service.rebind_derived_location(
+            {"hook_location_pick": "Park", "hook_moment": PLAIN_MOMENT},
+            PROFILE, scene)
+        assert out == "A quiet bedroom"
+        out = ai_service.rebind_derived_location(
+            {"hook_location_pick": "Park", "hook_moment": MEETING_MOMENT},
+            PROFILE_NAMED, {})
+        assert out == "Garden bench"
+        assert out != "Park"
 
 
 # ----------------------------------------------------------- storage
@@ -803,14 +893,15 @@ class TestResolvedLocationEndToEnd:
         assert "Kitchen" in prompt
         assert "Bed at night" not in prompt
 
-    def test_a_location_repick_after_generation_reaches_the_render(
+    def test_a_location_repick_after_generation_no_longer_reaches_the_render(
             self, api, monkeypatch):
-        """The same rebind from the other seat: a manual Location
-        re-pick after generation replaces the derived place in
-        the render. The fixture stands on a place-less moment
-        now: under Kasra's Dec 8 2026 order a re-pick reaches
-        the render only when the standing Moment names no
-        place (the place-naming case is pinned just below)."""
+        """Was "a Location re-pick after generation reaches the
+        render": Kasra's Dec 8 2026 evening order retired the
+        pick — the page's toggle is gone, and a stored pick
+        written after generation (the PATCH still stores it;
+        storage is not a resolution) is ignored at the submit
+        rebind. The place the Moment drove at generation
+        stands in the render while its Moment stands."""
         from models import GenerateHookRequest
         project, _profile = _hook_cta(api, "Location Repick")
         _patch(api, project["id"], hook_moment=PLAIN_MOMENT)
@@ -824,8 +915,8 @@ class TestResolvedLocationEndToEnd:
         _run(api.generate_hook_cta(
             project["id"], GenerateHookRequest(), ANON))
         prompt = calls[0]["prompt"]
-        assert "Home desk" in prompt
-        assert "quiet bedroom" not in prompt.lower()
+        assert "Home desk" not in prompt
+        assert "quiet bedroom" in prompt.lower()
 
     def test_a_location_repick_does_not_reach_a_place_naming_render(
             self, api, monkeypatch):

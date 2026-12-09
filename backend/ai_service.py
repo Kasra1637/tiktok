@@ -5370,38 +5370,45 @@ def hook_moment_pick(project: dict, profile: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
-# The HookSnap Location pick and its Moment sync (Kasra's orders,
-# Nov 30 2026). Location keeps exactly four stops, and a new FIRST
-# stop — "App chooses" — is a deliberate Location-only exception
-# to the Nov 28 2026 App's choice removal: no other toggle gets a
-# stop back, and Create (which has no Moment) gets none of this.
+# The HookSnap location: the Moment drives it (Kasra's order,
+# Dec 8 2026, evening). HookSnap's Location toggle is REMOVED —
+# the Moment alone decides the scene's place:
 #
-# The founder's RAW pick rides its own column (hook_location_pick,
-# migration step 17): the "App chooses" stop, or a manual place
-# name. What generation and the render consume is the RESOLVED
-# location, computed here from the pick and the picked Moment:
+# - A Moment that NAMES a concrete place hands the scene that
+#   place (the standing Dec 8 2026 rule, in moment_named_place
+#   below).
+# - A Moment naming none takes the app's choice, exactly as
+#   "App chooses" always resolved it: at hook generation the
+#   hook call's own place — the model's judgment, written with
+#   the line and the moment in view and grounded in the
+#   profile's facts; where no model place is in hand (a
+#   rebind, a caller without a hook reply), the place is
+#   derived deterministically from the locations the app's own
+#   profile offers (template_library's direction lists for
+#   that profile) — no hardcoded places either way, so any app
+#   connected to HookForge derives from its own world.
+# - Either way the place is QUALIFIED by the Moment: the
+#   moment's own time/situation phrase rides on it ("Living
+#   room" under "Lying awake at night…" becomes "Living room
+#   at night"), so the scene the render states carries the
+#   moment whole. A moment carrying no clear time/situation
+#   leaves the place plain.
 #
-# - Under "App chooses" (and at rest, when no pick stands) the
-#   place DERIVES from the Moment: the moment is the context.
-#   At hook generation the derivation is the hook call's own
-#   place — the model's judgment, written with the line and the
-#   moment in view and grounded in the profile's facts. Where
-#   no model place is in hand (a rebind, a caller without a
-#   hook reply), the place is picked deterministically from
-#   the locations the app's own profile offers
-#   (template_library's direction lists for that profile) — no
-#   hardcoded places either way, so any app connected to
-#   HookForge derives from its own world.
-# - A manual pick is QUALIFIED by the Moment: the moment's own
-#   time/situation phrase is appended to the place ("Balcony
-#   chair" under "In bed at night…" becomes "Balcony chair at
-#   night"), so the label the founder sees and the scene the
-#   render states are the same words. A moment carrying no clear
-#   time/situation leaves the place plain.
+# This supersedes the Nov 30 2026 Location pick (the four-stop
+# toggle whose first stop was "App chooses"). The raw pick
+# column (hook_location_pick, migration step 17) still stands
+# on the row — rows carry stored picks, manual and legacy
+# alike — but nothing resolves from it any more: it is ignored
+# at resolution and at the submit rebind, and the page no
+# longer writes it. APP_CHOOSES_LOCATION survives as the pick
+# the resolution REPORTS for every project: it is the only
+# pick left standing, and it is what sends the submit seat
+# through the frozen-derived rebind for every project alike.
 #
-# The sync is a pure function of the CURRENT pick state, so it
-# recomputes identically whichever pick changed last — the pick
-# order never matters.
+# The resolution is a pure function of the CURRENT Moment, so
+# it recomputes identically whenever the Moment changes.
+# Create is untouched by all of this: it has no Moment, and
+# its direction picks never read this seat.
 APP_CHOOSES_LOCATION = "App chooses"
 
 # The Moment's own time/situation phrases, in the order they are
@@ -5602,78 +5609,61 @@ def hook_location_base(text) -> str:
     return " ".join(str(place or "").split()).strip()
 
 
-def hook_location_pick(project: dict) -> str:
-    """The project's raw Location pick, as stored: "App chooses"
-    or a manual place name, "" when nothing is stored. Legacy
-    rows (and rows whose pick was never saved through the new
-    column) fall back to the place the row itself carries — the
-    uncrossed location seat, split back to its bare place — so
-    a place a founder picked before this pick existed is still
-    their manual pick."""
-    stored = " ".join(
-        str((project or {}).get("hook_location_pick") or "").split()).strip()
-    if stored:
-        return stored
-    location, _wardrobe, _changed = scene_consistency.uncross_direction_pair(
-        (project or {}).get("location"),
-        (project or {}).get("visual_direction"))
-    return hook_location_base(location)
-
-
 def resolve_hook_location(project: dict, profile: dict, model_location=""):
-    """(pick, resolved): the Location pick and the location the
-    hook generation and the render actually consume.
+    """(pick, resolved): the pick the resolution reports and
+    the location the hook generation and the render actually
+    consume.
 
-    The pick is the founder's raw choice; an unstored pick rests
-    on "App chooses" (Kasra's order: the resting stop). Under
-    "App chooses" the resolved location derives from the picked
-    Moment: the hook call's own place when the caller hands one
-    in (the model's judgment at hook generation — written with
-    the line and the moment in view, grounded in the profile's
-    facts, so it agrees with the words it stands beside), split
-    back to its bare place; with no model place in hand, the
-    deterministic derivation from the app's own offered
-    locations. Either way the result is qualified by the
-    Moment, exactly as a manual pick is — one sync for both
-    seats. The resolved value is what is stored on the project
-    at hook generation and rebound at submit, so a Moment or
-    Location change after generation re-resolves from the
-    current picks and reaches the render.
+    The Moment drives the location (Kasra's order, Dec 8 2026,
+    evening): HookSnap has no Location pick any more — the
+    toggle is gone from the page, and a stored
+    hook_location_pick (a manual place, the sentinel, a legacy
+    row's place) is ignored here and at the submit rebind.
+    What resolves is the picked Moment's own place, in two
+    seats:
 
-    Above both seats stands the Moment's own named place
-    (Kasra's order, Dec 8 2026): when the picked Moment names
-    a concrete place, that place — qualified by the Moment —
-    is the resolved location whatever the pick says, and the
-    pick is returned exactly as stored.
+    - the place the Moment NAMES, when it names one (Kasra's
+      order, Dec 8 2026): the moment statement in the prompt
+      carries the moment's words verbatim, so a scene resolved
+      to any other place — the model's, the derived one —
+      hands the model two places at once. The named place is
+      the scene's place, qualified by the Moment as any place
+      is;
+    - else the app's choice, exactly as "App chooses" always
+      resolved it: the hook call's own place when the caller
+      hands one in (the model's judgment at hook generation —
+      written with the line and the moment in view, grounded
+      in the profile's facts, so it agrees with the words it
+      stands beside), split back to its bare place; with no
+      model place in hand, the deterministic derivation from
+      the app's own offered locations. Either way the result
+      is qualified by the Moment.
+
+    The pick returned is APP_CHOOSES_LOCATION for every
+    project: it is the only pick left standing, and it is what
+    sends the submit seat through the frozen-derived rebind
+    for every project alike. The resolved value is what is
+    stored on the project at hook generation and rebound at
+    submit, so a Moment change after generation re-resolves
+    from the current Moment and reaches the render.
     """
     moment = hook_moment_pick(project, profile)
-    pick = hook_location_pick(project)
     named = moment_named_place(moment)
     if named:
-        # The Moment's named place wins (Kasra's order, Dec 8
-        # 2026): the moment statement in the prompt carries the
-        # moment's words verbatim, so a scene resolved to any
-        # other place — the pick's, the model's, the derived
-        # one — hands the model two places at once. The named
-        # place is the scene's place for both pick kinds alike,
-        # qualified by the moment as any place is. The pick
-        # itself is returned raw and never rewritten: the
-        # override is derived here, at resolution time, so
-        # changing the Moment changes the place, and a
-        # place-less Moment restores the rules below untouched.
-        return (pick if pick else APP_CHOOSES_LOCATION), qualify_location(
-            named, moment)
-    if not pick or pick == APP_CHOOSES_LOCATION:
-        base = hook_location_base(model_location)
-        if not base:
-            base = derive_location_for_moment(profile, moment)
-        return APP_CHOOSES_LOCATION, qualify_location(base, moment)
-    return pick, qualify_location(pick, moment)
+        return APP_CHOOSES_LOCATION, qualify_location(named, moment)
+    base = hook_location_base(model_location)
+    if not base:
+        base = derive_location_for_moment(profile, moment)
+    return APP_CHOOSES_LOCATION, qualify_location(base, moment)
 
 
 def rebind_derived_location(project: dict, profile: dict, scene: dict) -> str:
-    """The submit rebind for an "App chooses" project (the
-    wardrobe/moment rebind discipline): the place derived at
+    """The submit rebind (the wardrobe/moment rebind
+    discipline): since Kasra's Dec 8 2026 evening order
+    retired the Location pick, the resolution reports "App
+    chooses" for every HookSnap project, so this rebind
+    governs every submit — a stored pick is never consulted
+    here. The place derived at
     hook generation stands while the Moment it was derived for
     stands — it carries the model's judgment, which no submit
     can re-ask. A Moment change re-qualifies its bare place

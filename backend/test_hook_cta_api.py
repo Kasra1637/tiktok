@@ -2246,14 +2246,20 @@ class TestCrossedDirectionPair:
         _write_hook(api, project["id"], monkeypatch,
                     reply={"location": "A quiet bedroom in the evening"})
         row, scene = self._stored_scene(api, project["id"])
-        # The founder's saved place wins over the hook call's own, as
-        # it always has; the wardrobe seat keeps the outfit. Since
-        # the Location–Moment sync (Nov 30 2026) the winning place
-        # is stored and shown RESOLVED — qualified by the standing
-        # moment ("Winding down after work").
-        assert scene["location"] == "Garden bench after work"
+        # The pair stands uncrossed, as it always has — the
+        # wardrobe seat keeps the outfit. The place seat changed
+        # hands on Dec 8 2026 (evening, Kasra's order removing
+        # the Location pick): the saved place in the location
+        # column was the legacy pick's storage and ruled as the
+        # pick, winning over the hook call's own; the pick is
+        # gone, so the stored place rules nothing and the hook
+        # call's own place leads. The winning place is stored
+        # and shown RESOLVED — qualified by the standing moment
+        # ("Winding down after work"), as the Location–Moment
+        # sync (Nov 30 2026) settled.
+        assert scene["location"] == "A quiet bedroom after work"
         assert scene["wardrobe"] == self.CLEAN_OUTFIT
-        assert row["location"] == "Garden bench after work"
+        assert row["location"] == "A quiet bedroom after work"
 
     # -- the render: storage, prompt, History ----------------------------
 

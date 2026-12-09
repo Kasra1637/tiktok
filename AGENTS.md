@@ -2707,3 +2707,32 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   contents, order and behaviour are unchanged; the video
   row (player, meta line, download row, cover text and
   style blocks) stands exactly as before. Smoke-pinned.
+- The Moment drives HookSnap's location; the Location pick
+  is removed (Dec 8 2026, evening, Kasra's order): HookSnap's
+  PLACE AND WARDROBE row loses the LOCATION slider and its
+  New options link whole — the row stands on Voice, Moment
+  and Wardrobe. resolve_hook_location now always reports
+  the app's choice: the Moment's named place when it names
+  one (the standing rule from "The Moment's named place
+  wins" above, unchanged), else the hook call's own model
+  place when handed in, else derive_location_for_moment.
+  A stored hook_location_pick (incl. legacy rows) rules
+  nothing on HookSnap — ignored at resolution and at the
+  submit rebind, and the page stops writing it; the column
+  stands as stored data. This supersedes the Location
+  pick's role in the Dec 8 Moment entry above: the slider,
+  its value line following the Moment's place, and the
+  pick-based wardrobe grounding are gone; the wardrobe
+  refresh grounds on the same resolved place as before
+  (the Moment's named place, else the app's choice). The
+  section gate reads the Wardrobe pick alone, as it always
+  behaved (the pick term rested on "App chooses"). Create
+  is untouched — it never called the resolver, and its
+  location behaviour stands byte-identical. Pinned in
+  test_hook_location_app_chooses.py and the render smoke
+  (the slider's own pins retired with it, tombstoned in
+  place; one new pin asserts its absence). The crossed-pair
+  API pin in test_hook_cta_api.py was amended with it: its
+  "saved place wins" seat was the legacy pick ruling
+  through the location column, and the hook call's own
+  place leads there now.
