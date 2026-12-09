@@ -2757,3 +2757,20 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   under the other setting can never reach filming; resending
   the standing value clears nothing. Pinned in
   backend/test_wardrobe_wearer.py and the render smoke.
+- Preview size lock (Dec 9 2026, Kasra's order): the Demo +
+  CTA editor's preview frame carries a box of its own — the
+  one width token (--demo-cta-frame-w: min(100%, 380px)) and
+  the 9:16 ratio, the same in every card state, so the five
+  settings cards can never resize the preview. This
+  supersedes the stage-measure half of the Nov 30 2026
+  shared-height entry: the stage (still flex-1, still
+  centring the frame, the columns still sharing one height)
+  no longer sizes the frame — the size-container rule, the
+  249px stage floor and the frame's 140px floor are gone,
+  and the stacked frame spends the same token instead of
+  the 52vh budget. Framing, playback, seek, the warnings
+  above and the timeline below are untouched. The editor is
+  shared, so the lock stands on Create's Demo + CTA step
+  through the same code. Pinned by the render smoke's lock
+  check, which measures the box with all five cards
+  collapsed and each expanded in turn.

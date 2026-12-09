@@ -30488,28 +30488,30 @@ async function runDemoCtaChecks() {
                 "box when empty or the frame resizes the first time someone locks."
             );
           }
-          // Frame floor: 140px wide is 249px tall at 9:16. The floor
-          // was 176px/313px until Nov 28 2026 — at the old floor the
-          // floor itself forced the overflow, because 313px of frame
-          // plus the player's real height exceeded the column's cap
-          // on ordinary laptop viewports. The floor itself stands
-          // (Nov 30 2026): it now sits in the stage-measured width
-          // rule at the two-column breakpoint, and the stage floors
-          // at the same 249px so the frame's floor can always
-          // stand; the fit check below pins both.
-          if (!/max\(140px/.test(css)) {
+          // The frame's floor is superseded whole by the preview
+          // lock (Kasra's order, Dec 9 2026). The floor — 140px
+          // wide, 249px tall at 9:16, standing since Nov 28 2026
+          // and moved into the stage-measured width rule on Nov 30
+          // 2026 — existed to stop a short shared row crushing a
+          // frame whose size came from that row. The frame's box
+          // is its own now, so there is nothing left for a floor
+          // to guard: what stands instead is the lock itself, one
+          // fixed width token at every breakpoint, and no
+          // stage-measured sizing anywhere. The lock check below
+          // measures the box in every card state; these pins hold
+          // its shape in source.
+          if (!/\.demo-cta-column\s*\{[^}]*--demo-cta-frame-w:\s*min\(100%,\s*380px\)/.test(css)) {
             throw new Error(
-              "the preview frame has no ~249px floor (140px wide at 9:16). Below " +
-                "it the frame must hold rather than shrinking further."
+              "the preview frame's width token is not the locked fixed cap " +
+                "(min(100%, 380px)). The box must be the preview's own — set by " +
+                "the token, never by the row, the column, or a card."
             );
           }
-          // Stacked (below lg) the frame spends a 52vh budget with no headroom
-          // factor: stacked the frame IS the preview and headroom shrank it
-          // past usability on phones.
-          if (!/\.demo-cta-column\s*\{[^}]*--demo-cta-frame-w:\s*min\(100%,\s*calc\(52vh/.test(css)) {
+          if (/100cqh|100cqw/.test(css.replace(/\/\*[\s\S]*?\*\//g, ""))) {
             throw new Error(
-              "the stacked preview frame lost its 52vh no-headroom budget, so " +
-                "phones and narrow windows get a shrunken frame again."
+              "a container-measured size is back in the stylesheet. The frame " +
+                "was measured off its stage until Dec 9 2026, which is exactly " +
+                "how the settings cards resized the preview."
             );
           }
         }
@@ -30524,9 +30526,12 @@ async function runDemoCtaChecks() {
   // player no matter how carefully its height was budgeted, so
   // the caps and the inner scroll are gone whole. Both columns
   // stand in the page's flow and share one height (Kasra's order,
-  // Nov 30 2026): the frame is measured against the stage its
+  // Nov 30 2026): the frame was measured against the stage its
   // column gives it, not against a viewport budget, and the
-  // preview column's old sticky seat went with that budget. A
+  // preview column's old sticky seat went with that budget. (The
+  // stage measure itself is superseded by the preview lock,
+  // Dec 9 2026 — the frame's box is its own now; the shared
+  // height and the page scroll stand.) A
   // viewport lock back on the page would trap founders inside
   // fixed frames instead of scrolling through End Card, Story,
   // Hook, Second clip and Base clip & look.
@@ -30583,20 +30588,27 @@ async function runDemoCtaChecks() {
             "its neighbour's height cannot also stick at the viewport's."
         );
       }
-      // The frame is measured against its stage, not the
-      // viewport: the Nov 28 2026 budget (the viewport minus 8rem
-      // minus the player's measured chrome) is gone whole.
+      // No height budget sizes the frame, from the viewport or
+      // from anywhere else: the Nov 28 2026 budget (the viewport
+      // minus 8rem minus the player's measured chrome) went with
+      // the sticky column, and the stage measure that replaced it
+      // (Nov 30 2026) is superseded by the preview lock (Dec 9
+      // 2026). The stage is not a size container anymore — the
+      // frame's box is its own locked token, and a budget or a
+      // stage measure coming back would hand the frame's size to
+      // the row and its cards again.
       if (/--demo-cta-chrome|100vh - 8rem/.test(css)) {
         throw new Error(
           "the viewport height budget is back in the stylesheet. The " +
-            "frame is measured against its stage now; a budget would " +
-            "shrink it out of the shared height again."
+            "frame's box is its own locked token now; a budget would " +
+            "shrink it out of its lock again."
         );
       }
-      if (!/\.demo-cta-stage\s*\{[^}]*container-type:\s*size/.test(css)) {
+      if (/\.demo-cta-stage\s*\{[^}]*container-type:\s*size/.test(css.replace(/\/\*[\s\S]*?\*\//g, ""))) {
         throw new Error(
-          "the preview stage is not a size container, so the frame has " +
-            "no stage measure to spend."
+          "the preview stage is a size container again. Nothing measures " +
+            "the frame against the stage since the Dec 9 2026 lock — the " +
+            "stage only centres the frame."
         );
       }
     }
@@ -30627,34 +30639,43 @@ async function runDemoCtaChecks() {
       }
       // The Nov 28 2026 loaded budget (472px below xl, 424px at
       // xl — the player's measured height plus slack, spent
-      // against the viewport) is superseded whole by Kasra's
-      // shared-height order (Nov 30 2026): there is no budget to
-      // cover the player, because the player stands in the column
-      // and the stage takes whatever height the shared row leaves
-      // it. What must not drift back is the replacement's shape:
-      // the stage is a size container floored at the frame's own
-      // 249px, and the frame's width is the largest 9:16 the
-      // stage holds, from the same 140px floor as before.
-      if (!/\.demo-cta-stage\s*\{[^}]*min-height:\s*249px/.test(css)) {
+      // against the viewport) was superseded whole by Kasra's
+      // shared-height order (Nov 30 2026), and the replacement's
+      // shape — a size-container stage floored at the frame's
+      // 249px, the frame's width the largest 9:16 the stage held
+      // from a 140px floor — is in turn superseded by the preview
+      // lock (Kasra's order, Dec 9 2026): the frame's width is
+      // its own locked token and its height is the ratio, so no
+      // stage floor is needed and none stands. What must not
+      // drift back is any of the three retired sizings: a
+      // viewport budget, a stage measure, or a headroom factor.
+      if (/\.demo-cta-stage\s*\{[^}]*min-height:\s*249px/.test(css)) {
         throw new Error(
-          "the preview stage has no 249px floor. Without it a short " +
-            "shared row (every section closed) crushes the frame to " +
-            "nothing instead of holding it at its floor."
+          "the preview stage has its 249px floor back. The floor existed " +
+            "so a short shared row could not crush a stage-measured frame; " +
+            "the locked frame is not measured off the row, so the floor " +
+            "has no job and its return means the measure is back."
         );
       }
-      // No headroom factor shrinks the frame out of its stage, and
-      // the floor is the standing 140px: at 176px the floor itself
-      // once forced an overflow the old budget was meant to prevent.
+      // No headroom factor shrinks the frame out of its seat: at
+      // 176px the old floor itself once forced an overflow the
+      // old budget was meant to prevent, and the 0.75 factor was
+      // its sibling. Both stay gone under the lock.
       if (/\* 9 \/ 16 \* 0\.75/.test(css)) {
-        throw new Error("the frame's 0.75 headroom factor is back, shrinking the preview out of its stage");
+        throw new Error("the frame's 0.75 headroom factor is back, shrinking the preview out of its seat");
       }
-      if (!/max\(140px, calc\(100cqh \* 9 \/ 16\)\)/.test(css)) {
-        throw new Error("the frame is not spending its full stage height from the 140px floor");
-      }
-      if (!/width:\s*min\(100cqw, max\(140px, calc\(100cqh \* 9 \/ 16\)\)\)/.test(css)) {
+      if (!/\.demo-cta-frame\s*\{[^}]*width:\s*var\(--demo-cta-frame-w\)/.test(css)) {
         throw new Error(
-          "the frame's width is not the largest 9:16 its stage holds — " +
-            "capped by the stage's width, grown from the stage's height."
+          "the frame's width does not come from its one locked token " +
+            "(--demo-cta-frame-w). Any other width hands the box to the " +
+            "row, the column, or a card again."
+        );
+      }
+      if (/max\(140px, calc\(100cqh/.test(css.replace(/\/\*[\s\S]*?\*\//g, ""))) {
+        throw new Error(
+          "the stage-measured width (the 140px floor grown from the " +
+            "stage's height) is back. That measure is what let the cards " +
+            "resize the preview until the Dec 9 2026 lock."
         );
       }
       // The trim tracks wear the tightened density — the same
@@ -30687,15 +30708,17 @@ async function runDemoCtaChecks() {
   // The shared-height order in source order (Kasra's order, Nov 30
   // 2026): inside the preview column the stage stands before the
   // player, so the transport row and the trim card close the
-  // column's foot while the stage takes the height above them;
-  // and the stage's container rule stands at the two-column
-  // breakpoint, where the shared height exists. Asserted in
-  // source like the fit checks — jsdom has no layout engine, so
-  // the mounted half of this rule is pinned by the shared-height
-  // check above and the visual equality is Kasra's served-page
-  // check.
+  // column's foot while the stage takes the height above them.
+  // The second half of that order — the stage's container rule
+  // at the two-column breakpoint, the measure the frame spent —
+  // is superseded by the preview lock (Kasra's order, Dec 9
+  // 2026): no container rule stands for the stage at any width,
+  // because the frame's box is its own. Asserted in source like
+  // the fit checks — jsdom has no layout engine, so the mounted
+  // half of this rule is pinned by the shared-height check above
+  // and the visual equality is Kasra's served-page check.
   await check(
-    "the stage stands before the player in the column, and its container rule stands at the two-column breakpoint (Nov 30 2026)",
+    "the stage stands before the player in the column, and no container rule sizes the frame (Nov 30 2026, amended Dec 9 2026)",
     async () => {
       const src = fs.readFileSync(
         path.join(__dirname, "..", "src", "demoCta", "DemoCtaEditor.jsx"),
@@ -30715,12 +30738,288 @@ async function runDemoCtaChecks() {
             "the stage would put the gap back under the trim card."
         );
       }
-      if (!/@media \(min-width: 1024px\)\s*\{[\s\S]*?\.demo-cta-stage\s*\{[^}]*container-type:\s*size/.test(css)) {
+      if (/@media \(min-width: 1024px\)\s*\{[\s\S]*?\.demo-cta-stage\s*\{[^}]*container-type:\s*size/.test(css.replace(/\/\*[\s\S]*?\*\//g, ""))) {
         throw new Error(
-          "the stage's size-container rule does not stand at the two-column " +
-            "breakpoint, so the frame has no stage measure where the " +
-            "columns share their height."
+          "the stage's size-container rule is back at the two-column " +
+            "breakpoint. The Dec 9 2026 lock removed it whole: the frame " +
+            "is sized by its own token, and a stage measure is the lever " +
+            "the cards used to resize it."
         );
+      }
+    }
+  );
+
+  // The preview box is locked (Kasra's order, Dec 9 2026): the
+  // five settings cards must never resize the video preview.
+  // Until this round the frame's width was measured off the
+  // stage (min(100cqw, max(140px, 100cqh * 9 / 16)) at the
+  // two-column breakpoint), and the stage's height is the shared
+  // row's height minus the player — so opening a tall card grew
+  // the row, grew the stage, and grew the preview with it. The
+  // frame now carries a box of its own: the one width token
+  // (--demo-cta-frame-w, a fixed 380px cap under the column's
+  // width) and the 9:16 ratio, at every breakpoint, in every
+  // card state. The stage still fills the column's leftover
+  // height and centres the frame; it no longer sizes it. This
+  // supersedes the stage-measure half of the Nov 30 2026
+  // shared-height order; the columns' shared height itself
+  // stands, pinned by the checks above.
+  //
+  // jsdom has no layout engine, so the box is measured the way
+  // the browser computes it: the check resolves the stylesheet's
+  // own width expression for the frame under a layout model — a
+  // fixed window and column, and a stage height that swings the
+  // way the cards used to swing it (the old 249px floor with
+  // everything closed, a taller stage for each card opened in
+  // turn) — and requires the same width and height in every
+  // state. The DOM half drives the real editor through those
+  // states: the panel is an accordion (at most one group stands
+  // open), so "all five expanded" is each of the five opened in
+  // turn and "all five collapsed" is none, and in every state
+  // the frame element itself must carry no state-dependent
+  // size. A sizing rule that reaches for the stage's height
+  // again (cqh) makes the measured boxes differ and fails here,
+  // which is the regression this pins.
+  await check(
+    "the preview box is locked: no card state can resize it (Dec 9 2026)",
+    async (ctx) => {
+      const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
+      // Strip comments so a rule quoted in prose cannot pose as
+      // the rule itself.
+      const sheet = css.replace(/\/\*[\s\S]*?\*\//g, "");
+
+      // The one width token the frame reads.
+      const tokenMatch = sheet.match(/--demo-cta-frame-w:\s*([^;]+);/);
+      if (!tokenMatch) {
+        throw new Error("the frame's width token (--demo-cta-frame-w) is gone from index.css");
+      }
+      const vars = { "--demo-cta-frame-w": tokenMatch[1].trim() };
+
+      // The spans of the two-column media blocks, so a frame rule
+      // inside one can be told from the base rule: at a desktop
+      // window the media rule, when one exists, is the cascade's
+      // last word on the frame.
+      const mediaSpans = [];
+      for (const m of sheet.matchAll(/@media[^{]+\{/g)) {
+        if (!/min-width:\s*1024px/.test(m[0])) continue;
+        let depth = 1;
+        let i = m.index + m[0].length;
+        const start = i;
+        while (i < sheet.length && depth > 0) {
+          if (sheet[i] === "{") depth += 1;
+          else if (sheet[i] === "}") depth -= 1;
+          i += 1;
+        }
+        mediaSpans.push([start, i]);
+      }
+      const frameRules = [];
+      for (const m of sheet.matchAll(/\.demo-cta-frame\s*\{([^{}]*)\}/g)) {
+        const w = m[1].match(/(?:^|;)\s*width:\s*([^;]+);/);
+        if (w) {
+          frameRules.push({
+            expr: w[1].trim(),
+            desktop: mediaSpans.some(([a, b]) => m.index >= a && m.index < b),
+          });
+        }
+      }
+      if (!frameRules.length) {
+        throw new Error("no .demo-cta-frame width rule stands in index.css");
+      }
+      const desktopRule =
+        [...frameRules].reverse().find((r) => r.desktop) || frameRules[frameRules.length - 1];
+      const ratioMatch = sheet.match(/\.demo-cta-frame\s*\{[^{}]*?aspect-ratio:\s*(\d+)\s*\/\s*(\d+)/);
+      if (!ratioMatch || ratioMatch[1] !== "9" || ratioMatch[2] !== "16") {
+        throw new Error("the preview frame no longer holds its 9:16 ratio");
+      }
+
+      // Resolve a CSS length expression to pixels under a layout
+      // model. Supports the units and functions the frame's
+      // sizing has ever used — px, %, vh, vw, cqw, cqh, calc(),
+      // min(), max() and the frame's one custom property — so
+      // the measurement follows the stylesheet's actual rule
+      // rather than a paraphrase of it.
+      const evalLength = (expr, env) => {
+        const substituted = String(expr).replace(/var\(\s*(--[\w-]+)\s*\)/g, (_, name) => {
+          if (!(name in vars)) {
+            throw new Error(`the frame's width reads an unknown custom property: ${name}`);
+          }
+          return vars[name];
+        });
+        const tokens =
+          substituted.match(/\d*\.?\d+(?:px|vh|vw|cqw|cqh|%)?|[a-z]+|[()+\-*/.,]/gi) || [];
+        let pos = 0;
+        const peek = () => tokens[pos];
+        const parseExpr = () => {
+          let value = parseTerm();
+          while (peek() === "+" || peek() === "-") {
+            const op = tokens[pos++];
+            const rhs = parseTerm();
+            value = op === "+" ? value + rhs : value - rhs;
+          }
+          return value;
+        };
+        const parseTerm = () => {
+          let value = parseFactor();
+          while (peek() === "*" || peek() === "/") {
+            const op = tokens[pos++];
+            const rhs = parseFactor();
+            value = op === "*" ? value * rhs : value / rhs;
+          }
+          return value;
+        };
+        const parseFactor = () => {
+          const token = tokens[pos++];
+          if (token === undefined) {
+            throw new Error(`the frame's width expression ends early: ${expr}`);
+          }
+          if (token === "(") {
+            const value = parseExpr();
+            if (tokens[pos++] !== ")") {
+              throw new Error(`unbalanced parenthesis in the frame's width: ${expr}`);
+            }
+            return value;
+          }
+          if (/^(calc|min|max)$/i.test(token)) {
+            if (tokens[pos++] !== "(") {
+              throw new Error(`malformed ${token}() in the frame's width: ${expr}`);
+            }
+            const args = [parseExpr()];
+            while (peek() === ",") {
+              pos++;
+              args.push(parseExpr());
+            }
+            if (tokens[pos++] !== ")") {
+              throw new Error(`unbalanced ${token}() in the frame's width: ${expr}`);
+            }
+            if (/^calc$/i.test(token)) return args[0];
+            return /^min$/i.test(token) ? Math.min(...args) : Math.max(...args);
+          }
+          const num = /^(\d*\.?\d+)(px|vh|vw|cqw|cqh|%)?$/i.exec(token);
+          if (!num) {
+            throw new Error(`cannot measure the token "${token}" in the frame's width: ${expr}`);
+          }
+          const n = parseFloat(num[1]);
+          switch ((num[2] || "px").toLowerCase()) {
+            case "vh":
+              return (n * env.vh) / 100;
+            case "vw":
+              return (n * env.vw) / 100;
+            case "cqh":
+              return (n * env.stageH) / 100;
+            case "cqw":
+              return (n * env.stageW) / 100;
+            case "%":
+              return (n * env.columnW) / 100;
+            default:
+              return n;
+          }
+        };
+        const value = parseExpr();
+        if (pos !== tokens.length) {
+          throw new Error(`cannot measure the whole frame width expression: ${expr}`);
+        }
+        return value;
+      };
+      const measureBox = (stageH) => {
+        const width = evalLength(desktopRule.expr, {
+          vw: 1440,
+          vh: 900,
+          columnW: 620,
+          stageW: 620,
+          stageH,
+        });
+        return { width, height: (width * 16) / 9 };
+      };
+
+      // The DOM half: the real editor, driven through every card
+      // state the accordion allows.
+      const clip = installLoadedClipStubs({ width: 1080, height: 1920 });
+      try {
+        await clip.loadClip(ctx);
+        const labels = ["Base clip & look", "Second clip", "Opening text", "Story Text", "End Card"];
+        const headerButton = (label) =>
+          [...ctx.container.querySelectorAll("button[aria-expanded]")].find(
+            (b) => (b.textContent || "").trim() === label
+          );
+        const openLabels = () =>
+          labels.filter((l) => headerButton(l)?.getAttribute("aria-expanded") === "true");
+        const clickHeader = async (label) => {
+          const btn = headerButton(label);
+          if (!btn) throw new Error(`no ${label} group header to click`);
+          await act(async () => {
+            btn.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+          });
+        };
+        const frame = () => ctx.container.querySelector(".demo-cta-frame");
+        if (!frame()) throw new Error("no preview frame to measure");
+        const measurements = [];
+        const record = (stateName, stageH) => {
+          const el = frame();
+          if (!el) throw new Error(`the preview frame is gone with ${stateName}`);
+          if (el.style.width || el.style.height) {
+            throw new Error(
+              `the preview frame carries an inline size with ${stateName} — ` +
+                "its box must come from its own locked rule, never from a card state."
+            );
+          }
+          measurements.push({
+            stateName,
+            signature: `${el.className}|${el.getAttribute("style") || ""}`,
+            box: measureBox(stageH),
+          });
+        };
+        // All five collapsed: close whichever group stands open.
+        for (const l of openLabels()) await clickHeader(l);
+        if (openLabels().length !== 0) {
+          throw new Error(
+            `the collapsed state could not be reached (open: ${JSON.stringify(openLabels())})`
+          );
+        }
+        record("all five cards collapsed", 249);
+        // All five expanded: each card opened in turn — the
+        // accordion closes the rest, so these five states are
+        // every expanded state the panel can stand in. Each is
+        // fed a different stage height, the input the cards used
+        // to drive.
+        for (const [i, label] of labels.entries()) {
+          if (!openLabels().includes(label)) await clickHeader(label);
+          const open = openLabels();
+          if (open.length !== 1 || open[0] !== label) {
+            throw new Error(
+              `opening ${label} left ${JSON.stringify(open)} open instead of exactly it`
+            );
+          }
+          record(`${label} expanded`, 640 + i * 210);
+        }
+        const [first, ...rest] = measurements;
+        for (const m of rest) {
+          if (m.signature !== first.signature) {
+            throw new Error(
+              `the frame element itself changed between card states ` +
+                `(${first.stateName} vs ${m.stateName})`
+            );
+          }
+          if (
+            Math.abs(m.box.width - first.box.width) > 0.001 ||
+            Math.abs(m.box.height - first.box.height) > 0.001
+          ) {
+            throw new Error(
+              `the preview box moved: ${first.stateName} measures ` +
+                `${first.box.width.toFixed(1)}x${first.box.height.toFixed(1)}, but ` +
+                `${m.stateName} measures ${m.box.width.toFixed(1)}x${m.box.height.toFixed(1)} — ` +
+                "a card can resize the preview again."
+            );
+          }
+        }
+        if (Math.abs(first.box.width - 380) > 0.001) {
+          throw new Error(
+            `the locked box is ${first.box.width.toFixed(1)}px wide under the model, ` +
+              "not the fixed 380px the lock sets (the model's 620px column is " +
+              "wider, so the cap, not the column, must be what measures out)."
+          );
+        }
+      } finally {
+        clip.restore();
       }
     }
   );
@@ -30907,8 +31206,9 @@ async function runDemoCtaChecks() {
           }
           if (/overflow-y-auto|max-h-\[/.test(previewColumn.className)) {
             throw new Error(
-              "the preview column caps or scrolls again. Its frame is " +
-                "height-budgeted instead, so frame and player fit its one view."
+              "the preview column caps or scrolls again. The page scrolls; " +
+                "the column stands in the flow at the shared height and its " +
+                "frame is a locked box of its own (Dec 9 2026)."
             );
           }
           if (/\.demo-cta-panel-scroll\s*\{/.test(css)) {
@@ -30920,33 +31220,41 @@ async function runDemoCtaChecks() {
   );
 
   await check(
-    "short viewports hold the frame at its floor instead of shrinking it",
+    "short viewports cannot shrink the locked frame; the page scrolls instead (amended Dec 9 2026)",
     async () => {
       // jsdom has no viewport to shrink, so this asserts the contract in the
-      // stylesheet: a ~249px frame floor and a static export. Without both,
-      // a short laptop window either crushes the video or pins the button
-      // over a column it no longer fits beside. The floor was 313px
-      // until Nov 28 2026, when the columns' inner scroll was removed
-      // whole: at 313px the floor itself overflowed the old cap on
-      // ordinary laptops, so the floor dropped to 249px and its job
-      // changed seat — below it the frame holds and the PAGE scrolls,
-      // because no column scroll remains. The floor's seat moved
-      // again on Nov 30 2026: it stands in the stage's min-height
-      // and in the frame's stage-measured width rule.
+      // stylesheet. The contract used to be a ~249px frame floor and a
+      // static export: the floor was 313px until Nov 28 2026, when the
+      // columns' inner scroll was removed whole — at 313px the floor
+      // itself overflowed the old cap on ordinary laptops, so it dropped
+      // to 249px and its job changed seat (below it the frame holds and
+      // the PAGE scrolls, because no column scroll remains); on Nov 30
+      // 2026 the floor's seat moved into the stage's min-height and the
+      // frame's stage-measured width rule. The preview lock (Kasra's
+      // order, Dec 9 2026) supersedes the floor whole: the frame's box
+      // is its own fixed token, so a short viewport has nothing to
+      // shrink and nothing to floor — the box stands and the page
+      // scrolls, exactly the escape the floor was protecting. What
+      // this pins now is that neither the floor nor its stage measure
+      // returns, and that the export half of the old contract (a
+      // static export in the player row) stands.
       const css = fs.readFileSync(
         path.join(__dirname, "..", "src", "index.css"),
         "utf8"
       );
-      if (!/\.demo-cta-frame[\s\S]*?max\(140px/.test(css)) {
+      const cssCode = css.replace(/\/\*[\s\S]*?\*\//g, "");
+      if (/max\(140px/.test(cssCode)) {
         throw new Error(
-          "the preview frame has no ~249px floor (140px wide at 9:16). Below it " +
-            "the frame must hold rather than shrinking further."
+          "the preview frame's ~249px floor (140px wide at 9:16) is back. " +
+            "The Dec 9 2026 lock removed it whole: the frame's box is its " +
+            "own fixed token, which no viewport or row height can shrink, " +
+            "so the floor has nothing left to guard."
         );
       }
-      if (!/max\(140px/.test(css)) {
+      if (!/--demo-cta-frame-w:\s*min\(100%,\s*380px\)/.test(cssCode)) {
         throw new Error(
-          "the preview frame has no ~249px floor (140px wide at 9:16). Below it " +
-            "the frame must hold rather than shrinking further."
+          "the frame's locked width token is not standing. Without it a " +
+            "short viewport — or a tall card — can size the preview again."
         );
       }
       // The short-viewport escape used to be a `position: static` override on a

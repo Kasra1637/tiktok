@@ -744,9 +744,10 @@ body {
  * the taller side sets it — and the preview column is a flex
  * column that fills its height. While editing, the settings
  * column is usually the taller side: the preview stage
- * (`.demo-cta-stage`) grows to fill the preview column, the
- * frame grows with it, and the transport row and trim card
- * close the column's foot. The settings column itself stacks
+ * (`.demo-cta-stage`) grows to fill the preview column and
+ * centres the frame in the space it is given, and the
+ * transport row and trim card close the column's foot. The
+ * settings column itself stacks
  * at its natural height in every state (Kasra's order, Dec 1
  * 2026): the Nov 30 round also filled the settings column and
  * anchored its last section — the End Card — at its foot with
@@ -756,17 +757,16 @@ body {
  * column. The fill and the anchor are gone; free height lands
  * below the settings column's last section, not above it.
  *
- * The frame is the largest 9:16 box its seat holds, so the
- * ratio is never distorted. At the two-column breakpoint the
- * seat is the stage: the stage is a size container and the
- * frame's width is min(100cqw, max(140px, 100cqh * 9 / 16)) —
- * capped by the stage's width, grown from the stage's height.
- * The 140px floor (249px tall) is the floor the frame has held
- * since Nov 28 2026, moved to this seat; the stage floors at
- * the same 249px so a short shared row (every section closed)
- * cannot crush the frame below it. This sizing is display
- * only: the canvas paints the same framing at any size, and
- * trim and export never read it.
+ * The frame's box is its own (Kasra's order, Dec 9 2026): a
+ * locked width — the one token, a fixed 380px cap under the
+ * column's width — and the 9:16 ratio, at every breakpoint, in
+ * every card state. No card can resize it: opening or closing
+ * any of the five settings sections changes the stage's height
+ * and nothing about the frame, which the stage merely centres.
+ * The 140px floor and the stage measure it stood on are gone
+ * whole — a box the row cannot shrink needs no floor against
+ * the row. This sizing is display only: the canvas paints the
+ * same framing at any size, and trim and export never read it.
  *
  * What this supersedes: the Nov 28 2026 sticky column and its
  * viewport height budget (the viewport minus the sticky offset
@@ -776,38 +776,26 @@ body {
  * so the sticky seat and the budget are gone whole — the
  * player needs no budget now, because it stands in the column
  * and the stage takes what is left. No inner scroll returns
- * with them: the page scrolls, as it did.
+ * with them: the page scrolls, as it did. The Dec 9 2026 lock
+ * in turn supersedes the stage-measured half of the Nov 30
+ * 2026 order above: the stage was a size container and the
+ * frame's width was min(100cqw, max(140px, 100cqh * 9 / 16)) —
+ * grown from the stage's height, so the cards that set the
+ * row's height set the preview's size with it.
  *
- * Below lg the panel stacks and none of this engages: the
- * columns take their own heights in the page's flow and the
- * frame spends a 52vh budget with no headroom factor — stacked
- * on a phone the frame IS the preview and a 45vh-with-headroom
- * box shrank it past usability. */
+ * Below lg the panel stacks and the shared height does not
+ * engage: the columns take their own heights in the page's
+ * flow, and the frame spends the same locked token — the
+ * column's width caps it on a phone, where the frame IS the
+ * preview. The 52vh budget the stacked frame spent until this
+ * round is gone with the stage measure: one token, one box,
+ * everywhere. */
 .demo-cta-column {
-    --demo-cta-frame-w: min(100%, calc(52vh * 9 / 16));
+    --demo-cta-frame-w: min(100%, 380px);
 }
 .demo-cta-frame {
     width: var(--demo-cta-frame-w);
     aspect-ratio: 9 / 16;
-}
-@media (min-width: 1024px) {
-    /* The stage is a size container: its height comes from the
-       flex column (the shared row height minus the player),
-       never from its content, and the frame is measured against
-       it in container units. The 249px min-height is the frame's
-       own floor (140px wide at 9:16) standing on the stage, so
-       the frame's width floor can always stand. */
-    .demo-cta-stage {
-        container-type: size;
-        min-height: 249px;
-    }
-    /* Width comes from the stage's measure, so the 9:16 ratio
-       is exact and the frame is centred by its own margin
-       rather than by a grid track. */
-    .demo-cta-frame {
-        width: min(100cqw, max(140px, calc(100cqh * 9 / 16)));
-        margin-inline: auto;
-    }
 }
 
 /* The Demo + CTA columns' slim inner scrollbar is gone whole

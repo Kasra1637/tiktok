@@ -3320,20 +3320,20 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
         
         {/* The stage takes the column's leftover height (Kasra's
             order, Nov 30 2026): it is the flex column's growing
-            child, so the frame inside it spends the full shared
-            height and the player below stands at the column's
-            foot. At the two-column breakpoint the stage is the
-            size container the frame is measured against
-            (index.css); below it the stage is a plain wrapper and
-            the frame spends its stacked width token. */}
+            child, so the player below stands at the column's
+            foot. It centres the frame and nothing more — since
+            the preview lock (Kasra's order, Dec 9 2026) the
+            frame's box is its own, so a taller or shorter stage
+            moves the frame's seat, never its size. */}
         <div className="demo-cta-stage flex flex-1 items-center justify-center" data-testid="demo-cta-stage">
         {/* A fixed 9:16 frame rather than a box that grows to the canvas.
             Portrait output filled the width of a flexible card and left black
             bars either side; a real aspect frame makes the preview the shape
             the export will be, and the empty state can share it. Its width is
-            the largest 9:16 its seat holds: below the two-column
-            breakpoint the `--demo-cta-frame-w` token (a 52vh budget);
-            at it, the stage's own measure in index.css. */}
+            the one locked token in index.css (`--demo-cta-frame-w`, a fixed
+            380px cap under the column's width) — the same box with every
+            settings card open or closed, so the cards can never resize
+            the preview. */}
         <div
           className={`demo-cta-frame relative mx-auto flex items-center justify-center overflow-hidden rounded-xl border ${
             videoUrl ? "border-[color:var(--hairline)] bg-black" : "border-dashed border-[color:var(--hairline-strong)] bg-secondary/20"
