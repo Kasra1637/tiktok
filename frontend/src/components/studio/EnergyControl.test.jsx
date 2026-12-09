@@ -66,14 +66,22 @@ describe("EnergyControl", () => {
     await view.unmount();
   });
 
-  test("the pick's own line stands under it, in Kasra's words", async () => {
-    // Ordered with the pick itself (Dec 9 2026): the one short
-    // line that says what the pick steers. It is this pick's own
-    // line, not a return of the per-stop explainers removed on
-    // Nov 27 2026 — no other toggle carries one.
+  test("Kasra's line lives in the hint beside the title, never standing under the slider", async () => {
+    // Supersedes this test's first form (Dec 9 2026): the
+    // line stood under the pick for its first hours, ordered
+    // with the pick itself; the same day Kasra ordered it into
+    // the hint seat like every other pick's — the eye beside
+    // the title, the line on demand only, per his Nov 27 2026
+    // rule that no explainer sentence stands under any toggle.
+    // The words are his, unchanged.
     const view = await mount();
-    expect(view.container.textContent).toContain(
-      "How alive she is on screen, in her voice, face, hands, and body.");
+    const hint = view.q("energy-info");
+    expect(hint).not.toBeNull();
+    expect(hint.getAttribute("aria-label")).toBe(
+      "Energy: How alive she is on screen, in her voice, face, hands, and body.");
+    const standing = [...view.container.querySelectorAll("p")]
+      .some((p) => p.textContent.includes("How alive she is"));
+    expect(standing).toBe(false);
     await view.unmount();
   });
 

@@ -2806,3 +2806,11 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   Create voice way asks it like Moment and Shape. Pinned
   in backend/test_energy_pick.py, the EnergyControl Jest
   tests and the render smoke.
+- Energy line moves into the hint (Dec 9 2026, Kasra's
+  order): the Energy pick's one line no longer stands
+  under the slider — it lives in the PickInfoHint beside
+  the title, on demand like every other pick's, restoring
+  the Nov 27 2026 no-standing-explainer rule with no
+  exception. The words are unchanged; stops, default,
+  placement and steering are untouched. Pinned in the
+  EnergyControl Jest tests.

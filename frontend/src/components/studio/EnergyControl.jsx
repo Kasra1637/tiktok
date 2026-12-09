@@ -1,6 +1,6 @@
 import { Zap } from "lucide-react";
 import { GroupLabel } from "../SectionCard";
-import { PickSlider } from "./HookPicksControl";
+import { PickInfoHint, PickSlider } from "./HookPicksControl";
 
 /**
  * The Energy pick (Kasra's order, Dec 9 2026), shared by the two
@@ -29,12 +29,22 @@ import { PickSlider } from "./HookPicksControl";
  * neighbours: the page owns the stored value and the write,
  * which rides the project's own draft save.
  *
- * One short line stands under this pick — Kasra's words for it,
- * ordered with the pick itself: how alive she is on screen, in
- * her voice, face, hands, and body. It is this pick's own line,
- * not a return of the per-stop explainers removed on Nov 27
- * 2026: no other toggle carries one.
+ * Kasra's one line for the pick — how alive she is on screen,
+ * in her voice, face, hands, and body — lives in the hint
+ * beside the title (the eye the other picks wear), on demand
+ * only: no explainer sentence stands under any toggle (his
+ * Nov 27 2026 rule, the hint seat his Nov 28 2026 ruling).
+ * The line stood under this pick for its first hours on
+ * Dec 9 2026, ordered with the pick itself; the same day
+ * Kasra ordered it into the hint seat like every other
+ * pick's, the words moving unchanged.
  */
+
+// Kasra's exact words for what the pick steers (Dec 9 2026),
+// carried in the hint beside the title.
+const ENERGY_INFO =
+  "How alive she is on screen, in her voice, face, hands, and body.";
+
 const OPTIONS = [
   { value: "steady", label: "Steady" },
   { value: "lively", label: "Lively" },
@@ -50,7 +60,10 @@ export default function EnergyControl({
   const current = OPTIONS.some((option) => option.value === value) ? value : "lively";
   return (
     <div className="space-y-2" data-testid={testId} data-value={current}>
-      <GroupLabel icon={Zap}>Energy</GroupLabel>
+      <div className="flex items-center gap-1.5">
+        <GroupLabel icon={Zap}>Energy</GroupLabel>
+        <PickInfoHint label="Energy" text={ENERGY_INFO} testId={`${testId}-info`} />
+      </div>
       <PickSlider
         options={OPTIONS}
         current={current}
@@ -60,9 +73,6 @@ export default function EnergyControl({
         testId={testId}
         ariaLabel="Energy"
       />
-      <p className="text-sm text-muted-foreground">
-        How alive she is on screen, in her voice, face, hands, and body.
-      </p>
     </div>
   );
 }
