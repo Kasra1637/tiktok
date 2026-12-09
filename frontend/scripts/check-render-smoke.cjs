@@ -29455,7 +29455,13 @@ async function runDemoCtaChecks() {
           if (!probe) throw new Error("the MP4 validation gate was not reached");
           await act(async () => probe.onloadeddata());
           await clip.flush();
-          if (!ctx.container.querySelector('a[download]')) throw new Error("valid export did not become downloadable");
+          // The readiness marker is the Export ready card's own
+          // Download cover button: the card's video Download
+          // button is gone (Kasra's order, Dec 9 2026), so no
+          // a[download] stands in the card to mark it by. The
+          // card stands exactly when a result stands, which is
+          // all this check ever read the anchor for.
+          if (!ctx.container.querySelector('[data-testid="download-cover"]')) throw new Error("valid export did not reach its Export ready card");
         };
         const group = async (id) => {
           const button = ctx.container.querySelector(`[data-testid="${id}"] > button`);
@@ -29496,11 +29502,11 @@ async function runDemoCtaChecks() {
           const video = ctx.container.querySelector("video");
           video.currentTime = 1;
           await act(async () => video.dispatchEvent(new dom.window.Event("timeupdate")));
-          if (!ctx.container.querySelector('a[download]')) throw new Error("playback alone discarded a valid export");
+          if (!ctx.container.querySelector('[data-testid="download-cover"]')) throw new Error("playback alone discarded a valid export");
           const before = revoked.length;
           await mutate();
           await clip.flush();
-          if (ctx.container.querySelector('a[download]') || ctx.text().includes("Export ready")) throw new Error("an edit left the old export marked ready");
+          if (ctx.container.querySelector('[data-testid="download-cover"]') || ctx.text().includes("Export ready")) throw new Error("an edit left the old export marked ready");
           if (!revoked.slice(before).includes("blob:fake-clip")) throw new Error("the stale export URL was not released");
         }
         // Transport alone never retires an export: a seek changes
@@ -29515,7 +29521,7 @@ async function runDemoCtaChecks() {
         const scrubber = ctx.container.querySelector('[data-testid="demo-cta-scrubber"] [role="slider"]');
         await act(async () => scrubber.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Home", bubbles: true })));
         await clip.flush();
-        if (!ctx.container.querySelector('a[download]')) throw new Error("a transport seek discarded a valid export");
+        if (!ctx.container.querySelector('[data-testid="download-cover"]')) throw new Error("a transport seek discarded a valid export");
       });
     } finally {
       await act(async () => ctx.root.unmount());
@@ -31470,8 +31476,13 @@ async function runDemoCtaChecks() {
   // sharpest frame past the hook window with the generation's cover
   // text painted on it in the app's own hook treatment — so the
   // founder never opens TikTok's cover editor. One button, beside
-  // the video download, in the same secondary family.
-  await check("the Download cover button stands in the Export ready card beside the video download (Nov 30 2026)", async () => {
+  // the video download, in the same secondary family. The seat
+  // beside the video download is superseded (Kasra's order, Dec 9
+  // 2026): the video Download button itself comes out of Export
+  // ready — the founder takes the video from History — and
+  // Download cover stands at the head of the row, with the History
+  // seats still following it.
+  await check("the Download cover button stands in the Export ready card and the video Download button is gone (Nov 30 2026; the video download removed Dec 9 2026)", async () => {
     const src = fs.readFileSync(
       path.join(__dirname, "..", "src", "demoCta", "DemoCtaEditor.jsx"),
       "utf8"
@@ -31483,10 +31494,15 @@ async function runDemoCtaChecks() {
     if (count !== 1) {
       throw new Error(`"Download cover" stands ${count} times in the editor — the one button in the Export ready card is the whole feature`);
     }
-    const downloadAt = card.indexOf("download={result.name}");
     const coverAt = card.indexOf('data-testid="download-cover"');
-    if (downloadAt === -1 || coverAt === -1 || coverAt < downloadAt) {
-      throw new Error("the cover button does not stand inside the Export ready card after the video download");
+    if (coverAt === -1) {
+      throw new Error("the cover button does not stand inside the Export ready card");
+    }
+    if (card.indexOf("download={result.name}") !== -1 || card.indexOf("href={result.url}") !== -1) {
+      throw new Error("the video Download button still stands in the Export ready card — it was removed Dec 9 2026");
+    }
+    if (src.includes('recordSignal("video_downloaded"')) {
+      throw new Error("the removed Download button's signal still stands in the editor — its only seat was that anchor");
     }
     const buttonFace = card.slice(Math.max(0, coverAt - 300), coverAt);
     if (!buttonFace.includes('variant="secondary"')) {
@@ -31562,16 +31578,23 @@ async function runDemoCtaChecks() {
     };
     global.fetch = async () => ({ ok: true, blob: async () => blob });
     try {
-      await withApi({ saveDemoCtaExport: async () => saveRow }, async () => {
+      await withApi({ saveDemoCtaExport: async (id, blob, name) => { videoName = String(name || ""); return saveRow; } }, async () => {
         await clip.loadClip(ctx);
         await clickEl(ctx, ctx.container.querySelector('[data-testid="demo-cta-export"]'), "export current edit");
         const probe = [...clip.createdVideos].reverse().find((v) => v.onloadeddata);
         if (!probe) throw new Error("the MP4 validation gate was not reached");
         await act(async () => probe.onloadeddata());
         await clip.flush();
-        const downloadAnchor = ctx.container.querySelector("a[download]");
-        if (!downloadAnchor) throw new Error("the export never produced its download");
-        videoName = downloadAnchor.getAttribute("download") || "";
+        // The export's name is read off the save seam now: the
+        // card's own video Download button is gone (Kasra's
+        // order, Dec 9 2026), so no a[download] stands in the
+        // card to read it from — the save carries the same
+        // name the result carries. The finished video standing
+        // in the card is the landing evidence.
+        if (!ctx.container.querySelector("video[controls]")) {
+          throw new Error("the export never produced its finished video");
+        }
+        if (!videoName) throw new Error("the export never reached its save — no name crossed the save seam");
         const coverButton = ctx.container.querySelector('[data-testid="download-cover"]');
         if (!coverButton) {
           throw new Error("no Download cover button stands in the Export ready card");
@@ -31941,7 +31964,7 @@ async function runDemoCtaChecks() {
     try {
       await withApi(
         {
-          saveDemoCtaExport: async () => saveRow,
+          saveDemoCtaExport: async (id, blob, name) => { videoName = String(name || ""); return saveRow; },
           getStudioProject: async () => project,
           getGenerations: async () => ({ generations: [COMPLETED] }),
         },
@@ -31968,9 +31991,16 @@ async function runDemoCtaChecks() {
           if (!exportProbe) throw new Error("the MP4 validation gate was not reached");
           await act(async () => exportProbe.onloadeddata());
           await clip.flush();
-          const downloadAnchor = ctx.container.querySelector("a[download]");
-          if (!downloadAnchor) throw new Error("the export never produced its download");
-          videoName = downloadAnchor.getAttribute("download") || "";
+          // The export's name is read off the save seam now: the
+          // card's own video Download button is gone (Kasra's
+          // order, Dec 9 2026), so no a[download] stands in the
+          // card to read it from — the save carries the same
+          // name the result carries. The finished video standing
+          // in the card is the landing evidence.
+          if (!ctx.container.querySelector("video[controls]")) {
+            throw new Error("the export never produced its finished video");
+          }
+          if (!videoName) throw new Error("the export never reached its save — no name crossed the save seam");
           const coverButton = ctx.container.querySelector('[data-testid="download-cover"]');
           if (!coverButton) {
             throw new Error("no Download cover button stands in the Export ready card");
@@ -32208,16 +32238,23 @@ async function runDemoCtaChecks() {
     };
     global.fetch = async () => ({ ok: true, blob: async () => blob });
     try {
-      await withApi({ saveDemoCtaExport: async () => saveRow }, async () => {
+      await withApi({ saveDemoCtaExport: async (id, blob, name) => { videoName = String(name || ""); return saveRow; } }, async () => {
         await clip.loadClip(ctx);
         await clickEl(ctx, ctx.container.querySelector('[data-testid="demo-cta-export"]'), "export current edit");
         const probe = [...clip.createdVideos].reverse().find((v) => v.onloadeddata);
         if (!probe) throw new Error("the MP4 validation gate was not reached");
         await act(async () => probe.onloadeddata());
         await clip.flush();
-        const downloadAnchor = ctx.container.querySelector("a[download]");
-        if (!downloadAnchor) throw new Error("the export never produced its download");
-        videoName = downloadAnchor.getAttribute("download") || "";
+        // The export's name is read off the save seam now: the
+        // card's own video Download button is gone (Kasra's
+        // order, Dec 9 2026), so no a[download] stands in the
+        // card to read it from — the save carries the same
+        // name the result carries. The finished video standing
+        // in the card is the landing evidence.
+        if (!ctx.container.querySelector("video[controls]")) {
+          throw new Error("the export never produced its finished video");
+        }
+        if (!videoName) throw new Error("the export never reached its save — no name crossed the save seam");
         const coverButton = ctx.container.querySelector('[data-testid="download-cover"]');
         if (!coverButton) {
           throw new Error("no Download cover button stands in the Export ready card");
@@ -32412,6 +32449,184 @@ async function runDemoCtaChecks() {
       }
       if (!fillStyles.includes("#c8ff2e")) {
         throw new Error(`an untouched cover no longer paints in today's colour (fillStyles set: ${fillStyles.join(" | ") || "none"})`);
+      }
+    }
+  );
+
+  // The live cover on the Export preview (Kasra's order, Dec 9
+  // 2026): the cover words stood only as a text line in the card's
+  // right column and the preview frame carried nothing, so the
+  // founder judged the cover's look blind and only saw it after
+  // downloading the PNG. The words now stand on the finished
+  // video itself, drawn from the cover build's own values — the
+  // painter's wrap at the cover's own width, the picked font
+  // stack, the picked accent, the picked size, the block centred
+  // at the painter's 70% seat — so the preview cannot drift from
+  // what Download cover delivers. This drives one export, then
+  // works the section's own cover controls (font tile, accent
+  // swatch, size preset) and requires the overlay to follow
+  // each one.
+  await check(
+    "the Export preview carries the cover live, and the overlay follows the section's own cover picks (Dec 9 2026)",
+    async (ctx) => {
+      const kitCopy = {
+        caption: "That unnamed feeling fading fast, do you chase it too?",
+        hashtags: ["#alexithymia", "#emotions", "#journaling", "#mentalhealth", "#selfawareness"],
+        cover_text: "Trying to sleep, thoughts racing",
+      };
+      // jsdom lays nothing out, so the frame's width is stubbed
+      // at the player's own 300px cap for this drive: the
+      // overlay measures its box in pixels, and the size
+      // assertions below read the painter's fraction off that
+      // width (300 * 0.108 = 32.4px at the standing scale).
+      const widthProto = dom.window.HTMLElement.prototype;
+      const widthDescriptor = Object.getOwnPropertyDescriptor(widthProto, "clientWidth")
+        || Object.getOwnPropertyDescriptor(dom.window.Element.prototype, "clientWidth");
+      Object.defineProperty(widthProto, "clientWidth", { configurable: true, get() { return 300; } });
+      try {
+      await driveCoverExport(
+        ctx,
+        { id: "export-cover-live-export", post_kit: kitCopy },
+        async (inspectCtx) => {
+          const container = inspectCtx.container;
+          const overlay = container.querySelector('[data-testid="export-cover-live"]');
+          if (!overlay) throw new Error("no live cover stands on the Export preview");
+          const card = overlay.closest(".surface");
+          const video = card && card.querySelector("video[controls]");
+          if (!video) throw new Error("the live cover stands in no Export card with the finished video");
+          if (video.parentElement !== overlay.parentElement) {
+            throw new Error("the live cover does not stand in the video's own row, over the frame");
+          }
+          if (!(video.compareDocumentPosition(overlay) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
+            throw new Error("the live cover does not follow the video in its row — it must overlay the frame");
+          }
+          const overlayLines = [...overlay.querySelectorAll(".export-cover-live-line")].map((el) => el.textContent.trim());
+          const overlayText = overlayLines.join(" ");
+          if (overlayText !== "TRYING TO SLEEP, THOUGHTS RACING") {
+            throw new Error(`the live cover does not carry the cover's own words, uppercased as the painter paints them: ${overlayText}`);
+          }
+          const block = overlay.querySelector('[data-testid="export-cover-live-block"]');
+          if (!block) throw new Error("the live cover carries no text block");
+          if (!block.style.fontFamily.includes("Anton")) {
+            throw new Error(`the live cover does not stand in the cover's standing font: ${block.style.fontFamily}`);
+          }
+          const pill = overlay.querySelector(".export-cover-live-pill");
+          if (!pill) throw new Error("the live cover's words carry no painted pill");
+          if (pill.style.color !== "rgb(200, 255, 46)") {
+            throw new Error(`the live cover's words do not stand in the standing accent: ${pill.style.color}`);
+          }
+          // The section's own font pick repaints the overlay.
+          await clickEl(inspectCtx, container.querySelector('[data-testid="cover-font-inter"]'), "no Inter tile in the cover font picker");
+          if (!block.style.fontFamily.includes("Inter")) {
+            throw new Error(`the live cover did not follow the font pick: ${block.style.fontFamily}`);
+          }
+          // The section's own accent pick recolors it.
+          await clickEl(inspectCtx, container.querySelector('[data-testid="cover-accent-ff4d8d"]'), "no pink swatch in the cover accent picker");
+          const pillAfter = overlay.querySelector(".export-cover-live-pill");
+          if (!pillAfter || pillAfter.style.color !== "rgb(255, 77, 141)") {
+            throw new Error(`the live cover did not follow the accent pick: ${pillAfter && pillAfter.style.color}`);
+          }
+          // The section's own size pick rescales it: the block's
+          // pixel size is the painter's fraction of the frame
+          // width (300px here, stubbed above) times the picked
+          // scale — 32.4px at the standing 1, then the L
+          // preset's 1.15 takes it to 37.26px.
+          const sizeBefore = block.style.fontSize;
+          if (sizeBefore !== "32.4px") {
+            throw new Error(`the live cover's words do not stand at the painter's size for the frame (expected 32.4px, got ${sizeBefore || "unset"})`);
+          }
+          await clickEl(inspectCtx, container.querySelector('[data-testid="cover-size-preset-l"]'), "no L preset in the cover size presets");
+          const sizeAfter = block.style.fontSize;
+          if (sizeAfter !== "37.26px") {
+            throw new Error(`the live cover did not follow the size pick (was ${sizeBefore}, now ${sizeAfter || "unset"}, expected 37.26px)`);
+          }
+          const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
+          if (!/\.export-cover-live-block\s*\{[^}]*top:\s*70%/.test(css)) {
+            throw new Error("index.css does not seat the live cover's block at the painter's 70% centre");
+          }
+        }
+      );
+      } finally {
+        if (widthDescriptor) Object.defineProperty(widthProto, "clientWidth", widthDescriptor);
+        else delete widthProto.clientWidth;
+      }
+    }
+  );
+
+  // Hashtags and cover text side by side (Kasra's order, Dec 9
+  // 2026): inside the Export card's caption box the cover text
+  // stood as a third stacked row under the hashtags; it now
+  // stands at the hashtags' right on the same row, each field
+  // keeping its own label and its own clear space, the caption
+  // still full width above them. Only the Export card's box
+  // pairs them — the same kit standing anywhere else (History,
+  // Details) keeps its three stacked rows, pinned by the
+  // History checks and by the unpaired mount below.
+  await check(
+    "in the Export card's caption box the cover text stands at the hashtags' right, and only there (Dec 9 2026)",
+    async (ctx) => {
+      const kitCopy = {
+        caption: "That unnamed feeling fading fast, do you chase it too?",
+        hashtags: ["#alexithymia", "#emotions", "#journaling", "#mentalhealth", "#selfawareness"],
+        cover_text: "Trying to sleep, thoughts racing",
+      };
+      await driveCoverExport(
+        ctx,
+        { id: "export-pair-kit-export", post_kit: kitCopy },
+        async (inspectCtx) => {
+          const container = inspectCtx.container;
+          const kit = container.querySelector('[data-testid="post-kit"]');
+          if (!kit) throw new Error("no caption box stands in the exported state");
+          const rows = [...kit.querySelectorAll(".post-kit-row")];
+          if (rows.length !== 3 || !rows[0].textContent.includes("Caption")) {
+            throw new Error("the caption no longer stands as the box's first, full-width field");
+          }
+          const pair = kit.querySelector(".post-kit-pair");
+          if (!pair) throw new Error("the caption box does not pair its hashtags and cover text");
+          if (pair.parentElement !== rows[0].parentElement) {
+            throw new Error("the pair does not stand in the same panel as the caption");
+          }
+          const cells = [...pair.querySelectorAll(".post-kit-row")];
+          if (cells.length !== 2) {
+            throw new Error(`the pair holds ${cells.length} fields, not hashtags and cover text`);
+          }
+          if (!cells[0].textContent.includes("Hashtags")) {
+            throw new Error("the pair's left field is not the hashtags");
+          }
+          if (!cells[1].textContent.includes("Cover text") || !cells[1].textContent.includes(kitCopy.cover_text)) {
+            throw new Error("the pair's right field is not the cover text with its words");
+          }
+          if (cells[0] !== rows[1] || cells[1] !== rows[2]) {
+            throw new Error("the pair is not the box's hashtags and cover rows in their standing order");
+          }
+          const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
+          if (!/\.post-kit-pair\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\) minmax\(0, 1fr\);/.test(css)) {
+            throw new Error("index.css does not stand the pair's two fields side by side");
+          }
+        }
+      );
+      // The same kit mounted without the Export seat keeps its
+      // stacked rows: no pair stands in it. (Its own root: the
+      // export driver unmounted the check's root on its way out.)
+      const PostKitSection = load("components/PostKitSection.jsx").PostKitSection;
+      const plainContainer = dom.window.document.createElement("div");
+      dom.window.document.body.appendChild(plainContainer);
+      const plainRoot = createRoot(plainContainer);
+      roots.push(plainRoot);
+      try {
+        await act(async () => {
+          plainRoot.render(React.createElement(PostKitSection, { postKit: kitCopy, generationId: "" }));
+        });
+        await act(async () => {});
+        if (plainContainer.querySelector(".post-kit-pair")) {
+          throw new Error("a pair stands outside the Export card — the pairing belongs to that box alone");
+        }
+        const plainRows = [...plainContainer.querySelectorAll(".post-kit-row")];
+        if (plainRows.length !== 3) {
+          throw new Error(`the unpaired kit holds ${plainRows.length} rows, not its three stacked fields`);
+        }
+      } finally {
+        await act(async () => { plainRoot.unmount(); });
       }
     }
   );

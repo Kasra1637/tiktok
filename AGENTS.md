@@ -2841,3 +2841,18 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   the planned words. Pinned in backend/test_hook_four_s.py
   and backend/test_visual_beat.py; the strategy prompt
   ceiling moves measured to 61,950.
+- Cover round (Dec 9 2026, Kasra's order): the Export
+  ready card draws the cover live on its preview — the
+  resolved cover text over the finished video, wrapped by
+  the painter's own wrap (getHookLines at the cover's
+  width), in the picked cover font, accent and size and
+  the standing text style's paint, centred on the
+  painter's 70% seat — reading the same state the cover
+  build reads, so the preview cannot drift from the
+  downloaded PNG. The card's video Download button is
+  removed; the cover download and the History seats
+  stand. Inside the card's caption box the cover text
+  stands at the hashtags' right (PostKitSection's
+  pairHashtagsCover, passed only at this seat); every
+  other seat keeps the stacked rows. Pinned in the
+  render smoke and overlays.test.js.

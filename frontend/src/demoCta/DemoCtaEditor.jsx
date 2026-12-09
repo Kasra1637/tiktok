@@ -54,7 +54,6 @@ import { AppSelect } from "../components/AppSelect";
 import { Chip } from "../components/Chip";
 import { PickSlider } from "../components/studio/HookPicksControl";
 import { Disclosure } from "../components/Disclosure";
-import { recordSignal } from "../lib/feedback";
 import {
   ANIMATIONS,
   BACKGROUNDS,
@@ -76,8 +75,8 @@ import {
   resolveCtaWindow,
   resolveStoryWindow,
 } from "./constants";
-import { checkOverlaySafety, drawEndCard, drawHookOverlay, drawStoryOverlay, getEndCardBounds, getHookBounds } from "./overlays";
-import { buildCoverBlob, buildCoverFilename, coverOffsetYForCentre } from "./coverImage";
+import { checkOverlaySafety, drawEndCard, drawHookOverlay, drawStoryOverlay, getEndCardBounds, getHookBounds, getHookLines, textStylePaint } from "./overlays";
+import { buildCoverBlob, buildCoverFilename, COVER_WIDTH, coverOffsetYForCentre } from "./coverImage";
 import { useOverlayTaste } from "./useOverlayTaste";
 import { fitVideoToScreen } from "./fit";
 import { preloadHandViewImages } from "./handView";
@@ -629,6 +628,98 @@ function AccentPicker({ testPrefix, accent, onAccentChange }) {
 }
 
 /**
+ * The live cover on the Export ready preview (Kasra's order,
+ * Dec 9 2026): the cover's words drawn on the finished video
+ * itself, in the exact look the cover download will paint — so the
+ * founder judges the cover where it will live instead of
+ * downloading the PNG to see it. Every value is the cover
+ * build's own: the words are the resolved cover text, wrapped
+ * by the painter's own wrap at the cover's own width
+ * (getHookLines at COVER_WIDTH), the font is the picked cover
+ * font's stack, the colours come from the painter's paint
+ * recipe for the standing text style (textStylePaint), the
+ * size is the painter's fraction of the frame width times the
+ * picked cover scale (measured off this overlay's own box in
+ * pixels — the build's calc parser cannot read container
+ * units, and the painter's size is a plain fraction of the
+ * frame anyway), and the block sits centred on the same 70%
+ * of the height coverOffsetYForCentre lands the painted block
+ * on. It reads the same state the cover build reads, so
+ * editing the cover text or its font, accent or size repaints
+ * it as it happens. Display only — pointer events are off in
+ * the stylesheet and it is hidden from assistive tech; the
+ * card's cover text line names the words.
+ */
+function ExportCoverLive({ text, font, accent, scale, textStyle }) {
+  // The painter measures with the loaded face (downloadCover
+  // awaits document.fonts.load before painting); until the face
+  // lands the wrap reads the fallback estimate, so re-measure
+  // once it arrives.
+  const [, setFontTick] = useState(0);
+  useEffect(() => {
+    let live = true;
+    try {
+      if (document.fonts?.load) {
+        document.fonts.load(`100px ${font}`).then(() => {
+          if (live) setFontTick((t) => t + 1);
+        }).catch(() => {});
+      }
+    } catch { /* the estimate stands */ }
+    return () => { live = false; };
+  }, [font]);
+  // The overlay's own box is the frame's box, so its width is
+  // the painter's cw at this seat: the words size off it
+  // directly, and a resize re-reads it.
+  const liveRef = useRef(null);
+  const [frameW, setFrameW] = useState(0);
+  useEffect(() => {
+    const node = liveRef.current;
+    if (!node) return undefined;
+    const measure = () => setFrameW(node.clientWidth || 0);
+    measure();
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(measure);
+      observer.observe(node);
+      return () => observer.disconnect();
+    }
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  const lines = getHookLines(COVER_WIDTH, text, font, scale);
+  if (!lines.length) return null;
+  const paint = textStylePaint(textStyle, accent, accent);
+  const fontPx = frameW > 0 ? Math.round(frameW * 0.108 * scale * 100) / 100 : 0;
+  return (
+    <div ref={liveRef} className="export-cover-live" data-testid="export-cover-live" aria-hidden="true">
+      <div
+        className="export-cover-live-block"
+        data-testid="export-cover-live-block"
+        style={{ fontFamily: font, fontSize: fontPx > 0 ? `${fontPx}px` : undefined }}
+      >
+        {lines.map((line, i) => (
+          <div key={`${i}-${line}`} className="export-cover-live-line">
+            <span
+              className="export-cover-live-pill"
+              style={{
+                background: paint.pill || "transparent",
+                color: paint.text,
+                boxShadow: paint.pill ? "0 0.06em 0.28em rgba(0,0,0,0.45)" : undefined,
+                textShadow: paint.pill ? undefined : `0 0 ${paint.shadow}em ${paint.glow || "rgba(0,0,0,0.45)"}`,
+              }}
+            >
+              {paint.underline && i === lines.length - 1 && (
+                <span className="export-cover-live-underline" style={{ background: accent }} />
+              )}
+              <span className="export-cover-live-text">{line}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
  * The native Product Demo + CTA editor.
  *
  * Behavior is a faithful port of the standalone app: same defaults, ranges,
@@ -638,7 +729,9 @@ function AccentPicker({ testPrefix, accent, onAccentChange }) {
  * - The input is the finished HookForge generation, fetched and pinned as a
  *   Blob on mount. No download, no upload, no second app.
  * - The export is saved straight into History as a child of that generation.
- *   The local download remains as a secondary action, never the only path.
+ *   That save is the path: the Export ready card's own video Download
+ *   button was removed (Kasra's order, Dec 9 2026), and the finished
+ *   video is taken from History.
  * - The file picker is the original import path, preserved. Entered from a
  *   Hook + Story it is a fallback that swaps the source for this edit; entered
  *   from the sidebar with no generation it is the whole input, and the export
@@ -1315,12 +1408,12 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
    * Put a finished export in front of the founder.
    *
    * Tapping Export is a commitment of several seconds, and when it lands the
-   * result — the video, the Download button, and the History confirmation — is
+   * result — the video, the cover download, and the History confirmation — is
    * below the fold, under the editor's columns. Without this the export appears
    * to have done nothing, and the natural next action is to press Export again.
    *
    * Two triggers, because the card fills in over time: once when the recording
-   * lands (so the video and Download are visible immediately) and again when
+   * lands (so the video and its card are visible immediately) and again when
    * the save reaches History (so the "In History" badge and View in History
    * are visible too). Keyed on those two values rather than run on every
    * render, so a founder who scrolls away to look at something else is not
@@ -3846,7 +3939,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
       <div ref={resultCardRef} className="mt-6">
         <SectionCard title="Export ready" icon={Download}>
           <div className="space-y-5">
-            <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+            <div className="relative flex flex-col gap-5 lg:flex-row lg:items-start">
               {/* Capped (Kasra's order, Nov 29 2026): at the column's
                   full width this 9:16 player towered over the card.
                   300px wide stands 533px tall — large enough to judge
@@ -3857,8 +3950,15 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                   own size. The centering that order carried is
                   superseded (Kasra's order, Dec 3 2026): the player
                   stands at the container's left, the controls
-                  beside it. */}
+                  beside it. The row is the live cover overlay's
+                  anchor (Kasra's order, Dec 9 2026): the overlay
+                  stands over the player's own box at the row's
+                  left, so the player keeps its direct seat in the
+                  row and the cover rides it at either direction. */}
               <video key={result.url} src={result.url} controls loop playsInline preload="auto" className="block w-full max-w-[300px] shrink-0 rounded-xl border border-[color:var(--hairline)] bg-black" />
+              {coverText && (
+                <ExportCoverLive text={coverText} font={fontStack(coverFont)} accent={coverAccent} scale={coverScale} textStyle={textStyle} />
+              )}
               <div className="min-w-0 flex-1 space-y-5">
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span>MP4 · 1080×1920 · 30 fps • {(result.size / 1024 / 1024).toFixed(2)} MB</span>
@@ -3877,22 +3977,12 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                     ? `Hook holds the first ${(duration > 0 ? Math.min(hookDuration, duration * 0.45) : hookDuration).toFixed(1)}s — aim the payoff inside 2s.`
                     : "No hook text — the opening frame carries no on-screen line."}
                 </p>
+                {/* The video Download button is gone (Kasra's
+                    order, Dec 9 2026): the export already stands
+                    saved in History, and the video is taken from
+                    there — this row keeps the cover download and
+                    the History seats. */}
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="secondary" size="sm" asChild>
-                    <a
-                      href={result.url}
-                      download={result.name}
-                      title={result.name}
-                      onClick={() => recordSignal("video_downloaded", "downloaded", {
-                        brand_profile_id: generation?.brand_profile_id || "",
-                        studio_project_id: generation?.studio_project_id || "",
-                        generation_id: saved?.id || "",
-                        template_id: generation?.template_id || "",
-                      })}
-                    >
-                      <Download className="h-3.5 w-3.5" /> Download
-                    </a>
-                  </Button>
                   <Button
                     variant="secondary"
                     size="sm"
@@ -3937,10 +4027,12 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                     offer — the font tiles, the accent swatches, the
                     size slider and its presets — standing with the
                     cover text line. They write the cover's standing
-                    picks alone: nothing here replays the preview,
-                    because the cover is a download, not a frame of
-                    the video, and the on-screen overlays never read
-                    these picks. */}
+                    picks alone, and the video's own on-screen
+                    overlays never read them. Since Dec 9 2026 they
+                    also repaint the card's live cover overlay as
+                    they change — the cover drawn on the preview
+                    frame beside them, in this same look — so the
+                    download's face is judged before it is taken. */}
                 <div data-testid="export-cover-style" className="space-y-4">
                   <div className="eyebrow">Cover style</div>
                   <FontDisclosure
@@ -3996,7 +4088,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                 Dec 8 2026): in the right-hand column the space under
                 the video stood blank while the box ran down the right. */}
             {saved?.post_kit && (
-              <PostKitSection postKit={saved.post_kit} generationId={saved.id} />
+              <PostKitSection postKit={saved.post_kit} generationId={saved.id} pairHashtagsCover />
             )}
           </div>
         </SectionCard>

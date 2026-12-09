@@ -484,6 +484,26 @@ export function getHookBounds(cw, ch, text, offsetX, offsetY, font = HOOK_FONT, 
   return { x: left, y: top - padY, w: blockW, h: blockH + padY * 2 };
 }
 
+/**
+ * Returns the wrapped lines drawHookOverlay paints for a hook text at
+ * a canvas width — the same uppercase wrap, at the same max width,
+ * measured the same way getHookBounds measures. The Export ready
+ * card's live cover overlay renders these lines as DOM pills over
+ * the finished video, so the preview's wrap is the cover build's
+ * own wrap and the two can never drift apart.
+ */
+export function getHookLines(cw, text, font = HOOK_FONT, scale = 1) {
+  if (!String(text || "").trim()) return [];
+  const fontSize = Math.round(cw * 0.108 * scale);
+  const maxWidth = cw * (1 - SAFE_X * 2 - 0.02);
+  const ctx = getMeasureCtx();
+  if (ctx) {
+    ctx.font = `${fontSize}px ${font}`;
+    return wrap(ctx, String(text).toUpperCase(), maxWidth);
+  }
+  return estimateLines(String(text).toUpperCase(), maxWidth, fontSize).lines;
+}
+
 /** Returns bounding box (in canvas coords) for the end card overlay. */
 export function getEndCardBounds(cw, ch, headline, handle, offsetX, offsetY, font = HOOK_FONT, scale = 1) {
   if (!String(headline || "").trim()) return null;

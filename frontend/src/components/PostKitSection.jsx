@@ -31,8 +31,15 @@ import { api, getErrorMessage } from "../lib/api";
  * voice pick is silent, and the kit shows them as the paste-for-TikTok
  * guidance beside the rest of the post copy. Empty — every talking
  * render, and every caller that does not know the pick — shows nothing.
+ *
+ * `pairHashtagsCover` is the Export ready card's layout alone
+ * (Kasra's order, Dec 9 2026): the hashtags and the cover text stand
+ * side by side under the caption, the cover at the hashtags' right,
+ * each keeping its own label and space. Every other seat — History,
+ * Details, the studio output — leaves it off and keeps the three
+ * stacked rows exactly as they stand.
  */
-export function PostKitSection({ postKit: initialKit, generationId, onUpdated, ttsText = "", headingIcon = null }) {
+export function PostKitSection({ postKit: initialKit, generationId, onUpdated, ttsText = "", headingIcon = null, pairHashtagsCover = false }) {
   const { copiedKey, copy } = useCopyButton();
   const [kit, setKit] = useState(initialKit);
   const [regenBusy, setRegenBusy] = useState(false);
@@ -58,6 +65,31 @@ export function PostKitSection({ postKit: initialKit, generationId, onUpdated, t
 
   const allText = [caption, hashtags.join(" ")].filter(Boolean).join("\n\n");
   const canRegenerate = !!generationId;
+  // The pair forms only when both fields stand: a lone field keeps
+  // its stacked row, paired with nothing.
+  const pairFields = pairHashtagsCover && hashtags.length > 0 && !!coverText;
+
+  const hashtagsField = hashtags.length > 0 ? (
+    <div className="post-kit-row post-kit-row-stacked">
+      <dt className="eyebrow">Hashtags</dt>
+      <dd className="min-w-0">
+        <FactList>
+          {hashtags.map((tag, i) => (
+            <FactChip key={`${tag}-${i}`}>{String(tag)}</FactChip>
+          ))}
+        </FactList>
+      </dd>
+    </div>
+  ) : null;
+
+  const coverField = coverText ? (
+    <div className="post-kit-row post-kit-row-stacked">
+      <dt className="eyebrow">Cover text</dt>
+      <dd className="min-w-0">
+        <span key={coverText} className="generated-highlight text-base font-semibold">{coverText}</span>
+      </dd>
+    </div>
+  ) : null;
 
   const handleRegenerate = async () => {
     if (regenBusy || !canRegenerate) return;
@@ -160,26 +192,16 @@ export function PostKitSection({ postKit: initialKit, generationId, onUpdated, t
           </div>
         )}
 
-        {hashtags.length > 0 && (
-          <div className="post-kit-row post-kit-row-stacked">
-            <dt className="eyebrow">Hashtags</dt>
-            <dd className="min-w-0">
-              <FactList>
-                {hashtags.map((tag, i) => (
-                  <FactChip key={`${tag}-${i}`}>{String(tag)}</FactChip>
-                ))}
-              </FactList>
-            </dd>
+        {pairFields ? (
+          <div className="post-kit-pair">
+            {hashtagsField}
+            {coverField}
           </div>
-        )}
-
-        {coverText && (
-          <div className="post-kit-row post-kit-row-stacked">
-            <dt className="eyebrow">Cover text</dt>
-            <dd className="min-w-0">
-              <span key={coverText} className="generated-highlight text-base font-semibold">{coverText}</span>
-            </dd>
-          </div>
+        ) : (
+          <>
+            {hashtagsField}
+            {coverField}
+          </>
         )}
       </dl>
     </div>
