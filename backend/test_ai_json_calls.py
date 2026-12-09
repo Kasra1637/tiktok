@@ -3652,7 +3652,20 @@ class TestStrategyBudget:
         # The fully populated prompt now measures 59,912, so the
         # ceiling moves by a measured 3,000 to 60,550, keeping
         # ~640 of headroom.
-        CEILING = 60_550
+        #
+        # Kasra's Dec 9 2026 order for the last Kallaway tips
+        # grows both once more, measured: the shared block gains
+        # the POWER PHRASE bullet (+813 — one fresh, twisted,
+        # high-punch phrase of one to three words in the hook
+        # line, a soft steer with plain words winning every
+        # fight), and the VISUAL BEAT block joins this prompt
+        # beside the Energy block (+554 with its newline — the
+        # opening's one planned visual hook, planned into the
+        # hook action for this scene and this hook's object).
+        # The fully populated prompt now measures 61,279, so the
+        # ceiling moves by a measured 1,400 to 61,950, keeping
+        # ~670 of headroom.
+        CEILING = 61_950
         assert len(prompt) <= CEILING, (
             f"fully-populated strategy prompt is {len(prompt)} chars "
             f"(~{len(prompt) // 4} tokens), over the {CEILING} ceiling. "

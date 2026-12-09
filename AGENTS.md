@@ -2814,3 +2814,30 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   exception. The words are unchanged; stops, default,
   placement and steering are untouched. Pinned in the
   EnergyControl Jest tests.
+- The last three Kallaway tips (Dec 9 2026, Kasra's
+  order): the four S's are completed inside the coverage
+  judgment — Subject already rides coverage and THE
+  GROUND, Speed rides the surfaces' budgets, and STAKES
+  (the line carries what the trying costs her; her stated
+  next step is not itself stakes) and SUPER CLEAR (the
+  line reads one way only) stand as named charges beside
+  PLAIN WORDS and BEFORE THE APP, on the same verdict,
+  corrected by the same loops on both surfaces — no
+  second gate. The shared block gains the POWER PHRASE
+  bullet: one fresh, twisted, high-punch phrase of one to
+  three words in the hook line — a soft steer, never a
+  gate, and plain words win every fight. And the opening
+  carries one planned VISUAL BEAT — a lean-in, a gesture
+  toward the camera, or the hook's object brought into
+  frame — planned where the scene and filming instructions
+  are written (the strategy and plan prompts' visual-beat
+  block, HookSnap's hook_action bullet), fitted to the
+  scene and the hook's object, riding into every render
+  prompt as the strategy's own hook_action words. No fixed
+  visual-beat section stands in the render prompts, on
+  measured evidence recorded in backend/test_visual_beat.py:
+  the squeezed tiers have no room for added fixed text, so
+  the restatement gives way and the beat steers through
+  the planned words. Pinned in backend/test_hook_four_s.py
+  and backend/test_visual_beat.py; the strategy prompt
+  ceiling moves measured to 61,950.

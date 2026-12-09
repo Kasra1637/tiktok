@@ -6458,6 +6458,19 @@ async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = "",
     old sense: a hint she found the app, a fix, or help, or
     that something she tried worked.
 
+    Kasra's later Dec 9 2026 order folds the rest of the four
+    S's into this same judgment: Subject already rides the
+    coverage and THE GROUND, and Speed rides the surfaces' word
+    and character budgets, so the two S's that had no seat —
+    STAKES (the line carries what the trying costs her; her
+    stated next step is not itself stakes) and SUPER CLEAR
+    (the line reads one way only, understood whole on the
+    first read) — stand here as named charges beside PLAIN
+    WORDS and BEFORE THE APP, on the same verdict, corrected
+    by the same loops on both surfaces. No second gate was
+    built and the line is not judged twice: one call judges
+    every charge.
+
     The judgment is the craft evaluation's machinery pointed at one
     question (ADR 0312's pattern): the same `_chat_json` transport
     and reasoning, a strict verdict schema, the profile's coverage
@@ -6612,9 +6625,29 @@ async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = "",
         "NOT speaking from after: it is her act, inside the "
         "moment, before any app — never judge it as a hint of "
         "the answer.\n"
-        "- Judge coverage, the ground, plain words and the "
-        "before-the-app moment only — not craft, length or "
-        "shape.\n\n"
+        "- STAKES (Kasra's order, Dec 9 2026): the line carries "
+        "what the trying costs her — what she stands to lose, or "
+        "what keeps going wrong, if the loop runs on: the words "
+        "slipping away, the count lost again, another blank "
+        "night. A line carrying the effort and nothing at stake "
+        "— no loss named, no cost riding along — is off the same "
+        "way, and the reason names the missing cost. Her stated "
+        "next step is NOT stakes by itself: the step is what she "
+        "will DO; the stakes are what rides on it — never pass a "
+        "line on its step alone.\n"
+        "- SUPER CLEAR (Kasra's order, Dec 9 2026): the line "
+        "reads one way only, understood whole on the first read "
+        "at speaking speed. A line that needs a second read — a "
+        "vague setup that never says what is actually wrong, "
+        "clever wordplay, a phrase that reads two ways — is off "
+        "the same way, and the reason names the wording that "
+        "doubles: 'I'm racing to name this tight feeling before "
+        "it slips away' reads one way and passes; 'I'm feeling "
+        "my way through the feeling' plays on its own words and "
+        "fails.\n"
+        "- Judge coverage, the ground, plain words, the "
+        "before-the-app moment, stakes and super-clear only — "
+        "not craft, length or shape.\n\n"
         f"THE LINES:\n{numbered}\n\n"
         f"{verdict_tail}"
     )
@@ -7263,7 +7296,11 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
         "already filling the frame, and never lead this direction "
         "with her head lifting or her eyes rising into the camera — "
         "the face rides the gesture, and the gesture opens the "
-        "scene.\n"
+        "scene. Inside those first seconds, plan ONE deliberate "
+        "visual beat the eye catches — she leans in toward the "
+        "lens, gestures toward the camera, or brings the hook's "
+        "one object up into frame — fitted to this scene and "
+        "this hook's object, riding the gesture itself.\n"
         "- closing_action: the one sharp physical beat of the last "
         "second, at the opening's energy — a look, a gesture, a held "
         "reaction the demo can cut away from. Never a fade, never a "
@@ -7584,10 +7621,11 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                     f"loud, spoken from inside the problem — her "
                     f"own next step stated briefly in her own words "
                     f"is welcome; the app and any solution stay "
-                    f"unhinted. Every other rule "
-                    f"stands — one finished sentence of at most "
-                    f"{word_budget} words and at most {char_budget} "
-                    f"characters."
+                    f"unhinted. It carries what the trying costs "
+                    f"her, and it reads one way only. Every other "
+                    f"rule stands — one finished sentence of at "
+                    f"most {word_budget} words and at most "
+                    f"{char_budget} characters."
                 )
                 corrected = None
                 for _attempt in range(3):
@@ -7636,9 +7674,11 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                         f"says out loud, spoken from inside the "
                         f"problem — her own next step stated briefly "
                         f"in her own words is welcome; the app and "
-                        f"any solution stay unhinted. Every "
-                        f"other rule stands — one finished sentence "
-                        f"of at most {word_budget} words and at most "
+                        f"any solution stay unhinted. It carries "
+                        f"what the trying costs her, and it reads "
+                        f"one way only. Every other rule stands — "
+                        f"one finished sentence of at most "
+                        f"{word_budget} words and at most "
                         f"{char_budget} characters."
                     )
                 if corrected is None:
@@ -8756,6 +8796,13 @@ def _spoken_line_rules_block() -> str:
     named plainly stand in the same line — a body signal plus a
     vague race is not a finished hook (his live plan failure: the
     judge's "it names only a tight chest and racing for words").
+
+    Kasra's Dec 9 2026 order adds the POWER PHRASE bullet: a
+    soft steer toward one fresh, twisted, high-punch phrase of
+    one to three words inside the hook line — never a gate, no
+    judge charges its absence, and plain words win every fight
+    the phrase starts (the precedence is stated in the bullet
+    itself, where the writer reads it).
     """
     return (
         "SPOKEN LINE CRAFT (both spoken lines, every draft):\n"
@@ -8985,6 +9032,21 @@ def _spoken_line_rules_block() -> str:
         "a time grounding riding along, the resolution withheld, and the "
         "place nowhere in it: the viewer can see the mural; what stops "
         "the scroll is what she is trying to do there.\n"
+        "- POWER PHRASE (the hook line only, Kasra's order, Dec 9 "
+        "2026): one phrase of one to three words inside the line "
+        "carries extra punch — the words a thumb stops for. Build "
+        "it fresh for this line by the proven method: take a "
+        "phrase shape with punch and twist its words to this "
+        "moment and this object, keeping the punch and changing "
+        "the wording — never lift a phrase whole, and never reuse "
+        "one a recent line carried: fresh wording every time is "
+        "the standing rule. This is a steer, not a gate: no line "
+        "is refused for lacking a power phrase, and no judge "
+        "charges its absence. And PLAIN WORDS WIN EVERY FIGHT: "
+        "the moment a phrase turns clever, vague or poetic — "
+        "wordplay, a coinage, a phrase that needs a second read "
+        "— the phrase goes and the plain wording stands. The "
+        "punch serves the plain line; it never replaces it.\n"
         "- EXTENSION: the script continues the hook — it answers its question "
         "in the first clause: the answer lands inside its first sentence, "
         "never after a looking-back preamble ('Looking back over my "
@@ -9198,6 +9260,44 @@ def _energy_rules_block(energy: str) -> str:
         "shape the specific moves. In a silent video it steers the "
         "face, hands and body only — the mouth stays closed and "
         "nothing is spoken."
+    )
+
+
+def _visual_beat_rules_block() -> str:
+    """The planned visual beat, for every prompt that writes the
+    opening's filming direction (the creative plan and the video
+    strategy; the render prompt restates it in
+    generation_planning).
+
+    Kasra's order, Dec 9 2026 (the Kallaway visual-hook tip):
+    the opening's movement already has to enact the story's
+    central action — this block adds the deliberate eye-catch
+    planned inside it. ONE small beat in the first seconds,
+    from the visual-hook family that fits a one-take take —
+    she leans in toward the lens, gestures toward the camera,
+    or brings the hook's one object up into frame (the family's
+    other members, cuts and on-screen text, are banned by the
+    standing one-take and no-text rules, so the interrupt is
+    carried by purposeful movement) — chosen for this scene and
+    this hook's object, and written into the opening action
+    itself. It blends with the standing performance rules —
+    the mid-motion opening, the Energy level, the Opening pick,
+    the hook style — and overrides none of them: one beat,
+    first seconds only, and everything after the first seconds
+    is written exactly as it would be without it.
+    """
+    return (
+        "VISUAL BEAT — the opening's one planned visual hook: "
+        "inside the first seconds, plan ONE deliberate small "
+        "beat the eye catches — she leans in toward the lens, "
+        "gestures toward the camera, or brings the hook's one "
+        "object up into frame — chosen for THIS scene and THIS "
+        "hook's object, and written into the opening action "
+        "itself (the hook action, the hook beat, segment 0's "
+        "action). It rides the opening's own movement at the "
+        "Energy level: one beat only, first seconds only, and "
+        "everything after the first seconds is written exactly "
+        "as it would be without it."
     )
 
 
@@ -10706,22 +10806,27 @@ async def _enforce_plan_hook_coverage(
         f"the hook line \"{hook}\" falls outside the app's "
         f"coverage — {reason}")
     # The rewrite's standing aim (Kasra's Dec 6 2026 rules, the
-    # third amended by his Dec 9 2026 order): the hook stands on
-    # the picked angle's problem when the plan has one, named in
-    # plain words, spoken from inside the problem — her own
+    # third amended by his Dec 9 2026 order, the four-S charges
+    # folded in by his later Dec 9 2026 order): the hook stands
+    # on the picked angle's problem when the plan has one, named
+    # in plain words, spoken from inside the problem — her own
     # next step stated briefly in her own words is welcome; the
-    # app and any solution stay unhinted.
+    # app and any solution stay unhinted — and the line carries
+    # what the trying costs her and reads one way only.
     ground_sentence = (
         f" The hook's subject is the picked angle's problem — "
         f"{str(angle_problem).strip()} — named in plain words a "
         f"stranger says out loud, spoken from inside the "
         f"problem, her own next step stated briefly in her own "
-        f"words welcome, the app and any solution unhinted."
+        f"words welcome, the app and any solution unhinted. "
+        f"The line carries what the trying costs her and reads "
+        f"one way only."
         if str(angle_problem or "").strip() else
         " The hook names its problem in plain words a stranger "
         "says out loud, spoken from inside the problem, her own "
         "next step stated briefly in her own words welcome, "
-        "the app and any solution unhinted.")
+        "the app and any solution unhinted. The line carries "
+        "what the trying costs her and reads one way only.")
     # EACH TRY CHANGES AIM (Kasra's order, Dec 7 2026): the
     # bounded tries escalate instead of restating one aim three
     # ways — the judge's named missing piece first, then the
@@ -11592,6 +11697,7 @@ async def generate_creative_plan(
         f"{_spoken_line_rules_block()}\n"
         f"{_behavior_direction_rules_block()}\n"
         f"{_energy_rules_block(energy)}\n"
+        f"{_visual_beat_rules_block()}\n"
         f"{_cover_text_rules_block()}\n"
         f"{_hook_form}\n"
         f"{plan_steering}"
@@ -12832,6 +12938,7 @@ async def generate_video_strategy(
         f"{_spoken_line_rules_block()}\n"
         f"{_behavior_direction_rules_block()}\n"
         f"{_energy_rules_block(energy)}\n"
+        f"{_visual_beat_rules_block()}\n"
         f"{_hook_form}\n"
         "Return ONLY a JSON object with this exact schema:\n"
         "{\n"
