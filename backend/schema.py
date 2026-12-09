@@ -1488,6 +1488,28 @@ async def _migration_0022_backdrop_end(conn):
     await conn.commit()
 
 
+async def _migration_0023_project_wardrobe_wearer(conn):
+    """The wardrobe wearer pick (Kasra's order, Dec 8 2026): who
+    wears the clothes in this project's videos — "woman" or
+    "man" — rides its own column (wardrobe_wearer) beside the
+    other closed picks, validated in the update path like them.
+    The pick steers the wardrobe offers only (the standing lists
+    and the refresh grounding); it names no gender in any
+    video-facing text, and the character policy's neutrality
+    stands untouched. Nullable with no default: rows from before
+    this step carry no pick, and no pick is exactly the behaviour
+    every project has today — the offers follow the app alone.
+    Added only when missing, so a database that already has it
+    passes through untouched."""
+    cursor = await conn.execute("PRAGMA table_info(studio_projects)")
+    cols = {row[1] for row in await cursor.fetchall()}
+    if "wardrobe_wearer" not in cols:
+        await conn.execute(
+            "ALTER TABLE studio_projects ADD COLUMN wardrobe_wearer TEXT"
+        )
+    await conn.commit()
+
+
 MIGRATION_STEPS = (
     (2, "jobs queue for post-render persistence", _migration_0002_jobs),
     (3, "whole-video verdicts with frozen bundles", _migration_0003_video_verdicts),
@@ -1510,6 +1532,7 @@ MIGRATION_STEPS = (
     (20, "generation backdrop adjust", _migration_0020_backdrop_adjust),
     (21, "persist job progress stamps", _migration_0021_job_progress),
     (22, "generation backdrop demo end", _migration_0022_backdrop_end),
+    (23, "project wardrobe wearer", _migration_0023_project_wardrobe_wearer),
 )
 
 

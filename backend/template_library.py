@@ -659,6 +659,121 @@ _DIRECTION_GROUP_SIGNALS = (
 )
 
 
+# The wardrobe wearer pick (Kasra's order, Dec 8 2026): the
+# clothing options never looked at the character — the standing
+# lists above follow the app's group and the fresh sets follow
+# the app's audience, so a male presenter was offered the same
+# outfits as anyone. The founder now picks who wears the
+# clothes — a woman or a man — in the wardrobe section itself,
+# and the pick steers the wardrobe offers only: the standing
+# lists below are that wearer's set for each group, written in
+# the same plain style as the lists above (garments only, none
+# describing a face or a body, suited to the group's world).
+# Unset is not a third set: a project that never touches the
+# toggle is served the lists above, exactly as before.
+WARDROBE_WEARERS = ("woman", "man")
+
+
+def normalize_wardrobe_wearer(value) -> str:
+    """The wearer pick as stored: "woman", "man", or "" when no
+    pick stands — anything else a row or a request carries reads
+    as unset, so a value no control offers steers nothing."""
+    wearer = " ".join(str(value or "").split()).strip().lower()
+    return wearer if wearer in WARDROBE_WEARERS else ""
+
+
+DIRECTION_WARDROBE_BY_WEARER = {
+    "woman": {
+        "wellness": [
+            "Soft rose knit sweater",
+            "Loose cream linen blouse",
+            "Pale sage wrap cardigan",
+            "Flowy floral midi dress",
+        ],
+        "fitness": [
+            "Pink athletic tank top",
+            "Black training top with shorts",
+            "Simple coral workout tee",
+            "Violet gym tank and leggings",
+        ],
+        "finance": [
+            "Navy blouse under a blazer",
+            "Crisp white silk blouse",
+            "Elegant charcoal dress",
+            "Soft cream knit blouse",
+        ],
+        "food": [
+            "Striped apron over a blouse",
+            "Casual rust-colored dress",
+            "Clean white casual blouse",
+            "Plain denim shirt dress",
+        ],
+        "learning": [
+            "Simple navy cardigan",
+            "Smart casual check blouse",
+            "Neat grey knit dress",
+            "Plain button-up blouse",
+        ],
+        "work": [
+            "Light blue business blouse",
+            "Smart black knit blouse",
+            "Crisp light-grey blouse",
+            "Elegant navy wrap dress",
+        ],
+        "default": [
+            "Plain navy blouse",
+            "Simple white casual blouse",
+            "Casual grey knit top",
+            "Neat black tea dress",
+        ],
+    },
+    "man": {
+        "wellness": [
+            "Sand linen button shirt",
+            "Soft olive crewneck sweater",
+            "Plain charcoal henley top",
+            "Comfortable cream knit tee",
+        ],
+        "fitness": [
+            "Sleeveless grey gym tank",
+            "Navy training tee with shorts",
+            "Simple white workout shirt",
+            "Black athletic tank top",
+        ],
+        "finance": [
+            "Pale blue dress shirt",
+            "Charcoal blazer over a tee",
+            "Neat burgundy polo shirt",
+            "Plain grey suit jacket",
+        ],
+        "food": [
+            "Checked flannel shirt",
+            "Plain olive apron over a tee",
+            "Casual navy henley shirt",
+            "Clean white cook shirt",
+        ],
+        "learning": [
+            "Casual burgundy sweater",
+            "Plain striped button shirt",
+            "Smart casual navy blazer",
+            "Neat cream polo shirt",
+        ],
+        "work": [
+            "Pale blue business shirt",
+            "Dark grey casual blazer",
+            "Smart navy polo shirt",
+            "Crisp white oxford shirt",
+        ],
+        "default": [
+            "Plain navy pocket tee",
+            "Casual grey henley shirt",
+            "Neat black polo shirt",
+            "Simple white button shirt",
+        ],
+    },
+}
+
+
 def direction_group_for_profile(profile: Optional[dict]) -> str:
     """The direction-dropdown group for one App Profile, by keyword."""
     blob = _profile_text_blob(profile)
@@ -669,7 +784,8 @@ def direction_group_for_profile(profile: Optional[dict]) -> str:
 
 
 def direction_options_for_profile(profile: Optional[dict] = None,
-                                  paired: bool = True) -> dict:
+                                  paired: bool = True,
+                                  wearer: str = "") -> dict:
     """The five direction dropdown option lists for one App Profile.
 
     With `paired` (the default) the wardrobe list is paired against
@@ -679,10 +795,22 @@ def direction_options_for_profile(profile: Optional[dict] = None,
     filter can change which locations are actually offered — passes
     paired=False and pairs against the final lists instead, so the
     pairing judges the locations the founder is truly offered.
+
+    `wearer` is the project's wardrobe wearer pick (Kasra's order,
+    Dec 8 2026): when a pick stands, the wardrobe list is that
+    wearer's set for the group and every other list is exactly as
+    before; when none stands the reply is byte-identical to what
+    it has always been. The pairing still runs over whichever
+    wardrobe list stands — wardrobe reads the location the same
+    way under every setting.
     """
     group = direction_group_for_profile(profile)
     options = DIRECTION_OPTIONS.get(group) or DIRECTION_OPTIONS["default"]
     out = {"group": group, **{k: list(v) for k, v in options.items()}}
+    wearer = normalize_wardrobe_wearer(wearer)
+    if wearer:
+        by_group = DIRECTION_WARDROBE_BY_WEARER[wearer]
+        out["wardrobe"] = list(by_group.get(group) or by_group["default"])
     if paired:
         return pair_wardrobe_with_locations(out)
     return out

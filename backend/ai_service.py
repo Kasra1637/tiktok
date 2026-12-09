@@ -36,6 +36,7 @@ from template_library import (
     VIDEO_OBJECTIVES,
     normalize_category,
     normalize_objective,
+    normalize_wardrobe_wearer,
     direction_options_for_profile,
     location_setting,
     OBJECTIVE_OUTCOMES,
@@ -2728,7 +2729,8 @@ def _similar_line(candidate, other) -> bool:
     return len(shared) / len(ta | tb) >= 0.6
 
 
-async def _judge_direction_relevance(profile: dict, field: str, options: list):
+async def _judge_direction_relevance(profile: dict, field: str, options: list,
+                                     wearer: str = ""):
     """Judge one fresh location or wardrobe set against the app
     profile (Kasra's orders, Dec 5 2026).
 
@@ -2739,7 +2741,11 @@ async def _judge_direction_relevance(profile: dict, field: str, options: list):
     the app is used in — and wardrobe is judged against the app's
     POTENTIAL USERS: clothing matched to the app's potential
     users, what those people actually wear in their daily life
-    and in the app's use moments.
+    and in the app's use moments. With the project's wearer pick
+    standing (Kasra's order, Dec 8 2026) the wardrobe measure
+    holds each item to the wearer as well — the other wearer's
+    clothing fails however well it fits the audience; with no
+    pick the measure is the audience measure, unchanged.
 
     The judge pattern is the codebase's standing one (the angle
     title check): one call judging the whole set together, a
@@ -2784,13 +2790,26 @@ async def _judge_direction_relevance(profile: dict, field: str, options: list):
         )
         noun = "place"
     else:
-        measure = (
-            "Judge each CLOTHING item below against this app's POTENTIAL USERS — the "
-            "audience in the profile. An item FITS only when those people would actually "
-            "wear it in their daily life and in the app's use moments: clothing matched "
-            "to the app's potential users. An item they would not wear fails, however "
-            "ordinary the item is on its own. Judge fit to those people only."
-        )
+        wearer = normalize_wardrobe_wearer(wearer) if field == "wardrobe" else ""
+        if wearer:
+            measure = (
+                "Judge each CLOTHING item below against this app's POTENTIAL USERS — the "
+                "audience in the profile — and against the founder's WEARER pick: the "
+                f"person wearing this project's clothing is a {wearer}. An item FITS "
+                "only when those people would actually wear it in their daily life and "
+                f"in the app's use moments AND it is {wearer}'s clothing — garments a "
+                f"{wearer} wears. An item of the other wearer's clothing fails, however "
+                "ordinary the item is on its own, and so does an item the audience would "
+                "not wear. Judge fit to those people and that wearer only."
+            )
+        else:
+            measure = (
+                "Judge each CLOTHING item below against this app's POTENTIAL USERS — the "
+                "audience in the profile. An item FITS only when those people would actually "
+                "wear it in their daily life and in the app's use moments: clothing matched "
+                "to the app's potential users. An item they would not wear fails, however "
+                "ordinary the item is on its own. Judge fit to those people only."
+            )
         noun = "item"
     prompt = (
         f"{measure}\n\n"
@@ -2833,7 +2852,7 @@ async def _judge_direction_relevance(profile: dict, field: str, options: list):
 
 async def refresh_direction_options(profile: dict, field: str, avoid: Optional[list] = None,
                                     angle: Optional[dict] = None, camera_setup: str = "",
-                                    location: str = "") -> list:
+                                    location: str = "", wearer: str = "") -> list:
     """Four fresh dropdown options for one direction field, profile-shaped.
 
     `avoid` carries EVERY option already shown for the field in
@@ -2857,7 +2876,12 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
     For a wardrobe refresh the founder's current location pick rides
     along (`location`): the prompt names the place and holds every
     outfit to it — wardrobe reads the location (Nov 29 2026, Kasra's
-    order). No other field reads it.
+    order). No other field reads it. The project's wearer pick
+    rides the same way (`wearer`, Kasra's order, Dec 8 2026): with
+    a pick standing the prompt names the wearer and holds every
+    outfit to them, and the relevance gate judges against the
+    wearer as well as the audience; with no pick, both the prompt
+    and the gate are exactly what they were.
 
     The "moment" field (Kasra's own idea, Nov 30 2026) is the
     HookSnap Moment pick's refresh: four fresh usage moments for
@@ -2885,6 +2909,7 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
     profile = profile or {}
     fixed_location = field == "location" and (camera_setup or "").strip().lower() == "fixed"
     current_location = (location or "").strip() if field == "wardrobe" else ""
+    wearer = normalize_wardrobe_wearer(wearer) if field == "wardrobe" else ""
 
     def _list(name):
         val = profile.get(name)
@@ -2939,6 +2964,14 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
             "Every outfit must suit that exact place — clothing someone would actually wear there. "
             "Sleepwear and at-home-only clothing are never offered for an outdoor or public place; "
             "activewear only where it fits the place."
+        )
+    wearer_block = ""
+    if wearer:
+        wearer_block = (
+            f"\n\nTHE WEARER (the founder's pick for this project): the clothing in this "
+            f"video is worn by a {wearer}. Every outfit must be {wearer}'s clothing — "
+            f"garments a {wearer} actually wears, cut and styled for a {wearer}. An "
+            "outfit for the other wearer is not an option, however ordinary it is."
         )
     # The full shown history, deduped in the order shown — no
     # cap, no trimming (Kasra's order, Nov 30 2026).
@@ -2995,7 +3028,7 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
             "Each option is at most 25 characters and stands complete on its own — never ending in a, an, the, with, or a describing word still waiting for what it describes. "
         )
     prompt_head = (
-        f"APP PROFILE:\n{json.dumps(context, indent=2)}{angle_block}{location_block}"
+        f"APP PROFILE:\n{json.dumps(context, indent=2)}{angle_block}{location_block}{wearer_block}"
     )
     prompt_tail = (
         f"Propose exactly 4 DISTINCT options for the video's {field}: {_DIRECTION_FIELD_BRIEFS[field]}. "
@@ -3053,7 +3086,8 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
             # re-asked on this same loop, charged by name, so
             # the set still lands at four — all relevant. A
             # wholly convicted reply is a wholly unusable one.
-            irrelevant = await _judge_direction_relevance(profile, field, cleaned)
+            irrelevant = await _judge_direction_relevance(
+                profile, field, cleaned, wearer=wearer)
             if irrelevant:
                 if len(irrelevant) == len(cleaned):
                     raise RuntimeError("Direction refresh response contained no usable options.")
@@ -3069,7 +3103,9 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
                     + ". Write replacements that fit the app profile"
                     + (" — places its audience actually uses the app in."
                        if field == "location" else
-                       " — clothing matched to the app's potential users.")
+                       " — clothing matched to the app's potential users."
+                       + (f" Every replacement is {wearer}'s clothing."
+                          if wearer else ""))
                 )
                 continue
         if not convicted:

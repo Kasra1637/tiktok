@@ -315,6 +315,14 @@ def _public_project(row: dict, brand_name: str = "") -> dict:
     # surfaces a dead pick.
     if out["voice_mode"] in ("voiceover", "auto"):
         out["voice_mode"] = "talking"
+    # The wardrobe wearer pick (Kasra's order, Dec 8 2026): a row
+    # from before migration step 23 carries no pick at all, and a
+    # stored value outside the closed set is a value no control
+    # offers — both read as unset (""), the behaviour every
+    # project has without the pick: the wardrobe offers follow
+    # the app alone. A standing pick reads as itself.
+    out["wardrobe_wearer"] = template_library.normalize_wardrobe_wearer(
+        out.get("wardrobe_wearer"))
     # The demo backdrop picks (Dec 2 2026, Kasra's order): a row from
     # before migration step 18, and every HookSnap row, carries no
     # picks at all — it reads as the standing defaults, the place
@@ -1493,6 +1501,11 @@ async def update_studio_project(
 
     set_clauses, values = [], []
     strategy_edited = False
+    # Set by the wardrobe_wearer branch below: the pick CHANGED
+    # in this save (a first set, a flip, or a clear back to
+    # unset), so the wardrobe pick it was made under is cleared
+    # after the write — see the re-deal block at the save's foot.
+    wearer_changed = False
     # Whether a content field's WRITTEN value actually changed. The background
     # draft sync resends tone/objective/template on every selection change, so
     # bumping on key presence alone minted phantom "Plan v1/v2..." versions
@@ -1649,6 +1662,28 @@ async def update_studio_project(
                     status_code=400,
                     detail="Demo fit fills the frame, or stands in a phone frame.",
                 )
+        elif key == "wardrobe_wearer":
+            # The wardrobe wearer pick (Kasra's order, Dec 8
+            # 2026) is a closed set like the voice pick above: a
+            # woman or a man wears this project's clothes, or no
+            # pick stands. Anything else is a value no control
+            # offers, refused in words. A CHANGE of setting —
+            # a first set, a flip, a clear — re-deals the
+            # wardrobe: the pick made under the old setting is
+            # cleared at this save's foot, so it can never reach
+            # filming. A resend of the standing value (the draft
+            # sync rides it with unrelated edits) changes no
+            # setting and clears nothing.
+            value = (value or "").strip().lower()
+            if value not in ("woman", "man", ""):
+                raise HTTPException(
+                    status_code=400,
+                    detail="The wardrobe is for a woman, or a man.",
+                )
+            if value != template_library.normalize_wardrobe_wearer(
+                    row.get("wardrobe_wearer")):
+                wearer_changed = True
+            value = value or None
         elif key == "hook_shape":
             # The hook shape pick (ADR 0247) is a closed set like the
             # voice pick above: a question, a statement, or a
@@ -1867,6 +1902,53 @@ async def update_studio_project(
         "WHERE id = ? AND user_id = ?",
         tuple(values),
     )
+    if wearer_changed:
+        # The re-deal (Kasra's order, Dec 8 2026): the wearer
+        # setting changed in this save, so the wardrobe pick made
+        # under the old setting is cleared in the same save — an
+        # outfit chosen for the other wearer can never reach
+        # filming. The pick stands in two seats: the direction
+        # pair the generation and the submit rebind read (the
+        # wardrobe seat of the uncrossed pair), and the outfit
+        # frozen into a stored strategy's scene. Both empty
+        # here. The pair is stored back with its wardrobe seat
+        # emptied and its place seat exactly as the uncross
+        # leaves it — the clearing invents no place and moves
+        # none — and the scene's wardrobe empties with its place
+        # and every other word untouched. No version stamp turns
+        # on the clearing: a pick change is not a content edit,
+        # exactly as the voice pick beside it behaves.
+        fresh = await _fetch_one(
+            "SELECT * FROM studio_projects WHERE id = ?", (project_id,))
+        _place, _outfit, _crossed = scene_consistency.uncross_direction_pair(
+            fresh.get("location"), fresh.get("visual_direction"))
+        _strategy = fresh.get("strategy")
+        if isinstance(_strategy, str):
+            try:
+                _strategy = json.loads(_strategy)
+            except (json.JSONDecodeError, TypeError):
+                _strategy = None
+        _scene = _strategy.get("scene") if isinstance(_strategy, dict) else None
+        _frozen = ""
+        if isinstance(_scene, dict):
+            _frozen = str(_scene.get("wardrobe") or "").strip()
+        if _outfit or _frozen:
+            _clauses, _vals = [], []
+            if _outfit:
+                _clauses.append("location = ?")
+                _vals.append(_place)
+                _clauses.append("visual_direction = ?")
+                _vals.append("")
+            if _frozen:
+                _scene["wardrobe"] = ""
+                _clauses.append("strategy = ?")
+                _vals.append(json.dumps(_strategy))
+            _vals.extend([project_id, user_id])
+            await _execute(
+                f"UPDATE studio_projects SET {', '.join(_clauses)} "
+                "WHERE id = ? AND user_id = ?",
+                tuple(_vals),
+            )
     # Behavior: switching away from a template or goal that never rendered
     # drops it without proceeding, so the orphan is abandoned. Something that
     # already rendered was moved forward with — its adoption is recorded at

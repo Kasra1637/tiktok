@@ -1017,6 +1017,7 @@ export function PresenterPhotoControl({
   onProjectChanged,
   onRefreshProject,
   onProjectAssetsChanged,
+  wearerControl = null,
 }) {
   // ADR 0356 (HookSnap only): `collapsed` stands the panel at its
   // headline alone — the GroupLabel renders exactly as it does open
@@ -1077,6 +1078,19 @@ export function PresenterPhotoControl({
             onChanged={onRefreshProject}
             onProjectAssetsChanged={onProjectAssetsChanged}
           />
+          {/* The wearer pick at the photo step (Kasra's order,
+              Dec 8 2026): the photo is picked late, at render
+              time, so the same pick that stands over the
+              wardrobe options stands here too, under its own
+              hairline — the page builds the control (it owns
+              the stored value and the write) and this panel
+              only seats it. Callers that pass none render as
+              before. */}
+          {wearerControl ? (
+            <div className="border-t border-[color:var(--hairline)] pt-4">
+              {wearerControl}
+            </div>
+          ) : null}
         </>
       )}
     </>

@@ -2,6 +2,7 @@ import { RecommendationCard, AngleSelector, AngleGoalPicker, PresenterPhotoContr
 import { DirectionSelect, PlanPhaseLine } from "../components/studio/ReviewPanels";
 import HookLineEditor from "../components/studio/HookLineEditor";
 import VoiceModeControl from "../components/studio/VoiceModeControl";
+import WardrobeWearerControl from "../components/studio/WardrobeWearerControl";
 import { HookShapeSelect, PickSlider } from "../components/studio/HookPicksControl";
 import VoiceWayBar from "../components/VoiceWayBar";
 import { BackdropDemoPicker } from "../components/studio/BackdropDemoPicker";
@@ -1627,6 +1628,9 @@ export default function CreateVideo() {
     dispatchDraft,
     cameraSetup: editValue("camera_setup", "handheld"),
     backdropMode: editValue("backdrop_mode", "place"),
+    // The wearer pick (Dec 8 2026): the standing lists re-deal
+    // to the pick, and a wardrobe refresh is grounded in it.
+    wearer: editValue("wardrobe_wearer", ""),
   });
 
   // The demo backdrop's demo pick (Dec 2 2026, Kasra's order): the
@@ -3064,6 +3068,20 @@ export default function CreateVideo() {
               </div>
               )}
               <div className="space-y-2">
+                {/* The wearer pick stands above the clothing
+                    options in the wardrobe section itself
+                    (Kasra's order, Dec 8 2026): it steers which
+                    outfits are offered and nothing else, and
+                    changing it clears the wardrobe pick in the
+                    same save (the server's re-deal), so the
+                    options below re-deal to the new setting on
+                    the spot. */}
+                <WardrobeWearerControl
+                  testId="review-wardrobe-wearer"
+                  value={editValue("wardrobe_wearer", "")}
+                  disabled={busy}
+                  onChange={(value) => dispatchDraft({ type: "edit-field", field: "wardrobe_wearer", value, omitDefault: true, fallback: "" })}
+                />
                 <DirectionSelect
                   id="review-wardrobe"
                   testId="review-wardrobe"
@@ -3315,6 +3333,19 @@ export default function CreateVideo() {
                   api.getStudioProject(project.id).then(receiveProject).catch(() => {});
                 }}
                 onProjectAssetsChanged={(assets) => dispatchDraft({ type: "project-received", project: { ...project, assets } })}
+                wearerControl={(
+                  // The same pick at the photo step (Kasra's
+                  // order, Dec 8 2026): the photo is picked late,
+                  // at render time, so the wearer must be
+                  // changeable here too — the same stored value,
+                  // the same save, the same re-deal.
+                  <WardrobeWearerControl
+                    testId="create-photo-wearer"
+                    value={editValue("wardrobe_wearer", "")}
+                    disabled={busy}
+                    onChange={(value) => dispatchDraft({ type: "edit-field", field: "wardrobe_wearer", value, omitDefault: true, fallback: "" })}
+                  />
+                )}
               />
             )}
           </div>

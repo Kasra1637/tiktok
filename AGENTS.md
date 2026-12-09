@@ -2736,3 +2736,24 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   "saved place wins" seat was the legacy pick ruling
   through the location column, and the hook call's own
   place leads there now.
+- The wardrobe wearer pick (Dec 8 2026, evening, Kasra's
+  order): a per-project Woman/Man toggle ("Clothing for")
+  stands above the clothing options in the wardrobe section
+  on HookSnap and Create, and again at both pages' presenter
+  photo step — the same stored value (wardrobe_wearer,
+  migration step 23, a closed set validated in the studio
+  PATCH). Clothing-only: with a pick standing, the standing
+  wardrobe lists are that wearer's set
+  (DIRECTION_WARDROBE_BY_WEARER in template_library, per
+  group) and a wardrobe refresh is written and relevance-
+  judged for the wearer as well as the audience; the voice,
+  the place and every other pick never move, and no
+  video-facing text names a gender (ADR 0089 untouched — the
+  wearer words live only in the lists, the refresh prompt
+  and the judge). Unset is byte-identical to before. A CHANGE
+  of the pick clears the project's wardrobe pick in the same
+  save — the direction pair's wardrobe seat and the outfit
+  frozen in a stored strategy's scene — so an outfit chosen
+  under the other setting can never reach filming; resending
+  the standing value clears nothing. Pinned in
+  backend/test_wardrobe_wearer.py and the render smoke.

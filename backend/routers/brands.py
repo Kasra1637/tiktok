@@ -2298,7 +2298,8 @@ async def angle_goal_suggestions(
 async def profile_direction_options(
     profile_id: str, angle_id: str = "", camera_setup: str = "",
     backdrop_mode: str = "",
-    user_id: str = Depends(get_current_user_id)
+    user_id: str = Depends(get_current_user_id),
+    wearer: str = ""
 ):
     """The direction dropdowns for one App Profile.
 
@@ -2329,8 +2330,14 @@ async def profile_direction_options(
     )
     if not profile:
         raise HTTPException(status_code=404, detail="App Profile not found")
+    # The wardrobe wearer pick (Kasra's order, Dec 8 2026) rides
+    # as its own parameter, the backdrop pick's pattern: with a
+    # pick standing, the wardrobe list is that wearer's set; the
+    # angle fit, the fixed-camera filter, the pairing and the
+    # magenta drop below all judge that list exactly as they
+    # judge the unset one. No pick — the reply is as it was.
     options = template_library.direction_options_for_profile(
-        profile, paired=False)
+        profile, paired=False, wearer=wearer)
     static_locations = list(options.get("location") or [])
     angle = None
     if (angle_id or "").strip():
@@ -2436,6 +2443,15 @@ async def refresh_profile_direction_options(
     # pick the deterministic half of the rule filters home-only
     # clothing out of the reply, feeding the same bounded retry.
     current_location = (payload.location or "").strip() if field == "wardrobe" else ""
+    # Wardrobe reads the wearer too (Kasra's order, Dec 8 2026):
+    # with the project's wearer pick standing, the fresh outfits
+    # are written for that wearer and judged against them as
+    # well as the app's audience. Any other field — or no pick —
+    # sends nothing and the grounding is exactly as it was.
+    wearer = (
+        template_library.normalize_wardrobe_wearer(payload.wearer)
+        if field == "wardrobe" else ""
+    )
     outdoor_wardrobe = (
         field == "wardrobe"
         and template_library.location_setting(current_location) == "outdoor"
@@ -2508,7 +2524,8 @@ async def refresh_profile_direction_options(
                 lambda avoid=avoid: ai_service.refresh_direction_options(
                     profile, field, avoid, angle,
                     camera_setup=payload.camera_setup or "",
-                    location=current_location),
+                    location=current_location,
+                    wearer=wearer),
                 user_id,
                 brand_profile_id=profile_id,
             )

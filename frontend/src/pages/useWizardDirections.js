@@ -20,7 +20,7 @@ import { api, getErrorMessage } from "../lib/api";
  * saved tone or voice on an existing project still rides into plan and
  * strategy generation untouched.
  */
-export function useWizardDirections({ profileId, project, angle, dispatchDraft, cameraSetup = "", backdropMode = "", onLocationPick = null, wardrobeLocationRef = null, locationPickRef = null }) {
+export function useWizardDirections({ profileId, project, angle, dispatchDraft, cameraSetup = "", backdropMode = "", onLocationPick = null, wardrobeLocationRef = null, locationPickRef = null, wearer = "" }) {
   const [directionOptions, setDirectionOptions] = useState(null);
   // Whether the options read for the current profile has settled —
   // landed OR failed (ADR 0356). HookSnap's section cascade reads
@@ -40,7 +40,7 @@ export function useWizardDirections({ profileId, project, angle, dispatchDraft, 
     }
     setDirectionSettled(false);
     let cancelled = false;
-    api.getDirectionOptions(profileId, angleId, cameraSetup, backdropMode)
+    api.getDirectionOptions(profileId, angleId, cameraSetup, backdropMode, wearer)
       .then((data) => {
         if (!cancelled && directionRequestRef.current === request) {
           setDirectionOptions(data);
@@ -56,7 +56,13 @@ export function useWizardDirections({ profileId, project, angle, dispatchDraft, 
     return () => {
       cancelled = true;
     };
-  }, [profileId, angleId, cameraSetup, backdropMode]);
+    // The wearer pick re-reads the lists like a camera flip
+    // (Dec 8 2026): a flip re-deals the wardrobe options to the
+    // new setting on the spot, and the derivation below drops a
+    // wardrobe pick the re-dealt list no longer carries — the
+    // server cleared the stored pick in the same save, so the
+    // two never disagree.
+  }, [profileId, angleId, cameraSetup, backdropMode, wearer]);
 
   const [dirSel, setDirSel] = useState({ location: "", lighting: "", wardrobe: "" });
 
@@ -207,6 +213,11 @@ export function useWizardDirections({ profileId, project, angle, dispatchDraft, 
         // Only Create passes a backdrop mode; HookSnap sends none
         // and its refresh is exactly as before.
         backdropMode: field === "wardrobe" ? backdropMode : "",
+        // The wearer pick (Dec 8 2026): a wardrobe refresh is
+        // written and judged for the standing wearer; no pick —
+        // or any other field — sends nothing and the grounding
+        // is exactly as it was.
+        wearer: field === "wardrobe" ? wearer : "",
       });
       const fresh = (data?.options || []).filter(Boolean);
       if (fresh.length > 0) {

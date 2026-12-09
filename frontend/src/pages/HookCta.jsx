@@ -22,6 +22,7 @@ import { PresenterPhotoControl } from "../components/studio/SelectionPanels";
 import HookLineEditor from "../components/studio/HookLineEditor";
 import HookRenderPanel from "../components/studio/HookRenderPanel";
 import VoiceModeControl from "../components/studio/VoiceModeControl";
+import WardrobeWearerControl from "../components/studio/WardrobeWearerControl";
 import HookPicksControl, { profileOutcomeLines, profileOutcomeMenuStale } from "../components/studio/HookPicksControl";
 import { DemoCtaGenerationEditor } from "./DemoCtaStudio";
 import { useWizardDirections } from "./useWizardDirections";
@@ -603,6 +604,9 @@ export default function HookCta() {
     dispatchDraft,
     cameraSetup: "handheld",
     wardrobeLocationRef,
+    // The wearer pick (Dec 8 2026): the standing lists re-deal
+    // to the pick, and a wardrobe refresh is grounded in it.
+    wearer: editValue("wardrobe_wearer", ""),
   });
 
   // The Moment drives the location (Kasra's order, Dec 8 2026,
@@ -996,6 +1000,19 @@ export default function HookCta() {
                     />
                   </div>
                   <div className="space-y-2">
+                    {/* The wearer pick stands above the clothing
+                        options in the wardrobe section itself
+                        (Kasra's order, Dec 8 2026): it steers
+                        which outfits are offered and nothing
+                        else, and changing it clears the wardrobe
+                        pick in the same save (the server's
+                        re-deal), so the options below re-deal to
+                        the new setting on the spot. */}
+                    <WardrobeWearerControl
+                      testId="hook-cta-wardrobe-wearer"
+                      value={editValue("wardrobe_wearer", "")}
+                      onChange={(value) => editField("wardrobe_wearer", value, { omitDefault: true, fallback: "" })}
+                    />
                     <DirectionSelect
                       id="hook-cta-wardrobe"
                       testId="hook-cta-wardrobe"
@@ -1253,6 +1270,18 @@ export default function HookCta() {
               onProjectChanged={(updated) => dispatch({ type: "project-received", project: updated || project })}
               onRefreshProject={refreshProject}
               onProjectAssetsChanged={(assets) => dispatch({ type: "project-received", project: { ...project, assets } })}
+              wearerControl={(
+                // The same pick at the photo step (Kasra's
+                // order, Dec 8 2026): the photo is picked late,
+                // at render time, so the wearer must be
+                // changeable here too — the same stored value,
+                // the same save, the same re-deal.
+                <WardrobeWearerControl
+                  testId="hook-cta-photo-wearer"
+                  value={editValue("wardrobe_wearer", "")}
+                  onChange={(value) => editField("wardrobe_wearer", value, { omitDefault: true, fallback: "" })}
+                />
+              )}
             />
           )}
 

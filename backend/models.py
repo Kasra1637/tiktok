@@ -378,6 +378,18 @@ STUDIO_EDITABLE_FIELDS = STUDIO_TEXT_FIELDS + (
     "backdrop_presenter_size",
     "backdrop_presenter_position",
     "backdrop_demo_fit",
+    # The wardrobe wearer pick (Kasra's order, Dec 8 2026): who
+    # wears the clothes — "woman" or "man", a closed set
+    # validated in the update path (migration step 23).
+    # Deliberately NOT a studio text field, like the picks above
+    # it: it steers which wardrobe options the project is offered
+    # (the standing lists and the refresh grounding) and nothing
+    # else — never the words already written, never the voice,
+    # never the place, and it names no gender in any video-facing
+    # text. Changing it clears the project's wardrobe pick in the
+    # same save, so an outfit chosen under the other setting can
+    # never reach filming.
+    "wardrobe_wearer",
 )
 
 
@@ -470,6 +482,10 @@ class UpdateStudioProjectRequest(BaseModel):
     # a manual place name, stored verbatim in the update path
     # like the moment above; empty clears the pick.
     hook_location_pick: Optional[str] = None
+    # The wardrobe wearer pick (Dec 8 2026): "woman" or "man",
+    # a closed set validated in the update path like the voice
+    # pick above; empty clears the pick back to unset.
+    wardrobe_wearer: Optional[str] = None
     # The cover text (ADR 0145): post copy drafted with the plan. It is
     # editable like the plan's words, but it is not plan content — the
     # update path writes it without a version bump or a stale strategy.
@@ -540,6 +556,13 @@ class RefreshDirectionOptionsRequest(BaseModel):
     # reply — the wardrobe would fight the screen the presenter is
     # cut out against.
     backdrop_mode: Optional[str] = None
+    # The project's wardrobe wearer pick, sent on a wardrobe
+    # refresh only (Dec 8 2026, Kasra's order): "woman" or "man"
+    # — the fresh options are written for that wearer and the
+    # relevance judge holds them to the wearer as well as the
+    # app's audience. Unset (or any other field's refresh) sends
+    # nothing and the grounding is exactly as it was.
+    wearer: Optional[str] = None
 
 
 class RefreshOutcomesRequest(BaseModel):
