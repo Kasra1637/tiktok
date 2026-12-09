@@ -2680,3 +2680,21 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   exists. The Voice way's speech call and every video seat
   are untouched. Pinned in test_ai_json_calls.py
   (TestEmber11FreeTierFallback).
+- Ember 1.1 fallback widened to any failure (Dec 8 2026,
+  Kasra's confirmed condition, his words: "only if 1.1 ever
+  failed use the old version"): the entry above first gated
+  the fallback to the free listing's 429 / no-endpoints
+  shape; the trigger now stands at ANY failure of a 1.1
+  call — a refusal, an error status of any kind, a
+  rate-limit stop, or the request never landing at all —
+  retried once on the previous Ember with identical
+  parameters, logged; if the retry fails too, its failure
+  surfaces as failures do today. A successful 1.1 call
+  never touches the old model; it is never a parallel
+  route, a preference, or a cost choice, and no other
+  model's failure falls back. A temperature refusal stays
+  a parameter fix first (the same-model retry without the
+  field), and a 2xx answer's unusable content stays with
+  _chat_json's standing same-model retry — the call itself
+  landed in both cases. The pins were widened with it in
+  TestEmber11FreeTierFallback.

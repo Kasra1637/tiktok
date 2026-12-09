@@ -461,13 +461,25 @@ class TestChatModelRequestShape:
         assert rec.payloads[1]["model"] == rec.payloads[0]["model"]
 
     def test_an_unrelated_400_is_not_retried(self, monkeypatch):
-        """Only a refusal that NAMES temperature is worth a second request."""
+        """
+        Only a refusal that NAMES temperature is worth a second
+        request TO THE SAME MODEL. The one second request this 400
+        does earn is the Ember 1.1 fallback (Kasra's confirmed
+        condition, Dec 8 2026 — any 1.1 failure retries once on the
+        previous Ember): it goes to meta/muse-ember with the
+        temperature field intact, which is what proves it is the
+        model fallback and not a temperature drop. (Until that
+        order this pin asserted exactly one payload.)
+        """
         import ai_service
         refusal = _Response({"error": {"message": "bad request"}}, status=400)
         rec = _patch_client(monkeypatch, [refusal])
         with pytest.raises(RuntimeError):
             _run(ai_service._chat_json("sys", "prompt", "Ctx", temperature=0.4, attempts=1))
-        assert len(rec.payloads) == 1
+        assert len(rec.payloads) == 2
+        assert rec.payloads[0]["model"] == "meta/muse-ember-1.1:free"
+        assert rec.payloads[1]["model"] == "meta/muse-ember"
+        assert rec.payloads[1]["temperature"] == 0.4
 
     def test_no_response_format_without_a_schema(self, monkeypatch):
         import ai_service
@@ -572,16 +584,22 @@ class TestChatModelRequestShape:
 
 class TestEmber11FreeTierFallback:
     """
-    The one bounded fallback (Kasra's order, Dec 8 2026): Ember 1.1
-    ships on OpenRouter only as a free listing, and a free endpoint
-    carries a daily request cap. When — and only when — a call to
-    the 1.1 slug is refused with that cap/down shape (HTTP 429, an
-    error body carrying code 429, or a 404 saying no endpoints
-    exist), _post_chat retries that single call ONCE on the previous
-    Ember (meta/muse-ember) with identical parameters and logs the
-    fallback. Every other failure surfaces exactly as before, and no
-    other model's failure ever falls back. Remove the fallback when
-    a paid Ember 1.1 listing exists.
+    The one bounded fallback (Kasra's order, Dec 8 2026, his
+    confirmed condition in his words: "only if 1.1 ever failed use
+    the old version"). Every call goes to Ember 1.1 FIRST, always.
+    When a call to the 1.1 slug FAILS — a refusal, an error status
+    of any kind, a rate-limit stop, or the request never landing
+    at all — _post_chat retries that single call ONCE on the
+    previous Ember (meta/muse-ember) with identical parameters and
+    logs the fallback. If the retry fails too, its failure surfaces
+    exactly as failures surface today. A successful 1.1 call never
+    touches the old model; the old model is never a parallel route,
+    never a preference, never a cost choice; and no other model's
+    failure ever falls back. (The first build of this round gated
+    the fallback to the free listing's 429 / no-endpoints shape
+    only; Kasra's confirmed words widened it to any failure the
+    same day, and these pins carry the wider condition.) Remove
+    the fallback when a paid Ember 1.1 listing exists.
     """
 
     def test_the_fallback_constant_is_the_previous_ember(self):
@@ -628,23 +646,131 @@ class TestEmber11FreeTierFallback:
                 "sys", "prompt", "Ctx", attempts=1))
         assert len(rec.payloads) == 2
 
-    def test_a_non_429_error_is_not_retried(self, monkeypatch):
+    def test_a_400_retries_once_on_the_previous_ember(self, monkeypatch):
+        """Any failure falls back — a plain refusal included, not
+        only the free listing's cap shape (Kasra's confirmed
+        condition, Dec 8 2026, widening this round's first build,
+        whose pin here said a 400 is not retried)."""
         import ai_service
         refusal = _Response({"error": {"message": "bad request"}}, status=400)
-        rec = _patch_client(monkeypatch, [refusal])
-        with pytest.raises(RuntimeError):
-            _run(ai_service._chat_json(
-                "sys", "prompt", "Ctx", attempts=1))
-        assert len(rec.payloads) == 1
+        rec = _patch_client(monkeypatch, [refusal, _completion('{"a": 1}')])
+        assert _run(ai_service._chat_json(
+            "sys", "prompt", "Ctx", attempts=1)) == {"a": 1}
+        assert len(rec.payloads) == 2
+        assert rec.payloads[1] == {
+            **rec.payloads[0], "model": "meta/muse-ember"}
 
-    def test_a_500_is_not_retried(self, monkeypatch):
+    def test_a_500_retries_once_on_the_previous_ember(self, monkeypatch):
         import ai_service
         boom = _Response({"error": {"message": "internal"}}, status=500)
-        rec = _patch_client(monkeypatch, [boom])
+        rec = _patch_client(monkeypatch, [boom, _completion('{"a": 1}')])
+        assert _run(ai_service._chat_json(
+            "sys", "prompt", "Ctx", attempts=1)) == {"a": 1}
+        assert len(rec.payloads) == 2
+        assert rec.payloads[1]["model"] == "meta/muse-ember"
+
+    def test_a_failed_fallback_surfaces_the_error(self, monkeypatch):
+        """The retry is the call's last word: when it fails too, the
+        failure surfaces as failures do today — no third request."""
+        import ai_service
+        refusal = _Response({"error": {"message": "bad request"}}, status=400)
+        rec = _patch_client(monkeypatch, [refusal, refusal])
         with pytest.raises(RuntimeError):
             _run(ai_service._chat_json(
                 "sys", "prompt", "Ctx", attempts=1))
-        assert len(rec.payloads) == 1
+        assert len(rec.payloads) == 2
+        assert rec.payloads[1]["model"] == "meta/muse-ember"
+
+    def test_a_request_that_never_lands_retries_on_the_previous_ember(
+            self, monkeypatch):
+        """A transport failure is the call failing too: the request
+        is retried once, addressed to the previous Ember."""
+        import httpx
+        import ai_service
+
+        class FlakyClient:
+            def __init__(self):
+                self.payloads = []
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+
+            async def post(self, url, headers=None, json=None):
+                self.payloads.append(json)
+                if len(self.payloads) == 1:
+                    raise httpx.ConnectError("connection refused")
+                return _Response(_completion('{"a": 1}'))
+
+        client = FlakyClient()
+        monkeypatch.setattr(
+            ai_service.httpx, "AsyncClient", lambda *a, **k: client)
+        monkeypatch.setattr(ai_service, "OPENROUTER_API_KEY", "test")
+        assert _run(ai_service._chat_json(
+            "sys", "prompt", "Ctx", attempts=1)) == {"a": 1}
+        assert len(client.payloads) == 2
+        assert client.payloads[0]["model"] == "meta/muse-ember-1.1:free"
+        assert client.payloads[1] == {
+            **client.payloads[0], "model": "meta/muse-ember"}
+
+    def test_a_request_that_never_lands_twice_surfaces(self, monkeypatch):
+        import httpx
+        import ai_service
+
+        class DownClient:
+            def __init__(self):
+                self.payloads = []
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+
+            async def post(self, url, headers=None, json=None):
+                self.payloads.append(json)
+                raise httpx.ConnectError("connection refused")
+
+        client = DownClient()
+        monkeypatch.setattr(
+            ai_service.httpx, "AsyncClient", lambda *a, **k: client)
+        monkeypatch.setattr(ai_service, "OPENROUTER_API_KEY", "test")
+        with pytest.raises(httpx.ConnectError):
+            _run(ai_service._chat_json(
+                "sys", "prompt", "Ctx", attempts=1))
+        assert len(client.payloads) == 2
+        assert client.payloads[1]["model"] == "meta/muse-ember"
+
+    def test_another_models_transport_failure_is_not_retried(
+            self, monkeypatch):
+        import httpx
+        import ai_service
+
+        class DownClient:
+            def __init__(self):
+                self.payloads = []
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+
+            async def post(self, url, headers=None, json=None):
+                self.payloads.append(json)
+                raise httpx.ConnectError("connection refused")
+
+        client = DownClient()
+        monkeypatch.setattr(
+            ai_service.httpx, "AsyncClient", lambda *a, **k: client)
+        monkeypatch.setattr(ai_service, "OPENROUTER_API_KEY", "test")
+        with pytest.raises(httpx.ConnectError):
+            _run(ai_service._chat_json(
+                "sys", "prompt", "Ctx", model="z-ai/glm-5.3-flash",
+                attempts=1))
+        assert len(client.payloads) == 1
 
     def test_a_429_for_another_model_is_not_retried(self, monkeypatch):
         import ai_service

@@ -154,9 +154,11 @@ logger = logging.getLogger(__name__)
 # 1M context. Its completion cap is 524,288 tokens against Ember's
 # 943,718; the largest budget any seat asks for is 32,768 (doubled
 # once by _chat_json's truncation retry), so no seat comes near it.
-# Because the listing is free, it carries a daily request cap: the
-# one bounded fallback below covers a call the free endpoint
-# refuses for that cap, and nothing else.
+# The one bounded fallback below (Kasra's confirmed condition,
+# Dec 8 2026: "only if 1.1 ever failed use the old version") covers
+# ANY failed 1.1 call — the free listing's daily cap among them —
+# and nothing else: 1.1 first, always; the old Ember only ever as
+# the one failure retry.
 EMBER_1_1_MODEL = "meta/muse-ember-1.1:free"
 # The previous Ember, kept for exactly one job: the fallback target
 # in _post_chat while 1.1 is free-only. Remove the fallback (and
@@ -558,28 +560,16 @@ def _temperature_refused(resp) -> bool:
     return "temperature" in body.lower()
 
 
-def _free_tier_unavailable(resp) -> bool:
+def _call_failed(resp) -> bool:
     """
-    Whether a response is the free listing's cap/down shape.
+    Whether a chat response is a failed call: any error status.
 
-    Ember 1.1 ships only as a free listing (Dec 8 2026), and a free
-    endpoint that has hit its daily cap — or has no live endpoint
-    behind it — answers 429, an error body carrying code 429, or a
-    404 that says no endpoints exist. Read from the status and the
-    body, never assumed from either alone: any other failure is a
-    real error and surfaces exactly as it did before the fallback.
+    A 2xx is the call landing — its CONTENT (empty, truncated, or
+    unparseable) is judged by the caller, which already retries
+    those shapes against the same model. Everything at or above
+    400 is the call itself failing.
     """
-    status = getattr(resp, "status_code", 0)
-    if status == 429:
-        return True
-    try:
-        error = (resp.json() or {}).get("error") or {}
-    except Exception:
-        error = {}
-    if str(error.get("code")) == "429":
-        return True
-    return status == 404 and "no endpoints" in str(
-        error.get("message") or "").lower()
+    return getattr(resp, "status_code", 0) >= 400
 
 
 async def _post_chat(client, payload: dict):
@@ -592,36 +582,60 @@ async def _post_chat(client, payload: dict):
     refresh_temperature_support); this is the net under BOTH that data and the
     offline fallback, because OpenRouter has listed a parameter a provider then
     refused. A refusal that names the field costs the field and not the call:
-    the identical request is retried without it exactly once. Any other failure
-    is left to the caller's raise_for_status.
+    the identical request is retried without it exactly once (and a refusal
+    that names it is a parameter fix, not a model failure — the fallback
+    below judges the call that remains after it). Any other failure is
+    left to the caller's raise_for_status.
 
-    One more bounded retry rides here (Kasra's order, Dec 8 2026):
-    while Ember 1.1 exists only as a free listing, a call TO THE 1.1
-    SLUG that the free endpoint refuses with its cap/down shape (see
-    _free_tier_unavailable) is retried ONCE on the previous Ember
-    with identical parameters, and the fallback is logged. No other
-    error falls back, no other model's failure falls back, and the
-    fallback answer — good or bad — is the call's answer. Remove
-    this when a paid Ember 1.1 listing exists.
+    One more bounded retry rides here (Kasra's order, Dec 8 2026,
+    his confirmed condition in his words: "only if 1.1 ever failed
+    use the old version"). Every call goes to Ember 1.1 first,
+    always. If that call FAILS — a refusal, an error status of any
+    kind, a rate-limit stop, or the request never landing at all —
+    the single call is retried ONCE on the previous Ember with
+    identical parameters, and the fallback is logged. A successful
+    1.1 call never touches the old model; the old model is never a
+    parallel route, never a preference, never a cost choice; and
+    if the retry fails too, its failure is the call's failure,
+    surfaced exactly as failures surface today. No other model's
+    failure falls back. (This round's first build gated the
+    fallback to the free listing's 429 / no-endpoints shape only;
+    Kasra's confirmed words widened it to any failure the same
+    day.) Remove this when a paid Ember 1.1 listing exists.
     """
-    resp = await client.post(
-        f"{OPENROUTER_BASE}/chat/completions", headers=_headers(), json=payload
-    )
+    on_1_1 = _normalize_slug(payload.get("model")) == EMBER_1_1_MODEL
     sent = payload
-    if "temperature" in payload and _temperature_refused(resp):
-        logger.warning(
-            "%s refused temperature=%s; retrying the same request without it.",
-            payload.get("model"), payload.get("temperature"),
-        )
-        sent = {k: v for k, v in payload.items() if k != "temperature"}
+    try:
         resp = await client.post(
-            f"{OPENROUTER_BASE}/chat/completions", headers=_headers(), json=sent
+            f"{OPENROUTER_BASE}/chat/completions",
+            headers=_headers(), json=payload,
         )
-    if _normalize_slug(sent.get("model")) == EMBER_1_1_MODEL \
-            and _free_tier_unavailable(resp):
+        if "temperature" in payload and _temperature_refused(resp):
+            logger.warning(
+                "%s refused temperature=%s; retrying the same request without it.",
+                payload.get("model"), payload.get("temperature"),
+            )
+            sent = {k: v for k, v in payload.items() if k != "temperature"}
+            resp = await client.post(
+                f"{OPENROUTER_BASE}/chat/completions",
+                headers=_headers(), json=sent,
+            )
+    except httpx.TransportError:
+        if not on_1_1:
+            raise
         logger.warning(
-            "%s refused the call on its free listing (HTTP %s); falling "
-            "back once to %s for this call.",
+            "%s call never landed (transport failure); falling back "
+            "once to %s for this call.",
+            payload.get("model"), EMBER_FALLBACK_MODEL,
+        )
+        return await client.post(
+            f"{OPENROUTER_BASE}/chat/completions", headers=_headers(),
+            json={**sent, "model": EMBER_FALLBACK_MODEL},
+        )
+    if on_1_1 and _call_failed(resp):
+        logger.warning(
+            "%s failed the call (HTTP %s); falling back once to %s "
+            "for this call.",
             sent.get("model"), getattr(resp, "status_code", "?"),
             EMBER_FALLBACK_MODEL,
         )
