@@ -2698,3 +2698,12 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   _chat_json's standing same-model retry — the call itself
   landed in both cases. The pins were widened with it in
   TestEmber11FreeTierFallback.
+- Caption box spans the Export ready container (Dec 8 2026,
+  Kasra's order): in the Demo + CTA editor's Export ready
+  card, the Caption, hashtags, cover box (PostKitSection)
+  left the right-hand column beside the video — where the
+  space under the video stood blank — and now stands below
+  the video's row across the container's full width. Its
+  contents, order and behaviour are unchanged; the video
+  row (player, meta line, download row, cover text and
+  style blocks) stands exactly as before. Smoke-pinned.

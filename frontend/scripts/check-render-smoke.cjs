@@ -31526,12 +31526,16 @@ async function runDemoCtaChecks() {
   // below the two-column grid at the content's full width, and
   // inside it the finished video stands at the left with the meta
   // line, the download row, the cover text and style blocks and
-  // the caption box beside it. This drives one export and reads
-  // the landed DOM: the container follows the grid, belongs to
-  // neither column, and the cover style block and the caption box
-  // stand inside it, after the video in its row.
+  // the caption box beside it. The caption box's seat in that row
+  // is superseded (Kasra's order, Dec 8 2026): the box now stands
+  // below the row at the container's full width — the next check
+  // pins that seat and the kit it carries. This drives one export
+  // and reads the landed DOM: the container follows the grid,
+  // belongs to neither column, and the cover style block and the
+  // caption box stand inside it, the style block after the video
+  // in its row.
   await check(
-    "the Export ready container stands below the editor columns with the cover style and caption box beside the video (Dec 3 2026)",
+    "the Export ready container stands below the editor columns with the cover style beside the video (Dec 3 2026; the caption box moved below the row Dec 8 2026)",
     async (ctx) => {
       await driveCoverExport(
         ctx,
@@ -31557,8 +31561,8 @@ async function runDemoCtaChecks() {
           const video = card.querySelector("video[controls]");
           if (!video) throw new Error("the Export ready container carries no finished-video player");
           const row = video.parentElement;
-          if (!row || !row.contains(style) || !row.contains(kit)) {
-            throw new Error("the cover style block and the caption box do not stand beside the video in its row");
+          if (!row || !row.contains(style)) {
+            throw new Error("the cover style block does not stand beside the video in its row");
           }
           if (!(video.compareDocumentPosition(style) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
             throw new Error("the cover style block does not stand after the video, beside it");
@@ -31574,6 +31578,91 @@ async function runDemoCtaChecks() {
           }
           if (!(grid.compareDocumentPosition(card) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
             throw new Error("the Export ready container does not stand below the editor columns");
+          }
+        }
+      );
+    }
+  );
+
+  // The caption box spans the Export ready container's full width
+  // (Kasra's order, Dec 8 2026, with his photo of the live card):
+  // the box stood in the right-hand column beside the video, so
+  // the space under the video stood blank while the box ran down
+  // the right. It now stands below the video's row as a full-width
+  // row of the same container — left edge to right edge, no blank
+  // left portion — and everything inside it stands exactly as
+  // before: the header row with Regenerate and Copy all, then
+  // Caption with its count against 2,200, the five hashtag pills,
+  // and the cover text. This drives one export and reads the
+  // landed DOM: the box is no longer inside the video's row, it
+  // follows that row inside the same card, and its kit renders
+  // whole in its standing order.
+  await check(
+    "the caption box spans the Export ready container's full width below the video's row, its kit in order (Dec 8 2026)",
+    async (ctx) => {
+      const kitCopy = {
+        caption: "That unnamed feeling fading fast, do you chase it too?",
+        hashtags: ["#alexithymia", "#emotions", "#journaling", "#mentalhealth", "#selfawareness"],
+        cover_text: "Trying to sleep, thoughts racing",
+      };
+      await driveCoverExport(
+        ctx,
+        {
+          id: "export-fullwidth-kit-export",
+          post_kit: kitCopy,
+        },
+        async (inspectCtx) => {
+          const container = inspectCtx.container;
+          const kit = container.querySelector('[data-testid="post-kit"]');
+          if (!kit) throw new Error("no caption box stands in the exported state");
+          const card = kit.closest(".surface");
+          if (!card) throw new Error("the caption box stands in no card");
+          const video = card.querySelector("video[controls]");
+          if (!video) throw new Error("the Export ready container carries no finished-video player");
+          const row = video.parentElement;
+          if (!row) throw new Error("the finished video stands in no row");
+          if (row.contains(kit)) {
+            throw new Error(
+              "the caption box still stands inside the video's row — it spans the " +
+                "container's full width below the row now, so the space under the " +
+                "video no longer stands blank (Dec 8 2026)."
+            );
+          }
+          if (!(row.compareDocumentPosition(kit) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
+            throw new Error("the caption box does not stand below the video's row inside the container");
+          }
+          if (!kit.querySelector('[data-testid="postkit-regenerate"]')) {
+            throw new Error("the caption box lost its Regenerate");
+          }
+          if (!kit.querySelector('[data-testid="postkit-copy-all"]')) {
+            throw new Error("the caption box lost its Copy all");
+          }
+          const count = kit.querySelector('[data-testid="postkit-caption-count"]');
+          if (!count || count.textContent.trim() !== `${kitCopy.caption.length} / 2,200`) {
+            throw new Error(
+              `the caption count does not read ${kitCopy.caption.length} / 2,200: ${count ? count.textContent : "missing"}`
+            );
+          }
+          const kitRows = [...kit.querySelectorAll(".post-kit-row")];
+          if (kitRows.length !== 3) {
+            throw new Error(`the caption box holds ${kitRows.length} rows, not Caption, Hashtags and Cover text`);
+          }
+          if (!kitRows[0].textContent.includes("Caption") || !kitRows[0].textContent.includes(kitCopy.caption)) {
+            throw new Error("the caption box's first row is not the caption with its words");
+          }
+          if (!kitRows[1].textContent.includes("Hashtags")) {
+            throw new Error("the caption box's second row is not the hashtags");
+          }
+          const chipTexts = [...kitRows[1].querySelectorAll("*")]
+            .map((el) => el.textContent.trim())
+            .filter((t) => kitCopy.hashtags.includes(t));
+          if (new Set(chipTexts).size !== kitCopy.hashtags.length) {
+            throw new Error(
+              `the hashtag row does not carry all five pills (saw: ${chipTexts.join(", ") || "none"})`
+            );
+          }
+          if (!kitRows[2].textContent.includes("Cover text") || !kitRows[2].textContent.includes(kitCopy.cover_text)) {
+            throw new Error("the caption box's third row is not the cover text with its words");
           }
         }
       );

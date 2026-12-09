@@ -3829,7 +3829,11 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
         width as one container — the finished video at its left at
         the standing capped size, and beside it, in their standing
         order, the meta line, the download row, the cover text and
-        style blocks and the caption box. The editing state above
+        style blocks. The caption box's seat beside them is
+        superseded (Kasra's order, Dec 8 2026, with his photo of
+        the live card): the box stands below that row across the
+        container's full width, so the space under the video no
+        longer stands blank. The editing state above
         is untouched: the columns keep their shared height, and
         the preview column keeps the preview, the transport and
         the trim timelines. Below the lg breakpoint the container
@@ -3841,153 +3845,159 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
          auto-scroll above. */
       <div ref={resultCardRef} className="mt-6">
         <SectionCard title="Export ready" icon={Download}>
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-            {/* Capped (Kasra's order, Nov 29 2026): at the column's
-                full width this 9:16 player towered over the card.
-                300px wide stands 533px tall — large enough to judge
-                the export, small enough to sit in the container —
-                and w-full under the cap lets it shrink with the
-                container on tablet and phone. The cap is this
-                player's alone; the preview stage above keeps its
-                own size. The centering that order carried is
-                superseded (Kasra's order, Dec 3 2026): the player
-                stands at the container's left, the controls
-                beside it. */}
-            <video key={result.url} src={result.url} controls loop playsInline preload="auto" className="block w-full max-w-[300px] shrink-0 rounded-xl border border-[color:var(--hairline)] bg-black" />
-            <div className="min-w-0 flex-1 space-y-5">
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>MP4 · 1080×1920 · 30 fps • {(result.size / 1024 / 1024).toFixed(2)} MB</span>
-                {saved ? (
-                  <Badge variant="secondary"><Check className="mr-1 h-2.5 w-2.5" /> In History</Badge>
-                ) : saving ? (
-                  <span className="flex items-center gap-1">Saving…</span>
-                ) : null}
-              </div>
-              {/* One honest readback, not a verdict: the hook window is the
-                  one measurable on this card that decides the opening, so the
-                  founder leaves knowing what it carries. An aim, never a
-                  promise — the page cannot know what performs. */}
-              <p className="text-sm text-muted-foreground" data-testid="export-hook-signal">
-                {hookEnabled
-                  ? `Hook holds the first ${(duration > 0 ? Math.min(hookDuration, duration * 0.45) : hookDuration).toFixed(1)}s — aim the payoff inside 2s.`
-                  : "No hook text — the opening frame carries no on-screen line."}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="secondary" size="sm" asChild>
-                  <a
-                    href={result.url}
-                    download={result.name}
-                    title={result.name}
-                    onClick={() => recordSignal("video_downloaded", "downloaded", {
-                      brand_profile_id: generation?.brand_profile_id || "",
-                      studio_project_id: generation?.studio_project_id || "",
-                      generation_id: saved?.id || "",
-                      template_id: generation?.template_id || "",
-                    })}
-                  >
-                    <Download className="h-3.5 w-3.5" /> Download
-                  </a>
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  busy={coverBusy}
-                  disabled={coverBusy}
-                  onClick={downloadCover}
-                  data-testid="download-cover"
-                >
-                  <Download className="h-3.5 w-3.5" /> Download cover
-                </Button>
-                {saved ? (
-                  <Button variant="accent" size="sm" asChild>
-                    <Link to={`/history#generation-${saved.id}`}>View in History</Link>
-                  </Button>
-                ) : (
-                  <Button variant="secondary" size="sm" disabled={saving} busy={saving} onClick={() => result.blob && saveExport(result.blob, result.name)}>
-                    <RotateCcw className="h-3.5 w-3.5" /> {saving ? "Saving" : saveError ? "Retry save" : "Save to History"}
-                  </Button>
-                )}
-              </div>
-              {/* The cover words stand in the card (Kasra's fault
-                  report, Nov 30 2026): the cover button paints the
-                  project's cover text, but the words themselves
-                  stood nowhere at this seat — he looked for them
-                  and could not find them. This line names what the
-                  button will paint, resolved exactly as the cover
-                  build resolves it (the coverText above: the kit's
-                  cover first, else the project's own). With none
-                  standing it says so plainly, because the cover
-                  then downloads as the plain sharp frame. Display
-                  only — the kit section below owns the copy. */}
-              <div data-testid="export-cover-text">
-                <div className="eyebrow">Cover text</div>
-                {coverText ? (
-                  <p key={coverText} className="generated-highlight text-base font-semibold">{coverText}</p>
-                ) : (
-                  <p className="text-sm text-muted-foreground">No cover text — the cover downloads as the plain frame.</p>
-                )}
-              </div>
-              {/* The cover's own look (Kasra's order, Dec 1 2026):
-                  the same selection controls the text sections
-                  offer — the font tiles, the accent swatches, the
-                  size slider and its presets — standing with the
-                  cover text line. They write the cover's standing
-                  picks alone: nothing here replays the preview,
-                  because the cover is a download, not a frame of
-                  the video, and the on-screen overlays never read
-                  these picks. */}
-              <div data-testid="export-cover-style" className="space-y-4">
-                <div className="eyebrow">Cover style</div>
-                <FontDisclosure
-                  testId="cover-fonts-disclosure"
-                  open={openDisclosure === "cover-font"}
-                  onToggle={() => toggleDisclosure("cover-font")}
-                  groupLabel="Cover font"
-                  currentLabel={(OVERLAY_FONTS.find((f) => f.id === coverFont) || {}).label}
-                >
-                  <div className="grid grid-cols-3 gap-2">
-                    {OVERLAY_FONTS.map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        data-testid={`cover-font-${f.id}`}
-                        onClick={() => setCoverFont(f.id)}
-                        aria-pressed={coverFont === f.id}
-                        className={`focus-ring flex items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${
-                          coverFont === f.id
-                            ? "border-[color:var(--indigo-35)] bg-[color:var(--indigo-6)]"
-                            : "border-[color:var(--hairline)] hover:border-[color:var(--hairline-strong)]"
-                        }`}
-                      >
-                        <span aria-hidden="true" style={{ fontFamily: f.stack }} className="text-sm">Aa</span>
-                        <span className="text-sm text-muted-foreground">{f.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </FontDisclosure>
-                <AccentPicker testPrefix="cover-accent" accent={coverAccent} onAccentChange={setCoverAccent} />
-                <div className="space-y-2">
-                  <ControlSlider label="Text size" value={coverScale} min={RANGES.overlayScale.min} max={RANGES.overlayScale.max} step={RANGES.overlayScale.step} onChange={setCoverScale} testId="cover-size-slider" format={(v) => `${Math.round(v * 100)}%`} />
-                  <ScalePresets value={coverScale} onChange={setCoverScale} testPrefix="cover-size-preset" ariaLabel="Cover size presets" />
+          <div className="space-y-5">
+            <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+              {/* Capped (Kasra's order, Nov 29 2026): at the column's
+                  full width this 9:16 player towered over the card.
+                  300px wide stands 533px tall — large enough to judge
+                  the export, small enough to sit in the container —
+                  and w-full under the cap lets it shrink with the
+                  container on tablet and phone. The cap is this
+                  player's alone; the preview stage above keeps its
+                  own size. The centering that order carried is
+                  superseded (Kasra's order, Dec 3 2026): the player
+                  stands at the container's left, the controls
+                  beside it. */}
+              <video key={result.url} src={result.url} controls loop playsInline preload="auto" className="block w-full max-w-[300px] shrink-0 rounded-xl border border-[color:var(--hairline)] bg-black" />
+              <div className="min-w-0 flex-1 space-y-5">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>MP4 · 1080×1920 · 30 fps • {(result.size / 1024 / 1024).toFixed(2)} MB</span>
+                  {saved ? (
+                    <Badge variant="secondary"><Check className="mr-1 h-2.5 w-2.5" /> In History</Badge>
+                  ) : saving ? (
+                    <span className="flex items-center gap-1">Saving…</span>
+                  ) : null}
                 </div>
+                {/* One honest readback, not a verdict: the hook window is the
+                    one measurable on this card that decides the opening, so the
+                    founder leaves knowing what it carries. An aim, never a
+                    promise — the page cannot know what performs. */}
+                <p className="text-sm text-muted-foreground" data-testid="export-hook-signal">
+                  {hookEnabled
+                    ? `Hook holds the first ${(duration > 0 ? Math.min(hookDuration, duration * 0.45) : hookDuration).toFixed(1)}s — aim the payoff inside 2s.`
+                    : "No hook text — the opening frame carries no on-screen line."}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="secondary" size="sm" asChild>
+                    <a
+                      href={result.url}
+                      download={result.name}
+                      title={result.name}
+                      onClick={() => recordSignal("video_downloaded", "downloaded", {
+                        brand_profile_id: generation?.brand_profile_id || "",
+                        studio_project_id: generation?.studio_project_id || "",
+                        generation_id: saved?.id || "",
+                        template_id: generation?.template_id || "",
+                      })}
+                    >
+                      <Download className="h-3.5 w-3.5" /> Download
+                    </a>
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    busy={coverBusy}
+                    disabled={coverBusy}
+                    onClick={downloadCover}
+                    data-testid="download-cover"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Download cover
+                  </Button>
+                  {saved ? (
+                    <Button variant="accent" size="sm" asChild>
+                      <Link to={`/history#generation-${saved.id}`}>View in History</Link>
+                    </Button>
+                  ) : (
+                    <Button variant="secondary" size="sm" disabled={saving} busy={saving} onClick={() => result.blob && saveExport(result.blob, result.name)}>
+                      <RotateCcw className="h-3.5 w-3.5" /> {saving ? "Saving" : saveError ? "Retry save" : "Save to History"}
+                    </Button>
+                  )}
+                </div>
+                {/* The cover words stand in the card (Kasra's fault
+                    report, Nov 30 2026): the cover button paints the
+                    project's cover text, but the words themselves
+                    stood nowhere at this seat — he looked for them
+                    and could not find them. This line names what the
+                    button will paint, resolved exactly as the cover
+                    build resolves it (the coverText above: the kit's
+                    cover first, else the project's own). With none
+                    standing it says so plainly, because the cover
+                    then downloads as the plain sharp frame. Display
+                    only — the kit section below owns the copy. */}
+                <div data-testid="export-cover-text">
+                  <div className="eyebrow">Cover text</div>
+                  {coverText ? (
+                    <p key={coverText} className="generated-highlight text-base font-semibold">{coverText}</p>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">No cover text — the cover downloads as the plain frame.</p>
+                  )}
+                </div>
+                {/* The cover's own look (Kasra's order, Dec 1 2026):
+                    the same selection controls the text sections
+                    offer — the font tiles, the accent swatches, the
+                    size slider and its presets — standing with the
+                    cover text line. They write the cover's standing
+                    picks alone: nothing here replays the preview,
+                    because the cover is a download, not a frame of
+                    the video, and the on-screen overlays never read
+                    these picks. */}
+                <div data-testid="export-cover-style" className="space-y-4">
+                  <div className="eyebrow">Cover style</div>
+                  <FontDisclosure
+                    testId="cover-fonts-disclosure"
+                    open={openDisclosure === "cover-font"}
+                    onToggle={() => toggleDisclosure("cover-font")}
+                    groupLabel="Cover font"
+                    currentLabel={(OVERLAY_FONTS.find((f) => f.id === coverFont) || {}).label}
+                  >
+                    <div className="grid grid-cols-3 gap-2">
+                      {OVERLAY_FONTS.map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          data-testid={`cover-font-${f.id}`}
+                          onClick={() => setCoverFont(f.id)}
+                          aria-pressed={coverFont === f.id}
+                          className={`focus-ring flex items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${
+                            coverFont === f.id
+                              ? "border-[color:var(--indigo-35)] bg-[color:var(--indigo-6)]"
+                              : "border-[color:var(--hairline)] hover:border-[color:var(--hairline-strong)]"
+                          }`}
+                        >
+                          <span aria-hidden="true" style={{ fontFamily: f.stack }} className="text-sm">Aa</span>
+                          <span className="text-sm text-muted-foreground">{f.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </FontDisclosure>
+                  <AccentPicker testPrefix="cover-accent" accent={coverAccent} onAccentChange={setCoverAccent} />
+                  <div className="space-y-2">
+                    <ControlSlider label="Text size" value={coverScale} min={RANGES.overlayScale.min} max={RANGES.overlayScale.max} step={RANGES.overlayScale.step} onChange={setCoverScale} testId="cover-size-slider" format={(v) => `${Math.round(v * 100)}%`} />
+                    <ScalePresets value={coverScale} onChange={setCoverScale} testPrefix="cover-size-preset" ariaLabel="Cover size presets" />
+                  </div>
+                </div>
+                {coverError && (
+                  <Alert variant="destructive">
+                    <AlertTriangle className="h-4 w-4" />
+                    <AlertDescription>{coverError}</AlertDescription>
+                  </Alert>
+                )}
+                {saveError && (
+                  <Alert variant="destructive">
+                    <AlertTriangle className="h-4 w-4" />
+                    <AlertDescription>{saveError}<ExportFailureNote entry={latestExportError} /></AlertDescription>
+                  </Alert>
+                )}
               </div>
-              {coverError && (
-                <Alert variant="destructive">
-                  <AlertTriangle className="h-4 w-4" />
-                  <AlertDescription>{coverError}</AlertDescription>
-                </Alert>
-              )}
-              {saveError && (
-                <Alert variant="destructive">
-                  <AlertTriangle className="h-4 w-4" />
-                  <AlertDescription>{saveError}<ExportFailureNote entry={latestExportError} /></AlertDescription>
-                </Alert>
-              )}
-              {/* Inherited kit from the save response; regenerate rewrites this export's own copy. */}
-              {saved?.post_kit && (
-                <PostKitSection postKit={saved.post_kit} generationId={saved.id} />
-              )}
             </div>
+            {/* Inherited kit from the save response; regenerate rewrites
+                this export's own copy. It stands below the video's row
+                across the container's full width (Kasra's order,
+                Dec 8 2026): in the right-hand column the space under
+                the video stood blank while the box ran down the right. */}
+            {saved?.post_kit && (
+              <PostKitSection postKit={saved.post_kit} generationId={saved.id} />
+            )}
           </div>
         </SectionCard>
       </div>
