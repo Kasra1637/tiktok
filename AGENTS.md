@@ -2651,3 +2651,18 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   (the pick's stop and data-value untouched), and the
   Wardrobe refresh grounds on it. HookSnap only. Pinned in
   test_hook_location_app_chooses.py and the render smoke.
+- Opening pick enforced + set construction (Dec 8 2026,
+  Kasra's order): the Opening pick steered HookSnap's hook
+  generation as prompt text only — a Reaction set shipped
+  feeling-shaped openers ("Blank this morning…", "Head
+  buzzing…") on one shared skeleton and no judge caught it.
+  A final gate in generate_hook_line now judges the whole
+  leaving set against the pick (_judge_hook_opening, the
+  coverage judgment's machinery; the demand stated once in
+  _hook_opening_demand): a runner-up that misses the opening
+  is dropped, a winner that misses — or a set that is one
+  construction repeated — is charged by name and rebuilt in
+  a bounded loop whose rewrites still answer to the hard
+  gates and to coverage. Exhaustion never refuses: the
+  settled package ships. Create has no Opening pick and is
+  untouched. Pinned in test_hook_opening_gate.py.

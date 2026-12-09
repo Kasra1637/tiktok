@@ -672,6 +672,38 @@ HOOK_COVERAGE_MISSING_SCHEMA = _strict_object({
 })
 
 
+# The HookSnap opening judgment reply (Kasra's order, Dec 8 2026):
+# one verdict per judged line — its opening beat is the picked
+# opening or not, and for a miss, the reason the correction loop
+# charges by name — plus the set's own verdict: the shared
+# construction when the lines are one skeleton repeated, empty
+# when their constructions differ.
+HOOK_OPENING_SCHEMA = _strict_object({
+    "verdicts": {
+        "type": "array",
+        "items": _strict_object({
+            "opens_right": {"type": "boolean"},
+            "reason": _str_prop(),
+        }),
+    },
+    "set_issue": _str_prop(),
+})
+
+
+# The opening correction's reply (Kasra's order, Dec 8 2026): the
+# hook package the standing reply carries, plus the set's other
+# lines — the correction rebuilds the whole set at once, winner
+# and runner-ups, because the set's construction is part of what
+# it answers for.
+HOOK_OPENING_SET_SCHEMA = _strict_object({
+    "hook_line": _str_prop(),
+    "hook_action": _str_prop(),
+    "closing_action": _str_prop(),
+    "location": _str_prop(),
+    "alternates": _str_array_prop(),
+})
+
+
 # The angle-title judgment reply (Kasra's order, Dec 3 2026): one
 # verdict per title in the set — clean or convicted, the charge for
 # a conviction, and the judge's own minimal rewrite of the title.
@@ -5663,6 +5695,40 @@ def _hook_opening_pick(project: dict) -> str:
     return opening if opening in HOOK_OPENING_PICKS else HOOK_OPENING_PICKS[0]
 
 
+def _hook_opening_demand(opening: str) -> str:
+    """What the standing Opening pick demands of a line's first
+    beat, in the steering block's own words — the one statement
+    of the demand the opening judgment judges against and the
+    opening correction is charged with (Kasra's order, Dec 8
+    2026), so the pick is stated once and enforced in its own
+    dialect. Empty for a value outside the standing set."""
+    if opening == "action":
+        return (
+            "the line opens on the verb in motion: she is already "
+            "mid-effort, the doing itself the first beat — never a "
+            "feeling about the doing, never a still scene, and "
+            "never a sensation or a state standing in front of "
+            "the effort")
+    if opening == "feeling":
+        return (
+            "the line opens on the concrete felt sensation: the "
+            "one physical feeling in her body, named plainly, "
+            "lands in the first words — never a label for the "
+            "feeling, never the activity, and never her reaction "
+            "to it")
+    if opening == "reaction":
+        return (
+            "the line starts from inside her reaction to the "
+            "moment: a flinch, a wince, a caught breath made "
+            "visible in the words — the reaction itself is the "
+            "opening beat, and the effort and its cost come right "
+            "behind it. A flat state label (\"Blank this "
+            "morning\") is not a reaction, and a bare sensation "
+            "(\"Head buzzing\") is the feeling opening, not "
+            "this one")
+    return ""
+
+
 def _moment_steering_line(moment: str) -> str:
     """The Moment pick's steering line, shared by both hook
     surfaces: the hook line's steering block below and the plan's
@@ -6051,6 +6117,9 @@ def _plan_hook_ground_block(facts: dict, angle) -> str:
 # budget mirrors the craft evaluation's 2500 — almost entirely
 # headroom for thought; _chat_json's retry doubles it from there.
 HOOK_COVERAGE_MAX_TOKENS = 2500
+# The opening judgment's budget, on the same basis: a few one-line
+# verdicts and one set verdict, the reasoning billed against it.
+HOOK_OPENING_MAX_TOKENS = 2500
 SCRIPT_SHIFT_MAX_TOKENS = 2500
 SCRIPT_ANSWER_MAX_TOKENS = 2500
 # The angle-title judgment's budget, on the same basis: four short
@@ -6284,6 +6353,134 @@ async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = "",
                 (entry["on_coverage"],
                  str(entry.get("reason") or "").strip()))
     return verdicts
+
+
+async def _judge_hook_opening(lines, opening: str):
+    """Judge hook lines against the founder's Opening pick
+    (Kasra's order, Dec 8 2026): does each line's opening beat —
+    its first beat, what lands first — actually be the opening
+    the pick names, and is the set built as more than one
+    construction?
+
+    The convicted cause: Kasra's photographed set stood on
+    Opening Reaction and every line opened on a state or a
+    sensation — the feeling opening's shape — while all three
+    lines shared one skeleton, an opener and "am I … my thought
+    before it loops?" with the verb swapped. The steering text
+    stated the pick in the prompt the whole time; nothing judged
+    a generated line's first beat against it, so the miss
+    shipped. The judgment is the coverage judgment's machinery
+    pointed at the opening beat (ADR 0312's pattern): the same
+    `_chat_json` transport and reasoning, a strict verdict
+    schema, the pick's demand stated in the steering block's own
+    words (`_hook_opening_demand`) — no parallel system.
+
+    Returns (verdicts, set_issue), or None when the judge cannot
+    speak (a provider error, an unusable reply): a silent judge
+    never refuses a line the hard gates accepted, the advisory
+    stages' standing contract, and the failure is logged, never
+    swallowed. `verdicts` is a list of (opens_right, reason)
+    aligned with `lines`; `set_issue` names the shared
+    construction when the lines are one skeleton repeated —
+    the same opening-beat shape and the same verb frame, only
+    the opener words and the effort verb swapped — and is empty
+    when the constructions differ, or when only one line stands.
+    """
+    lines = [str(line or "") for line in lines]
+    demand = _hook_opening_demand(opening)
+    if not demand or not lines:
+        return None
+    others = "\n".join(
+        f"- {name}: {_hook_opening_demand(name)}"
+        for name in HOOK_OPENING_PICKS if name != opening
+    )
+    numbered = "\n".join(
+        f"{index + 1}. {line}" for index, line in enumerate(lines))
+    prompt = (
+        "THE OPENING PICK — the founder picked how every hook "
+        f"line in this set must open: {opening.upper()}.\n"
+        f"What the pick demands: {demand}.\n"
+        "The other openings, so a miss can be named for what it "
+        f"is:\n{others}\n\n"
+        "Judge each line's OPENING BEAT — its first beat, what "
+        "lands first — against that pick, and the set's "
+        "construction, and nothing else:\n"
+        "- A line OPENS RIGHT when its first beat is the pick's "
+        "opening, in the words themselves: under action the doing "
+        "is already moving; under feeling the concrete sensation "
+        "lands first; under reaction the line stands inside the "
+        "reaction — a flinch, a wince, a caught breath made "
+        "visible in the words — with the effort and its cost "
+        "right behind it.\n"
+        "- A line MISSES when its first beat is one of the other "
+        "openings, or a state label or scene-setter that is none "
+        "of the three: under reaction, a flat state ('Blank this "
+        "morning') and a bare sensation ('Head buzzing early') "
+        "both miss — the first is a label, the second is the "
+        "feeling opening. Under feeling, a state label and a "
+        "reaction both miss. Under action, a sensation or a "
+        "state standing in front of the effort misses.\n"
+        "- THE SET: the lines are one construction repeated when "
+        "they share the same opening-beat shape AND the same "
+        "verb frame, with only the opener words and the effort "
+        "verb swapped — one door into the hook, three times. "
+        "Different opening beats and different verb frames "
+        "carrying the same object and the same race are a clean "
+        "set: the runner-ups stay swaps of the same hook's idea, "
+        "built differently. A set of one line has no set fault.\n"
+        "- Judge the opening beat and the set's construction "
+        "only — not craft, coverage, length or shape.\n\n"
+        f"THE LINES:\n{numbered}\n\n"
+        "Return ONLY JSON: {\"verdicts\": [{\"opens_right\": true, "
+        "\"reason\": \"\"}, ...], \"set_issue\": \"\"} — one verdict "
+        "per line, in the lines' order. For a line that misses, "
+        "the reason names, in one short sentence, what its first "
+        "beat actually is and why it is not the pick's opening. "
+        "\"set_issue\" names the shared construction when the "
+        "lines are one skeleton repeated; it is empty when the "
+        "constructions differ or only one line stands."
+    )
+    try:
+        data = await _chat_json(
+            system_message=(
+                "You are the opening evaluator inside a TikTok "
+                "studio app. You judge whether short presenter "
+                "hook lines open the way the founder picked, and "
+                "whether a set of lines is built as more than one "
+                "construction, and return only the JSON object."
+            ),
+            prompt=prompt,
+            context="Hook opening check",
+            max_tokens=HOOK_OPENING_MAX_TOKENS,
+            attempts=2,
+            timeout=60,
+            json_schema=HOOK_OPENING_SCHEMA,
+        )
+    except Exception as exc:
+        logger.warning(
+            "Hook opening check failed (%s); the lines stand "
+            "unjudged.", exc)
+        return None
+    raw = data.get("verdicts") if isinstance(data, dict) else None
+    if not isinstance(raw, list) or len(raw) != len(lines):
+        logger.warning(
+            "Hook opening check returned an unusable verdict set "
+            "(%s for %s lines); the lines stand unjudged.",
+            len(raw) if isinstance(raw, list) else type(raw).__name__,
+            len(lines))
+        return None
+    verdicts = []
+    for entry in raw:
+        if (not isinstance(entry, dict)
+                or not isinstance(entry.get("opens_right"), bool)):
+            logger.warning(
+                "Hook opening check returned a malformed verdict; "
+                "the lines stand unjudged.")
+            return None
+        verdicts.append(
+            (entry["opens_right"],
+             str(entry.get("reason") or "").strip()))
+    return verdicts, str(data.get("set_issue") or "").strip()
 
 
 async def _judge_angle_titles(angles):
@@ -6583,6 +6780,21 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     holds; the standing rules (universal structure, the 60 cap,
     one object, no content word twice, the picks) stand alongside
     it, never instead of it.
+
+    One more gate stands last (Kasra's order, Dec 8 2026): the
+    opening. The Opening pick steered every stage above as
+    prompt text, but nothing verified a line's first beat
+    against it — a Reaction set shipped feeling-shaped openers
+    on one shared skeleton. Now the finished set is judged
+    against the pick (`_judge_hook_opening`): a runner-up that
+    misses the opening is dropped, a winner that misses — or a
+    set that is one construction repeated — is charged by name
+    and rebuilt in a bounded loop whose rewrites still answer
+    to the hard gates and to coverage. Unlike coverage, this
+    gate never refuses: exhaustion ships the package the
+    earlier stages settled, and a silent judge leaves it
+    standing — the pick is enforced, the hook is never lost
+    to it.
     """
     project = project or {}
     profile = profile or {}
@@ -7119,6 +7331,191 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                     if line.lower() != corrected["hook_line"].lower()
                 ]
                 result = corrected
+
+    # OPENING GATE (Kasra's order, Dec 8 2026): the stages above
+    # check budgets, form and coverage — none of them checks the
+    # one thing the founder's Opening pick names: the line's
+    # first beat. Kasra's photographed set stood on Reaction and
+    # shipped three feeling-shaped openers on one shared
+    # skeleton, because the pick was steering text and nothing
+    # more. Now every line that would leave the generation —
+    # the winner and the runner-ups — is judged against the
+    # pick (`_judge_hook_opening`), and the set is judged as a
+    # set. A runner-up that misses the opening is dropped, the
+    # coverage gate's pattern. A winner that misses, or a set
+    # convicted as one construction repeated, is charged by name
+    # and the set is rebuilt in a bounded loop of the draft
+    # loop's shape: every rewrite is held to the same hard
+    # gates, re-judged for coverage and for the opening before
+    # it ships. Exhaustion never refuses — the package the
+    # earlier stages settled ships as it stands, the advisory
+    # stages' contract — and a judge that cannot speak leaves
+    # the package standing the same way.
+    opening = _hook_opening_pick(project)
+    judged = await _judge_hook_opening(
+        [result["hook_line"], *result["hook_alternates"]], opening)
+    if judged is not None:
+        verdicts, set_issue = judged
+        kept_alternates = [
+            line for line, (opens_right, _reason) in zip(
+                result["hook_alternates"], verdicts[1:])
+            if opens_right
+        ]
+        if verdicts[0][0] and not set_issue:
+            result["hook_alternates"] = kept_alternates
+        else:
+            demand = _hook_opening_demand(opening)
+            summary = _hook_coverage_summary(facts)
+
+            def _opening_charge(set_lines, winner_verdict,
+                                set_issue_text):
+                charges = []
+                if not winner_verdict[0]:
+                    reason = (
+                        winner_verdict[1]
+                        or "its first beat is not the picked opening")
+                    charges.append(
+                        f"the hook line \"{set_lines[0]}\" misses "
+                        f"the opening — {reason}")
+                if set_issue_text:
+                    charges.append(
+                        "the set is one construction repeated — "
+                        f"{set_issue_text}")
+                standing = "\n".join(
+                    f"{index + 1}. {line}" for index, line in
+                    enumerate(set_lines))
+                return (
+                    f"\n\nOPENING CORRECTION: the founder picked "
+                    f"the {opening} opening, and this set misses "
+                    f"it: {'; '.join(charges)}. The set as it "
+                    f"stands:\n{standing}\nRewrite the whole set "
+                    f"— the hook line and up to two alternates — "
+                    f"so every line opens the picked way: "
+                    f"{demand}. The set's lines are built "
+                    f"differently from each other: different "
+                    f"opening beats and different verb frames "
+                    f"carrying the same object and the same race "
+                    f"— never one line reworded. Every other rule "
+                    f"stands — each line one finished sentence of "
+                    f"at most {word_budget} words and at most "
+                    f"{char_budget} characters, inside the app's "
+                    f"coverage. Return the hook package plus "
+                    f"\"alternates\" holding the set's other "
+                    f"lines."
+                )
+
+            charge = _opening_charge(
+                [result["hook_line"], *result["hook_alternates"]],
+                verdicts[0], set_issue)
+            corrected = None
+            for _attempt in range(3):
+                data = await _chat_json(
+                    system_message=system_message,
+                    prompt=prompt + charge,
+                    context="Hook line opening correction",
+                    max_tokens=HOOK_LINE_MAX_TOKENS,
+                    attempts=2,
+                    json_schema=HOOK_OPENING_SET_SCHEMA,
+                )
+                reply = _parse_reply(data)
+                if not reply["hook_line"]:
+                    issues = ["the hook line is missing"]
+                else:
+                    issues = _line_issues(reply["hook_line"])
+                if issues:
+                    charge = (
+                        f"\n\nCorrection: your previous reply "
+                        f"failed these checks: {'; '.join(issues)}. "
+                        f"Rewrite the whole set so every check "
+                        f"passes — and keep every line opening the "
+                        f"picked way: {demand}, on constructions "
+                        f"that differ from each other."
+                    )
+                    continue
+                # The candidate set: the winner plus its
+                # alternates, normalized the bake-off's way —
+                # duplicates of the winner or of each other and
+                # lines the hard gates refuse are dropped, the
+                # list never padded.
+                seen = {reply["hook_line"].lower()}
+                alternates = []
+                raw_alternates = (
+                    data.get("alternates")
+                    if isinstance(data, dict) else None)
+                for item in raw_alternates or []:
+                    line = re.sub(
+                        r"\s+", " ", str(item or "")).strip().strip('"“”')
+                    line = character_policy.neutralize(line)
+                    if (not line or line.lower() in seen
+                            or _line_issues(line)):
+                        continue
+                    seen.add(line.lower())
+                    alternates.append(line)
+                alternates = alternates[:2]
+                if coverage_block:
+                    recheck = await _judge_hook_coverage(
+                        [reply["hook_line"], *alternates], facts,
+                        picked_moment)
+                    if recheck is not None:
+                        alternates = [
+                            line for line, (on_coverage, _reason)
+                            in zip(alternates, recheck[1:])
+                            if on_coverage
+                        ]
+                        if not recheck[0][0]:
+                            reason = (
+                                recheck[0][1]
+                                or "its content sits outside the "
+                                "app's coverage")
+                            charge = (
+                                f"\n\nOPENING CORRECTION: the hook "
+                                f"line \"{reply['hook_line']}\" "
+                                f"falls outside the app's coverage "
+                                f"— {reason}. Rewrite the whole set "
+                                f"so the line's pain, moment and "
+                                f"object come from the app's "
+                                f"coverage, in the app's own words "
+                                f"for them: {summary}. Every line "
+                                f"still opens the picked way: "
+                                f"{demand}, on constructions that "
+                                f"differ from each other. Every other "
+                                f"rule stands — one finished sentence "
+                                f"of at most {word_budget} words and "
+                                f"at most {char_budget} characters."
+                            )
+                            continue
+                rejudged = await _judge_hook_opening(
+                    [reply["hook_line"], *alternates], opening)
+                if rejudged is None:
+                    # The judge spoke for the standing set and
+                    # cannot speak for the rewrite: the rewrite
+                    # passed every hard gate and coverage, so it
+                    # ships — a silent judge never refuses a line
+                    # the hard gates accepted.
+                    corrected = reply
+                    corrected["hook_alternates"] = alternates
+                    break
+                new_verdicts, new_set_issue = rejudged
+                alternates = [
+                    line for line, (opens_right, _reason) in zip(
+                        alternates, new_verdicts[1:])
+                    if opens_right
+                ]
+                if new_verdicts[0][0] and not new_set_issue:
+                    corrected = reply
+                    corrected["hook_alternates"] = alternates
+                    break
+                charge = _opening_charge(
+                    [reply["hook_line"], *alternates],
+                    new_verdicts[0], new_set_issue)
+            if corrected is not None:
+                result = corrected
+            else:
+                logger.warning(
+                    "Hook opening correction exhausted its three "
+                    "attempts; shipping the settled hook with the "
+                    "judged runner-ups dropped.")
+                result["hook_alternates"] = kept_alternates
     return result
 
 
