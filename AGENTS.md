@@ -2856,3 +2856,15 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   pairHashtagsCover, passed only at this seat); every
   other seat keeps the stacked rows. Pinned in the
   render smoke and overlays.test.js.
+- History dropdowns (Dec 9 2026, Kasra's order): the
+  History filter bar's status and kind controls are
+  app-drawn dropdowns (AppSelect in the shared filter
+  skin), superseding their Nov 27 / Nov 30 2026 slider
+  forms — "all should be drop down, no toggles here".
+  Same seats in the secondary group, same choices, same
+  URL params, same filtering; only the control changed,
+  and no slider or toggle stands in that bar. The
+  wrapper seats keep their id, data-value and
+  data-active. Pinned in the render smoke (the amended
+  slider checks carry the supersession; a dedicated
+  check holds the dropdown form and the empty bar).

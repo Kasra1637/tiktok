@@ -18,7 +18,6 @@ import { HistoryEmptyArt } from "../components/EmptyStateArt";
 import { StatusBadge } from "../components/StatusBadge";
 import { AppPicker, PILL_SELECT_CLASS } from "../components/AppPicker";
 import { AppSelect } from "../components/AppSelect";
-import { PickSlider } from "../components/studio/HookPicksControl";
 import { GroupLabel } from "../components/SectionCard";
 import { Skeleton } from "../components/ui/skeleton";
 import { api, getErrorMessage, durableMediaUrl, downloadMediaUrl, mediaUrl } from "../lib/api";
@@ -1549,55 +1548,61 @@ export default function GenerationHistory() {
             aria-expanded={moreFiltersOpen} aria-controls="history-secondary-filters" onClick={() => setMoreFiltersOpen((open) => !open)}>
             More filters{statusFilter || kindFilter ? " (active)" : ""} <ChevronDown aria-hidden="true" className={`inline h-3.5 w-3.5 ${moreFiltersOpen ? "rotate-180" : ""}`} />
           </button>
-          {/* The secondary group holds the status slider and the
-              kind slider: at desktop widths the wrapper renders as
-              contents in index.css, so both sliders stand as items
-              of this same row; below that width the wrapper keeps
-              its disclosure behaviour, opening as a full-width row
-              of its own. The top row above keeps its three controls
-              — the kind filter is a filter pick, not a fourth seat
-              there. */}
+          {/* The secondary group holds the status dropdown and
+              the kind dropdown: at desktop widths the wrapper
+              renders as contents in index.css, so both dropdowns
+              stand as items of this same row; below that width the
+              wrapper keeps its disclosure behaviour, opening as a
+              full-width row of its own. The top row above keeps
+              its three controls — the kind filter is a filter pick,
+              not a fourth seat there. */}
           <div id="history-secondary-filters" className="history-secondary-filters flex-wrap items-center gap-2" data-expanded={moreFiltersOpen}>
             <label className="sr-only" htmlFor="history-status-filter">Filter by status</label>
-            {/* The unified slider (Kasra's order, Nov 27 2026): the
-                status filter's six standings are the slider's
-                stops, writing the same filter value the dropdown
-                wrote. */}
+            {/* The status dropdown (Kasra's order, Dec 8 2026 —
+                "all should be drop down, no toggles here"): the
+                filter's six standings are the dropdown's options,
+                writing the same filter value the Nov 27 2026
+                slider's stops wrote; only the control changed. */}
             <div id="history-status-filter" data-value={statusFilter}
               data-active={statusFilter ? "true" : undefined}>
-              <PickSlider
+              <AppSelect
                 options={[
                   { value: "", label: "All statuses" },
                   ...["completed", "failed", "generating", "submitted", "archived"].map((s) => (
                     { value: s, label: humanize(s) }
                   )),
                 ]}
-                current={statusFilter}
+                value={statusFilter}
                 onChange={(value) => setFilter("status", value)}
                 testId="history-status-filter"
                 ariaLabel="Filter by status"
+                className={PILL_SELECT_CLASS}
+                dataActive={Boolean(statusFilter)}
               />
             </div>
             <label className="sr-only" htmlFor="history-kind-filter">Filter by kind</label>
-            {/* The kind slider (Kasra's order, Nov 30 2026, mock 2 —
-                filter only, no badges on the cards): its three stops
-                separate the plain renders from the Demo + CTA exports
-                that reuse the same first clip and hook, so the pair
-                no longer reads as a duplicate. The stop names are the
-                page's own nouns — the card's fallback titles are
-                "Render" and "Demo + CTA export". */}
+            {/* The kind dropdown (Kasra's order, Dec 8 2026,
+                superseding the Nov 30 2026 slider — filter only,
+                no badges on the cards): its three options separate
+                the plain renders from the Demo + CTA exports that
+                reuse the same first clip and hook, so the pair no
+                longer reads as a duplicate. The option names are
+                the page's own nouns — the card's fallback titles
+                are "Render" and "Demo + CTA export". */}
             <div id="history-kind-filter" data-value={kindFilter}
               data-active={kindFilter ? "true" : undefined}>
-              <PickSlider
+              <AppSelect
                 options={[
                   { value: "", label: "All videos" },
                   { value: "render", label: "Renders" },
                   { value: "demo_cta", label: "Demo + CTA exports" },
                 ]}
-                current={kindFilter}
+                value={kindFilter}
                 onChange={(value) => setFilter("kind", value)}
                 testId="history-kind-filter"
                 ariaLabel="Filter by kind"
+                className={PILL_SELECT_CLASS}
+                dataActive={Boolean(kindFilter)}
               />
             </div>
           </div>

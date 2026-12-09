@@ -34078,12 +34078,16 @@ async function runDemoCtaChecks() {
       global.__SMOKE_ROUTE_CHANGE = (to) => { global.__SMOKE_PARAMS = to.search; ctx.root.render(React.createElement(History)); };
       try {
       await mount(History)(ctx);
-      await clickEl(ctx, ctx.container.querySelector('#history-status-filter [data-value="failed"]'), "no failed status stop");
+      // The status picks are chosen from the status dropdown
+      // (Kasra's order, Dec 8 2026 — the slider's stops became the
+      // dropdown's options; the filter each pick applies is the
+      // same one the stop applied).
+      await chooseOption(ctx, ctx.container.querySelector('[data-testid="history-status-filter"]'), "failed");
       await act(async () => pending[1].resolve({ generations: [{ ...COMPLETED, id: "latest", status: "failed", audience: "Night scrollers" }] }));
       await act(async () => pending[0].resolve({ generations: [{ ...COMPLETED, id: "stale", audience: "Night scrollers" }] }));
       if (!ctx.container.querySelector('#generation-latest') || ctx.container.querySelector('#generation-stale')) throw new Error("older request overwrote current filter");
-      await clickEl(ctx, ctx.container.querySelector('#history-status-filter [data-value="completed"]'), "no completed status stop");
-      await clickEl(ctx, ctx.container.querySelector('#history-status-filter [data-value="archived"]'), "no archived status stop");
+      await chooseOption(ctx, ctx.container.querySelector('[data-testid="history-status-filter"]'), "completed");
+      await chooseOption(ctx, ctx.container.querySelector('[data-testid="history-status-filter"]'), "archived");
       await act(async () => pending[3].resolve({ generations: [{ ...COMPLETED, id: "archived", status: "archived", audience: "Night scrollers" }] }));
       await act(async () => pending[2].reject(new Error("stale request failed")));
       expectAbsent(ctx, "stale request failed");
@@ -34166,7 +34170,9 @@ async function runDemoCtaChecks() {
   // alone and closes the row by itself. Later the same day the copy
   // filter is removed whole, and the top row holds only three controls
   // adjacent, in Kasra's order: the search, the app picker, the sort.
-  // The status slider stays in the secondary wrapper where it lives.
+  // The status filter stays in the secondary wrapper where it lives —
+  // as the app-drawn dropdown since Kasra's Dec 8 2026 order (the
+  // seat and the wrapper stand; only the control changed).
   await check("History filters share one row, and the attention action closes it", async (ctx) => {
     const History = load("pages/GenerationHistory.jsx").default;
     const previousParams = global.__SMOKE_PARAMS;
@@ -34192,7 +34198,7 @@ async function runDemoCtaChecks() {
         }
         // The top row's three controls stand adjacent in Kasra's
         // order — search, app picker, sort — and the secondary
-        // wrapper (the status slider's home) follows them in the
+        // wrapper (the status filter's home) follows them in the
         // same row, which the attention cluster closes.
         const picker = bar.querySelector('[aria-label="Filter by app"]');
         const sort = bar.querySelector('#history-sort');
@@ -34207,7 +34213,7 @@ async function runDemoCtaChecks() {
           throw new Error("the top row order changed: the app picker must sit between the search and the sort");
         }
         if (!secondary.querySelector('#history-status-filter')) {
-          throw new Error("the status slider left the secondary filters group");
+          throw new Error("the status filter left the secondary filters group");
         }
         const cluster = bar.querySelector('[data-testid="history-attention-review"]')?.closest(".ml-auto");
         if (!cluster || cluster.parentElement !== row) {
@@ -35736,21 +35742,33 @@ async function runDemoCtaChecks() {
         async () => {
           await mount(History)(ctx);
           // The control stands in the secondary group beside the
-          // status slider — the top row keeps its three controls —
-          // and wears the unified slider like the status filter.
+          // status dropdown — the top row keeps its three controls —
+          // and wears the app-drawn dropdown like the status filter
+          // (Kasra's order, Dec 8 2026; the Nov 30 2026 slider form
+          // is superseded — same seat, same choices, same filter).
           const secondary = ctx.container.querySelector("#history-secondary-filters");
           if (!secondary) throw new Error("the secondary filters group is missing");
           const kindFilter = secondary.querySelector("#history-kind-filter");
           if (!kindFilter) throw new Error("the kind filter does not stand in the secondary filters group");
-          if (!kindFilter.querySelector(".pick-slider")) {
-            throw new Error("the kind filter does not wear the unified slider");
+          const kindControl = kindFilter.querySelector('[data-testid="history-kind-filter"]');
+          if (!kindControl || !kindControl.closest(".app-select")) {
+            throw new Error("the kind filter does not wear the app-drawn dropdown");
           }
-          const stops = [...kindFilter.querySelectorAll(".pick-slider-stop")];
-          const labels = stops.map((s) => s.getAttribute("aria-label"));
-          if (labels.join("|") !== "All videos|Renders|Demo + CTA exports") {
-            throw new Error(`the kind stops read ${JSON.stringify(labels)}, not All videos / Renders / Demo + CTA exports`);
+          const offered = await offeredOptionValues(ctx, kindControl);
+          if (offered.join("|") !== "|render|demo_cta") {
+            throw new Error(`the kind dropdown offers ${JSON.stringify(offered)}, not All videos / Renders / Demo + CTA exports`);
           }
-          const valueLine = () => ctx.container.querySelector('[data-testid="history-kind-filter-value"]');
+          const optionLabels = [...kindFilter.querySelectorAll('[role="option"]')].map((o) => o.textContent.trim());
+          if (optionLabels.join("|") !== "All videos|Renders|Demo + CTA exports") {
+            throw new Error(`the kind options read ${JSON.stringify(optionLabels)}, not All videos / Renders / Demo + CTA exports`);
+          }
+          // The menu offeredOptionValues opened is closed again
+          // before the picks below, which open it themselves.
+          await act(async () => {
+            kindControl.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+          });
+          await act(async () => {});
+          const valueLine = () => kindFilter.querySelector('[data-testid="history-kind-filter"] .app-select-label');
           if (!valueLine() || valueLine().textContent !== "All videos") {
             throw new Error("the kind filter does not rest on All videos");
           }
@@ -35767,21 +35785,21 @@ async function runDemoCtaChecks() {
           if (!stands("plain-1") || !stands("export-1") || !stands("plain-2")) {
             throw new Error("All videos does not show every row");
           }
-          await clickEl(ctx, kindFilter.querySelector('[data-value="demo_cta"]'), "no Demo + CTA exports stop");
+          await chooseOption(ctx, kindControl, "demo_cta");
           if (stands("plain-1") || stands("plain-2") || !stands("export-1")) {
-            throw new Error("the exports stop does not leave only the Demo + CTA export of the duplicate pair");
+            throw new Error("the exports pick does not leave only the Demo + CTA export of the duplicate pair");
           }
           if (valueLine().textContent !== "Demo + CTA exports") {
-            throw new Error("the kind filter does not name the exports stop once picked");
+            throw new Error("the kind filter does not name the exports pick once picked");
           }
           if (kindFilter.getAttribute("data-active") !== "true") {
             throw new Error("a picked kind does not read as an active filter");
           }
-          await clickEl(ctx, kindFilter.querySelector('[data-value="render"]'), "no Renders stop");
+          await chooseOption(ctx, kindControl, "render");
           if (!stands("plain-1") || !stands("plain-2") || stands("export-1")) {
-            throw new Error("the renders stop does not leave only the plain renders");
+            throw new Error("the renders pick does not leave only the plain renders");
           }
-          await clickEl(ctx, kindFilter.querySelector('[data-testid="history-kind-filter-auto"]'), "no All videos stop");
+          await chooseOption(ctx, kindControl, "");
           if (!stands("plain-1") || !stands("export-1") || !stands("plain-2")) {
             throw new Error("returning to All videos does not bring every row back");
           }
@@ -35904,15 +35922,17 @@ async function runDemoCtaChecks() {
             throw new Error(`the count reads ${count() ? JSON.stringify(count().textContent) : "nothing"}, not 2 of 3 selected`);
           }
           // Filtering to renders hides the ticked export: its tick
-          // is pruned and the count names the filtered set.
-          await clickEl(ctx, ctx.container.querySelector('#history-kind-filter [data-value="render"]'), "no Renders stop");
+          // is pruned and the count names the filtered set. The
+          // picks are chosen from the kind dropdown (Kasra's
+          // order, Dec 8 2026 — the slider's stops became options).
+          await chooseOption(ctx, ctx.container.querySelector('[data-testid="history-kind-filter"]'), "render");
           if (ctx.container.querySelector("#generation-sel-export")) {
-            throw new Error("the export still stands under the renders stop");
+            throw new Error("the export still stands under the renders pick");
           }
           if (!count() || !count().textContent.includes("1 of 2 selected")) {
             throw new Error(`the count reads ${count() ? JSON.stringify(count().textContent) : "nothing"}, not 1 of 2 selected after filtering`);
           }
-          await clickEl(ctx, ctx.container.querySelector('[data-testid="history-kind-filter-auto"]'), "no All videos stop");
+          await chooseOption(ctx, ctx.container.querySelector('[data-testid="history-kind-filter"]'), "");
           if (!count() || !count().textContent.includes("1 of 3 selected")) {
             throw new Error(`the count reads ${count() ? JSON.stringify(count().textContent) : "nothing"}, not 1 of 3 selected back on All videos — the pruned tick came back`);
           }
@@ -37947,8 +37967,15 @@ await check(
         if (status.getAttribute("data-active") !== "true") {
           throw new Error("a chosen status does not read as an active filter");
         }
-        if (!status.querySelector(".pick-slider")) {
-          throw new Error("the status filter does not wear the unified slider (Nov 27 2026)");
+        // The status filter wears the app-drawn dropdown in the
+        // shared filter skin (Kasra's order, Dec 8 2026 — the
+        // Nov 27 2026 unified slider in this seat is superseded).
+        const statusControl = status.querySelector('[data-testid="history-status-filter"]');
+        if (!statusControl || !statusControl.closest(".app-select")) {
+          throw new Error("the status filter does not wear the app-drawn dropdown (Dec 8 2026)");
+        }
+        if (!statusControl.className.includes("filter-control")) {
+          throw new Error("the status dropdown does not wear the one filter treatment");
         }
         const sort = ctx.container.querySelector('[data-testid="history-sort"]');
         if (!sort.className.includes("filter-control")) {
@@ -37975,12 +38002,13 @@ await check(
   });
 
   // The sort menu is drawn by the app, not the OS (ADR 0162):
-  // opening it shows the app's own listbox. The status filter is
-  // the unified slider now (Nov 27 2026): its six standings are
-  // stops, the URL's status stands picked, and tapping another
-  // stop applies the filter — the URL param moves, exactly as
-  // the dropdown's choice did.
-  await check("the sort menu is app-drawn and the status slider applies its pick", async (ctx) => {
+  // opening it shows the app's own listbox. The status filter
+  // wears the same app-drawn dropdown (Kasra's order, Dec 8
+  // 2026, superseding the Nov 27 2026 unified slider in this
+  // seat): its six standings are the menu's options, the URL's
+  // status stands chosen, and picking another option applies
+  // the filter — the URL param moves.
+  await check("the sort and status menus are app-drawn and the status dropdown applies its pick", async (ctx) => {
     const GenerationHistory = load("pages/GenerationHistory.jsx").default;
     const previousParams = global.__SMOKE_PARAMS;
     const previousNavigations = global.__SMOKE_NAVIGATIONS;
@@ -37999,22 +38027,26 @@ await check(
         await mount(GenerationHistory)(ctx);
         const status = ctx.container.querySelector("#history-status-filter");
         if (!status) throw new Error("History lost the status filter");
-        const statusSlider = status.querySelector(".pick-slider");
-        if (!statusSlider) throw new Error("the status filter does not wear the unified slider");
-        const stops = [...statusSlider.querySelectorAll("button[data-value]")];
-        if (stops.length !== 6) {
-          throw new Error(`the status slider carries ${stops.length} stops, not the six statuses`);
+        const statusControl = status.querySelector('[data-testid="history-status-filter"]');
+        if (!statusControl || !statusControl.closest(".app-select")) {
+          throw new Error("the status filter does not wear the app-drawn dropdown");
         }
-        const chosen = stops.find((o) => o.dataset.value === "failed");
-        if (!chosen || chosen.getAttribute("aria-pressed") !== "true") {
-          throw new Error("the current status does not stand picked on its slider");
+        await clickEl(ctx, statusControl);
+        const statusScope = statusControl.closest(".app-select");
+        const options = [...statusScope.querySelectorAll('[role="option"]')];
+        if (options.length !== 6) {
+          throw new Error(`the status dropdown carries ${options.length} options, not the six statuses`);
         }
-        if (stops.some((o) => o !== chosen && o.getAttribute("aria-pressed") === "true")) {
-          throw new Error("more than the current status stands picked");
+        const chosen = options.find((o) => o.dataset.value === "failed");
+        if (!chosen || chosen.getAttribute("aria-selected") !== "true") {
+          throw new Error("the current status does not stand chosen in its dropdown");
         }
-        // Tapping a different stop applies the filter — the URL
-        // param moves, exactly as the dropdown's choice did.
-        const completed = stops.find((o) => o.dataset.value === "completed");
+        if (options.some((o) => o !== chosen && o.getAttribute("aria-selected") === "true")) {
+          throw new Error("more than the current status stands chosen");
+        }
+        // Picking a different option applies the filter — the
+        // URL param moves.
+        const completed = options.find((o) => o.dataset.value === "completed");
         await clickEl(ctx, completed);
         const went = (global.__SMOKE_NAVIGATIONS || []).map((to) => (to && to.search) || "");
         if (!went.some((search) => new URLSearchParams(search).get("status") === "completed")) {
@@ -38041,6 +38073,104 @@ await check(
     } finally {
       global.__SMOKE_PARAMS = previousParams;
       global.__SMOKE_NAVIGATIONS = previousNavigations;
+    }
+  });
+
+  // Kasra's order (Dec 8 2026): "all should be drop down", "no
+  // toggles here" — the status and kind controls take the same
+  // app-drawn dropdown form as the app picker and the sort, with
+  // the same choices and the same filtering, and no slider or
+  // toggle stands anywhere in the bar. This supersedes the
+  // Nov 27 / Nov 30 2026 slider orders for these two seats; the
+  // seats themselves (the secondary group) do not move.
+  await check("History status and kind filters are dropdowns, and no toggle stands in the bar (Dec 8 2026)", async (ctx) => {
+    const History = load("pages/GenerationHistory.jsx").default;
+    const stamp = new Date().toISOString();
+    const ddRow = (id, role, status = "completed") => ({
+      ...COMPLETED,
+      id,
+      segment_role: role,
+      status,
+      brand_name: "Test App",
+      audience: "Night scrollers",
+      created_at: stamp,
+    });
+    const previousParams = global.__SMOKE_PARAMS;
+    global.__SMOKE_ROUTE_CHANGE = (to) => { global.__SMOKE_PARAMS = to.search; ctx.root.render(React.createElement(History)); };
+    try {
+      global.__SMOKE_PARAMS = "";
+      const calls = [];
+      await withApi({
+        getGenerationHistory: async (args) => {
+          calls.push(args || {});
+          const all = [ddRow("dd-render", "primary"), ddRow("dd-export", "demo_cta"), ddRow("dd-failed", "primary", "failed")];
+          return { generations: args && args.status ? all.filter((r) => r.status === args.status) : all };
+        },
+        getAppProfiles: async () => ({ profiles: [PROFILE] }),
+      }, async () => {
+        await mount(History)(ctx);
+        const bar = ctx.container.querySelector(".history-filters");
+        if (!bar) throw new Error("History has no filter bar");
+        if (bar.querySelector(".pick-slider, [role='slider']")) {
+          throw new Error("a slider still stands in the History filter bar");
+        }
+        const statusControl = bar.querySelector('[data-testid="history-status-filter"]');
+        const kindControl = bar.querySelector('[data-testid="history-kind-filter"]');
+        if (!statusControl || !kindControl) {
+          throw new Error("the status or kind dropdown is missing from the bar");
+        }
+        for (const [control, seat] of [[statusControl, "status"], [kindControl, "kind"]]) {
+          if (!control.closest(".app-select") || control.getAttribute("aria-haspopup") !== "listbox") {
+            throw new Error(`the ${seat} filter does not wear the app-drawn dropdown`);
+          }
+          if (!control.className.includes("filter-control")) {
+            throw new Error(`the ${seat} dropdown does not wear the one filter treatment`);
+          }
+        }
+        if (!statusControl.textContent.includes("All statuses") || !kindControl.textContent.includes("All videos")) {
+          throw new Error("the dropdowns do not rest on All statuses / All videos");
+        }
+        const closeMenu = async (control) => {
+          await act(async () => {
+            control.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+          });
+          await act(async () => {});
+        };
+        const statusValues = await offeredOptionValues(ctx, statusControl);
+        if (statusValues.join("|") !== "|completed|failed|generating|submitted|archived") {
+          throw new Error(`the status dropdown offers ${JSON.stringify(statusValues)}, not the six standings`);
+        }
+        await closeMenu(statusControl);
+        const kindValues = await offeredOptionValues(ctx, kindControl);
+        if (kindValues.join("|") !== "|render|demo_cta") {
+          throw new Error(`the kind dropdown offers ${JSON.stringify(kindValues)}, not All videos / Renders / Demo + CTA exports`);
+        }
+        await closeMenu(kindControl);
+        const stands = (id) => Boolean(ctx.container.querySelector(`#generation-${id}`));
+        if (!stands("dd-render") || !stands("dd-export") || !stands("dd-failed")) {
+          throw new Error("the unfiltered list does not show every row");
+        }
+        // Picking Failed in the status dropdown moves the status
+        // param to the fetch and the list follows, exactly as
+        // the slider's stop did.
+        await chooseOption(ctx, statusControl, "failed");
+        if (!calls.some((c) => c.status === "failed")) {
+          throw new Error("the status dropdown's pick never reached the History fetch");
+        }
+        if (!stands("dd-failed") || stands("dd-render") || stands("dd-export")) {
+          throw new Error("the status dropdown's pick does not filter the list");
+        }
+        await chooseOption(ctx, statusControl, "");
+        // Picking Demo + CTA exports in the kind dropdown leaves
+        // only the export, exactly as the slider's stop did.
+        await chooseOption(ctx, kindControl, "demo_cta");
+        if (stands("dd-render") || !stands("dd-export") || stands("dd-failed")) {
+          throw new Error("the kind dropdown's pick does not filter the list");
+        }
+      });
+    } finally {
+      global.__SMOKE_ROUTE_CHANGE = null;
+      global.__SMOKE_PARAMS = previousParams;
     }
   });
 
@@ -38094,20 +38224,22 @@ await check(
     }
   });
 
-  // The status slider carries NO explainer (Nov 27 2026): Kasra
+  // The status filter carries NO explainer (Nov 27 2026): Kasra
   // ordered every toggle's explainer line removed whole later
   // that night, the status filter's included — this check's old
   // form (a changed stop shows its note, All statuses none) is
-  // subsumed: no stop shows a note, standing or after a change,
-  // and the removed sentences stand nowhere on the page.
-  await check("the status slider carries no explainer on any stop (Nov 27 2026)", async (ctx) => {
+  // subsumed: no pick shows a note, standing or after a change,
+  // and the removed sentences stand nowhere on the page. The
+  // control itself is the app-drawn dropdown since Kasra's
+  // Dec 8 2026 order; the no-explainer substance is unchanged.
+  await check("the status dropdown carries no explainer on any pick (Nov 27 2026)", async (ctx) => {
     const GenerationHistory = load("pages/GenerationHistory.jsx").default;
     const previousParams = global.__SMOKE_PARAMS;
     const previousNavigations = global.__SMOKE_NAVIGATIONS;
     const previousRouteChange = global.__SMOKE_ROUTE_CHANGE;
     global.__SMOKE_NAVIGATIONS = [];
-    // The slider walk needs the route change applied, the way the
-    // stale-filter check installs it: a stop only fires for a value
+    // The pick walk needs the route change applied, the way the
+    // stale-filter check installs it: a pick only fires for a value
     // the page does not already stand on.
     global.__SMOKE_ROUTE_CHANGE = (to) => { global.__SMOKE_PARAMS = to.search; ctx.root.render(React.createElement(GenerationHistory)); };
     try {
@@ -38117,21 +38249,21 @@ await check(
       }, async () => {
         global.__SMOKE_PARAMS = "";
         await mount(GenerationHistory)(ctx);
-        const slider = () => ctx.container.querySelector('#history-status-filter');
-        if (!slider()) throw new Error("History lost the status filter");
-        if (slider().querySelector('[data-testid="history-status-filter-explain"]')) {
+        const seat = () => ctx.container.querySelector('#history-status-filter');
+        if (!seat()) throw new Error("History lost the status filter");
+        if (seat().querySelector('[data-testid="history-status-filter-explain"]')) {
           throw new Error("a status explainer stands before any change — every toggle's explainer is removed whole");
         }
-        await clickEl(ctx, slider().querySelector('[data-value="completed"]'), "no completed stop on the status slider");
-        if (slider().querySelector('[data-testid="history-status-filter-explain"]')) {
-          throw new Error("the completed stop shows an explainer after the change — removed whole (Nov 27 2026)");
+        await chooseOption(ctx, ctx.container.querySelector('[data-testid="history-status-filter"]'), "completed");
+        if (seat().querySelector('[data-testid="history-status-filter-explain"]')) {
+          throw new Error("the completed pick shows an explainer after the change — removed whole (Nov 27 2026)");
         }
         if (ctx.container.textContent.includes("Shows only renders that finished")) {
           throw new Error("the removed status explainer sentence still stands on the page");
         }
-        await clickEl(ctx, slider().querySelector('[data-value=""]'), "no All statuses stop on the status slider");
-        if (slider().querySelector('[data-testid="history-status-filter-explain"]')) {
-          throw new Error("the All statuses stop shows an explainer — removed whole with all the others");
+        await chooseOption(ctx, ctx.container.querySelector('[data-testid="history-status-filter"]'), "");
+        if (seat().querySelector('[data-testid="history-status-filter-explain"]')) {
+          throw new Error("the All statuses pick shows an explainer — removed whole with all the others");
         }
         if (ctx.container.textContent.includes("Shows renders in every state")) {
           throw new Error("the removed All statuses sentence still stands on the page");
@@ -38310,9 +38442,10 @@ await check(
         // Every chip control on this bar is a thumb target on a
         // phone: the shared pill-select class and the toggle must
         // both carry the coarse-pointer rule, or half the bar
-        // stays 32px. The status filter wears the unified slider
-        // (Nov 27 2026), not a chip — its seat in the opened row
-        // is the slider itself. The copy filter is gone whole.
+        // stays 32px. The status filter wears the app-drawn
+        // dropdown (Dec 8 2026), not a chip — its seat in the
+        // opened row is the dropdown itself. The copy filter is
+        // gone whole.
         for (const el of [
           toggle,
           ctx.container.querySelector('#history-search'),
@@ -38327,8 +38460,8 @@ await check(
         for (const el of [
           filters.querySelector('#history-status-filter'),
         ]) {
-          if (!el || !el.querySelector('.pick-slider')) {
-            throw new Error('a History filter no longer wears the unified slider');
+          if (!el || !el.querySelector('.app-select')) {
+            throw new Error('a History filter no longer wears the app-drawn dropdown');
           }
         }
         // The rule itself lives once, in index.css, and the shared components
