@@ -599,6 +599,29 @@ def _public_project(row: dict, brand_name: str = "") -> dict:
     return out
 
 
+def _generation_camera_setup(row: dict) -> str:
+    """The camera setup a plan or strategy generation writes under.
+
+    The founder's stored pick, as it stands — except while the
+    demo backdrop stands on a Create project (Kasra's order,
+    Dec 9 2026): the backdrop forces the fixed camera, because
+    the app behind her is the proof and must stay readable and
+    steady, so a plan or strategy written under the backdrop is
+    written for the placed camera from the start — its staging
+    fits the room and its opening beat is planned without the
+    lean the fixed camera forbids (the lean fix, the same day).
+    The render submit applies the same forcing to the render
+    itself. The stored pick is never rewritten here or there:
+    with the backdrop off, generation and renders read the pick
+    again exactly as it stands. HookSnap never carries the
+    demo backdrop, so a hook_cta row reads its pick untouched.
+    """
+    backdrop = str((row or {}).get("backdrop_mode") or "").strip().lower()
+    if backdrop == "demo" and (row or {}).get("surface") != "hook_cta":
+        return "fixed"
+    return (row or {}).get("camera_setup") or "handheld"
+
+
 def _project_strategy(project: dict) -> dict:
     """The project's strategy dict, parsed, or {} when it has none.
 
@@ -2539,7 +2562,7 @@ async def generate_plan(
                 visual_direction=look["visual_direction"],
                 # Selfie plans must not write a phone ending into the timeline
                 # (ADR 0093); fixed-camera plans may.
-                camera_setup=row.get("camera_setup") or "handheld",
+                camera_setup=_generation_camera_setup(row),
                 brand_voice=(profile.get("tone_voice") or "").strip(),
                 verdict_feedback=verdict_feedback,
                 recent_hooks=recent_hooks,
@@ -2999,7 +3022,7 @@ async def generate_project_strategy(
                 brand_voice=profile.get("tone_voice") or "",
                 verdict_feedback=verdict_feedback,
                 plan=approved_plan,
-                camera_setup=row.get("camera_setup") or "handheld",
+                camera_setup=_generation_camera_setup(row),
                 recent_hooks=recent_hooks,
                 recent_scripts=recent_scripts,
                 goal_rationale=goal_rationale,
@@ -3257,7 +3280,7 @@ async def suggest_strategy_refresh(
                 audience=(row.get("audience") or "").strip(),
                 location=(row.get("location") or "").strip(),
                 visual_direction=look["visual_direction"],
-                camera_setup=row.get("camera_setup") or "handheld",
+                camera_setup=_generation_camera_setup(row),
                 brand_voice=(profile.get("tone_voice") or "").strip(),
                 verdict_feedback=verdict_feedback,
                 recent_hooks=recent_hooks,

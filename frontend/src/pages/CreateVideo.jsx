@@ -2947,8 +2947,21 @@ export default function CreateVideo() {
                   (Kasra's order): the Energy group joins the
                   row beside Voice in both modes, so the counts
                   stand at five groups with the demo (the quint)
-                  and six with the place (the sext). */}
-              <div className={backdropModeValue === "demo" ? "section-trio section-quint" : "section-trio section-sext"}>
+                  and six with the place (the sext). Later the
+                  same day (Kasra's order, the combined round):
+                  the Clothing for block leaves the wardrobe
+                  column it was stacked in and stands as its own
+                  group beside Wardrobe — one more group in both
+                  modes — and the Camera setup group leaves the
+                  row whole while the demo stands (the backdrop
+                  forces the fixed camera then; see the group's
+                  own note below), so the counts stand at seven
+                  groups with the place (the sept) and five with
+                  the demo (the quint), at the unified smaller
+                  toggle size the same round sets, with no
+                  overlap at the row's widths. */}
+              <div className={backdropModeValue === "demo" ? "section-trio section-quint" : "section-trio section-sept"}>
+              {backdropModeValue !== "demo" && (
               <div className="space-y-2">
                 <GroupLabel icon={Camera}>Camera setup</GroupLabel>
                 {/* The unified slider (Kasra's order, Nov 27 2026):
@@ -2964,7 +2977,20 @@ export default function CreateVideo() {
                     will render while no pick stands (the same
                     unpicked face the voice slider keeps), a tap or
                     drag earning the pick through the same draft
-                    edit the buttons used. */}
+                    edit the buttons used.
+                    The group stands only while the place stands
+                    (Kasra's order, Dec 9 2026): with the demo
+                    behind the character the backdrop forces the
+                    fixed camera — the app behind her is the proof
+                    and must stay readable and steady — so a live
+                    camera pick would promise a choice the render
+                    overrides. The group is not rendered at all
+                    in that mode, hidden, not greyed, on the
+                    Location group's own pattern below; hiding is
+                    render-only, the stored pick is never cleared
+                    or rewritten, and flipping the backdrop off
+                    brings the group back with its pick intact,
+                    the renders following the setup again. */}
                 <div
                   data-testid="camera-setup"
                   data-value={editValue("camera_setup", "handheld")}
@@ -2983,6 +3009,7 @@ export default function CreateVideo() {
                   />
                 </div>
               </div>
+              )}
               {/* The voice pick (ADR 0246) sits with the movement and
                   direction controls: the character talks, or stays
                   silent and TikTok's text-to-speech carries the
@@ -3119,14 +3146,21 @@ export default function CreateVideo() {
                     outfits are offered and nothing else, and
                     changing it clears the wardrobe pick in the
                     same save (the server's re-deal), so the
-                    options below re-deal to the new setting on
-                    the spot. */}
+                    options beside it re-deal to the new setting
+                    on the spot. Since the combined round
+                    (Kasra's order, Dec 9 2026) the pick stands
+                    as its OWN group in the row, beside the
+                    Wardrobe group — no longer stacked over the
+                    clothing options in the wardrobe column —
+                    one line, same height, no text changed. */}
                 <WardrobeWearerControl
                   testId="review-wardrobe-wearer"
                   value={editValue("wardrobe_wearer", "")}
                   disabled={busy}
                   onChange={(value) => dispatchDraft({ type: "edit-field", field: "wardrobe_wearer", value, omitDefault: true, fallback: "" })}
                 />
+              </div>
+              <div className="space-y-2">
                 <DirectionSelect
                   id="review-wardrobe"
                   testId="review-wardrobe"
@@ -4516,10 +4550,23 @@ export default function CreateVideo() {
           step but the last (ADR 0217): Demo + CTA is the end of the flow
           and carries no way back, and when that step has nothing else to
           carry the bar itself stands down rather than floating empty.
-          Leaving the studio stays the sidebar's job. */}
+          Leaving the studio stays the sidebar's job.
+          The bar's spacing polish (Kasra's order, Dec 9 2026):
+          layout only — the cluster carries more padding and is
+          capped at its row's width, and below the sm width the
+          line takes its own full row inside the cluster instead
+          of squeezing against the buttons, so at every device
+          width the line is never clipped, never pressed against
+          a button and never runs under anything, and the bar's
+          action keeps a full tap height with clear room around
+          it. The bar's words, its buttons, what they do and
+          when they change are untouched — and the text font is
+          untouched with them: the line and the button text keep
+          their standing family, size, weight and letter
+          spacing exactly. */}
       {!barStandsDown && (
-      <div className="sticky bottom-4 z-30 flex justify-center px-2" data-testid="wizard-arrows">
-        <div className="flex items-center justify-center gap-2 rounded-full border border-[color:var(--hairline)] bg-background/90 px-2 py-1.5 shadow-lg backdrop-blur">
+      <div className="sticky bottom-4 z-30 flex justify-center px-3 sm:px-4" data-testid="wizard-arrows">
+        <div className="flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1.5 rounded-full border border-[color:var(--hairline)] bg-background/90 px-3 py-2 shadow-lg backdrop-blur">
           {!isLastStep && (
           <Button
             variant="secondary"
@@ -4540,7 +4587,7 @@ export default function CreateVideo() {
           {footerHint && (
             <span
               data-testid="wizard-footer-hint"
-              className="max-w-[46ch] px-1 text-sm text-muted-foreground"
+              className="min-w-0 max-w-[46ch] basis-full px-1 text-center text-sm text-muted-foreground sm:basis-auto sm:text-left"
             >
               {footerHint}
             </span>
@@ -4577,7 +4624,7 @@ export default function CreateVideo() {
               <span
                 role="status"
                 data-testid={barAction.testId || "wizard-bar-action"}
-                className="inline-flex items-center gap-1.5 px-1 text-sm text-muted-foreground"
+                className="inline-flex min-w-0 max-w-[46ch] basis-full items-center justify-center gap-1.5 px-1 text-center text-sm text-muted-foreground sm:basis-auto sm:justify-start sm:text-left"
               >
                 {barAction.label}
               </span>
@@ -4585,7 +4632,7 @@ export default function CreateVideo() {
             <Button
               variant="accent"
               size="sm"
-              className={`gap-1.5${barAction.breathe ? " regenerate-breathe" : barAction.invite ? " generate-invite" : ""}${barAction.pulse ? " text-link-busy" : ""}`}
+              className={`min-h-11 gap-1.5 px-4${barAction.breathe ? " regenerate-breathe" : barAction.invite ? " generate-invite" : ""}${barAction.pulse ? " text-link-busy" : ""}`}
               onClick={barAction.onClick}
               disabled={barAction.disabled}
               busy={barAction.busy}

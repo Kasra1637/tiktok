@@ -681,6 +681,95 @@ class TestSubmitBackdrop:
             (project["id"],)))
         assert row["backdrop_mode"] == "place"
 
+    @needs_ffmpeg
+    def test_a_demo_submit_renders_fixed_whatever_the_pick_says(
+            self, api, monkeypatch, tmp_path):
+        # The backdrop forces the fixed camera (Kasra's order,
+        # Dec 9 2026): while the demo stands behind her, the
+        # render is shot on the placed camera whatever the
+        # camera pick says — the app behind her is the proof
+        # and must stay readable and steady. The pick itself is
+        # never rewritten: the stored value stands for when the
+        # backdrop turns off again.
+        from models import StudioGenerationRequest, UpdateStudioProjectRequest
+        calls = _mock_submit(api, monkeypatch)
+        project, profile = _ready_project(api, "Backdrop Submit Fixed")
+        asset_id = _backdrop_asset(api, profile["id"], _make_clip(tmp_path / "demo.mov"))
+        _run(api.update_studio_project(
+            project["id"],
+            UpdateStudioProjectRequest(
+                camera_setup="handheld",
+                backdrop_mode="demo", backdrop_demo_asset_id=asset_id),
+            ANON))
+        _run(api.submit_project_generation(
+            project_id=project["id"], payload=StudioGenerationRequest(),
+            user_id=ANON))
+        assert len(calls) == 1
+        assert "Fixed camera: a stationary phone" in calls[0]["prompt"]
+        row = _run(api._fetch_one(
+            "SELECT * FROM generations WHERE studio_project_id = ?",
+            (project["id"],)))
+        assert row["backdrop_mode"] == "demo"
+        assert row["camera_setup"] == "fixed"
+        # The stored pick stands untouched by the forcing.
+        stored = _run(api._fetch_one(
+            "SELECT camera_setup FROM studio_projects WHERE id = ?",
+            (project["id"],)))
+        assert stored["camera_setup"] == "handheld"
+
+    def test_a_place_submit_records_the_pick_it_was_given(
+            self, api, monkeypatch):
+        # The other way (Kasra's order, Dec 9 2026): with the
+        # backdrop off, the render follows the camera setup
+        # again — the row records the pick, not the forcing.
+        from models import StudioGenerationRequest, UpdateStudioProjectRequest
+        calls = _mock_submit(api, monkeypatch)
+        project, _ = _ready_project(api, "Backdrop Submit Pick")
+        _run(api.update_studio_project(
+            project["id"],
+            UpdateStudioProjectRequest(camera_setup="handheld"),
+            ANON))
+        _run(api.submit_project_generation(
+            project_id=project["id"], payload=StudioGenerationRequest(),
+            user_id=ANON))
+        assert len(calls) == 1
+        row = _run(api._fetch_one(
+            "SELECT * FROM generations WHERE studio_project_id = ?",
+            (project["id"],)))
+        assert row["backdrop_mode"] == "place"
+        assert row["camera_setup"] == "handheld"
+
+
+class TestGenerationCameraSetup:
+    """The generation-time half of the backdrop forcing (Kasra's
+    order, Dec 9 2026): a plan or strategy written while the
+    demo backdrop stands is written under the fixed camera, so
+    its staging and its opening beat are planned for the placed
+    camera from the start. The resolution is the router's one
+    helper, read off the project row as it stands."""
+
+    def test_the_demo_backdrop_forces_fixed_for_generation(self):
+        from routers import studio as studio_router
+        resolve = studio_router._generation_camera_setup
+        assert resolve({"backdrop_mode": "demo", "camera_setup": "handheld"}) == "fixed"
+        assert resolve({"backdrop_mode": "demo"}) == "fixed"
+
+    def test_the_pick_rules_again_with_the_backdrop_off(self):
+        from routers import studio as studio_router
+        resolve = studio_router._generation_camera_setup
+        assert resolve({"backdrop_mode": "place", "camera_setup": "handheld"}) == "handheld"
+        assert resolve({"backdrop_mode": "place", "camera_setup": "fixed"}) == "fixed"
+        assert resolve({"camera_setup": "fixed"}) == "fixed"
+        assert resolve({}) == "handheld"
+
+    def test_hooksnap_never_carries_the_forcing(self):
+        from routers import studio as studio_router
+        resolve = studio_router._generation_camera_setup
+        assert resolve({
+            "backdrop_mode": "demo", "surface": "hook_cta",
+            "camera_setup": "handheld",
+        }) == "handheld"
+
 
 # ---------------------------------------------------------------------------
 # Persist: the composite runs only for marked rows, and refuses loudly

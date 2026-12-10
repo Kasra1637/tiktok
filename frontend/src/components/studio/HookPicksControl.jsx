@@ -294,10 +294,11 @@ export function PickSlider({ options, current, onChange, disabled, testId, ariaL
   const index = found >= 0 ? found : restFound >= 0 ? restFound : 0;
   const ratio = options.length > 1 ? index / (options.length - 1) : 0;
   // The knob travels inside the groove: its center runs from half
-  // its own width (1.75rem) to the same inset at the far end, and
-  // the stop dots and the fill share that travel, so the knob
-  // lands exactly on its stop at every seat.
-  const seatLeft = (r) => `calc(0.875rem + ${r} * (100% - 1.75rem))`;
+  // its own width (1.5rem — the unified size since Dec 9 2026,
+  // Kasra's order; 1.75rem before) to the same inset at the far
+  // end, and the stop dots and the fill share that travel, so
+  // the knob lands exactly on its stop at every seat.
+  const seatLeft = (r) => `calc(0.75rem + ${r} * (100% - 1.5rem))`;
   const valueLabel = found >= 0
     ? options[found].label
     : restLabel ?? (restFound >= 0 ? options[restFound].label : "");
@@ -312,10 +313,10 @@ export function PickSlider({ options, current, onChange, disabled, testId, ariaL
     if (!el) return index;
     const rect = el.getBoundingClientRect();
     if (!rect.width) return index;
-    // The knob's travel insets 14px (half the knob) at each end of
+    // The knob's travel insets 12px (half the knob) at each end of
     // the groove; pointer positions map across that same travel.
-    const travel = rect.width - 28;
-    const raw = travel > 0 ? (clientX - rect.left - 14) / travel : 0;
+    const travel = rect.width - 24;
+    const raw = travel > 0 ? (clientX - rect.left - 12) / travel : 0;
     const clamped = Math.min(1, Math.max(0, raw));
     return Math.round(clamped * (options.length - 1));
   };

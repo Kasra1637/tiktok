@@ -2965,3 +2965,42 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   and the render smoke (the icon check's Buffet leg and
   the pulse check's Buffet leg + source leg amended,
   supersessions recorded).
+- Combined round (Dec 9 2026, Kasra's order — six pieces,
+  one push): (1) the Demo + CTA editor preview's locked cap
+  goes 380px → 240px (--demo-cta-frame-w; video 240×427,
+  phone ~260×445), the lock itself unchanged, the Export
+  phone untouched. (2) Clothing for unstacks from the
+  wardrobe column into its own area beside Wardrobe on both
+  pages — HookSnap's row is five areas on the quint,
+  Create's place row seven on the new sept spelling, its
+  demo row five on the quint; layout only, no text changed.
+  (3) Every slider toggle takes one unified smaller size
+  (track 7.5rem × 1rem, knob 1.5rem × 0.75rem, the knob's
+  seat math moving with it; the HookSnap pick-body floor
+  moves 2px with the track), and the sept's divider channel
+  narrows to 1rem a side so the seven-group row keeps its
+  stops clear at the narrow one-line widths — Kasra's
+  no-overlap rule, pinned as stylesheet arithmetic in the
+  smoke. (4) The lean fix: when the camera setup as it
+  stands at generation time resolves to Fixed, the opening
+  visual beat's lean-in is off the menu — the beat rules
+  block, both plan/strategy prompts and HookSnap's
+  hook_action clause steer to a gesture or the hook's
+  object; the render-time conflict guard stays as the
+  safety net, and a free camera keeps the lean. (5) The
+  backdrop forces the fixed camera end to end: the Camera
+  setup group is not rendered while the demo stands (the
+  stored pick is never rewritten and returns with the
+  group), the plan/strategy generation reads the effective
+  setup through studio's _generation_camera_setup, and
+  _submit_generation forces fixed on its working copy for
+  demo renders (hook_cta exempt, as before). (6) The
+  wizard's sticky bar gets spacing only: more cluster
+  padding, a wrap with the cluster capped at its row, the
+  guidance line on its own row below sm, the action at a
+  full tap height — its words, behaviour and text font
+  (text-sm, no font utility) untouched. Pinned in the
+  backend suites (visual beat, demo backdrop) and the
+  render smoke (two new checks; the direction-row, lock,
+  slider and wearer checks amended, supersessions
+  recorded).

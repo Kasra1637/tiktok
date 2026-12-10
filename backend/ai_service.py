@@ -7405,6 +7405,32 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
             "must be indoors (inside a home, an office, a bed), never "
             "outdoors; move an outdoor moment to its nearest indoor setting.\n"
         )
+    # The visual beat's menu reads the camera as it stands
+    # (Kasra's order, Dec 9 2026 — the lean fix, the hook_action
+    # clause's form of _visual_beat_rules_block's fixed rule):
+    # under a fixed camera the lean-in is off the menu, so the
+    # beat is planned as the gesture or the object and the
+    # render guard's conflict is never written.
+    if resolve_camera_setup(project.get("camera_setup")) == "fixed":
+        hook_beat_sentence = (
+            "Inside those first seconds, plan ONE deliberate "
+            "visual beat the eye catches — she gestures toward "
+            "the camera, or brings the hook's one object up "
+            "into frame — fitted to this scene and this hook's "
+            "object, riding the gesture itself. The camera is "
+            "FIXED for this hook, so no lean toward the lens: "
+            "the lean is camera movement, and the fixed camera "
+            "owns framing and every movement."
+        )
+    else:
+        hook_beat_sentence = (
+            "Inside those first seconds, plan ONE deliberate "
+            "visual beat the eye catches — she leans in toward "
+            "the lens, gestures toward the camera, or brings "
+            "the hook's one object up into frame — fitted to "
+            "this scene and this hook's object, riding the "
+            "gesture itself."
+        )
     prompt += (
         f"\nFRAME: one presenter hook of {seconds} seconds, vertical 9:16, "
         "that flows straight into the founder's app demo — the demo is "
@@ -7465,11 +7491,8 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
         "already filling the frame, and never lead this direction "
         "with her head lifting or her eyes rising into the camera — "
         "the face rides the gesture, and the gesture opens the "
-        "scene. Inside those first seconds, plan ONE deliberate "
-        "visual beat the eye catches — she leans in toward the "
-        "lens, gestures toward the camera, or brings the hook's "
-        "one object up into frame — fitted to this scene and "
-        "this hook's object, riding the gesture itself.\n"
+        "scene. "
+        f"{hook_beat_sentence}\n"
         "- closing_action: the one sharp physical beat of the last "
         "second, at the opening's energy — a look, a gesture, a held "
         "reaction the demo can cut away from. Never a fade, never a "
@@ -9492,7 +9515,7 @@ def _energy_rules_block(energy: str) -> str:
     )
 
 
-def _visual_beat_rules_block() -> str:
+def _visual_beat_rules_block(camera_setup: str = "") -> str:
     """The planned visual beat, for every prompt that writes the
     opening's filming direction (the creative plan and the video
     strategy; the render prompt restates it in
@@ -9514,7 +9537,41 @@ def _visual_beat_rules_block() -> str:
     the hook style — and overrides none of them: one beat,
     first seconds only, and everything after the first seconds
     is written exactly as it would be without it.
+
+    The lean fix (Kasra's order, later Dec 9 2026): the menu
+    reads the camera setup as it stands at generation time —
+    the setup the caller resolved for this writing, the
+    backdrop's fixed forcing included. Under a FIXED camera
+    the lean-in is off the menu: leaning toward the lens is
+    camera movement, and the fixed camera owns framing and
+    every movement, so a planned lean is the conflict the
+    render guard (require_camera_setup_directions) refuses —
+    Kasra met that refusal live and ordered the clash never
+    written. The fixed form below offers the family's other
+    two members only, and names the lean as what is off the
+    menu; the guard itself stands as the safety net for
+    anything written before the fix or by hand. Under a free
+    camera the block stands byte-for-byte as the tip wrote it.
     """
+    if resolve_camera_setup(camera_setup) == "fixed":
+        return (
+            "VISUAL BEAT — the opening's one planned visual hook: "
+            "inside the first seconds, plan ONE deliberate small "
+            "beat the eye catches — she gestures toward the camera, "
+            "or brings the hook's one object up into frame — chosen "
+            "for THIS scene and THIS hook's object, and written into "
+            "the opening action itself (the hook action, the hook "
+            "beat, segment 0's action). The camera for this video "
+            "is FIXED — placed, not held — so the lean-in is off "
+            "the menu: leaning toward the lens is camera movement, "
+            "and the fixed camera owns framing and every movement; "
+            "the beat is carried by the gesture or the object, "
+            "never by her body moving toward the lens. It rides "
+            "the opening's own movement at the Energy level: one "
+            "beat only, first seconds only, and everything after "
+            "the first seconds is written exactly as it would be "
+            "without it."
+        )
     return (
         "VISUAL BEAT — the opening's one planned visual hook: "
         "inside the first seconds, plan ONE deliberate small "
@@ -11973,7 +12030,7 @@ async def generate_creative_plan(
         f"{_spoken_line_rules_block()}\n"
         f"{_behavior_direction_rules_block()}\n"
         f"{_energy_rules_block(energy)}\n"
-        f"{_visual_beat_rules_block()}\n"
+        f"{_visual_beat_rules_block(camera_setup)}\n"
         f"{_cover_text_rules_block()}\n"
         f"{_hook_form}\n"
         f"{plan_steering}"
@@ -13253,7 +13310,7 @@ async def generate_video_strategy(
         f"{_spoken_line_rules_block()}\n"
         f"{_behavior_direction_rules_block()}\n"
         f"{_energy_rules_block(energy)}\n"
-        f"{_visual_beat_rules_block()}\n"
+        f"{_visual_beat_rules_block(camera_setup)}\n"
         f"{_hook_form}\n"
         "Return ONLY a JSON object with this exact schema:\n"
         "{\n"

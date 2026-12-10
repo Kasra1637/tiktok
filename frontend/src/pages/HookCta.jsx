@@ -952,7 +952,15 @@ export default function HookCta() {
                     (Kasra's order): the Energy pick joins as the
                     fourth area and the row stands on the quad
                     variant once more — Voice, Moment, Wardrobe,
-                    Energy. The voice pick
+                    Energy. Later the same day (Kasra's order,
+                    the combined round): the Clothing for block
+                    leaves the wardrobe column it was stacked in
+                    and stands as its own area beside it, so the
+                    whole section lands in one row of five areas
+                    on the quint — Voice, Moment, Clothing for,
+                    Wardrobe, Energy — at the unified smaller
+                    toggle size the same round sets, with no
+                    overlap at the row's widths. The voice pick
                     itself is unchanged
                     (ADR 0246): the character talks, or stays silent
                     and TikTok's text-to-speech carries the line
@@ -972,7 +980,7 @@ export default function HookCta() {
                     plan-default line stands under the row. Below
                     1024px the trio stacks and the stylesheet's
                     rhythm puts a hairline between each two groups. */}
-                <div className="section-trio section-quad">
+                <div className="section-trio section-quint">
                   <div className="space-y-2">
                     <VoiceModeControl
                       value={editValue("voice_mode", "talking")}
@@ -1012,13 +1020,21 @@ export default function HookCta() {
                         which outfits are offered and nothing
                         else, and changing it clears the wardrobe
                         pick in the same save (the server's
-                        re-deal), so the options below re-deal to
-                        the new setting on the spot. */}
+                        re-deal), so the options beside it re-deal
+                        to the new setting on the spot. Since the
+                        combined round (Kasra's order, Dec 9 2026)
+                        the pick stands as its OWN area in the
+                        row, beside the Wardrobe area — no longer
+                        stacked over the clothing options in the
+                        wardrobe column — one line, same height,
+                        no text changed. */}
                     <WardrobeWearerControl
                       testId="hook-cta-wardrobe-wearer"
                       value={editValue("wardrobe_wearer", "")}
                       onChange={(value) => editField("wardrobe_wearer", value, { omitDefault: true, fallback: "" })}
                     />
+                  </div>
+                  <div className="space-y-2">
                     <DirectionSelect
                       id="hook-cta-wardrobe"
                       testId="hook-cta-wardrobe"

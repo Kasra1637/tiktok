@@ -3425,7 +3425,11 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             bars either side; a real aspect frame makes the preview the shape
             the export will be, and the empty state can share it. Its width is
             the one locked token in index.css (`--demo-cta-frame-w`, a fixed
-            380px cap under the column's width) — the same box with every
+            240px cap under the column's width — 380px until the
+            combined round later on Dec 9 2026 shrank it, on
+            Kasra's order, so the phone stands a bit smaller
+            than the settings column beside it and the controls
+            under it land in the first view) — the same box with every
             settings card open or closed, so the cards can never resize
             the preview. Since the phone round (Kasra's order,
             Dec 9 2026) the frame stands inside the landing

@@ -257,6 +257,174 @@ class TestTheWritingPromptsCarryTheBeat:
             captured["prompt"])
 
 
+class TestTheFixedCameraBeat:
+    """The lean fix (Kasra's order, Dec 9 2026, later the same
+    day): the beat's menu reads the camera setup as it stands
+    at generation time. Under a FIXED camera the lean-in is
+    off the menu — leaning toward the lens is camera movement,
+    and the fixed camera owns framing and every movement — so
+    the beat is planned as the gesture toward the camera or
+    the hook's object brought into frame instead, and the
+    conflict the render guard (require_camera_setup_directions)
+    used to refuse at render time is never written. The guard
+    itself stands as the safety net. Under a free camera the
+    lean stays on the menu, exactly as the tip wrote it. The
+    block's callers pass the setup they resolved for the
+    writing — the plan and strategy writers their resolved
+    pick (the backdrop's forcing included, resolved by their
+    callers), HookSnap its project's standing pick."""
+
+    def test_the_fixed_block_takes_the_lean_off_the_menu(self):
+        block = ai_service._visual_beat_rules_block("fixed")
+        assert "VISUAL BEAT" in block
+        # The offered forms are the gesture and the object —
+        # the lean is named only as what is off the menu.
+        assert "gestures toward the camera" in block
+        assert "object up into frame" in block
+        assert "she leans in toward the lens" not in block
+        assert "off the menu" in block
+        assert "FIXED" in block
+        # The beat's bounds stand as they stood.
+        assert "THIS scene" in block
+        assert "THIS hook's object" in block
+        assert "one beat only" in block.lower()
+        assert "first seconds only" in block
+
+    def test_the_free_block_keeps_the_lean(self):
+        for block in (
+            ai_service._visual_beat_rules_block(),
+            ai_service._visual_beat_rules_block("handheld"),
+        ):
+            assert "she leans in toward the lens" in block
+            assert "off the menu" not in block
+
+    def test_the_strategy_prompt_under_fixed_drops_the_lean(self, monkeypatch):
+        captured = {}
+
+        async def fake_chat_json(system_message, prompt, context, **kwargs):
+            captured.setdefault("prompt", prompt)
+            return {
+                "strategy_summary": "s", "audience_problem": "p",
+                "emotional_triggers": ["t"], "hook_concept": "c",
+                "hook_line": "h", "hook_promise": "p", "hook_action": "a",
+                "messaging_pillars": ["m"], "primary_feature": "f",
+                "desired_outcome": "o", "mechanism_beat": "mb",
+                "payoff_beat": "pb", "differentiation_beat": "b",
+                "scene": {"location": "kitchen"},
+                "performance": {"movement": "still"},
+                "segments": [
+                    {"index": 0, "role": "hook", "seconds": 3,
+                     "goal": "g", "script": "s", "action": "a"},
+                    {"index": 1, "role": "middle", "seconds": 17,
+                     "goal": "g", "script": "s", "action": "a"},
+                ],
+            }
+
+        monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
+        _run(ai_service.generate_video_strategy(
+            profile={"brand_name": "Test"},
+            template={"name": "T", "hook_seconds": 3},
+            hook_seconds=3, energy="bold", camera_setup="fixed",
+        ))
+        assert "VISUAL BEAT" in captured["prompt"]
+        assert "off the menu" in captured["prompt"]
+        assert "she leans in toward the lens" not in captured["prompt"]
+
+    def test_the_plan_prompt_under_fixed_drops_the_lean(self, monkeypatch):
+        captured = {}
+        plan = {
+            "hook_line": "Starting is where the setup friction wins.",
+            "script": "One timer makes the list feel smaller. "
+            "I start the first task without the setup friction, and the "
+            "rest of the list waits its turn quietly behind it.",
+            "beat_timeline": [
+                {"start": 0, "end": 3, "label": "hook",
+                 "text": "Starting is where the setup friction wins."},
+                {"start": 3, "end": 15, "label": "middle",
+                 "text": "One timer makes the list feel smaller."},
+            ],
+            "visual_direction": "Desk",
+            "demo_brief": "Record the timer afterwards.",
+            "voice_direction": "Calm", "sound_direction": "Room tone",
+            "claims_used": [],
+        }
+
+        async def fake_chat_json(system_message, prompt, context, **kwargs):
+            captured.setdefault("prompt", prompt)
+            return plan
+
+        monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
+        _run(ai_service.generate_creative_plan(
+            profile={
+                "id": "profile-1", "brand_name": "Taskly",
+                "core_features": ["Task timer"],
+                "outcome_statements": [{
+                    "from_feature": "Task timer",
+                    "outcome": "Starting without setup friction",
+                }],
+            },
+            template={"id": "template-1", "name": "Name the misdiagnosis",
+                      "hook_seconds": 3},
+            angle={
+                "id": "angle-1", "kind": "problem_solution",
+                "label": "Too many lists",
+                "user_problem": "Nothing gets finished",
+                "target_audience": "Busy professionals",
+                "app_feature": "Task timer",
+                "viewer_outcome": "Invented unsupported outcome",
+            },
+            objective="demonstrate_feature",
+            duration_seconds=15,
+            camera_setup="fixed",
+        ))
+        assert "VISUAL BEAT" in captured["prompt"]
+        assert "off the menu" in captured["prompt"]
+        assert "she leans in toward the lens" not in captured["prompt"]
+
+    def test_the_hooksnap_prompt_under_fixed_drops_the_lean(self, monkeypatch):
+        captured = {}
+
+        async def fake_chat(**kwargs):
+            captured.setdefault("prompt", kwargs.get("prompt", ""))
+            if kwargs.get("context") == "Hook line":
+                return {
+                    "hook_line": "I'm racing to name this tight "
+                                 "feeling before it slips away.",
+                    "hook_action": "She gestures toward the camera, "
+                                   "bringing the notebook up into frame.",
+                    "closing_action": "Holds the look.",
+                    "location": "A quiet bedroom in the evening",
+                }
+            return {}
+
+        monkeypatch.setattr(ai_service, "_chat_json", fake_chat)
+        project = {
+            "id": "hook-cta-1", "kind": "video", "surface": "hook_cta",
+            "duration_seconds": 5, "camera_setup": "fixed",
+            "hook_shape": "statement", "location": "",
+            "visual_direction": "",
+        }
+        profile = {
+            "brand_name": "Vocolens", "app_category": "Wellness",
+            "brand_description": "A voice journal.",
+            "core_features": ["Voice entries"],
+            "primary_use_cases": ["Naming a feeling out loud"],
+            "problems_solved": ["Feelings stay blank and unnamed"],
+            "desired_outcomes": ["Naming the feeling out loud"],
+            "outcome_statements": [],
+            "tone_voice": "Plain and warm.",
+            "viewer_objections": [],
+            "ideal_customer_profile": "Adults who go blank",
+            "usage_moments": ["Lying awake at night"],
+            "must_not_show": [],
+        }
+        _run(ai_service.generate_hook_line(project, profile))
+        assert "ONE deliberate visual beat" in captured["prompt"]
+        assert "she leans in toward the lens" not in captured["prompt"]
+        assert "no lean toward the lens" in captured["prompt"]
+        assert "gestures toward the camera" in captured["prompt"]
+
+
 class TestTheRenderPromptsCarryTheBeat:
     def test_the_segment_prompt_carries_the_planned_beat(self):
         prompt = _segment()

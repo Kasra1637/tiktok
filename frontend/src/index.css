@@ -791,11 +791,22 @@ body {
  * below the settings column's last section, not above it.
  *
  * The frame's box is its own (Kasra's order, Dec 9 2026): a
- * locked width — the one token, a fixed 380px cap under the
+ * locked width — the one token, a fixed cap under the
  * column's width — and the 9:16 ratio, at every breakpoint, in
  * every card state. No card can resize it: opening or closing
  * any of the five settings sections changes the stage's height
  * and nothing about the frame, which the stage merely centres.
+ * The cap itself is 240px since the combined round later the
+ * same day (Kasra's order, on the measured page: at 380px the
+ * phone stood about 696px tall against the settings column's
+ * 457px, and its foot fell below the landing view, so the
+ * controls under it needed a scroll): the video stands
+ * 240×427 and the phone about 260×445 — a bit smaller than
+ * the column beside it, with the controls under the phone in
+ * the landing view. The lock is unchanged: one token, one
+ * box, in every card state, the column's width still capping
+ * it on narrow screens. The Export ready phone keeps its own
+ * 300px seat, untouched.
  * The 140px floor and the stage measure it stood on are gone
  * whole — a box the row cannot shrink needs no floor against
  * the row. This sizing is display only: the canvas paints the
@@ -824,7 +835,7 @@ body {
  * round is gone with the stage measure: one token, one box,
  * everywhere. */
 .demo-cta-column {
-    --demo-cta-frame-w: min(100%, 380px);
+    --demo-cta-frame-w: min(100%, 240px);
 }
 .demo-cta-frame {
     width: var(--demo-cta-frame-w);
@@ -1061,8 +1072,13 @@ body {
    Location, Wardrobe) collapsed to the one gap — so the
    title-to-toggle gap varied by group. Zeroing the margin here
    makes the space-y-2 rhythm the single gap owner for all five;
-   the eyebrow's margin stands everywhere outside the quint. */
-.section-quint .eyebrow {
+   the eyebrow's margin stands everywhere outside the quint.
+   (Scoped to Create's direction section since Dec 9 2026, the
+   combined round: HookSnap's Place and wardrobe row took the
+   quint spelling the same day, and its headings keep the shared
+   margin its quad always kept — the zeroing is this section's
+   alone, like the quad's and the sext's below.) */
+[data-testid="visual-audio-direction"] .section-quint .eyebrow {
     margin-bottom: 0;
 }
 
@@ -1083,6 +1099,16 @@ body {
    the sext — its headings keep the one gap owner the same way,
    under the same scoping as the quad's rule above. */
 [data-testid="visual-audio-direction"] .section-sext .eyebrow {
+    margin-bottom: 0;
+}
+
+/* The same row in its seven-group spelling (Dec 9 2026, Kasra's
+   order, the combined round): the Clothing for block unstacked
+   from the wardrobe column and stands as its own group, so the
+   place mode stands on the sept — its headings keep the one gap
+   owner the same way, under the same scoping. (The sext stands
+   in the stylesheet for the record; no row wears it now.) */
+[data-testid="visual-audio-direction"] .section-sept .eyebrow {
     margin-bottom: 0;
 }
 
@@ -2921,6 +2947,24 @@ h1,
     .section-trio.section-sext {
         grid-template-columns: repeat(6, minmax(0, 1fr));
     }
+    /* The sept (Dec 9 2026, Kasra's order, the combined round):
+       Create's direction row in the place mode — Camera setup,
+       Voice, Energy, Backdrop, Location, Clothing for and
+       Wardrobe — stands on one line, so the trio mechanism gains
+       a seven-column spelling on the same terms as the sext:
+       seven equal columns, so each divider still stands exactly
+       between its two neighbouring groups. One term differs:
+       the sept's divider channel narrows to 1rem a side (its
+       own rules below), where the other spellings keep 2rem —
+       seven groups at the narrow end of the one-line widths
+       need the room, and the channel stays symmetric, so the
+       centered-divider rule stands. The demo mode keeps the
+       quint (the Camera setup and Location groups leave the
+       row in that mode). The sext keeps its own rule above for
+       the record; no row wears it now. */
+    .section-trio.section-sept {
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
     .section-trio > :first-child {
         padding-right: 2rem;
     }
@@ -2932,6 +2976,26 @@ h1,
         padding-right: 2rem;
     }
     .section-trio > :last-child {
+        padding-right: 0;
+    }
+    /* The sept's narrower channel (Dec 9 2026, Kasra's order,
+       the combined round): seven groups share the row, so at
+       the narrow end of the one-line widths the shared 2rem
+       channel would leave the middle cells too thin for the
+       unified slider — its stops would crowd into each other,
+       against Kasra's no-overlap rule for this row. The sept
+       alone narrows its channel to 1rem a side: still
+       symmetric, so each divider still stands exactly between
+       its two neighbouring groups, and every other spelling
+       keeps the 2rem channel untouched. */
+    .section-trio.section-sept > :first-child {
+        padding-right: 1rem;
+    }
+    .section-trio.section-sept > * + * {
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
+    .section-trio.section-sept > :last-child {
         padding-right: 0;
     }
     .section-trio > * {
@@ -2950,15 +3014,18 @@ h1,
    its row, while the direction body can add its plan-default
    line. So both bodies carry this one min-height, sized from
    that shared rhythm: a pick group at its tallest standing
-   shape — label row 20px + gap 8px + track 18px + the pick
+   shape — label row 20px + gap 8px + track 16px + the pick
    name's margin 6px + the name at three wrapped lines (3 ×
-   21px) = 115px — and neither card's content is shrunk to fit.
+   21px) = 113px — and neither card's content is shrunk to fit.
+   (The track stood 18px tall and the sum 115px until the
+   unified toggle size of Dec 9 2026 brought the track to
+   16px; the floor moves by the same 2px, nothing else.)
    It applies only from 1024px, where the trio and the quad
    stand on one line; below that width the groups stack and the
    heights follow their content, as they always have. */
 @media (min-width: 1024px) {
     .hook-snap-pick-body {
-        min-height: 7.1875rem;
+        min-height: 7.0625rem;
     }
 }
 
@@ -2966,7 +3033,7 @@ h1,
    superseding the first slider face of the same day): every
    pick-one-of-a-few control in the app wears this face. The track
    is a shallow groove — a pill-shaped well at ONE fixed width the
-   component sets (9.375rem), slim in height, never sized by its
+   component sets, slim in height, never sized by its
    labels and never changing when the value changes. A small dot
    stands at each stop; the groove fills with a translucent brand
    tint up to the knob; the knob is a short pill in the app's own
@@ -2975,10 +3042,21 @@ h1,
    lines, so the control reads as a handle before it is touched.
    Under the track ONLY the current pick's name stands, in the
    bigger bold font: no row naming every stop, and no smaller
-   second line repeating the pick. */
+   second line repeating the pick.
+   The unified size itself (Dec 9 2026, Kasra's order, the
+   combined round): the toggles stood too large — the track at
+   9.375rem wide and 1.125rem tall, the knob at 1.75rem by
+   0.8125rem — so the one size comes down once, here, for every
+   seat at once: the track at 7.5rem by 1rem, the knob at 1.5rem
+   by 0.75rem (its seat math in HookPicksControl moves with it).
+   One size still: no seat sizes its own slider, the stops' tap
+   area keeps its full 1rem, and labels, stops, order and
+   behaviour are untouched — the smaller track is also what lets
+   the direction rows carry their groups on one line without
+   overlap. */
 .pick-slider-track {
     position: relative;
-    width: 9.375rem;
+    width: 7.5rem;
     /* The four-stop safeguard (Nov 27 2026): the width above stays
        the one fixed width in every seat, and this cap only engages
        if a seat is ever narrower than the track itself — a thin
@@ -2987,7 +3065,7 @@ h1,
        knob's travel is percentage-based, so a capped track still
        lands the knob exactly on each stop. */
     max-width: 100%;
-    height: 1.125rem;
+    height: 1rem;
     border: 1px solid var(--hairline);
     border-radius: 999px;
     background: hsl(var(--secondary));
@@ -3033,8 +3111,8 @@ h1,
     align-items: center;
     justify-content: center;
     gap: 2px;
-    width: 1.75rem;
-    height: 0.8125rem;
+    width: 1.5rem;
+    height: 0.75rem;
     transform: translate(-50%, -50%);
     border-radius: 999px;
     background-image: linear-gradient(135deg, var(--brand-indigo), var(--brand-indigo-dark));

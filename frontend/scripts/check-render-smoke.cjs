@@ -2031,6 +2031,16 @@ async function main() {
     // Kasra removed it from Create the next day, so the row is
     // five groups while the place stands (the quint) and four
     // while the demo stands (the quad).
+    // Superseded in part by the combined round (Kasra's order,
+    // Dec 9 2026): the Camera setup group now leaves the row
+    // whole while the demo stands, on this same pattern — the
+    // backdrop forces the fixed camera then, so a live camera
+    // pick would promise a choice the render overrides — and
+    // the Clothing for block unstacked from the wardrobe
+    // column into its own group. The row is seven groups while
+    // the place stands (the sept) and five while the demo
+    // stands (the quint), and this check now round-trips the
+    // camera pick through the hide alongside the place.
     global.__SMOKE_PARAMS = "?project=p1";
     let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld", location: "Location one" };
     try {
@@ -2053,11 +2063,13 @@ async function main() {
         const section = ctx.container.querySelector('[data-testid="visual-audio-direction"]');
         if (!section) throw new Error("the direction section is gone");
         // The place stands: the Location group is on the
-        // six-group row (the Energy group joined beside Voice
-        // on Dec 9 2026, Kasra's order), showing the saved pick.
-        let row = section.querySelector(".section-trio.section-sext");
-        if (!row) throw new Error("the direction row lost its six-group spelling while the place stands");
-        if ([...row.children].length !== 6) throw new Error("the direction row does not hold six groups while the place stands");
+        // seven-group row (the Energy group joined beside Voice
+        // on Dec 9 2026, Kasra's order; the Clothing for block
+        // unstacked into its own group later the same day, the
+        // combined round), showing the saved pick.
+        let row = section.querySelector(".section-trio.section-sept");
+        if (!row) throw new Error("the direction row lost its seven-group spelling while the place stands");
+        if ([...row.children].length !== 7) throw new Error("the direction row does not hold seven groups while the place stands");
         let locationGroup = ctx.container.querySelector('[data-testid="review-location-direction"]');
         if (!locationGroup) throw new Error("the Location group is missing while the place stands");
         if (locationGroup.dataset.value !== "Location one") {
@@ -2068,12 +2080,23 @@ async function main() {
         await pickPairButton(ctx, "review-location-direction", "Location two");
         await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
         if (saved.location !== "Location two") throw new Error("the Location pick did not save before the hide");
+        // Set the camera pick to Fixed, so the round trip below
+        // proves THIS value survives its hide too (the combined
+        // round, Dec 9 2026: the Camera setup group leaves the
+        // row whole while the demo stands, and the backdrop
+        // period must never rewrite the stored pick).
+        await pickPairButton(ctx, "camera-setup", "fixed");
+        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+        if (saved.camera_setup !== "fixed") throw new Error("the camera pick did not save before the hide");
         // Flip the demo on: the Location group leaves the row
         // whole, the row re-spells to five groups and Wardrobe
         // closes it — no empty cell where Location stood.
         await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-mode-toggle"]'));
         if (ctx.container.querySelector('[data-testid="review-location-direction"]')) {
           throw new Error("the Location group still stands while the demo is behind the character");
+        }
+        if (ctx.container.querySelector('[data-testid="camera-setup"]')) {
+          throw new Error("the Camera setup group still stands while the demo is behind the character");
         }
         row = section.querySelector(".section-trio.section-quint");
         if (!row) throw new Error("the direction row does not re-spell to five groups while the demo stands");
@@ -2087,6 +2110,9 @@ async function main() {
         if (saved.location !== "Location two") {
           throw new Error(`hiding the Location group rewrote the stored place: ${JSON.stringify(saved.location)}`);
         }
+        if (saved.camera_setup !== "fixed") {
+          throw new Error(`hiding the Camera setup group rewrote the stored setup: ${JSON.stringify(saved.camera_setup)}`);
+        }
         // Flip back off: the group returns with its pick intact,
         // and the stored place still never moved.
         await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-mode-toggle"]'));
@@ -2095,8 +2121,13 @@ async function main() {
         if (locationGroup.dataset.value !== "Location two") {
           throw new Error(`the Location group returned showing ${locationGroup.dataset.value}, not its pick`);
         }
-        if (!section.querySelector(".section-trio.section-sext")) {
-          throw new Error("the direction row did not return to its six-group spelling");
+        const cameraGroup = ctx.container.querySelector('[data-testid="camera-setup"]');
+        if (!cameraGroup) throw new Error("the Camera setup group did not return when the place came back");
+        if (cameraGroup.dataset.value !== "fixed") {
+          throw new Error(`the Camera setup group returned showing ${cameraGroup.dataset.value}, not its pick`);
+        }
+        if (!section.querySelector(".section-trio.section-sept")) {
+          throw new Error("the direction row did not return to its seven-group spelling");
         }
         await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
         if (saved.location !== "Location two") {
@@ -2322,8 +2353,8 @@ async function main() {
       if (!section.querySelector("#video-goal-label")) {
         throw new Error("the goal group lost its Video goal heading inside the section");
       }
-      const row = section.querySelector(".section-trio.section-sext");
-      if (!row) throw new Error("the direction section lost its six-group row");
+      const row = section.querySelector(".section-trio.section-sept");
+      if (!row) throw new Error("the direction section lost its seven-group row");
       if (!(goal.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)) {
         throw new Error("the goal does not lead the direction section — the direction row stands above it");
       }
@@ -2340,7 +2371,7 @@ async function main() {
     }
   });
 
-  await check("the six direction groups stand on one row inside the direction section", async (ctx) => {
+  await check("the seven direction groups stand on one row inside the direction section", async (ctx) => {
     // The direction row (Dec 2 2026, Kasra's order): inside
     // Create's Visual & audio direction section — the section
     // itself untouched, no new section or container card — the
@@ -2360,6 +2391,13 @@ async function main() {
     // their wiring and their order are exactly as the pairs
     // held them, and this check supersedes the pair-composition
     // pin those ADRs carried here.
+    // Superseded in part by the combined round (Kasra's order,
+    // later on Dec 9 2026): the Clothing for block unstacked
+    // from the wardrobe column into its own group, so the place
+    // mode stands on the sept — seven groups, seven columns —
+    // and the demo mode keeps the quint (the Camera setup group
+    // leaves the row in that mode, the Location group with it).
+    // This check's name and pins follow the new counts.
     global.__SMOKE_PARAMS = "?project=p1";
     let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld" };
     try {
@@ -2375,16 +2413,17 @@ async function main() {
         await clickEl(ctx, stepPill(ctx, "Audience & template"));
         const section = ctx.container.querySelector('[data-testid="visual-audio-direction"]');
         if (!section) throw new Error("the direction section is gone");
-        const row = section.querySelector(".section-trio.section-sext");
-        if (!row) throw new Error("the direction section does not stand its six groups on one row");
+        const row = section.querySelector(".section-trio.section-sept");
+        if (!row) throw new Error("the direction section does not stand its seven groups on one row");
         const cells = [...row.children];
-        if (cells.length !== 6) throw new Error(`the direction row holds ${cells.length} groups, not six`);
+        if (cells.length !== 7) throw new Error(`the direction row holds ${cells.length} groups, not seven`);
         const seats = [
           ["camera-setup", "Camera setup"],
           ["voice-mode-slider", "Voice"],
           ["energy-slider", "Energy"],
           ["backdrop-mode", "Backdrop"],
           ["review-location-direction", "Location"],
+          ["review-wardrobe-wearer", "Clothing for"],
           ["review-wardrobe", "Wardrobe"],
         ];
         seats.forEach(([testId, name], i) => {
@@ -2396,11 +2435,11 @@ async function main() {
           throw new Error("the Moment group still stands in the direction row");
         }
         const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
-        const sextAt = css.indexOf(".section-trio.section-sext");
-        if (sextAt < 0) throw new Error("index.css carries no .section-sext layout (Dec 4 2026)");
-        const sextCss = css.slice(sextAt, sextAt + 1200);
-        if (!sextCss.includes("grid-template-columns: repeat(6, minmax(0, 1fr))")) {
-          throw new Error("the sext never stands six columns on a wide width (Dec 4 2026)");
+        const septAt = css.indexOf(".section-trio.section-sept");
+        if (septAt < 0) throw new Error("index.css carries no .section-sept layout (Dec 9 2026)");
+        const septCss = css.slice(septAt, septAt + 1200);
+        if (!septCss.includes("grid-template-columns: repeat(7, minmax(0, 1fr))")) {
+          throw new Error("the sept never stands seven columns on a wide width (Dec 9 2026)");
         }
         if (!css.includes("border-left: 1px solid var(--hairline)")) {
           throw new Error("the direction row's groups are not divided by the hairline");
@@ -2408,6 +2447,62 @@ async function main() {
       });
     } finally {
       global.__SMOKE_PARAMS = "";
+    }
+  });
+
+  await check("the wizard's sticky bar sits clean at phone and desktop widths, its font untouched (Dec 9 2026)", async (ctx) => {
+    // Kasra's order (Dec 9 2026, the combined round): the Create
+    // wizard's sticky bar is reworked in spacing only — more
+    // padding inside the cluster, the cluster capped at its
+    // row's width and allowed to wrap, and below the sm width
+    // the guidance line takes its own full row inside the
+    // cluster instead of squeezing against the buttons — so at
+    // a narrow phone width and a wide desktop width alike the
+    // line is never clipped, never pressed against a button and
+    // never runs under anything, and the bar's action keeps a
+    // full tap height (min-h-11) with clear room. LAYOUT ONLY:
+    // the bar's words, its buttons, what they do and when they
+    // change are untouched — and the text font is untouched with
+    // them (Kasra's amendment): the line and the button text
+    // keep text-sm and gain no font utility of any kind. The
+    // bar stands in CreateVideo.jsx alone — no other page
+    // shares the piece — so the pins read that source and the
+    // mounted bar.
+    const src = fs.readFileSync(path.join(SRC, "pages", "CreateVideo.jsx"), "utf8");
+    const barAt = src.indexOf('data-testid="wizard-arrows"');
+    if (barAt < 0) throw new Error("CreateVideo.jsx carries no wizard bar");
+    const barSrc = src.slice(Math.max(0, barAt - 400), barAt + 4800);
+    if (!barSrc.includes("px-3 sm:px-4")) {
+      throw new Error("the bar's outer spacing polish is missing (px-3 sm:px-4)");
+    }
+    if (!barSrc.includes("max-w-full flex-wrap") || !barSrc.includes("gap-x-2 gap-y-1.5") || !barSrc.includes("px-3 py-2")) {
+      throw new Error("the bar's cluster does not carry its spacing polish (cap, wrap, gaps, padding)");
+    }
+    const hintAt = barSrc.indexOf('data-testid="wizard-footer-hint"');
+    if (hintAt < 0) throw new Error("the bar's guidance line is missing");
+    const hintSrc = barSrc.slice(hintAt, hintAt + 300);
+    if (!hintSrc.includes("basis-full") || !hintSrc.includes("sm:basis-auto") || !hintSrc.includes("min-w-0")) {
+      throw new Error("the guidance line does not take its own row at phone widths (basis-full, sm:basis-auto)");
+    }
+    if (!hintSrc.includes("text-sm")) {
+      throw new Error("the guidance line's font size moved — the bar's font is not to change (Dec 9 2026)");
+    }
+    if (/text-(xs|base|lg|xl)\b/.test(hintSrc) || /font-(medium|semibold|bold|light)/.test(hintSrc) || /tracking-/.test(hintSrc)) {
+      throw new Error("the guidance line carries a font utility — the bar's font is not to change (Dec 9 2026)");
+    }
+    if (!barSrc.includes("min-h-11 gap-1.5 px-4")) {
+      throw new Error("the bar's action lost its tap height or its room (min-h-11, px-4)");
+    }
+    // The mounted bar: sticky, centred, and wearing the polish.
+    await mount(CreateVideo, {})(ctx);
+    const bar = ctx.container.querySelector('[data-testid="wizard-arrows"]');
+    if (!bar) throw new Error("the wizard bar does not stand on the first step");
+    if (!/sticky/.test(bar.className) || !/justify-center/.test(bar.className) || !/px-3/.test(bar.className)) {
+      throw new Error("the mounted bar lost its seat or its spacing polish");
+    }
+    const cluster = bar.firstElementChild;
+    if (!cluster || !/flex-wrap/.test(cluster.className) || !/max-w-full/.test(cluster.className)) {
+      throw new Error("the mounted bar's cluster does not wrap within its row");
     }
   });
 
@@ -2468,13 +2563,18 @@ async function main() {
     // read window below widened on Dec 2 2026: the quad and quint
     // comment blocks lengthened the trio's desktop block past the
     // old window, so the cell rule fell outside it though every
-    // declaration stands unchanged; the assertions are the same.)
+    // declaration stands unchanged; the assertions are the same.
+    // It widened again on Dec 9 2026, the combined round, for
+    // the same reason: the sept spelling's comment and rules
+    // lengthened the block further — the declarations this check
+    // pins stand unchanged, the sept's own channel rules stand
+    // after them and are pinned by the one-row check.)
     const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
     const trioAt = css.indexOf(".section-trio {");
     if (trioAt < 0) throw new Error("index.css carries no .section-trio layout (Nov 27 2026)");
     const mediaAt = css.indexOf("@media (min-width: 1024px)", trioAt);
     if (mediaAt < 0) throw new Error("the section trio has no desktop media block");
-    const trioDesktop = css.slice(mediaAt, mediaAt + 3400);
+    const trioDesktop = css.slice(mediaAt, mediaAt + 5600);
     if (!trioDesktop.includes("grid-template-columns: repeat(3, minmax(0, 1fr))")) {
       throw new Error("the trio's desktop columns are not three equal shares (Nov 27 2026)");
     }
@@ -2795,24 +2895,28 @@ async function main() {
         await clickEl(ctx, stepPill(ctx, "Audience & template"));
         const section = ctx.container.querySelector('[data-testid="visual-audio-direction"]');
         if (!section) throw new Error("the direction section is gone");
-        // The six groups stand on the one row, in order (the
+        // The seven groups stand on the one row, in order (the
         // Energy group joined beside Voice on Dec 9 2026,
-        // Kasra's order).
-        const row = section.querySelector(".section-trio.section-sext");
-        if (!row) throw new Error("the direction section does not stand its six-group row (Dec 2 2026)");
+        // Kasra's order; the Clothing for block unstacked into
+        // its own group later the same day, the combined round).
+        const row = section.querySelector(".section-trio.section-sept");
+        if (!row) throw new Error("the direction section does not stand its seven-group row (Dec 2 2026)");
         const cells = [...row.children];
-        if (cells.length !== 6) throw new Error(`the direction row holds ${cells.length} groups, not six`);
+        if (cells.length !== 7) throw new Error(`the direction row holds ${cells.length} groups, not seven`);
         if (!cells[4].querySelector('[data-testid="review-location-direction"]')) {
           throw new Error("the row's fifth group is not Location");
         }
-        if (!cells[5].querySelector('[data-testid="review-wardrobe"]')) {
-          throw new Error("the row's sixth group is not Wardrobe");
+        if (!cells[5].querySelector('[data-testid="review-wardrobe-wearer"]')) {
+          throw new Error("the row's sixth group is not Clothing for");
         }
-        // One heading face for all six groups: the shared eyebrow,
+        if (!cells[6].querySelector('[data-testid="review-wardrobe"]')) {
+          throw new Error("the row's seventh group is not Wardrobe");
+        }
+        // One heading face for all seven groups: the shared eyebrow,
         // an icon at its left — and the umbrella heading is gone.
         const headings = [...section.querySelectorAll(".eyebrow")];
         const byText = new Map(headings.map((el) => [el.textContent.trim(), el]));
-        for (const name of ["Camera setup", "Voice", "Energy", "Backdrop", "Location", "Wardrobe"]) {
+        for (const name of ["Camera setup", "Voice", "Energy", "Backdrop", "Location", "Clothing for", "Wardrobe"]) {
           const heading = byText.get(name);
           if (!heading) throw new Error(`the ${name} group does not wear the shared eyebrow heading`);
           if (!heading.querySelector("svg")) throw new Error(`the ${name} heading carries no icon`);
@@ -2827,7 +2931,7 @@ async function main() {
         // eyebrows carry no bottom margin of their own, so the one
         // space-y-2 rhythm owns the gap everywhere in the row.
         const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
-        if (!/\.section-sext \.eyebrow\s*\{[^}]*margin-bottom:\s*0/.test(css)) {
+        if (!/\.section-sept \.eyebrow\s*\{[^}]*margin-bottom:\s*0/.test(css)) {
           throw new Error("the sext's headings still carry their own bottom margin — the title-to-toggle gap varies by group (Dec 2 2026)");
         }
         // Every descriptive line is out of the section, in the face
@@ -20497,10 +20601,13 @@ async function runHookCtaChecks() {
     }
     // One fixed track width, set by the component: the groove
     // never sizes to its labels and never changes with the value.
+    // (The one width is 7.5rem since the combined round, Kasra's
+    // order, Dec 9 2026 — the unified toggle size came down once
+    // for every seat; 9.375rem before.)
     const trackAt = css.indexOf(".pick-slider-track");
     if (trackAt < 0) throw new Error("index.css carries no pick slider track");
     const trackRule = css.slice(trackAt, css.indexOf("}", trackAt));
-    if (!trackRule.includes("width: 9.375rem")) {
+    if (!trackRule.includes("width: 7.5rem")) {
       throw new Error("the slider track does not carry the one fixed width");
     }
     // The four-stop safeguard (Nov 27 2026): the fixed width is
@@ -20636,6 +20743,117 @@ async function runHookCtaChecks() {
     if (!sliderSource.includes("pick-slider-dragging") || !sliderSource.includes("setDragging(true)")) {
       throw new Error("the slider never marks a live drag, so the glide would lag the hand");
     }
+  });
+
+  await check("HookSnap's direction row stands five areas on one line at the unified toggle size, with no overlap (Dec 9 2026)", async (ctx) => {
+    // Kasra's order (Dec 9 2026, the combined round): the
+    // Clothing for block unstacks from the wardrobe column and
+    // stands as its own area, so HookSnap's whole Place and
+    // wardrobe row — Voice, Moment, Clothing for, Wardrobe,
+    // Energy — lands in ONE row of five areas at the same
+    // height, and every slider toggle in the app takes ONE
+    // unified smaller size (the track 7.5rem by 1rem, the knob
+    // 1.5rem by 0.75rem; 9.375rem by 1.125rem and 1.75rem by
+    // 0.8125rem before). His hard rule for the row: NO OVERLAP
+    // anywhere in it, on either page, at each page's widths.
+    // jsdom lays nothing out, so the no-overlap half is pinned
+    // as stylesheet arithmetic on the app's real geometry, the
+    // form the pair-divider check below establishes: the shell
+    // gives the content column the viewport minus the expanded
+    // sidebar (264px, AppShell's SIDEBAR_W) minus the main
+    // padding (2 × 32px), capped by the page frame (1150px,
+    // PageFrame); the section card's surface padding (2 × 28px
+    // from 768px up) and its border (2px) come off next. A
+    // middle cell's content is its column minus the divider
+    // channel (2rem a side on the quint; 1rem a side on
+    // Create's sept, its own narrower channel); the track
+    // stands at its fixed width or caps at the content width
+    // (max-width: 100%), and the knob's travel is the capped
+    // track minus the knob. No overlap means the travel still
+    // separates the stops: the tightest case is a four-stop
+    // slider, whose stops stand travel/3 apart, and the visible
+    // stop dot is 5px (0.3125rem) — the travel must keep at
+    // least 15px, so no two dots can touch, at the narrowest
+    // one-line width (1024px) and at a wide one (1440px), on
+    // both pages' rows.
+    const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
+    const trackAt = css.indexOf(".pick-slider-track");
+    const trackRule = css.slice(trackAt, css.indexOf("}", trackAt));
+    if (!trackRule.includes("width: 7.5rem") || !trackRule.includes("height: 1rem")) {
+      throw new Error("the unified toggle size is not the smaller one (track 7.5rem by 1rem, Dec 9 2026)");
+    }
+    const knobAt = css.indexOf(".pick-slider-knob");
+    const knobRule = css.slice(knobAt, css.indexOf("}", knobAt));
+    if (!knobRule.includes("width: 1.5rem") || !knobRule.includes("height: 0.75rem")) {
+      throw new Error("the unified toggle size is not the smaller one (knob 1.5rem by 0.75rem, Dec 9 2026)");
+    }
+    const septPadAt = css.indexOf(".section-trio.section-sept > * + *");
+    if (septPadAt < 0) throw new Error("index.css carries no sept channel rule (Dec 9 2026)");
+    const septPadRule = css.slice(septPadAt, css.indexOf("}", septPadAt));
+    if (!septPadRule.includes("padding-left: 1rem") || !septPadRule.includes("padding-right: 1rem")) {
+      throw new Error("the sept's channel is not the narrower 1rem a side (Dec 9 2026)");
+    }
+    const TRACK_PX = 7.5 * 16;
+    const KNOB_PX = 1.5 * 16;
+    const DOT_PX = 0.3125 * 16;
+    for (const viewport of [1024, 1440]) {
+      const frame = Math.min(1150, viewport - 264 - 64);
+      const inner = frame - 58;
+      for (const [page, groups, channelPx] of [["HookSnap", 5, 64], ["Create", 7, 32]]) {
+        const column = inner / groups;
+        const content = column - channelPx;
+        const track = Math.min(TRACK_PX, content);
+        const travel = track - KNOB_PX;
+        if (!(travel >= 3 * DOT_PX)) {
+          throw new Error(
+            `the ${page} row overlaps at ${viewport}px: a ${groups}-group column of ` +
+            `${column.toFixed(1)}px leaves ${content.toFixed(1)}px of content, a track of ` +
+            `${track.toFixed(1)}px and ${travel.toFixed(1)}px of knob travel — four stops ` +
+            `would stand ${(travel / 3).toFixed(1)}px apart, inside the ${DOT_PX}px stop dot`
+          );
+        }
+      }
+    }
+    // The row itself: five areas, in order, on the quint.
+    await inHookCta(
+      ctx,
+      {
+        createHookCtaProject: async () => blankRow({ id: "hook-cta-1" }),
+        getAppProfile: async () => ({ ...PROFILE, usage_moments: ["Trying to sleep while thoughts race"] }),
+        getDirectionOptions: async () => ({
+          group: "default",
+          location: ["Location one", "Location two"],
+          wardrobe: ["Wardrobe one", "Wardrobe two"],
+        }),
+      },
+      "",
+      async () => {
+        const doc = ctx.container;
+        const card = doc.querySelector('[data-testid="hook-cta-direction-card"]');
+        if (!card) throw new Error("HookSnap's direction card is gone");
+        const row = card.querySelector(".section-trio.section-quint");
+        if (!row) throw new Error("HookSnap's direction row does not stand on the five-area spelling");
+        const cells = [...row.children];
+        if (cells.length !== 5) throw new Error(`HookSnap's direction row holds ${cells.length} areas, not five`);
+        const seats = [
+          ["voice-mode-slider", "Voice"],
+          ["hook-cta-moment", "Moment"],
+          ["hook-cta-wardrobe-wearer", "Clothing for"],
+          ["hook-cta-wardrobe", "Wardrobe"],
+          ["hook-cta-energy", "Energy"],
+        ];
+        seats.forEach(([testId, name], i) => {
+          if (!cells[i].querySelector(`[data-testid="${testId}"]`)) {
+            throw new Error(`HookSnap's row area ${i + 1} is not ${name}`);
+          }
+        });
+        // Every slider in the row wears the one component, whose
+        // face the stylesheet pins above size for.
+        if (card.querySelectorAll(".pick-slider").length !== 4) {
+          throw new Error("HookSnap's row does not carry its four sliders (Voice, Moment, Wardrobe, Energy)");
+        }
+      }
+    );
   });
 
   await check("HookSnap's direction groups are sliders too — Voice, Moment, Wardrobe and Energy (Nov 27 2026; Moment Nov 30 2026; Location removed Dec 8 2026; Energy Dec 9 2026)", async (ctx) => {
@@ -20862,7 +21080,13 @@ async function runHookCtaChecks() {
     // itself, above the clothing options, and the seat is
     // ONE clean button, not the two-stop slider the pick
     // wore for a day. The presenter photo step carries no
-    // seat at all. The button's face is the current pick —
+    // seat at all. (Layout note, the combined round later the
+    // same day: the pick's seat moved out of the wardrobe
+    // column into its own area beside it — one row, same
+    // height — so "above" in this check's prose now reads as
+    // "before in the row": the document-order pin below, the
+    // one seat, the one button and every behaviour here are
+    // unchanged.) The button's face is the current pick —
     // "Not set" while none stands — a push flips it (from
     // no pick the first push picks Woman), and no push ever
     // clears back to no pick. The pick steers the wardrobe
@@ -24052,12 +24276,19 @@ async function runHookCtaChecks() {
     // trio and the quad stand on one line; below that width the
     // groups stack and the heights follow their content. Neither
     // card's content is shrunk to fit the other.
+    // (The floor is 7.0625rem since the combined round, Kasra's
+    // order, Dec 9 2026: the unified toggle size brought the
+    // track from 18px to 16px tall and the floor moved by the
+    // same 2px. The row this check's prose calls the quad is
+    // the quint since the same round — the Clothing for block
+    // unstacked into its own area; the bodies' shared floor is
+    // unchanged in kind.)
     // jsdom reports zero-size boxes, so the rect comparison is
     // the form the equality takes in this harness; the shared
     // class and its token, pinned here by name, are what carry
     // the guarantee in a real browser.
     const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
-    if (!/@media \(min-width: 1024px\) \{\s*\.hook-snap-pick-body \{\s*min-height: 7\.1875rem;/.test(css)) {
+    if (!/@media \(min-width: 1024px\) \{\s*\.hook-snap-pick-body \{\s*min-height: 7\.0625rem;/.test(css)) {
       throw new Error("index.css carries no shared .hook-snap-pick-body min-height at the one-line width");
     }
     await inHookCta(
@@ -24098,7 +24329,7 @@ async function runHookCtaChecks() {
     );
   });
 
-  await check("HookSnap's voice, moment, wardrobe and energy stand on one line, four stops until New options (ADR 0364, trio; Moment Nov 30 2026; Location removed Dec 8 2026; Energy makes the quad, Dec 9 2026)", async (ctx) => {
+  await check("HookSnap's voice, moment, clothing for, wardrobe and energy stand on one line, four stops until New options (ADR 0364, trio; Moment Nov 30 2026; Location removed Dec 8 2026; Energy makes the quad, Dec 9 2026; Clothing for unstacks to its own area, Dec 9 2026)", async (ctx) => {
     // ADR 0364: the card takes Create's second pair — Location and
     // Wardrobe side by side, each heading wearing the GroupLabel
     // eyebrow with its own icon; the card subtitle and the
@@ -24140,6 +24371,11 @@ async function runHookCtaChecks() {
     // spelling again: Voice, Moment, Wardrobe, Energy. The ADR 0357 gate below
     // reads wardrobe alone now (its place term was the pick's
     // standing default, always satisfied while the pick stood).
+    // Later the same day (Kasra's order, the combined round):
+    // the Clothing for block unstacks from the wardrobe column
+    // and stands as its own area between Moment and Wardrobe —
+    // the row stands on the quint: Voice, Moment, Clothing for,
+    // Wardrobe, Energy. This check's area pins follow.
     const WARDROBES = ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"];
     const FRESH_WARDROBES = ["Fresh wardrobe one", "Fresh wardrobe two", "Fresh wardrobe three", "Fresh wardrobe four"];
     const directionStubs = {
@@ -24175,20 +24411,23 @@ async function runHookCtaChecks() {
         const trios = card.querySelectorAll(".section-trio");
         if (trios.length !== 1) throw new Error(`the direction card stands ${trios.length} section trios, not one (trio, Nov 27 2026)`);
         const cells = [...trios[0].children];
-        if (cells.length !== 4) throw new Error("the direction row does not hold four areas (Dec 9 2026)");
+        if (cells.length !== 5) throw new Error("the direction row does not hold five areas (Dec 9 2026)");
         if (!cells[0].querySelector('[data-testid="voice-mode-talking"]')) {
           throw new Error("the row's first area is not Voice");
         }
         if (!cells[1].querySelector('[data-testid="hook-cta-moment"]')) {
           throw new Error("the row's second area is not Moment (Nov 30 2026)");
         }
-        if (!cells[2].querySelector('[data-testid="hook-cta-wardrobe"]')) {
-          throw new Error("the row's third area is not Wardrobe");
+        if (!cells[2].querySelector('[data-testid="hook-cta-wardrobe-wearer"]')) {
+          throw new Error("the row's third area is not Clothing for (Dec 9 2026)");
         }
-        if (!cells[3].querySelector('[data-testid="hook-cta-energy"]')) {
-          throw new Error("the row's fourth area is not Energy (Dec 9 2026)");
+        if (!cells[3].querySelector('[data-testid="hook-cta-wardrobe"]')) {
+          throw new Error("the row's fourth area is not Wardrobe");
         }
-        for (const [cell, name] of [[cells[0], "Voice"], [cells[1], "Moment"], [cells[2], "Wardrobe"], [cells[3], "Energy"]]) {
+        if (!cells[4].querySelector('[data-testid="hook-cta-energy"]')) {
+          throw new Error("the row's fifth area is not Energy (Dec 9 2026)");
+        }
+        for (const [cell, name] of [[cells[0], "Voice"], [cells[1], "Moment"], [cells[2], "Clothing for"], [cells[3], "Wardrobe"], [cells[4], "Energy"]]) {
           const heading = [...cell.querySelectorAll(".eyebrow")].find((el) => el.textContent.trim() === name);
           if (!heading) throw new Error(`the ${name} heading does not wear the shared eyebrow face (ADR 0364)`);
           if (!heading.querySelector("svg")) throw new Error(`the ${name} heading carries no icon (ADR 0364)`);
@@ -30695,10 +30934,12 @@ async function runDemoCtaChecks() {
           // stage-measured sizing anywhere. The lock check below
           // measures the box in every card state; these pins hold
           // its shape in source.
-          if (!/\.demo-cta-column\s*\{[^}]*--demo-cta-frame-w:\s*min\(100%,\s*380px\)/.test(css)) {
+          if (!/\.demo-cta-column\s*\{[^}]*--demo-cta-frame-w:\s*min\(100%,\s*240px\)/.test(css)) {
             throw new Error(
               "the preview frame's width token is not the locked fixed cap " +
-                "(min(100%, 380px)). The box must be the preview's own — set by " +
+                "(min(100%, 240px) — 380px until the combined round later on " +
+                "Dec 9 2026 shrank it, Kasra's order). The box must be the " +
+                "preview's own — set by " +
                 "the token, never by the row, the column, or a card."
             );
           }
@@ -30952,8 +31193,12 @@ async function runDemoCtaChecks() {
   // row's height minus the player — so opening a tall card grew
   // the row, grew the stage, and grew the preview with it. The
   // frame now carries a box of its own: the one width token
-  // (--demo-cta-frame-w, a fixed 380px cap under the column's
-  // width) and the 9:16 ratio, at every breakpoint, in every
+  // (--demo-cta-frame-w, a fixed cap under the column's
+  // width — 380px when the lock landed; the combined round
+  // later the same day set it to 240px, Kasra's order, so the
+  // phone stands a bit smaller than the settings column beside
+  // it and the controls under it land in the first view) and
+  // the 9:16 ratio, at every breakpoint, in every
   // card state. The stage still fills the column's leftover
   // height and centres the frame; it no longer sizes it. This
   // supersedes the stage-measure half of the Nov 30 2026
@@ -31206,10 +31451,11 @@ async function runDemoCtaChecks() {
             );
           }
         }
-        if (Math.abs(first.box.width - 380) > 0.001) {
+        if (Math.abs(first.box.width - 240) > 0.001) {
           throw new Error(
             `the locked box is ${first.box.width.toFixed(1)}px wide under the model, ` +
-              "not the fixed 380px the lock sets (the model's 620px column is " +
+              "not the fixed 240px the lock sets since the combined round " +
+              "(Dec 9 2026; 380px when the lock landed — the model's 620px column is " +
               "wider, so the cap, not the column, must be what measures out)."
           );
         }
@@ -31446,9 +31692,10 @@ async function runDemoCtaChecks() {
             "so the floor has nothing left to guard."
         );
       }
-      if (!/--demo-cta-frame-w:\s*min\(100%,\s*380px\)/.test(cssCode)) {
+      if (!/--demo-cta-frame-w:\s*min\(100%,\s*240px\)/.test(cssCode)) {
         throw new Error(
-          "the frame's locked width token is not standing. Without it a " +
+          "the frame's locked width token is not standing (min(100%, 240px) " +
+            "since the combined round, Dec 9 2026; 380px before). Without it a " +
             "short viewport — or a tall card — can size the preview again."
         );
       }

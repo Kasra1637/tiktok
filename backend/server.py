@@ -1640,6 +1640,20 @@ async def _submit_generation(
     backdrop_demo_fit = BACKDROP_DEFAULT_FIT
     backdrop_scope = ((backdrop_demo_asset_id, project.get("brand_profile_id"), user_id)
                       if backdrop_mode == "demo" else None)
+    # The backdrop forces the fixed camera (Kasra's order, Dec 9
+    # 2026): while the demo stands behind her, every render is
+    # shot on the placed camera — the app behind her is the
+    # proof and must stay readable and steady — whatever the
+    # camera pick says. The forcing is this submit's working
+    # copy, the same shape as the hook_cta handheld forcing
+    # above: the resolved setup the generations row records,
+    # the plan copy the prompt is built from and the strategy
+    # restamp below all read it, and the project row keeps the
+    # founder's pick untouched, so turning the backdrop off
+    # hands the render back to the pick exactly as it stands.
+    if backdrop_mode == "demo":
+        camera_setup = "fixed"
+        project = {**project, "camera_setup": "fixed"}
     # No model guard stands here (ADR 0225): every model left on the list
     # pins the photo as its first frame, and a fixed submit renders on
     # them — the fixed prompt opens on the presenter already framed by a
