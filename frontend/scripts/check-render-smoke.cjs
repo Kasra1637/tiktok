@@ -33569,6 +33569,244 @@ async function runDemoCtaChecks() {
     }
   });
 
+  // Undoing a second-clip sequence away must take its derived
+  // state with it (audit finding 1, Dec 10 2026): restoreEdit is
+  // the funnel for draft load, undo and redo, and it never
+  // touched the sequence's reported run, summary name or probed
+  // lengths — undoing an image sequence away left its five
+  // seconds standing in the duration, its card in the trim
+  // timeline, and the preview loop treating a sequence as
+  // standing over a retired player, whose element the transport
+  // then chased at the base's end. This drives the whole arc on
+  // the real editor: add two stills, undo them away and read the
+  // base alone everywhere, then redo and read the sequence whole
+  // again. The standing Remove drive above pins the direct path;
+  // this pins the restore funnel it never passed through.
+  await check("undoing a second-clip sequence away leaves no phantom — the editor reads the base alone, and redo restores the sequence whole (Dec 10 2026 audit)", async (ctx) => {
+    const clip = installLoadedClipStubs({ width: 1080, height: 1920 });
+    const GEN = { id: "gen-undo-seq", brand_profile_id: "b1" };
+    global.__SMOKE_DRAFTS = new Map();
+    // jsdom never loads an image: the same stand-in the image
+    // sequence check uses, reporting phone-screen dimensions and
+    // firing load on the next tick.
+    const RealImage = dom.window.Image;
+    class FakeImage {
+      constructor() { this.naturalWidth = 1080; this.naturalHeight = 1920; this.width = 1080; this.height = 1920; }
+      set src(_value) { setTimeout(() => this.onload && this.onload(), 0); }
+      get src() { return ""; }
+    }
+    dom.window.Image = FakeImage;
+    global.Image = FakeImage;
+    const Editor = load("demoCta/DemoCtaEditor.jsx").DemoCtaEditor;
+    const seek = () => ctx.container.querySelector('[aria-label="Seek"]');
+    const seekMax = () => Number(seek().getAttribute("aria-valuemax"));
+    const openSecond = async () => {
+      const toggle = ctx.container.querySelector('[data-testid="demo-cta-second"] button');
+      if (toggle && toggle.getAttribute("aria-expanded") !== "true") {
+        await clickEl(ctx, toggle, "open the second clip group");
+      }
+    };
+    try {
+      await mount(Editor, { generation: GEN })(ctx);
+      const input = ctx.container.querySelector('[data-testid="demo-cta-file-input"]');
+      if (!input) throw new Error("no file input");
+      const file = new dom.window.File([new Uint8Array(16)], "clip.mp4", { type: "video/mp4" });
+      Object.defineProperty(input, "files", { value: [file], configurable: true });
+      await act(async () => { input.dispatchEvent(new dom.window.Event("change", { bubbles: true })); });
+      await clip.flush();
+      const probe = clip.createdVideos.find((v) => v.onloadedmetadata);
+      if (!probe) throw new Error("the uploaded clip was never probed");
+      await act(async () => { probe.onloadedmetadata(); });
+      await clip.flush();
+      await clip.flush();
+      if (seekMax() !== 8) throw new Error(`the base alone should read 8s, read ${seekMax()}`);
+      const imgInput = ctx.container.querySelector('[data-testid="append-images-input"]');
+      if (!imgInput) throw new Error("no images input");
+      const files = ["one.png", "two.png"].map((name) => new dom.window.File([new Uint8Array(8)], name, { type: "image/png" }));
+      Object.defineProperty(imgInput, "files", { value: files, configurable: true });
+      await act(async () => { imgInput.dispatchEvent(new dom.window.Event("change", { bubbles: true })); });
+      await clip.flush();
+      await clip.flush();
+      await clip.flush();
+      if (seekMax() !== 13) throw new Error(`the standing sequence should read 13s, read ${seekMax()}`);
+      if (!ctx.container.querySelector('[data-testid="append-trim-bar"]')) throw new Error("the sequence's trim card does not stand while it stands");
+      await openSecond();
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="demo-cta-undo"]'), "undo the sequence away");
+      await clip.flush();
+      if (ctx.container.querySelector('[data-testid="append-sequence-list"]')) throw new Error("the undone sequence still lists its stills");
+      if (!ctx.container.querySelector('[data-testid="demo-cta-second-door"]')) throw new Error("the second clip door did not return after the undo");
+      if (seekMax() !== 8) throw new Error(`undo left the removed sequence in the duration — the range reads ${seekMax()}, not the base's 8`);
+      if (ctx.container.querySelector('[data-testid="append-trim-bar"]')) throw new Error("undo left the removed sequence's card in the trim timeline");
+      // The transport follows the restored base alone: an End
+      // seek lands on the base's own end, never on the retired
+      // player the phantom used to send it to.
+      let seekThrew = false;
+      try {
+        await act(async () => seek().dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "End", bubbles: true })));
+      } catch { seekThrew = true; }
+      if (seekThrew || Number(seek().getAttribute("aria-valuenow")) !== 8) {
+        throw new Error("the transport did not follow the restored base to its own end after the undo");
+      }
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="demo-cta-redo"]'), "redo the sequence back");
+      await clip.flush();
+      await clip.flush();
+      await clip.flush();
+      const rows = ctx.container.querySelectorAll('[data-testid="append-sequence-list"] [data-testid^="append-image-row-"]');
+      if (rows.length !== 2) throw new Error(`redo did not bring the sequence back whole — ${rows.length} stills stand`);
+      if (seekMax() !== 13) throw new Error(`redo left the duration at ${seekMax()}, not the sequence's 13`);
+      if (!ctx.container.querySelector('[data-testid="append-trim-bar"]')) throw new Error("redo did not restore the sequence's trim card");
+      // The cover frame slider walks this same total — its range
+      // is the editor's duration — so the range the seek slider
+      // just read base-only is the range the cover pick walks.
+      // Pin the binding at the source.
+      const editorSrc = fs.readFileSync(path.join(SRC, "demoCta", "DemoCtaEditor.jsx"), "utf8");
+      const coverSeat = editorSrc.indexOf('testId="export-cover-frame-slider"');
+      const coverBlock = coverSeat === -1 ? "" : editorSrc.slice(Math.max(0, coverSeat - 400), coverSeat);
+      if (!coverBlock.includes("max={duration > 0 ? duration : 0}")) {
+        throw new Error("the cover frame slider's range is not the editor's total duration");
+      }
+    } finally {
+      await act(async () => ctx.root.unmount());
+      dom.window.Image = RealImage;
+      global.Image = RealImage;
+      clip.restore();
+      delete global.__SMOKE_DRAFTS;
+    }
+  });
+
+  // Removing ONE entry from a standing sequence takes the full
+  // removal's transport discipline, scaled to what remains (audit
+  // finding 14, Dec 10 2026): the row's remove and the library
+  // pop-up's unpick used to be bare setAppendItems — no pause, no
+  // seat return, no playhead clamp, no reported-run update — so a
+  // playhead parked inside the removed entry stayed past the new
+  // end while paused, and the timeline read the old length until
+  // the async rebuild happened to land. The rebuild genuinely
+  // lags when the sequence changes shape: here a clip and a still
+  // stand as one mixed sequence, and removing the clip leaves a
+  // stills sequence whose run is reported only once the still
+  // decodes into its new player — a decode this check holds shut
+  // until it has read the stale window the old code left open.
+  // This parks the playhead inside the clip, removes it, and
+  // reads the clamp and the shorter run at once, while the
+  // rebuild is still pending.
+  await check("removing the clip from a mixed sequence clamps the parked playhead and reports the shorter run at once (Dec 10 2026 audit)", async (ctx) => {
+    const clip = installLoadedClipStubs({ width: 1080, height: 1920 });
+    const GEN = { id: "gen-shrink-seq", brand_profile_id: "b1" };
+    global.__SMOKE_DRAFTS = new Map();
+    // A gated stand-in for Image: a decode completes only when
+    // the check releases it, so a rebuild that waits on a decode
+    // stays pending exactly as long as the check needs it to.
+    const RealImage = dom.window.Image;
+    const pendingImages = [];
+    class GatedImage {
+      constructor() { this.naturalWidth = 1080; this.naturalHeight = 1920; this.width = 1080; this.height = 1920; }
+      set src(_value) { pendingImages.push(this); }
+      get src() { return ""; }
+    }
+    dom.window.Image = GatedImage;
+    global.Image = GatedImage;
+    const releaseImages = async () => {
+      pendingImages.splice(0).forEach((img) => { if (img.onload) img.onload(); });
+      await clip.flush();
+    };
+    const Editor = load("demoCta/DemoCtaEditor.jsx").DemoCtaEditor;
+    const seek = () => ctx.container.querySelector('[aria-label="Seek"]');
+    const firedProbes = new WeakSet();
+    const fireNewProbes = async () => {
+      for (const v of clip.createdVideos) {
+        if (v.onloadedmetadata && !firedProbes.has(v)) {
+          firedProbes.add(v);
+          await act(async () => v.onloadedmetadata());
+        }
+      }
+      await clip.flush();
+    };
+    const openSecond = async () => {
+      const toggle = ctx.container.querySelector('[data-testid="demo-cta-second"] button');
+      if (toggle && toggle.getAttribute("aria-expanded") !== "true") {
+        await clickEl(ctx, toggle, "open the second clip group");
+      }
+    };
+    try {
+      await mount(Editor, { generation: GEN })(ctx);
+      const input = ctx.container.querySelector('[data-testid="demo-cta-file-input"]');
+      if (!input) throw new Error("no file input");
+      const file = new dom.window.File([new Uint8Array(16)], "clip.mp4", { type: "video/mp4" });
+      Object.defineProperty(input, "files", { value: [file], configurable: true });
+      await act(async () => { input.dispatchEvent(new dom.window.Event("change", { bubbles: true })); });
+      await fireNewProbes();
+      await clip.flush();
+      if (Number(seek().getAttribute("aria-valuemax")) !== 8) {
+        throw new Error(`the base alone should read 8s, read ${seek().getAttribute("aria-valuemax")}`);
+      }
+      // One clip in the second slot first: it stands as the single
+      // second clip, element and all.
+      const vidInput = ctx.container.querySelector('[data-testid="append-upload-input"]');
+      if (!vidInput) throw new Error("no second clip input");
+      Object.defineProperty(vidInput, "files", { value: [new dom.window.File(["second"], "second.mp4", { type: "video/mp4" })], configurable: true });
+      await act(async () => { vidInput.dispatchEvent(new dom.window.Event("change", { bubbles: true })); });
+      await clip.flush();
+      const appendEl = ctx.container.querySelector('[data-testid="append-video"]');
+      if (!appendEl) throw new Error("the added clip never mounted its preview element");
+      await act(async () => { appendEl.dispatchEvent(new dom.window.Event("loadeddata")); });
+      await clip.flush();
+      // A still joins it: the two now stand as one mixed sequence,
+      // the clip's probed eight seconds plus the still's hold.
+      const imgInput = ctx.container.querySelector('[data-testid="append-images-input"]');
+      if (!imgInput) throw new Error("no images input");
+      Object.defineProperty(imgInput, "files", { value: [new dom.window.File([new Uint8Array(8)], "shot.png", { type: "image/png" })], configurable: true });
+      await act(async () => { imgInput.dispatchEvent(new dom.window.Event("change", { bubbles: true })); });
+      await fireNewProbes();
+      await releaseImages();
+      await clip.flush();
+      if (Number(seek().getAttribute("aria-valuemax")) !== 18.5) {
+        throw new Error(`the mixed sequence should read 18.5s standing, read ${seek().getAttribute("aria-valuemax")}`);
+      }
+      await openSecond();
+      // Park the playhead inside the clip: End lands in the still,
+      // three seconds back lands inside the clip's own run.
+      await act(async () => seek().dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "End", bubbles: true })));
+      for (let i = 0; i < 3; i += 1) {
+        await act(async () => seek().dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
+      }
+      if (Number(seek().getAttribute("aria-valuenow")) !== 15.5) {
+        throw new Error(`the playhead did not park inside the clip, it reads ${seek().getAttribute("aria-valuenow")}`);
+      }
+      const clipRow = ctx.container.querySelector('[data-testid^="append-item-row-"]');
+      if (!clipRow) throw new Error("the mixed sequence lists no clip row");
+      const clipId = clipRow.getAttribute("data-testid").replace("append-item-row-", "");
+      await clickEl(ctx, ctx.container.querySelector(`[data-testid="append-item-remove-${clipId}"]`), "remove the clip from the sequence");
+      // At once — while the still's decode into its new player is
+      // still held shut: the range and the playhead already read
+      // the still that remains, not the removed clip.
+      if (Number(seek().getAttribute("aria-valuemax")) !== 10.5) {
+        throw new Error(`the range still reads the removed clip — max is ${seek().getAttribute("aria-valuemax")}, not 10.5`);
+      }
+      if (Number(seek().getAttribute("aria-valuenow")) > 10.5) {
+        throw new Error(`the playhead stayed past the new end at ${seek().getAttribute("aria-valuenow")}`);
+      }
+      // Let the rebuild land: it reports the same run the removal
+      // already read, and the playhead stays inside it.
+      await releaseImages();
+      await clip.flush();
+      await clip.flush();
+      const line = ctx.container.querySelector('[data-testid="append-file-name"]');
+      if (!line || !line.textContent.includes("1 image") || !line.textContent.includes("2.5s")) {
+        throw new Error(`the summary line does not read the still that remains: ${line?.textContent}`);
+      }
+      if (Number(seek().getAttribute("aria-valuenow")) > Number(seek().getAttribute("aria-valuemax"))) {
+        throw new Error("the playhead stands past the end once the rebuild has landed");
+      }
+    } finally {
+      await act(async () => ctx.root.unmount());
+      dom.window.Image = RealImage;
+      global.Image = RealImage;
+      clip.restore();
+      delete global.__SMOKE_DRAFTS;
+    }
+  });
+
   // The History record's work stack and its contained caption
   // (Kasra's order, Dec 10 2026): on the record the Download and
   // Demo + CTA buttons stand STACKED, each on its own full row,

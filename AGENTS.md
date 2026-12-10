@@ -3101,3 +3101,25 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   painted cover of its own, so nothing changed there. Pinned in
   coverImage's Jest suite, the frontend-logic gate and two
   render-smoke checks.
+- Audit fixes, bundle A — editor truth (Dec 10 2026): restoreEdit
+  now reconciles the second slot's derived state with the
+  restored entries — when a restore (draft load, undo, redo)
+  brings entries other than the ones standing, the reported run
+  (appendMeta), the summary name, the probed lengths
+  (appendVideoMeta), a lone clip's URL/element seat and any
+  standing sequence player are dropped at the funnel, and the
+  rebuild effects report the restored run; a restore of the very
+  entries standing leaves their derived state untouched. The
+  direct Remove path (removeAppend) is unchanged. Removing one
+  entry from a standing sequence (removeAppendItem, the library
+  pop-up's unpick in toggleAppendAsset) now routes through
+  shrinkAppendSequence: removeAppend's transport discipline
+  scaled to what remains — the added segment pauses, the scoped
+  replay ends, the playhead clamps inside the remaining run
+  (the seat returns to the base when the clamp lands inside
+  it), and the reported run and name are recomputed from the
+  remaining entries at once, the same values the rebuild
+  computes. Pinned by two render-smoke drives (undo/redo of a
+  sequence-shape change; a mixed sequence's partial removal
+  with the playhead parked in the removed entry, its rebuild
+  held pending).

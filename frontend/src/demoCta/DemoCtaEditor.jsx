@@ -1701,6 +1701,38 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     // value — preview and export resolve the default, never the
     // stored pick.
     Object.entries(setters).forEach(([key, setter]) => { if (key in edit) setter(key === "viewMode" ? "realistic" : key === "device" ? DEFAULTS.device : edit[key]); });
+    // The snapshot carries the sequence's entries; everything
+    // playback-shaped is derived from them and rebuilt by the
+    // effects that own it — the reported run (appendMeta), the
+    // summary name, a lone clip's object URL and element, a
+    // sequence's player and probed lengths (appendVideoMeta).
+    // Those effects only ever build FOR the entries standing, so
+    // a restore whose entries differ from the ones standing must
+    // drop the derived state it inherited, or the editor keeps
+    // describing the sequence that stood before the restore
+    // (audit finding, Dec 10 2026): undoing a second-clip
+    // sequence away left its run standing — the duration, the
+    // trim card, the preview loop and the cover range all read
+    // the removed sequence, and the transport chased the retired
+    // player at the base's end. When the restored entries are
+    // the very entries standing, their derived state is already
+    // theirs and stands untouched; when they differ — a sequence
+    // undone away, another restored in its place — the derived
+    // state clears here and the rebuild reports the restored run,
+    // the same not-ready beat a fresh add starts from.
+    const restoredItems = Array.isArray(edit?.appendItems) ? edit.appendItems : [];
+    const restoredIds = restoredItems.map((entry) => entry?.id).join("|");
+    const standingIds = appendItems.map((entry) => entry?.id).join("|");
+    if (restoredIds !== standingIds) {
+      retireAppendPlayback();
+      if (appendObjectUrlRef.current) URL.revokeObjectURL(appendObjectUrlRef.current);
+      appendObjectUrlRef.current = null;
+      appendSingleIdRef.current = null;
+      setAppendUrl(null);
+      setAppendMeta(null);
+      setAppendName("");
+      setAppendVideoMeta({});
+    }
     const restoreMedia = (next, current, ref, setUrl, setMedia, setName, setMeta) => {
       if (next?.id === current?.id) return;
       if (ref.current) URL.revokeObjectURL(ref.current);
@@ -1857,6 +1889,68 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     });
   };
 
+  // Removing one entry from a standing sequence (the row's remove,
+  // the library pop-up's unpick): the entry leaves, the sequence
+  // stays — and the removal takes the same transport discipline
+  // removeAppend takes, scaled to what remains (audit finding,
+  // Dec 10 2026). A bare setAppendItems left the playhead parked
+  // past the new end while paused, the reported run describing the
+  // removed entry until the rebuild happened to land, and a scoped
+  // replay running on a segment that had moved. Here the added
+  // segment pauses, the replay ends, the playhead clamps inside
+  // the run that remains (handing the seat back to the base when
+  // the clamp lands inside it), and the reported run and name are
+  // recomputed from the remaining entries at once — the rebuild
+  // that follows computes these same values from the same
+  // entries, so the two can never disagree.
+  const shrinkAppendSequence = (next) => {
+    try { appendVideoRef.current?.pause?.(); } catch { /* already still */ }
+    cancelScopedReplay();
+    const shape = appendShapeOf(next);
+    let remainingMeta = null;
+    if (appendMeta && shape === "images") {
+      const firstAt = appendItems.findIndex((entry) => entry.id === next[0].id);
+      const firstImg = appendDrawablesRef.current[firstAt];
+      remainingMeta = {
+        w: firstImg?.naturalWidth || firstImg?.width || appendMeta.w,
+        h: firstImg?.naturalHeight || firstImg?.height || appendMeta.h,
+        d: imageSequenceDuration(next),
+      };
+      setAppendName(`${next.length} image${next.length === 1 ? "" : "s"}`);
+    } else if (appendMeta && shape === "mixed") {
+      const firstAt = appendItems.findIndex((entry) => entry.id === next[0].id);
+      const firstDraw = appendMixedDrawablesRef.current[firstAt];
+      const firstMeta = next[0].kind === "video" ? appendProbedRef.current.get(next[0].id) : null;
+      remainingMeta = {
+        w: firstMeta?.w || firstDraw?.videoWidth || firstDraw?.naturalWidth || firstDraw?.width || appendMeta.w,
+        h: firstMeta?.h || firstDraw?.videoHeight || firstDraw?.naturalHeight || firstDraw?.height || appendMeta.h,
+        d: appendSequenceDuration(next, appendProbedRef.current),
+      };
+      setAppendName(`${next.length} items`);
+    } else if (shape === "single") {
+      // The lone clip that remains reports itself through its
+      // element, the way a fresh single add does.
+      setAppendMeta(null);
+    }
+    if (remainingMeta) setAppendMeta(remainingMeta);
+    setAppendVideoMeta((prev) => {
+      const kept = {};
+      let dropped = false;
+      for (const [id, meta] of Object.entries(prev)) {
+        if (next.some((entry) => entry.id === id)) kept[id] = meta;
+        else dropped = true;
+      }
+      return dropped ? kept : prev;
+    });
+    const remainingDuration = remainingMeta ? clipWindow(remainingMeta.d, appendStart, undefined, appendEnd).duration : 0;
+    const total = baseDuration + remainingDuration;
+    if (currentTime > total) activeVideoRef.current = videoRef.current;
+    setCurrentTime((time) => Math.min(time, total));
+    dirtyRef.current = true;
+    kickPreviewRef.current?.();
+    setAppendItems(next);
+  };
+
   const removeAppendItem = (id) => {
     if (!appendItems.some((entry) => entry.id === id)) return;
     invalidateSequence();
@@ -1865,7 +1959,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
       removeAppend();
       return;
     }
-    setAppendItems(next);
+    shrinkAppendSequence(next);
   };
 
   const moveAppendItem = (id, direction) => {
@@ -1988,7 +2082,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
         removeAppend();
         return;
       }
-      setAppendItems(next);
+      shrinkAppendSequence(next);
       return;
     }
     try {
