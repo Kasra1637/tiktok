@@ -1623,10 +1623,12 @@ class TestGeneratedPlanEditorialFlow:
         after = _run(api.get_studio_project(project["id"], ANON))
         for key in ("hook_line", "script", "script_version", "beat_timeline"):
             assert after[key] == before[key]
-        # 3 payloads from the failed generation + 1 craft evaluation
+        # 2 payloads from the failed generation (the editorial
+        # loop's two attempts since Kasra's Dec 9 2026 call-budget
+        # order; three before it) + 1 craft evaluation
         # on the read above (ADR 0312), which falls back to the
         # deterministic report against the canned reply.
-        assert len(rec.payloads) == 4
+        assert len(rec.payloads) == 3
 
 
 class TestPlanPromptSeedsVoiceDefault:

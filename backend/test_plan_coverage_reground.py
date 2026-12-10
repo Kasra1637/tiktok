@@ -215,16 +215,19 @@ def _corrections(calls):
 class TestKasrasExactCase:
     def test_the_regrounded_flow_lands_the_covered_hook(self, monkeypatch):
         # The writer restates the failing shape — a swapped verb,
-        # the same missing problem — until the charge's aim fully
-        # re-grounds the hook on the problem itself; only then
-        # does it land the covered line. That is the live writer's
+        # the same missing problem — under the first aim, and the
+        # changed aim re-grounds it: on the audience's own words
+        # it lands the covered line. That is the live writer's
         # witnessed behaviour, and it is what the old same-aim
-        # loop could never move.
+        # loop could never move. (The loop ran three tries when
+        # this case was written, the third re-grounding on the
+        # problem itself; Kasra's Dec 9 2026 call-budget order
+        # cut every correction loop to two, so the escalation's
+        # last aim is now reached only when an earlier aim is
+        # absent — the aims keep their Dec 7 order.)
         def writer(prompt):
-            if "WRITE THE HOOK AS THE PROBLEM ITSELF" in prompt:
-                return _plan(COVERED, SCRIPT)
             if "THE AUDIENCE'S OWN WORDS" in prompt:
-                return _plan(VARIANT2, SCRIPT)
+                return _plan(COVERED, SCRIPT)
             return _plan(VARIANT1, SCRIPT)
 
         calls = _case_fake(monkeypatch, writer=writer)
@@ -237,11 +240,11 @@ class TestKasrasExactCase:
         # The plan stands, carrying the covered hook.
         assert result["hook_line"] == COVERED
         assert result["script"] == SCRIPT
-        # Judged, rewritten three times with a changed aim each
+        # Judged, rewritten twice with a changed aim each
         # time, re-judged before it stands.
-        assert _contexts(calls).count("Hook coverage check") == 4
+        assert _contexts(calls).count("Hook coverage check") == 3
         charges = _corrections(calls)
-        assert len(charges) == 3
+        assert len(charges) == 2
         # Try one names the missing piece, from the judge's own
         # extended verdict, as the thing the rewrite must add.
         assert "WHAT IS MISSING" in charges[0]
@@ -250,10 +253,6 @@ class TestKasrasExactCase:
         # Try two re-grounds on the audience's own words.
         assert "THE AUDIENCE'S OWN WORDS" in charges[1]
         assert "I never know what I actually feel" in charges[1]
-        # Try three re-grounds on the angle's recorded problem
-        # itself, quoted whole.
-        assert "WRITE THE HOOK AS THE PROBLEM ITSELF" in charges[2]
-        assert ANGLE["user_problem"] in charges[2]
 
     def test_a_writer_that_ignores_every_aim_still_fails_loudly(
             self, monkeypatch):
@@ -272,7 +271,9 @@ class TestKasrasExactCase:
                 profile=PROFILE, template={"hook_seconds": 3},
                 angle=ANGLE, duration_seconds=15,
             ))
-        assert len(_corrections(calls)) == 3
+        # Two corrections since Kasra's Dec 9 2026 call-budget
+        # order (three before it); the refusal is unchanged.
+        assert len(_corrections(calls)) == 2
 
 
 class TestTheWritersGround:

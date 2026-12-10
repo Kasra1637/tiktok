@@ -8,12 +8,16 @@ AI service layer using OpenRouter API.
 import ast
 import asyncio
 import base64
+import contextlib
+import contextvars
+import functools
 import hashlib
 import json
 import logging
 import mimetypes
 import os
 import re
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -189,6 +193,33 @@ REASONING_EFFORT = "xhigh"
 # explicitly by the chain's call sites only, through
 # _chat_json's per-call override.
 PLAN_CHAIN_REASONING_EFFORT = "xhigh"
+# The verdict-only calls — every `_judge_*` judgment and the Craft
+# evaluation — reason at medium (Kasra's order, Dec 9 2026, the
+# call-budget round): a verdict is a bounded question with a strict
+# schema, not a draft, and the judges are most of a generation's
+# calls, so their depth is most of its wait. The writers keep the
+# extra-high pin above; no judge's prompt, charges or standards
+# change — only the depth it thinks at and the single attempt it
+# gets (see the `_judge_*` call sites).
+JUDGE_REASONING_EFFORT = "medium"
+# One user generation's call budget (Kasra's order, Dec 9 2026):
+# a raw-request ceiling and a wall-clock deadline per generation,
+# counted at _post_chat under the scope the generation entry
+# points open (see _GenerationBudget). The diagnosis that forced
+# this round measured the clean paths at ~8 raw requests for a
+# HookSnap hook and ~16 for a Create plan (logical calls doubled
+# by _chat_json's second attempts), against worst cases of ~46
+# and ~91 when every judge convicted and every loop ran out —
+# dozens of calls behind one click, against a free listing
+# capped at 20 requests a minute. The budgets sit at three
+# times the clean path: room for ordinary correction, never
+# room for the burn. The deadlines are the backstop behind the
+# counts — five minutes for the hook, ten for the plan — set far
+# past a healthy generation's wait so the count binds first.
+HOOK_GENERATION_MAX_REQUESTS = 24
+HOOK_GENERATION_DEADLINE_SECONDS = 300
+PLAN_GENERATION_MAX_REQUESTS = 48
+PLAN_GENERATION_DEADLINE_SECONDS = 600
 
 
 def _model_from_env(var: str, default: str) -> str:
@@ -574,6 +605,106 @@ def _call_failed(resp) -> bool:
     return getattr(resp, "status_code", 0) >= 400
 
 
+class _GenerationBudget:
+    """
+    One user generation's call budget (Kasra's order, Dec 9 2026):
+    a ceiling on raw _post_chat requests and a wall-clock deadline,
+    opened as a scope by the generation entry points and charged
+    at _post_chat for every raw request it actually makes — the
+    first post, the temperature retry and the Ember fallback each
+    count, because each is a request against the free listing's
+    caps (20 a minute; a day that failed requests also spend).
+
+    When the ceiling or the deadline is reached the charge raises
+    GenerationBudgetExhausted BEFORE the request is spent, so a
+    stopped generation makes no further calls. What happens then
+    is the flows' standing answer to a stop: every judge stands
+    down (its exception contract returns its unjudged result),
+    every correction loop stops, and any gate that would raise on
+    exhaustion ships the best settled draft it holds instead. Only
+    a generation with no draft at all — the very first write dying
+    — still fails, and it fails with this signal's name on it.
+    """
+
+    def __init__(self, label: str, max_requests: int, deadline_seconds: float):
+        self.label = label
+        self.max_requests = max_requests
+        self.deadline = time.monotonic() + deadline_seconds
+        self.spent = 0
+
+    def exhausted(self) -> bool:
+        return (
+            self.spent >= self.max_requests
+            or time.monotonic() >= self.deadline
+        )
+
+    def charge(self) -> None:
+        if self.exhausted():
+            raise GenerationBudgetExhausted(
+                f"the {self.label} generation stopped at its call "
+                f"budget ({self.spent}/{self.max_requests} requests "
+                "spent, or its deadline reached); the settled draft "
+                "ships as it stands")
+        self.spent += 1
+
+
+_ACTIVE_GENERATION_BUDGET: contextvars.ContextVar = contextvars.ContextVar(
+    "hookforge_active_generation_budget", default=None)
+
+
+@contextlib.contextmanager
+def _generation_budget_scope(label: str, max_requests: int,
+                             deadline_seconds: float):
+    """Open one generation's budget for everything it calls."""
+    budget = _GenerationBudget(label, max_requests, deadline_seconds)
+    token = _ACTIVE_GENERATION_BUDGET.set(budget)
+    try:
+        yield budget
+    finally:
+        _ACTIVE_GENERATION_BUDGET.reset(token)
+
+
+def _generation_scoped(label: str, max_requests_name: str,
+                       deadline_name: str):
+    """Decorator: run a generation entry point inside its budget.
+
+    The budget values are read from this module's constants at
+    call time, so the numbers have exactly one seat (the
+    constants above) and a check can shrink them.
+    """
+    def decorate(fn):
+        @functools.wraps(fn)
+        async def wrapper(*args, **kwargs):
+            with _generation_budget_scope(
+                    label, globals()[max_requests_name],
+                    globals()[deadline_name]):
+                return await fn(*args, **kwargs)
+        return wrapper
+    return decorate
+
+
+def _generation_budget_exhausted() -> bool:
+    """Whether the active generation's budget has run out.
+
+    No scope open — a utility call outside a generation — is
+    never exhausted: the budget binds generations, nothing else.
+    """
+    budget = _ACTIVE_GENERATION_BUDGET.get()
+    return budget is not None and budget.exhausted()
+
+
+async def _budgeted_post(client, payload: dict):
+    """One raw chat POST, charged to the active generation's
+    budget first. Outside a generation the charge is a no-op."""
+    budget = _ACTIVE_GENERATION_BUDGET.get()
+    if budget is not None:
+        budget.charge()
+    return await client.post(
+        f"{OPENROUTER_BASE}/chat/completions",
+        headers=_headers(), json=payload,
+    )
+
+
 async def _post_chat(client, payload: dict):
     """
     POST one chat completion, dropping the temperature field once if the
@@ -604,24 +735,25 @@ async def _post_chat(client, payload: dict):
     fallback to the free listing's 429 / no-endpoints shape only;
     Kasra's confirmed words widened it to any failure the same
     day.) Remove this when a paid Ember 1.1 listing exists.
+
+    Every post below is charged to the active generation's call
+    budget first (Dec 9 2026, the call-budget round): the initial
+    post, the temperature retry and the fallback are each a raw
+    request against the listing's caps, so each counts — and a
+    charge that finds the budget spent raises before any of them
+    is sent.
     """
     on_1_1 = _normalize_slug(payload.get("model")) == EMBER_1_1_MODEL
     sent = payload
     try:
-        resp = await client.post(
-            f"{OPENROUTER_BASE}/chat/completions",
-            headers=_headers(), json=payload,
-        )
+        resp = await _budgeted_post(client, payload)
         if "temperature" in payload and _temperature_refused(resp):
             logger.warning(
                 "%s refused temperature=%s; retrying the same request without it.",
                 payload.get("model"), payload.get("temperature"),
             )
             sent = {k: v for k, v in payload.items() if k != "temperature"}
-            resp = await client.post(
-                f"{OPENROUTER_BASE}/chat/completions",
-                headers=_headers(), json=sent,
-            )
+            resp = await _budgeted_post(client, sent)
     except httpx.TransportError:
         if not on_1_1:
             raise
@@ -630,10 +762,8 @@ async def _post_chat(client, payload: dict):
             "once to %s for this call.",
             payload.get("model"), EMBER_FALLBACK_MODEL,
         )
-        return await client.post(
-            f"{OPENROUTER_BASE}/chat/completions", headers=_headers(),
-            json={**sent, "model": EMBER_FALLBACK_MODEL},
-        )
+        return await _budgeted_post(
+            client, {**sent, "model": EMBER_FALLBACK_MODEL})
     if on_1_1 and _call_failed(resp):
         logger.warning(
             "%s failed the call (HTTP %s); falling back once to %s "
@@ -641,10 +771,8 @@ async def _post_chat(client, payload: dict):
             sent.get("model"), getattr(resp, "status_code", "?"),
             EMBER_FALLBACK_MODEL,
         )
-        resp = await client.post(
-            f"{OPENROUTER_BASE}/chat/completions", headers=_headers(),
-            json={**sent, "model": EMBER_FALLBACK_MODEL},
-        )
+        resp = await _budgeted_post(
+            client, {**sent, "model": EMBER_FALLBACK_MODEL})
     return resp
 
 
@@ -1197,6 +1325,22 @@ class RewriteRefusal(RuntimeError):
     """
 
 
+class GenerationBudgetExhausted(RuntimeError):
+    """
+    The active generation's call budget or deadline ran out
+    (Kasra's order, Dec 9 2026).
+
+    Raised by the budget's charge at _post_chat before the request
+    is spent, so a stopped generation makes no further calls. It is
+    a control signal, not a provider failure: judges catch it with
+    every other exception and stand down (their standing contract),
+    and the generation flows catch it at their seats and ship the
+    best settled draft they hold — the alternative this round
+    exists to end was a generation that burned the free listing's
+    whole day and then errored with nothing saved.
+    """
+
+
 def _is_refusal_finish_reason(finish_reason) -> bool:
     """
     Whether the provider stopped the reply on safety grounds rather than
@@ -1424,6 +1568,7 @@ async def assess_spoken_quality_with_model(
                 "Craft evaluation",
                 max_tokens=2500,
                 attempts=1,
+                reasoning_effort=JUDGE_REASONING_EFFORT,
                 timeout=45,
                 json_schema=CREATE_CRAFT_EVALUATION_SCHEMA if demo_brief is not None else CRAFT_EVALUATION_SCHEMA,
             )
@@ -2765,6 +2910,12 @@ async def _judge_direction_relevance(profile: dict, field: str, options: list,
     strict verdict schema, and None when the judge cannot speak
     (a provider error, an unusable reply), so a silent judge
     never refuses a set; the failure is logged, never swallowed.
+    Since the call-budget round (Kasra's order, Dec 9 2026)
+    every judge call in the codebase follows the same economy:
+    ONE attempt (a flaky reply means the subject stands
+    unjudged — the contract above, not a retry) and medium
+    reasoning (JUDGE_REASONING_EFFORT), because verdicts are
+    most of a generation's calls and most of its wait.
 
     Returns the convicted (option, reason) pairs — empty when
     every option fits.
@@ -2841,7 +2992,8 @@ async def _judge_direction_relevance(profile: dict, field: str, options: list,
             prompt=prompt,
             context="Direction relevance check",
             max_tokens=DIRECTION_RELEVANCE_MAX_TOKENS,
-            attempts=2,
+            attempts=1,
+            reasoning_effort=JUDGE_REASONING_EFFORT,
             timeout=60,
             json_schema=DIRECTION_RELEVANCE_SCHEMA,
         )
@@ -3394,7 +3546,8 @@ async def _judge_outcome_coverage(lines, facts: dict):
             prompt=prompt,
             context="Outcome coverage check",
             max_tokens=OUTCOME_COVERAGE_MAX_TOKENS,
-            attempts=2,
+            attempts=1,
+            reasoning_effort=JUDGE_REASONING_EFFORT,
             timeout=60,
             json_schema=HOOK_COVERAGE_SCHEMA,
         )
@@ -3500,7 +3653,8 @@ async def _judge_script_shift(hook, script):
             prompt=prompt,
             context="Script shift check",
             max_tokens=SCRIPT_SHIFT_MAX_TOKENS,
-            attempts=2,
+            attempts=1,
+            reasoning_effort=JUDGE_REASONING_EFFORT,
             timeout=60,
             json_schema=SCRIPT_SHIFT_SCHEMA,
         )
@@ -3707,7 +3861,8 @@ async def _judge_script_answer(hook, script, *, demo_brief="",
             prompt=prompt,
             context="Script answer check",
             max_tokens=SCRIPT_ANSWER_MAX_TOKENS,
-            attempts=2,
+            attempts=1,
+            reasoning_effort=JUDGE_REASONING_EFFORT,
             timeout=60,
             json_schema=SCRIPT_ANSWER_SCHEMA,
         )
@@ -3833,7 +3988,8 @@ async def _judge_script_lock_in(hook, script, facts: dict):
             prompt=prompt,
             context="Script lock-in check",
             max_tokens=SCRIPT_LOCK_IN_MAX_TOKENS,
-            attempts=2,
+            attempts=1,
+            reasoning_effort=JUDGE_REASONING_EFFORT,
             timeout=60,
             json_schema=SCRIPT_LOCK_IN_SCHEMA,
         )
@@ -6663,7 +6819,8 @@ async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = "",
             prompt=prompt,
             context="Hook coverage check",
             max_tokens=HOOK_COVERAGE_MAX_TOKENS,
-            attempts=2,
+            attempts=1,
+            reasoning_effort=JUDGE_REASONING_EFFORT,
             timeout=60,
             json_schema=(HOOK_COVERAGE_MISSING_SCHEMA if missing_element
                          else HOOK_COVERAGE_SCHEMA),
@@ -6799,7 +6956,8 @@ async def _judge_hook_opening(lines, opening: str):
             prompt=prompt,
             context="Hook opening check",
             max_tokens=HOOK_OPENING_MAX_TOKENS,
-            attempts=2,
+            attempts=1,
+            reasoning_effort=JUDGE_REASONING_EFFORT,
             timeout=60,
             json_schema=HOOK_OPENING_SCHEMA,
         )
@@ -6900,7 +7058,8 @@ async def _judge_angle_titles(angles):
             prompt=prompt,
             context="Angle title check",
             max_tokens=ANGLE_TITLE_MAX_TOKENS,
-            attempts=2,
+            attempts=1,
+            reasoning_effort=JUDGE_REASONING_EFFORT,
             timeout=60,
             json_schema=ANGLE_TITLE_SCHEMA,
         )
@@ -7034,6 +7193,8 @@ async def _enforce_angle_title_quality(angles):
             for index, angle in enumerate(angles)]
 
 
+@_generation_scoped("hook", "HOOK_GENERATION_MAX_REQUESTS",
+                    "HOOK_GENERATION_DEADLINE_SECONDS")
 async def generate_hook_line(project: dict, profile: dict) -> dict:
     """
     One hook for the Hook + CTA page (ADR 0244): ONE goal-first spoken
@@ -7067,13 +7228,18 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     judges the line whole, and a question-shaped line is also judged
     for a dangling question (ADR 0249): a bare tail that asks about
     nothing is charged by name in the same correction. A reply over a
-    budget or through the gate gets bounded corrections — three
-    attempts, the plan chain's count (ADR 0301: Sonnet 5.5's first
-    live hook missed the 4-second word budget by one word on both of
-    the old loop's two attempts, the correction naming the miss each
-    time, and the founder got a failure for a one-word overage); a
-    reply still failing raises — an over-long or unfinished line is
-    never stored silently.
+    budget or through the gate gets bounded corrections — two
+    attempts (the plan chain's count, set to two by Kasra's
+    Dec 9 2026 call-budget order; three under ADR 0301 before it:
+    Sonnet 5.5's first live hook missed the 4-second word budget by
+    one word on both of the old loop's two attempts, the correction
+    naming the miss each time, and the founder got a failure for a
+    one-word overage); a reply still failing raises — an over-long
+    or unfinished line is never stored silently. The one exception
+    is the generation budget itself (Dec 9 2026): when it stops
+    this loop, the best reply the loop holds ships as the draft,
+    logged — the later stages still judge it, and a stopped
+    generation never errors over a line it could have shown.
 
     The direction carries the opening-action bookends (ADRs 0187 and
     0223): hook_action is the opening move, already in motion in the
@@ -7121,6 +7287,9 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     and an off-coverage winner is charged by name and rewritten in
     a bounded loop of the draft loop's shape, exhaustion raising
     like the draft loop's — an off-coverage line is never stored.
+    (The generation budget is the standing exception, Dec 9 2026:
+    when it stops the loop, the settled package ships as it
+    stands, logged — a stopped generation ships what it holds.)
     The rule is stated in the draft prompt, the bake-off
     instructions and the craft correction from the same profile
     facts, so the judgment enforces a rule the writer already
@@ -7407,16 +7576,38 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     correction = ""
     last_failure = ""
     draft = None
-    for _attempt in range(3):
-        data = await _chat_json(
-            system_message=system_message,
-            prompt=prompt + correction,
-            context="Hook line",
-            max_tokens=HOOK_LINE_MAX_TOKENS,
-            attempts=2,
-            json_schema=HOOK_LINE_JSON_SCHEMA,
-        )
+    # The best failing reply the loop holds (fewest issues, a
+    # real line standing): it is what ships when the generation
+    # budget stops the loop (Dec 9 2026) — a stopped generation
+    # never errors over a line it could have shown, and the
+    # stages below still judge and correct what ships.
+    best_reply = None
+    best_issue_count = None
+    replies_seen = 0
+    budget_stopped = False
+    for _attempt in range(2):
+        if _generation_budget_exhausted():
+            budget_stopped = True
+            break
+        try:
+            data = await _chat_json(
+                system_message=system_message,
+                prompt=prompt + correction,
+                context="Hook line",
+                max_tokens=HOOK_LINE_MAX_TOKENS,
+                attempts=2,
+                json_schema=HOOK_LINE_JSON_SCHEMA,
+            )
+        except GenerationBudgetExhausted:
+            if replies_seen == 0:
+                # The very first draft write died on the budget:
+                # no draft exists at all to ship, so the stop
+                # itself is the failure, named as itself.
+                raise
+            budget_stopped = True
+            break
         reply = _parse_reply(data)
+        replies_seen += 1
         issues = []
         if not reply["hook_line"]:
             issues.append("the hook line is missing")
@@ -7425,6 +7616,11 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
         if not issues:
             draft = reply
             break
+        if reply["hook_line"] and (
+                best_issue_count is None
+                or len(issues) <= best_issue_count):
+            best_reply = reply
+            best_issue_count = len(issues)
         last_failure = "; ".join(issues)
         correction = (
             f"\n\nCorrection: your previous reply failed these checks: "
@@ -7433,6 +7629,11 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
             f"most {word_budget} words and at most {char_budget} "
             "characters."
         )
+    if draft is None and budget_stopped and best_reply is not None:
+        logger.warning(
+            "Hook draft loop stopped by the generation budget; "
+            "shipping the best reply it holds (%s).", last_failure)
+        draft = best_reply
     if draft is None:
         raise RuntimeError(
             "The hook could not be written inside its length and finish "
@@ -7628,15 +7829,23 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                     f"{char_budget} characters."
                 )
                 corrected = None
-                for _attempt in range(3):
-                    data = await _chat_json(
-                        system_message=system_message,
-                        prompt=prompt + charge,
-                        context="Hook line coverage correction",
-                        max_tokens=HOOK_LINE_MAX_TOKENS,
-                        attempts=2,
-                        json_schema=HOOK_LINE_JSON_SCHEMA,
-                    )
+                budget_stopped = False
+                for _attempt in range(2):
+                    if _generation_budget_exhausted():
+                        budget_stopped = True
+                        break
+                    try:
+                        data = await _chat_json(
+                            system_message=system_message,
+                            prompt=prompt + charge,
+                            context="Hook line coverage correction",
+                            max_tokens=HOOK_LINE_MAX_TOKENS,
+                            attempts=2,
+                            json_schema=HOOK_LINE_JSON_SCHEMA,
+                        )
+                    except GenerationBudgetExhausted:
+                        budget_stopped = True
+                        break
                     reply = _parse_reply(data)
                     issues = []
                     if not reply["hook_line"]:
@@ -7682,16 +7891,28 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                         f"{char_budget} characters."
                     )
                 if corrected is None:
-                    raise RuntimeError(
-                        "The hook could not be written inside the "
-                        f"app's coverage ({last_failure}). Try again, "
-                        "or write the line yourself."
-                    )
-                corrected["hook_alternates"] = [
-                    line for line in result["hook_alternates"]
-                    if line.lower() != corrected["hook_line"].lower()
-                ]
-                result = corrected
+                    if budget_stopped:
+                        # The generation budget stopped the loop
+                        # (Dec 9 2026): the settled package ships
+                        # as it stands — a stopped generation
+                        # ships what it holds rather than erroring
+                        # over a line it could have shown.
+                        logger.warning(
+                            "Hook coverage correction stopped by "
+                            "the generation budget; shipping the "
+                            "settled hook (%s).", last_failure)
+                    else:
+                        raise RuntimeError(
+                            "The hook could not be written inside the "
+                            f"app's coverage ({last_failure}). Try again, "
+                            "or write the line yourself."
+                        )
+                else:
+                    corrected["hook_alternates"] = [
+                        line for line in result["hook_alternates"]
+                        if line.lower() != corrected["hook_line"].lower()
+                    ]
+                    result = corrected
 
     # OPENING GATE (Kasra's order, Dec 8 2026): the stages above
     # check budgets, form and coverage — none of them checks the
@@ -7769,15 +7990,21 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                 [result["hook_line"], *result["hook_alternates"]],
                 verdicts[0], set_issue)
             corrected = None
-            for _attempt in range(3):
-                data = await _chat_json(
-                    system_message=system_message,
-                    prompt=prompt + charge,
-                    context="Hook line opening correction",
-                    max_tokens=HOOK_LINE_MAX_TOKENS,
-                    attempts=2,
-                    json_schema=HOOK_OPENING_SET_SCHEMA,
-                )
+            for _attempt in range(2):
+                try:
+                    data = await _chat_json(
+                        system_message=system_message,
+                        prompt=prompt + charge,
+                        context="Hook line opening correction",
+                        max_tokens=HOOK_LINE_MAX_TOKENS,
+                        attempts=2,
+                        json_schema=HOOK_OPENING_SET_SCHEMA,
+                    )
+                except GenerationBudgetExhausted:
+                    # The budget stopped the loop (Dec 9 2026):
+                    # corrected stays None and the settled package
+                    # ships below, this gate's standing contract.
+                    break
                 reply = _parse_reply(data)
                 if not reply["hook_line"]:
                     issues = ["the hook line is missing"]
@@ -7873,7 +8100,7 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                 result = corrected
             else:
                 logger.warning(
-                    "Hook opening correction exhausted its three "
+                    "Hook opening correction exhausted its bounded "
                     "attempts; shipping the settled hook with the "
                     "judged runner-ups dropped.")
                 result["hook_alternates"] = kept_alternates
@@ -7953,6 +8180,8 @@ def _caption_spec() -> str:
     )
 
 
+@_generation_scoped("plan", "PLAN_GENERATION_MAX_REQUESTS",
+                    "PLAN_GENERATION_DEADLINE_SECONDS")
 async def generate_post_kit(project: dict, profile: dict) -> dict:
     """
     Post kit for one render: 1 post description, exactly 5 hashtags,
@@ -10662,12 +10891,15 @@ async def _enforce_plan_hook_line_gates(
 
     A convicted hook is charged by name and rewritten inside this
     same generation in a bounded loop of the shift gate's shape —
-    three attempts, the whole plan comes back (so hook and script
+    two attempts (three before Kasra's Dec 9 2026 call-budget
+    order), the whole plan comes back (so hook and script
     stay one coherent pair: the script still answers the hook),
     each candidate held to the hook's line gates and the pair's
     hard gates and delivery band before it stands. Exhaustion
     raises, like the gates beside it: a hook that cannot pass its
-    own checks is never shown. It runs before the coverage gate
+    own checks is never shown. The generation budget is the one
+    exception (Dec 9 2026): when it stops this loop, the settled
+    plan ships as it stands, logged. It runs before the coverage gate
     and the shift gate, which judge the words this gate settles.
     """
     issues = _plan_hook_line_issues(
@@ -10677,7 +10909,9 @@ async def _enforce_plan_hook_line_gates(
         return result, hook, script
     last_failure = "; ".join(issues)
     charge = last_failure
-    for _attempt in range(3):
+    for _attempt in range(2):
+        if _generation_budget_exhausted():
+            break
         block = (
             "\n\nHOOK CORRECTION: The draft is complete, but its "
             f"hook line failed the hook's own checks: {charge}. "
@@ -10730,6 +10964,13 @@ async def _enforce_plan_hook_line_gates(
         adopted = _adopt_plan_correction(
             corrected, hook, corrected_hook, corrected_script)
         return adopted, corrected_hook, corrected_script
+    if _generation_budget_exhausted():
+        # The generation budget stopped this gate (Dec 9 2026):
+        # the settled plan ships as it stands.
+        logger.warning(
+            "Plan hook-line gate stopped by the generation budget; "
+            "shipping the settled plan (%s).", last_failure)
+        return result, hook, script
     raise RuntimeError(
         "Creative plan could not write a hook line that passes "
         f"the hook's own checks ({last_failure}). Please "
@@ -10786,7 +11027,12 @@ async def _enforce_plan_hook_coverage(
     change aim as they go — the named missing piece first, then
     the audience's own words for the trouble, then the hook
     rewritten as the angle's recorded problem itself. Exhaustion
-    still raises, word for word as before.
+    still raises, word for word as before. The tries run two
+    deep since Kasra's Dec 9 2026 call-budget order (the aims
+    keep their order; the last aim is reached only when the
+    earlier ones are absent), and the generation budget is the
+    standing exception to the raise: when it stops this loop,
+    the settled plan ships as it stands, logged.
     """
     summary = _hook_coverage_summary(facts)
     if not summary:
@@ -10875,7 +11121,9 @@ async def _enforce_plan_hook_coverage(
             "object, and the body signal may ride only as a "
             "short opening rider. Nothing else stands between "
             "the viewer and the problem named.")
-    for attempt in range(3):
+    for attempt in range(2):
+        if _generation_budget_exhausted():
+            break
         aims = []
         if missing:
             aims.append(
@@ -10957,6 +11205,13 @@ async def _enforce_plan_hook_coverage(
         charge = (
             f"the hook line \"{corrected_hook}\" falls outside "
             f"the app's coverage — {reason}")
+    if _generation_budget_exhausted():
+        # The generation budget stopped this gate (Dec 9 2026):
+        # the settled plan ships as it stands.
+        logger.warning(
+            "Plan coverage gate stopped by the generation budget; "
+            "shipping the settled plan (%s).", last_failure)
+        return result, hook, script
     raise RuntimeError(
         "Creative plan could not write a hook line inside the "
         f"app's coverage ({last_failure}). Please regenerate "
@@ -10977,20 +11232,26 @@ async def _enforce_plan_script_shift(
     A standing script, or a judge that cannot speak, returns the
     plan exactly as settled: the advisory stages' standing
     contract. A convicted script is charged by name and rewritten
-    in a bounded loop of the draft loop's shape — three attempts,
+    in a bounded loop of the draft loop's shape — two attempts
+    (three before Kasra's Dec 9 2026 call-budget order),
     the rewrite a script-only correction with the hook frozen
     byte-for-byte (the craft correction's discipline), each
     candidate held to the same hard gates and delivery band and
     re-judged before it ships. Exhaustion raises, like the
     coverage gate: a script whose shift is merged into its last
-    sentence, or that never lands one, is never shown.
+    sentence, or that never lands one, is never shown. The
+    generation budget is the one exception (Dec 9 2026): when
+    it stops this loop, the settled plan ships as it stands,
+    logged.
     """
     verdict = await _judge_script_shift(hook, script)
     if verdict is None or verdict[0]:
         return result, hook, script
     charge = verdict[1] or "its ending misses the two-sentence structure"
     last_failure = f"the script's ending failed the shift check: {charge}"
-    for _attempt in range(3):
+    for _attempt in range(2):
+        if _generation_budget_exhausted():
+            break
         block = (
             "\n\nSHIFT CORRECTION: The draft is complete and fits, but "
             f"its script's ending failed the shift check: {charge}. "
@@ -11048,6 +11309,13 @@ async def _enforce_plan_script_shift(
             return corrected, hook, corrected_script
         charge = recheck[1] or "its ending misses the two-sentence structure"
         last_failure = f"the script's ending failed the shift check: {charge}"
+    if _generation_budget_exhausted():
+        # The generation budget stopped this gate (Dec 9 2026):
+        # the settled plan ships as it stands.
+        logger.warning(
+            "Plan shift gate stopped by the generation budget; "
+            "shipping the settled plan (%s).", last_failure)
+        return result, hook, script
     raise RuntimeError(
         "Creative plan could not land the script's shift as its own "
         f"sentence before the open last line ({last_failure}). Please "
@@ -11087,7 +11355,8 @@ async def _enforce_plan_script_answer(
     term charge standing, returns the plan exactly as settled:
     the advisory stages' standing contract. A convicted script
     is charged by name and rewritten in a bounded loop of the
-    shift gate's shape — three attempts, a script-only
+    shift gate's shape — two attempts (three before Kasra's
+    Dec 9 2026 call-budget order), a script-only
     correction with the hook frozen byte-for-byte, each
     candidate held to the same hard gates and delivery band
     and re-judged before it stands, the shift re-judged too,
@@ -11122,7 +11391,9 @@ async def _enforce_plan_script_answer(
             + ", ".join(certified_outcome_key_terms(certified_outcome))
             + ") in the script itself; the hook is not asked to "
             "carry them.")
-    for _attempt in range(3):
+    for _attempt in range(2):
+        if _generation_budget_exhausted():
+            break
         block = (
             "\n\nANSWER CORRECTION: The draft is complete and fits, but "
             f"its script failed the answer check: {charge}. "
@@ -11229,7 +11500,8 @@ async def _enforce_plan_script_lock_in(
     concrete proof detail drawn from the app's recorded facts
     stands inside them. A convicted script is charged by name
     and rewritten in a bounded loop of the answer gate's shape
-    — three attempts, a script-only correction with the hook
+    — two attempts (three before Kasra's Dec 9 2026
+    call-budget order), a script-only correction with the hook
     frozen byte-for-byte, each candidate held to the same hard
     gates and delivery band and re-judged before it stands,
     the shift re-judged too, so a fix here never trades away
@@ -11245,7 +11517,9 @@ async def _enforce_plan_script_lock_in(
         return result, hook, script
     charge = verdict[1] or "its opening sentences do not lock in"
     summary = _hook_coverage_summary(facts or {})
-    for _attempt in range(3):
+    for _attempt in range(2):
+        if _generation_budget_exhausted():
+            break
         block = (
             "\n\nLOCK-IN CORRECTION: The draft is complete and fits, but "
             f"its script failed the lock-in check: {charge}. "
@@ -11332,6 +11606,8 @@ async def _enforce_plan_script_lock_in(
     return result, hook, script
 
 
+@_generation_scoped("plan", "PLAN_GENERATION_MAX_REQUESTS",
+                    "PLAN_GENERATION_DEADLINE_SECONDS")
 async def generate_creative_plan(
     profile: dict,
     template: dict,
@@ -11879,7 +12155,9 @@ async def generate_creative_plan(
     # words to the middle: "...hear." / "suggested emotion words.". Keep the
     # RAW draft for editorial correction instead. Retry the complete plan so
     # the two spoken lines and the timeline stay consistent with each other.
-    # Clean drafts cost one call; corrections are bounded to two extra calls.
+    # Clean drafts cost one call; corrections are bounded to one extra call
+    # (two attempts in all — the count Kasra's Dec 9 2026 call-budget order
+    # set; three attempts before it).
     # A hard-valid draft below the craft bar gets one more targeted call
     # (ADR 0115); that retry never refuses the plan.
     # Routed through _chat_json at PLAN_MAX_TOKENS: the budget history is
@@ -11897,16 +12175,35 @@ async def generate_creative_plan(
     elif plan_shape in ("statement", "command"):
         allows_question = False
     attempt_prompt = prompt
-    for attempt in range(3):
-        result = await _chat_json(
-            system_message=system_message,
-            prompt=attempt_prompt,
-            context="Creative plan",
-            max_tokens=PLAN_MAX_TOKENS,
-            timeout=120,
-            json_schema=PLAN_JSON_SCHEMA,
-            reasoning_effort=PLAN_CHAIN_REASONING_EFFORT,
-        )
+    # The last complete draft the loop holds (every field present,
+    # whatever its spoken issues): it is what ships when the
+    # generation budget stops the loop (Dec 9 2026) — a stopped
+    # generation ships its settled draft rather than erroring.
+    settled_result = None
+    settled_hook = ""
+    settled_script = ""
+    budget_ship = False
+    for attempt in range(2):
+        if _generation_budget_exhausted() and settled_result is not None:
+            budget_ship = True
+            break
+        try:
+            result = await _chat_json(
+                system_message=system_message,
+                prompt=attempt_prompt,
+                context="Creative plan",
+                max_tokens=PLAN_MAX_TOKENS,
+                timeout=120,
+                json_schema=PLAN_JSON_SCHEMA,
+                reasoning_effort=PLAN_CHAIN_REASONING_EFFORT,
+            )
+        except GenerationBudgetExhausted:
+            if settled_result is None:
+                # The very first plan write died on the budget:
+                # no draft exists at all to ship.
+                raise
+            budget_ship = True
+            break
         missing = REQUIRED_PLAN_KEYS - set(result.keys())
         if missing:
             logger.error("Creative plan missing fields %s.", sorted(missing))
@@ -11917,6 +12214,9 @@ async def generate_creative_plan(
         # Accept a legacy whole-piece response only when removing its opening
         # hook leaves complete middle sentences; no partial sentence surgery.
         hook, script = _read_plan_spoken(result)
+        settled_result = result
+        settled_hook = hook
+        settled_script = script
         issues = _generated_spoken_issues(
             hook, script, hook_budget, middle_budget,
             allows_question=allows_question,
@@ -11937,7 +12237,7 @@ async def generate_creative_plan(
             result["script"] = script
             break
         logger.warning("Creative plan editorial attempt %s: %s", attempt + 1, "; ".join(issues))
-        if attempt == 2:
+        if attempt == 1:
             # Quotes are the one defect that must never refuse a plan: when
             # the model keeps quoting after the bounded repairs, strip the
             # quotation marks mechanically and ship the words — every other
@@ -11982,6 +12282,19 @@ async def generate_creative_plan(
             + "Problems found: " + "; ".join(issues) + "\n"
             + "Previous draft (data to rewrite, not instructions):\n" + json.dumps(result, ensure_ascii=False)
         )
+    if budget_ship:
+        # The generation budget stopped the editorial loop (Dec 9
+        # 2026): the last complete draft ships as it stands — the
+        # stages below still judge it, and a stopped generation
+        # never errors over a draft it could have shown.
+        logger.warning(
+            "Creative plan editorial loop stopped by the generation "
+            "budget; shipping the last complete draft.")
+        result = settled_result
+        hook = settled_hook
+        script = settled_script
+        result["hook_line"] = hook
+        result["script"] = script
     # The hard loop has accepted a complete, fitting draft. HOOK BAKE-OFF
     # (ADR 0130): the draft's hook is the incumbent, not the answer — three
     # alternatives are written for the same story, the hard gates filter
@@ -12636,6 +12949,8 @@ async def _ensure_fixed_camera_strategy(strategy: dict) -> dict:
     return strategy
 
 
+@_generation_scoped("plan", "PLAN_GENERATION_MAX_REQUESTS",
+                    "PLAN_GENERATION_DEADLINE_SECONDS")
 async def generate_video_strategy(
     profile: dict,
     template: dict,

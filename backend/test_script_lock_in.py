@@ -332,8 +332,10 @@ class TestPlanLockInGate:
             corrections=[DRIFTING, DRIFTING, DRIFTING])
         assert result["script"] == DRIFTING
         assert result["hook_line"] == HOOK
+        # Two corrections since Kasra's Dec 9 2026 call-budget
+        # order (three before it); exhaustion still ships.
         assert _contexts(calls).count(
-            "Creative plan lock-in correction") == 3
+            "Creative plan lock-in correction") == 2
 
 
 class TestLockInInstruction:

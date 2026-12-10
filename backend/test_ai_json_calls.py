@@ -574,12 +574,14 @@ class TestChatModelRequestShape:
         for payload in rec.payloads:
             assert payload["response_format"]["type"] == "json_schema"
         # The direct flows (profile research, angles) keep the pinned
-        # extra high level; the plan chain's calls — draft, hook
-        # candidates, craft correction and the script shift and answer
-        # checks — run at extra high too since ADR 0297 retired the
-        # one-level-under structure (ADR 0349).
+        # extra high level; the plan chain's writer calls — draft, hook
+        # candidates, craft correction — run at extra high too since
+        # ADR 0297 retired the one-level-under structure (ADR 0349).
+        # The verdict-only calls in the run — the angle title
+        # judgment and the script shift and answer checks — reason
+        # at medium since Kasra's Dec 9 2026 call-budget order.
         assert [p["reasoning_effort"] for p in rec.payloads] == [
-            "xhigh", "xhigh", "xhigh", "xhigh", "xhigh", "xhigh", "xhigh", "xhigh"]
+            "xhigh", "xhigh", "medium", "xhigh", "xhigh", "xhigh", "medium", "medium"]
 
 
 class TestEmber11FreeTierFallback:
@@ -2247,7 +2249,11 @@ class TestPlanChainReasoningEffort:
         # (ADR 0130), the 80-bar craft correction (ADR 0115) and
         # the script shift and answer checks (Dec 1 / Dec 5 2026).
         assert [p["max_tokens"] for p in rec.payloads] == [32768, 65536, 6000, 32768, 2500, 2500]
-        assert [p["reasoning_effort"] for p in rec.payloads] == ["xhigh"] * 6
+        # The writers reason at extra high; the two verdict-only
+        # checks at the end (shift, answer) reason at medium
+        # since Kasra's Dec 9 2026 call-budget order.
+        assert [p["reasoning_effort"] for p in rec.payloads] == (
+            ["xhigh"] * 4 + ["medium", "medium"])
 
     def test_the_bake_off_correction_call_carries_medium(self, monkeypatch):
         """When every candidate breaks a gate, its correction is chained too."""
@@ -4111,7 +4117,9 @@ class TestGeneratedStoryRepair:
             _run(ai_service.generate_creative_plan(
                 profile={}, template={"hook_seconds": 3}, duration_seconds=15,
             ))
-        assert len(rec.payloads) == 3, "editorial retries must be bounded"
+        # Two editorial attempts since Kasra's Dec 9 2026
+        # call-budget order (three before it).
+        assert len(rec.payloads) == 2, "editorial retries must be bounded"
 
     def test_clean_connected_draft_is_unchanged_without_extra_call(self, monkeypatch):
         import ai_service
@@ -4204,7 +4212,9 @@ class TestScriptBand:
             _run(ai_service.generate_creative_plan(
                 profile={}, template={"hook_seconds": 3}, duration_seconds=15,
             ))
-        assert len(rec.payloads) == 3, "editorial retries must be bounded"
+        # Two editorial attempts since Kasra's Dec 9 2026
+        # call-budget order (three before it).
+        assert len(rec.payloads) == 2, "editorial retries must be bounded"
 
     def test_short_shapes_have_no_band(self, monkeypatch):
         """A seven-second middle's target is its ceiling (105): there is no

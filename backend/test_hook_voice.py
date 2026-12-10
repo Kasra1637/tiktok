@@ -659,9 +659,10 @@ def test_the_plan_loop_refuses_a_script_that_keeps_ending_on_a_question(monkeypa
                 duration_seconds=15,
             )
         )
-    # The bounded editorial loop, no more: three attempts, then an honest
-    # refusal instead of a shipped question.
-    assert len(calls) == 3
+    # The bounded editorial loop, no more: two attempts, then an honest
+    # refusal instead of a shipped question. (Two since Kasra's
+    # Dec 9 2026 call-budget order; three before it.)
+    assert len(calls) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -1084,7 +1085,9 @@ def test_the_plan_loop_refuses_a_pair_that_keeps_failing_the_gates(monkeypatch):
                 duration_seconds=15,
             )
         )
-    assert len(calls) == 3
+    # Two editorial attempts since Kasra's Dec 9 2026
+    # call-budget order (three before it).
+    assert len(calls) == 2
 
 
 

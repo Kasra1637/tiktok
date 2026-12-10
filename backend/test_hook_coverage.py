@@ -250,9 +250,10 @@ class TestCoverageStatedAndEnforced:
         with pytest.raises(RuntimeError) as exc:
             _run(ai_service.generate_hook_line(_project(), PROFILE))
         assert "coverage" in str(exc.value)
-        # The bounded loop spent its three attempts and stored
-        # nothing — the raise is the outcome.
-        assert len(_calls(calls, "Hook line coverage correction")) == 3
+        # The bounded loop spent its two attempts and stored
+        # nothing — the raise is the outcome. (Two since Kasra's
+        # Dec 9 2026 call-budget order; three before it.)
+        assert len(_calls(calls, "Hook line coverage correction")) == 2
 
     def test_an_off_coverage_alternate_never_reaches_the_stored_list(self, monkeypatch):
         calls = _stub_chat_by_context(monkeypatch, {

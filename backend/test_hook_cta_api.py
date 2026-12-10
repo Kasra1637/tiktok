@@ -488,20 +488,23 @@ class TestGenerateHookLine:
         assert len(_draft_calls(calls)) == 2
         assert "correction" in str(calls[1]).lower() or "12 words" in str(calls[1])
 
-    def test_a_reply_corrected_twice_still_lands(self, monkeypatch):
+    def test_a_reply_corrected_once_still_lands(self, monkeypatch):
         import ai_service
-        # ADR 0301: the loop runs three attempts — Sonnet 5.5's first
+        # ADR 0301 ran the loop at three attempts — Sonnet 5.5's first
         # live hook missed the 4-second word budget by one word on
         # both of the old loop's two attempts, correction named, and
-        # the founder got a failure for a one-word miss.
+        # the founder got a failure for a one-word miss. Kasra's
+        # Dec 9 2026 call-budget order supersedes the count: the
+        # loop runs two attempts, so a reply corrected once still
+        # lands — and a second miss is refused, as the next test
+        # pins.
         long_hook = " ".join(["word"] * 13) + "."
         calls = _stub_chat(monkeypatch, [
-            _hook_reply(hook_line=long_hook),
             _hook_reply(hook_line=long_hook),
             _hook_reply()])
         out = _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
         assert out["hook_line"] == HOOK
-        assert len(_draft_calls(calls)) == 3
+        assert len(_draft_calls(calls)) == 2
 
     def test_a_persistently_over_budget_reply_is_refused(self, monkeypatch):
         import ai_service

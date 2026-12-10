@@ -2868,3 +2868,22 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   data-active. Pinned in the render smoke (the amended
   slider checks carry the supersession; a dedicated
   check holds the dropdown form and the empty bar).
+- Call budget (Dec 9 2026, Kasra's order): every user
+  generation runs under a raw-request budget and a
+  wall-clock deadline, charged at _post_chat — 24
+  requests / 300s for a HookSnap hook, 48 / 600s for a
+  Create plan (strategy and post-kit carry the plan
+  budget on their own runs), three times the measured
+  clean paths. A stopped generation makes no further
+  calls: judges stand down, correction loops stop, and
+  gates that raise on exhaustion ship the best settled
+  draft they hold; only a generation with no draft at
+  all still fails. Every verdict-only call (the _judge_*
+  set and the Craft evaluation) makes ONE attempt at
+  medium reasoning; writers keep their attempts and
+  extra-high. Every generation correction loop runs
+  two attempts (three before): draft, coverage, opening,
+  hook-line, shift, answer, lock-in, editorial. No
+  prompt words, charges or judging standards changed;
+  the Dec 8 Ember fallback stands verbatim. Pinned in
+  backend/test_generation_call_budget.py.

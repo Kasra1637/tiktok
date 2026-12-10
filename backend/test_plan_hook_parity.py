@@ -327,10 +327,11 @@ class TestPlanCoverageGate:
                 profile=PROFILE, template={"hook_seconds": 3},
                 duration_seconds=15,
             ))
-        # The bounded loop spent its three attempts and stored
-        # nothing — the raise is the outcome.
+        # The bounded loop spent its two attempts and stored
+        # nothing — the raise is the outcome. (Two since Kasra's
+        # Dec 9 2026 call-budget order; three before it.)
         assert _contexts(calls).count(
-            "Creative plan hook coverage correction") == 3
+            "Creative plan hook coverage correction") == 2
 
     def test_a_silent_judge_leaves_the_plan_standing(self, monkeypatch):
         # The advisory stages' standing contract, HookSnap's
@@ -425,5 +426,7 @@ class TestPlanCoverageGate:
                 profile=PROFILE, template={"hook_seconds": 3},
                 duration_seconds=15,
             ))
+        # Two corrections since Kasra's Dec 9 2026 call-budget
+        # order (three before it).
         assert _contexts(calls).count(
-            "Creative plan hook coverage correction") == 3
+            "Creative plan hook coverage correction") == 2

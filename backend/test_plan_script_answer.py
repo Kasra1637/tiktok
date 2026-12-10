@@ -262,7 +262,9 @@ class TestPlanAnswerGate:
         ))
         assert result["script"] == DRIFTING
         assert result["hook_line"] == HOOK
-        assert _contexts(calls).count("Creative plan answer correction") == 3
+        # Two corrections since Kasra's Dec 9 2026 call-budget
+        # order (three before it); the plan still stands.
+        assert _contexts(calls).count("Creative plan answer correction") == 2
 
 
 class TestAnswerInstruction:

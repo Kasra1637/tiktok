@@ -461,10 +461,12 @@ class TestTheLoopStillAnswersToTheStandingGates:
             PROFILE))
         # No refusal, no new failure face: the winner the earlier
         # stages settled ships, the convicted runner-ups are
-        # dropped, and the loop spent exactly its three attempts.
+        # dropped, and the loop spent exactly its two attempts.
+        # (Two since Kasra's Dec 9 2026 call-budget order; three
+        # before it.)
         assert out["hook_line"] in PHOTO_SET
         assert out["hook_alternates"] == []
-        assert len(_calls(calls, "Hook line opening correction")) == 3
+        assert len(_calls(calls, "Hook line opening correction")) == 2
 
     def test_a_silent_opening_judge_leaves_the_package_standing(self, monkeypatch):
         calls = _stub_chat_by_context(monkeypatch, {
