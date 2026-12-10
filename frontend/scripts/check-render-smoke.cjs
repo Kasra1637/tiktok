@@ -27950,7 +27950,7 @@ async function runDemoCtaChecks() {
       await act(async () => addedInput.dispatchEvent(new dom.window.Event("change", { bubbles: true })));
       const addedVideo = ctx.container.querySelector('[data-testid="append-video"]');
       await act(async () => addedVideo.dispatchEvent(new dom.window.Event("loadeddata")));
-      const cta = ctx.container.querySelector('[data-testid="cta-controls"] > button');
+      const cta = ctx.container.querySelector('[data-testid="cta-controls"] button');
       await clickEl(ctx, cta, "open CTA");
       const field = ctx.container.querySelector('[data-testid="cta-headline-input"]');
       const before = field.value;
@@ -27974,7 +27974,7 @@ async function runDemoCtaChecks() {
       ctx.root = createRoot(ctx.container);
       await mount(Editor, { generation: GEN })(ctx);
       await act(async () => {});
-      const button = ctx.container.querySelector('[data-testid="cta-controls"] > button');
+      const button = ctx.container.querySelector('[data-testid="cta-controls"] button');
       if (button.getAttribute("aria-expanded") !== "true") await clickEl(ctx, button);
       if (ctx.container.querySelector('[data-testid="cta-headline-input"]').value !== "Resume this exact CTA") throw new Error("reload lost the CTA draft");
       if (!ctx.container.querySelector("video").src.startsWith("blob:")) throw new Error("reload did not pin saved footage to a fresh object URL");
@@ -28109,7 +28109,7 @@ async function runDemoCtaChecks() {
     const clip = installLoadedClipStubs({ width: 1080, height: 1920 });
     try {
       await clip.loadClip(ctx);
-      const sourceToggle = ctx.container.querySelector('[data-testid="demo-cta-source"] > button');
+      const sourceToggle = ctx.container.querySelector('[data-testid="demo-cta-source"] button');
       if (sourceToggle && sourceToggle.getAttribute("aria-expanded") !== "true") {
         await clickEl(ctx, sourceToggle, "open Base clip & look");
       }
@@ -28189,8 +28189,9 @@ async function runDemoCtaChecks() {
       // No view pick to make: the base always stands in Real Video
       // (ADR 0374), so its default cover below is the full-frame one.
       // The added clip: a square 720×720 upload, so its fits land on
-      // different boxes from the landscape base's.
-      await clickEl(ctx, ctx.container.querySelector('[data-testid="demo-cta-second"] button'), "open the second clip group");
+      // different boxes from the landscape base's. The group stands
+      // only once the clip is added (Dec 10 2026), so it opens after
+      // the upload below.
       const input = ctx.container.querySelector('[data-testid="append-upload-input"]');
       Object.defineProperty(input, "files", { configurable: true, value: [new dom.window.File(["phone"], "phone.mp4", { type: "video/mp4" })] });
       await act(async () => input.dispatchEvent(new dom.window.Event("change", { bubbles: true })));
@@ -28202,6 +28203,7 @@ async function runDemoCtaChecks() {
       Object.defineProperty(overlay, "readyState", { configurable: true, value: 4 });
       await act(async () => overlay.dispatchEvent(new dom.window.Event("loadeddata")));
       await clip.flush();
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="demo-cta-second"] button'), "open the second clip group");
 
       // The block itself: an app-drawn fit menu offering the three fits,
       // a hint naming the ADDED clip's source size, and its own sliders.
@@ -28276,7 +28278,7 @@ async function runDemoCtaChecks() {
       expectBox(exportBox, { dx: -1080, dy: -660, dw: 3240, dh: 3240 }, "exported second clip at its own crop");
 
       // And the base changing its fit never reaches the added clip.
-      const sourceToggle = ctx.container.querySelector('[data-testid="demo-cta-source"] > button');
+      const sourceToggle = ctx.container.querySelector('[data-testid="demo-cta-source"] button');
       if (sourceToggle && sourceToggle.getAttribute("aria-expanded") !== "true") {
         await clickEl(ctx, sourceToggle, "reopen the base group");
       }
@@ -28344,7 +28346,7 @@ async function runDemoCtaChecks() {
       }
     };
     const openBaseFraming = async () => {
-      await openSection('[data-testid="demo-cta-source"] > button', "open the base group");
+      await openSection('[data-testid="demo-cta-source"] button', "open the base group");
       const details = ctx.container.querySelector('[data-testid="fine-tune-framing"]');
       if (!details) throw new Error("the base group has no Fine-tune framing");
       if (!details.open) {
@@ -28355,7 +28357,8 @@ async function runDemoCtaChecks() {
       await clip.loadClip(ctx);
       const base = ctx.container.querySelector("video");
       Object.defineProperty(base, "readyState", { configurable: true, value: 4 });
-      await openSection('[data-testid="demo-cta-second"] button', "open the second clip group");
+      // Before any second media exists the group itself does not
+      // stand (Dec 10 2026), so no framing is offered either.
       if (disclosure()) throw new Error("the Second clip group offers Fine-tune framing before any second media exists");
       // The added clip: a square 720×720 upload.
       const input = ctx.container.querySelector('[data-testid="append-upload-input"]');
@@ -28369,6 +28372,7 @@ async function runDemoCtaChecks() {
       Object.defineProperty(overlay, "readyState", { configurable: true, value: 4 });
       await act(async () => overlay.dispatchEvent(new dom.window.Event("loadeddata")));
       await clip.flush();
+      await openSection('[data-testid="demo-cta-second"] button', "open the second clip group");
 
       if (!disclosure()) throw new Error("the Second clip group has no Fine-tune framing of its own");
       await clickEl(ctx, disclosure().querySelector("summary"), "open the second clip's fine-tune framing");
@@ -28536,17 +28540,22 @@ async function runDemoCtaChecks() {
       await clip.loadClip(ctx);
       const source = ctx.container.querySelector('[data-testid="demo-cta-source"]');
       if (!source) throw new Error("Base clip & look did not render");
+      // Dec 10 2026: while no second clip is in use the Second clip
+      // panel does not stand at all — its slim add door stands in
+      // its seat, wearing the same container classes.
       const second = ctx.container.querySelector('[data-testid="demo-cta-second"]');
-      if (!second) throw new Error("Second clip did not render");
+      if (second) throw new Error("Second clip stands before any second clip is in use");
+      const door = ctx.container.querySelector('[data-testid="demo-cta-second-door"]');
+      if (!door) throw new Error("the second clip's add door did not render");
       for (const cls of ["surface", "surface-flush", "rounded-2xl"]) {
         if (!source.classList.contains(cls)) {
-          throw new Error(`Base clip & look does not carry the ${cls} container class Second clip wears`);
+          throw new Error(`Base clip & look does not carry the ${cls} container class the other sections wear`);
         }
-        if (!second.classList.contains(cls)) {
-          throw new Error(`Second clip lost its ${cls} container class`);
+        if (!door.classList.contains(cls)) {
+          throw new Error(`the second clip's add door lost its ${cls} container class`);
         }
       }
-      const toggle = ctx.container.querySelector('[data-testid="demo-cta-source"] > button');
+      const toggle = ctx.container.querySelector('[data-testid="demo-cta-source"] button');
       if (!toggle) throw new Error("the section lost its toggle");
       if (toggle.getAttribute("aria-expanded") !== "true") {
         await clickEl(ctx, toggle, "open Base clip & look");
@@ -28568,6 +28577,88 @@ async function runDemoCtaChecks() {
     }
   });
 
+  await check("the editor's panels share the simplified skeleton (Dec 10 2026)", async (ctx) => {
+    // Kasra's approved simplification: every panel on the page wears
+    // the one skeleton — the demo-cta-panel marker, a header whose
+    // toggle keeps the title as its whole text, a state summary
+    // while closed, one-line slider rows, and the look disclosures
+    // in one select row. Base clip & look and End Card stand on the
+    // same body skeleton. The Second clip panel stands only while
+    // a second clip is in use. Undo/Redo are icon buttons in the
+    // toolbar's left group.
+    const clip = installLoadedClipStubs({ width: 1080, height: 1920 });
+    try {
+      await clip.loadClip(ctx);
+      const section = (id) => ctx.container.querySelector(`[data-testid="${id}"]`);
+      const toggleOf = (id) => section(id)?.querySelector("button[aria-expanded]");
+      // Undo/Redo: icon-only, named by aria-label, in the toolbar's
+      // first (left) group.
+      const toolbar = ctx.container.querySelector('[data-testid="edit-session-toolbar"]');
+      const undo = ctx.container.querySelector('[data-testid="demo-cta-undo"]');
+      const redo = ctx.container.querySelector('[data-testid="demo-cta-redo"]');
+      if (!undo || undo.getAttribute("aria-label") !== "Undo" || undo.textContent.trim() !== "") throw new Error("Undo is not an icon-only button named Undo");
+      if (!redo || redo.getAttribute("aria-label") !== "Redo" || redo.textContent.trim() !== "") throw new Error("Redo is not an icon-only button named Redo");
+      if (!toolbar || !toolbar.firstElementChild.contains(undo) || !toolbar.firstElementChild.contains(redo)) throw new Error("Undo/Redo do not stand in the toolbar's left group");
+      // Every standing panel wears the marker; the Second clip
+      // panel is absent while unused and its door stands instead.
+      for (const id of ["demo-cta-source", "hook-controls", "story-controls", "cta-controls"]) {
+        if (!section(id)) throw new Error(`${id} did not render`);
+        if (!section(id).classList.contains("demo-cta-panel")) throw new Error(`${id} does not wear the shared panel skeleton`);
+      }
+      if (section("demo-cta-second")) throw new Error("the Second clip panel stands while no second clip is in use");
+      if (!section("demo-cta-second-door")) throw new Error("the second clip's add door does not stand while unused");
+      if (!ctx.container.querySelector(".demo-cta-column.demo-cta-panel")) throw new Error("the preview column does not carry the shared panel marker");
+      // Closed panels read their state: each header toggle's text is
+      // the title alone, and a summary stands beside it.
+      const closeAll = async () => {
+        for (const id of ["demo-cta-source", "hook-controls", "story-controls", "cta-controls"]) {
+          const t = toggleOf(id);
+          if (t && t.getAttribute("aria-expanded") === "true") await clickEl(ctx, t, `close ${id}`);
+        }
+      };
+      await closeAll();
+      const summaryOf = (id) => section(id)?.querySelector('[data-testid="section-state-summary"]')?.textContent || "";
+      if (summaryOf("story-controls") !== "Off") throw new Error(`Story Text's closed summary reads ${JSON.stringify(summaryOf("story-controls"))}, not Off`);
+      if (!/^On · .+ · .+$/.test(summaryOf("cta-controls")) && summaryOf("cta-controls") !== "Off") throw new Error(`End Card's closed summary is malformed: ${JSON.stringify(summaryOf("cta-controls"))}`);
+      if (!summaryOf("demo-cta-source").includes("·")) throw new Error(`Base clip's closed summary does not name its look: ${JSON.stringify(summaryOf("demo-cta-source"))}`);
+      if ((toggleOf("cta-controls")?.textContent || "").trim() !== "End Card") throw new Error("the End Card toggle's text is not its title alone");
+      // The switches ride in the headers now.
+      for (const id of ["hook-toggle", "story-toggle", "cta-toggle"]) {
+        const sw = ctx.container.querySelector(`[data-testid="${id}"]`);
+        if (!sw || !sw.closest(".demo-cta-panel") || sw.closest('[data-testid="section-state-summary"]')) throw new Error(`${id} does not ride in its panel header`);
+      }
+      // Base and End Card bodies share the skeleton classes exactly.
+      await clickEl(ctx, toggleOf("demo-cta-source"), "open Base clip & look");
+      const baseBody = section("demo-cta-source").querySelector(".demo-cta-panel-body");
+      if (!baseBody) throw new Error("Base clip & look has no skeleton body");
+      await clickEl(ctx, toggleOf("cta-controls"), "open End Card");
+      const ctaBody = section("cta-controls").querySelector(".demo-cta-panel-body");
+      if (!ctaBody) throw new Error("End Card has no skeleton body");
+      if (baseBody.className !== ctaBody.className) throw new Error(`Base and End Card bodies do not match: ${JSON.stringify(baseBody.className)} vs ${JSON.stringify(ctaBody.className)}`);
+      // The End Card's look picks stand in one select row; Opening
+      // text's three stand in one row too, and its slider row is a
+      // single line (label, slider, value in one flex row).
+      const ctaRow = ctaBody.querySelector(".demo-cta-select-row");
+      if (!ctaRow || ctaRow.children.length !== 2) throw new Error("the End Card's look picks do not stand in one select row of two");
+      await clickEl(ctx, toggleOf("hook-controls"), "open Opening text");
+      const hookBody = section("hook-controls").querySelector(".demo-cta-panel-body");
+      const hookRow = hookBody?.querySelector(".demo-cta-select-row");
+      if (!hookRow || hookRow.children.length !== 3) throw new Error("Opening text's look picks do not stand in one select row of three");
+      const slider = hookBody.querySelector('[data-testid="hook-duration-slider"]');
+      if (!slider || !slider.closest(".flex.items-center")) throw new Error("the Visible-for slider does not stand on one line");
+      // Adding a second clip stands the panel, with the skeleton.
+      const input = ctx.container.querySelector('[data-testid="append-upload-input"]');
+      Object.defineProperty(input, "files", { configurable: true, value: [new dom.window.File(["phone"], "phone.mp4", { type: "video/mp4" })] });
+      await act(async () => input.dispatchEvent(new dom.window.Event("change", { bubbles: true })));
+      await clip.flush();
+      if (!section("demo-cta-second")) throw new Error("the Second clip panel did not stand once a clip was added");
+      if (!section("demo-cta-second").classList.contains("demo-cta-panel")) throw new Error("the Second clip panel does not wear the shared skeleton");
+      if (section("demo-cta-second-door")) throw new Error("the add door still stands while a second clip is in use");
+    } finally {
+      clip.restore();
+    }
+  });
+
   await check("the base clip always stands as a Real Video: no style or frame pick in Base clip & look (ADRs 0374-0375)", async (ctx) => {
     // ADR 0374: the base clip style picker is gone — the base always
     // applies Real Video — and with it go the look controls that only
@@ -28581,7 +28672,7 @@ async function runDemoCtaChecks() {
     try {
       await clip.loadClip(ctx);
       const section = () => ctx.container.querySelector('[data-testid="demo-cta-source"]');
-      const toggle = ctx.container.querySelector('[data-testid="demo-cta-source"] > button');
+      const toggle = ctx.container.querySelector('[data-testid="demo-cta-source"] button');
       if (toggle && toggle.getAttribute("aria-expanded") !== "true") {
         await clickEl(ctx, toggle, "open Base clip & look");
       }
@@ -28606,7 +28697,8 @@ async function runDemoCtaChecks() {
       if (!fit || fit.getAttribute("aria-haspopup") !== "listbox") throw new Error("the base's Video crop lost its fit menu");
       if (!details.querySelector('[role="slider"]')) throw new Error("the base's Video crop lost its sliders");
       // (d) The Second clip's style picker still switches its modes.
-      await clickEl(ctx, ctx.container.querySelector('[data-testid="demo-cta-second"] button'), "open the second clip group");
+      // The panel stands only once a clip is added (Dec 10 2026), so
+      // the upload lands first and the group opens after.
       const input = ctx.container.querySelector('[data-testid="append-upload-input"]');
       Object.defineProperty(input, "files", { configurable: true, value: [new dom.window.File(["phone"], "phone.mp4", { type: "video/mp4" })] });
       await act(async () => input.dispatchEvent(new dom.window.Event("change", { bubbles: true })));
@@ -28616,6 +28708,7 @@ async function runDemoCtaChecks() {
       Object.defineProperty(overlay, "readyState", { configurable: true, value: 4 });
       await act(async () => overlay.dispatchEvent(new dom.window.Event("loadeddata")));
       await clip.flush();
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="demo-cta-second"] button'), "open the second clip group");
       for (const mode of ["hand", "floating", "realistic"]) {
         const pick = ctx.container.querySelector(`[data-testid="append-mode-${mode}"]`);
         if (!pick) throw new Error(`the second clip's style picker lost its ${mode} option`);
@@ -28810,6 +28903,8 @@ async function runDemoCtaChecks() {
       Object.defineProperty(addedInput, "files", { configurable: true, value: [new dom.window.File(["second"], "second.mp4", { type: "video/mp4" })] });
       await act(async () => addedInput.dispatchEvent(new dom.window.Event("change", { bubbles: true })));
       await clip.flush();
+      // The group stands now that a clip is added (Dec 10 2026).
+      await openSecond();
       await clickEl(ctx, ctx.container.querySelector('[data-testid="append-mode-floating"]'), "float the second clip");
       await openFraming();
       await act(async () => thumb("append-phone-size-slider").dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "End", bubbles: true })));
@@ -28927,6 +29022,8 @@ async function runDemoCtaChecks() {
       await clip.flush();
       await clip.flush();
       await clip.flush();
+      // The group stands now that stills are added (Dec 10 2026).
+      await openSecond();
       const names = rowNames();
       if (names.length !== 2 || !names[0].includes("home.png") || !names[1].includes("chart.png")) {
         throw new Error(`the sequence did not list both stills in order: ${JSON.stringify(names)}`);
@@ -29124,9 +29221,10 @@ async function runDemoCtaChecks() {
           await clip.flush();
           await clickEl(ctx, doc.querySelector('[data-testid="library-picker-close"]'), "close the library pop-up");
           if (picker()) throw new Error("the library pop-up did not close");
-          // The second slot: the images door opens the same pop-up, and
-          // picks accumulate into a sequence.
-          await openSection("demo-cta-second", "open the second clip group");
+          // The second slot: while no second clip is in use the panel
+          // does not stand (Dec 10 2026) — the slim add row's images
+          // door opens the same pop-up, and picks accumulate into a
+          // sequence.
           await clickEl(ctx, ctx.container.querySelector('[data-testid="append-images-button"]'), "open the library for the second clip");
           await clip.flush();
           if (!picker()) throw new Error("the second clip's add door opened no library pop-up");
@@ -29145,6 +29243,9 @@ async function runDemoCtaChecks() {
           await clickEl(ctx, tile("lib-vid-2"), "add a second clip to the sequence");
           await fireNewProbes();
           await clip.flush();
+          // The panel stands now that a sequence exists; open it so
+          // its list mounts for the assertions below.
+          await openSection("demo-cta-second", "open the second clip group");
           if (sequenceRows().length !== 3) throw new Error(`the sequence lists ${sequenceRows().length} entries, not three`);
           const names = stripNames().join("|");
           if (!(names.indexOf("Library clip one") < names.indexOf("Library shot") && names.indexOf("Library shot") < names.indexOf("Library clip two"))) {
@@ -29878,7 +29979,7 @@ async function runDemoCtaChecks() {
           if (!ctx.container.querySelector('[data-testid="download-cover"]')) throw new Error("valid export did not reach its Export ready card");
         };
         const group = async (id) => {
-          const button = ctx.container.querySelector(`[data-testid="${id}"] > button`);
+          const button = ctx.container.querySelector(`[data-testid="${id}"] button`);
           if (button.getAttribute("aria-expanded") !== "true") await clickEl(ctx, button, id);
         };
         const mutations = [
@@ -30356,7 +30457,6 @@ async function runDemoCtaChecks() {
       await clip.loadClip(ctx);
       const base = ctx.container.querySelector("video");
       if (!base) throw new Error("the preview media element is missing");
-      await clickEl(ctx, ctx.container.querySelector('[data-testid="demo-cta-second"] button'), "open the second clip group");
       const input = ctx.container.querySelector('[data-testid="append-upload-input"]');
       if (!input) throw new Error("no second clip upload input");
       Object.defineProperty(input, "files", { configurable: true, value: [new dom.window.File(["phone"], "phone.mp4", { type: "video/mp4" })] });
@@ -30369,6 +30469,8 @@ async function runDemoCtaChecks() {
       Object.defineProperty(added, "readyState", { configurable: true, value: 4 });
       await act(async () => added.dispatchEvent(new dom.window.Event("loadeddata")));
       await clip.flush();
+      // The group stands now that a clip is added (Dec 10 2026).
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="demo-cta-second"] button'), "open the second clip group");
       // Park the added clip mid-segment: the pick must restart it at the
       // segment start (media 0, no trim) and hold the window there.
       added.currentTime = 3;
@@ -31012,7 +31114,7 @@ async function runDemoCtaChecks() {
       // 2026): no sticky seat and no cap — it takes the grid row's
       // height like the settings column does, and its stage fills
       // what the player does not spend.
-      if (!/demo-cta-column flex min-w-0 flex-col space-y-3 px-2/.test(editor)) {
+      if (!/demo-cta-column demo-cta-panel flex min-w-0 flex-col space-y-3 px-2/.test(editor)) {
         throw new Error(
           "the preview column is not the shared-height flex column. Without " +
             "it the two columns end on different lines again."
@@ -31127,7 +31229,7 @@ async function runDemoCtaChecks() {
       // preview starts on the same left edge as the frame's seat.
       // (The panel-scroll class that stood in this string is gone
       // with the columns' inner scroll, Nov 28 2026.)
-      if (!/demo-cta-column flex min-w-0 flex-col space-y-3 px-2/.test(src)) {
+      if (!/demo-cta-column demo-cta-panel flex min-w-0 flex-col space-y-3 px-2/.test(src)) {
         throw new Error("the preview column lost its shared 8px inset or its shared-height flex shape");
       }
       // The seek knob and the scrubber ticks are centred on their
@@ -31376,6 +31478,12 @@ async function runDemoCtaChecks() {
       const clip = installLoadedClipStubs({ width: 1080, height: 1920 });
       try {
         await clip.loadClip(ctx);
+        // Dec 10 2026: the Second clip group stands only while a
+        // second clip is in use, so add one for its header to exist.
+        const appendInput = ctx.container.querySelector('[data-testid="append-upload-input"]');
+        Object.defineProperty(appendInput, "files", { configurable: true, value: [new dom.window.File(["phone"], "phone.mp4", { type: "video/mp4" })] });
+        await act(async () => appendInput.dispatchEvent(new dom.window.Event("change", { bubbles: true })));
+        await clip.flush();
         const labels = ["Base clip & look", "Second clip", "Opening text", "Story Text", "End Card"];
         const headerButton = (label) =>
           [...ctx.container.querySelectorAll("button[aria-expanded]")].find(
@@ -33929,16 +34037,19 @@ async function runDemoCtaChecks() {
       await clip.flush();
       if (!ctx.container.textContent.includes("History base-composit.mp4")) throw new Error("History attachment did not become the base source");
       const source = base.src;
-      // The follow-up group arrives with the base, carrying its own upload
-      // and style picker. It starts closed (single-open accordion), so open
-      // it before driving the added-clip controls below.
-      if (!ctx.container.querySelector('[data-testid="demo-cta-second"]')) throw new Error("Second clip group missing once the base exists");
-      await click('[data-testid="demo-cta-second"] button');
+      // The follow-up slot arrives with the base as its slim add door
+      // (Dec 10 2026): the panel itself stands only once a second
+      // clip is in use. The door carries the upload door's face; the
+      // group opens after the upload lands, before the added-clip
+      // controls below are driven.
+      if (ctx.container.querySelector('[data-testid="demo-cta-second"]')) throw new Error("Second clip group stands before any second clip is in use");
+      if (!ctx.container.querySelector('[data-testid="demo-cta-second-door"]')) throw new Error("the second clip's add door is missing once the base exists");
       if (ctx.container.querySelector('[data-testid="append-upload-button"]')?.textContent !== "Add second clip") throw new Error("second-clip upload mislabeled");
       const input = ctx.container.querySelector('[data-testid="append-upload-input"]');
       Object.defineProperty(input, "files", { configurable: true, value: [new dom.window.File(["phone"], "phone.mp4", { type: "video/mp4" })] });
       await act(async () => input.dispatchEvent(new dom.window.Event("change", { bubbles: true })));
       await clip.flush();
+      await click('[data-testid="demo-cta-second"] button');
       const overlay = ctx.container.querySelector('[data-testid="append-video"]');
       if (!overlay || base.src !== source) throw new Error("overlay upload replaced the base");
       if (!ctx.container.querySelector('[data-testid="demo-cta-export"]').disabled) throw new Error("unloaded overlay did not block export");

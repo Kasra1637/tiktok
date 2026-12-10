@@ -3004,3 +3004,16 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   render smoke (two new checks; the direction-row, lock,
   slider and wearer checks amended, supersessions
   recorded).
+- Demo + CTA left column simplified (Dec 10 2026, Kasra's order,
+  approved from a mock): all five editor panels share one
+  skeleton — header row (title, the panel's switch, a state
+  summary while closed), tightened body, one-line slider rows,
+  and the Font / Style / Animation disclosures in one select
+  row (the open one spans the row). Base clip & look and End
+  Card stand on the same skeleton and row structure. The
+  Second clip panel stands only while a second clip is in
+  use; a slim add row carries its doors otherwise. Undo/Redo
+  are icon-only buttons in the toolbar's left group. The
+  preview column carries the same panel marker; its frame
+  token and behaviour are untouched. No wording or behaviour
+  changes.

@@ -942,6 +942,19 @@ body {
  * have no seat left. The columns' geometry lives in the
  * `.demo-cta-column` block above. */
 
+/* The text panels' select row (Dec 10 2026, Kasra's approved
+ * simplification): the Font / Style / Animation disclosures stand
+ * side by side as small selects, and the one that is open takes
+ * the row's full width below the other two, so its tiles keep
+ * their standing grid instead of squeezing into a third. */
+.demo-cta-select-row > * {
+    min-width: 0;
+}
+.demo-cta-select-row > *:has(details[open]) {
+    flex: 0 0 100%;
+    order: 1;
+}
+
 /* Interactive lift for cards. Transform + shadow only — never `all`. */
 .surface-interactive {
     transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1),

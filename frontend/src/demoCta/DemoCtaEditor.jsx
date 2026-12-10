@@ -184,23 +184,37 @@ function fontStack(id) {
  * 2026). The prop stands for any future section that needs a
  * class of its own.
  */
-function EditorSection({ title, icon, open, onToggle, testId, bare = false, className, children }) {
+function EditorSection({ title, icon, open, onToggle, testId, bare = false, className, summary, headerControl, children }) {
   const panelId = useId();
   return (
-    <SectionCard flush={!bare} bare={bare} className={[bare ? "space-y-0" : "", className].filter(Boolean).join(" ") || undefined} data-testid={testId}>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        className="row-pad focus-ring flex w-full items-center justify-between gap-2 text-left transition duration-150 hover:bg-[color:var(--indigo-6)]"
-      >
-        <GroupLabel as="h2" icon={icon}>{title}</GroupLabel>
-        <ChevronDown
-          className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 ${open ? "rotate-180" : ""}`}
-        />
-      </button>
-      {open && <div id={panelId} className="space-y-4 px-5 pb-4">{children}</div>}
+    <SectionCard flush={!bare} bare={bare} className={["demo-cta-panel", bare ? "space-y-0" : "", className].filter(Boolean).join(" ") || undefined} data-testid={testId}>
+      {/* One shared header row for every panel (Kasra's approved
+          simplification, Dec 10 2026): the title toggle at the left,
+          then — while the panel is closed — a short state summary,
+          and the panel's own on/off switch where it has one. The
+          summary stands outside the toggle button so the button's
+          text stays the title alone. */}
+      <div className="row-pad flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-controls={open ? panelId : undefined}
+          className="focus-ring flex min-w-0 items-center gap-2 text-left transition duration-150 hover:bg-[color:var(--indigo-6)]"
+        >
+          <GroupLabel as="h2" icon={icon}>{title}</GroupLabel>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+          />
+        </button>
+        <div className="ml-auto flex min-w-0 items-center gap-3">
+          {!open && summary ? (
+            <span className="min-w-0 truncate text-sm text-muted-foreground" data-testid="section-state-summary">{summary}</span>
+          ) : null}
+          {headerControl}
+        </div>
+      </div>
+      {open && <div id={panelId} className="demo-cta-panel-body space-y-3 px-4 pb-3">{children}</div>}
     </SectionCard>
   );
 }
@@ -367,12 +381,14 @@ function AnimationPicker({ value, onChange, prefix }) {
 function ControlSlider({ label, value, min, max, step, onChange, testId, format }) {
   const display = format ? format(value) : value;
   return (
-    <div className="space-y-2">
-      <div className="flex items-baseline justify-between gap-2">
+    // One line: label, slider, value (Kasra's approved simplification,
+    // Dec 10 2026) — the slider row of the shared panel skeleton.
+    <div className="flex items-center gap-3">
+      <span className="w-24 shrink-0">
         <FieldLabel>{label}</FieldLabel>
-        <span className="font-mono text-xs tabular-nums text-foreground">{display}</span>
-      </div>
+      </span>
       <Slider
+        className="min-w-0 flex-1"
         data-testid={testId}
         value={[value]}
         min={min}
@@ -380,6 +396,7 @@ function ControlSlider({ label, value, min, max, step, onChange, testId, format 
         step={step}
         onValueChange={([next]) => onChange(next)}
       />
+      <span className="w-14 shrink-0 text-right font-mono text-xs tabular-nums text-foreground">{display}</span>
     </div>
   );
 }
@@ -2412,8 +2429,8 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     <TooltipProvider delayDuration={200}>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3" data-testid="edit-session-toolbar">
       <div className="flex items-center gap-2" role="group" aria-label="Edit history">
-        <Button size="sm" variant="secondary" disabled={!draftReady || recording || !session.canUndo} onClick={session.undo} data-testid="demo-cta-undo" title="Undo (Ctrl/Cmd+Z)"><Undo2 className="h-4 w-4" />Undo</Button>
-        <Button size="sm" variant="secondary" disabled={!draftReady || recording || !session.canRedo} onClick={session.redo} data-testid="demo-cta-redo" title="Redo (Ctrl/Cmd+Shift+Z)"><Redo2 className="h-4 w-4" />Redo</Button>
+        <Button size="sm" variant="secondary" className="h-9 w-9 p-0" disabled={!draftReady || recording || !session.canUndo} onClick={session.undo} data-testid="demo-cta-undo" aria-label="Undo" title="Undo (Ctrl/Cmd+Z)"><Undo2 className="h-4 w-4" /></Button>
+        <Button size="sm" variant="secondary" className="h-9 w-9 p-0" disabled={!draftReady || recording || !session.canRedo} onClick={session.redo} data-testid="demo-cta-redo" aria-label="Redo" title="Redo (Ctrl/Cmd+Shift+Z)"><Redo2 className="h-4 w-4" /></Button>
       </div>
       {/* No draft-save words stand here anymore (Nov 27 2026, Kasra's
           order): a completed draft write is the one green check in
@@ -2512,7 +2529,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             other editor section (Kasra's order, Nov 29 2026,
             reversing the Nov 28 2026 bare ruling for this one
             section): all five section headers match. */}
-        <EditorSection title="Base clip & look" icon={Film} open={openSections.source} onToggle={() => toggleSection("source")} testId="demo-cta-source">
+        <EditorSection title="Base clip & look" icon={Film} open={openSections.source} onToggle={() => toggleSection("source")} testId="demo-cta-source" summary={videoUrl ? `${{ cover: "Cover", contain: "Contain", fill: "Fill" }[videoFit] || "Cover"} · ${videoScale.toFixed(2)}x` : "No clip loaded"}>
           {generation ? (
             <>
               <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -2634,8 +2651,48 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             (ADR 0374). Gated on a loaded base — offering an "after"
             before there is a "before" was the second upload button
             nobody could place. */}
-        {videoUrl && (
-        <EditorSection title="Second clip" icon={Smartphone} open={openSections.second} onToggle={() => toggleSection("second")} testId="demo-cta-second">
+        {/* While no second clip is in use the panel does not stand at
+            all (Kasra's order, Dec 10 2026): one slim add row carries
+            the slot's two doors and its drop target, and the full
+            panel below takes its place the moment an item lands. */}
+        {videoUrl && appendItems.length === 0 && (
+          <SectionCard flush className="demo-cta-panel" data-testid="demo-cta-second-door">
+            <div
+              className={`row-pad flex flex-wrap items-center gap-2 rounded-xl ${appendDragOver ? "outline outline-2 outline-[color:var(--brand-indigo)]" : ""}`}
+              data-testid="append-drop-zone"
+              {...appendDropHandlers}
+            >
+              <Button
+                variant="secondary"
+                size="sm"
+                className="h-10"
+                onClick={() => setPickerSlot("append")}
+                data-testid="append-upload-button"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                <span>Add second clip</span>
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="h-10"
+                onClick={() => setPickerSlot("append")}
+                data-testid="append-images-button"
+              >
+                <Images className="h-3.5 w-3.5" />
+                <span>Add images</span>
+              </Button>
+            </div>
+            {appendDragOver && (
+              <p className="px-4 pb-3 text-sm text-muted-foreground" data-testid="append-drop-hint">
+                {appendDropIndex != null ? `Release to place it as Item ${appendDropIndex + 1}` : "Release to add to the second clip"}
+              </p>
+            )}
+            {appendError && <p role="alert" className="px-4 pb-3 text-sm text-destructive-text">{appendError}</p>}
+          </SectionCard>
+        )}
+        {videoUrl && appendItems.length > 0 && (
+        <EditorSection title="Second clip" icon={Smartphone} open={openSections.second} onToggle={() => toggleSection("second")} testId="demo-cta-second" summary={`${appendItems.length} ${appendItems.length === 1 ? "item" : "items"}`}>
           {/* Both add buttons open the library pop-up — the one browse
               surface for the slot. The device inputs stay one tap away
               inside the pop-up, so uploading something new still starts
@@ -2984,11 +3041,12 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
         </EditorSection>
         )}
 
-        <EditorSection title="Opening text" icon={Type} open={openSections.hook} onToggle={() => toggleSection("hook")} testId="hook-controls">
-          <label className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Switch data-testid="hook-toggle" checked={hookEnabled} onCheckedChange={(next) => { setHookEnabled(next); if (next) startScopedPreview("hook", true); }} />
-            Show hook text
-          </label>
+        <EditorSection title="Opening text" icon={Type} open={openSections.hook} onToggle={() => toggleSection("hook")} testId="hook-controls" summary={hookEnabled ? `On · ${hookDuration.toFixed(1)}s` : "Off"} headerControl={(
+            <label className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Switch data-testid="hook-toggle" checked={hookEnabled} onCheckedChange={(next) => { setHookEnabled(next); if (next) startScopedPreview("hook", true); }} />
+              Show hook text
+            </label>
+          )}>
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm text-muted-foreground">Text to show at the opening</span>
@@ -3021,6 +3079,14 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             </p>
           )}
           <ControlSlider label="Visible for" value={hookDuration} min={RANGES.hookDuration.min} max={RANGES.hookDuration.max} step={RANGES.hookDuration.step} onChange={(val) => { setHookDuration(val); ensureScopedPreview("hook"); }} testId="hook-duration-slider" format={(v) => `${v.toFixed(1)}s`} />
+          {/* The three look picks stand in ONE row of small selects
+              (Kasra's approved simplification, Dec 10 2026), not three
+              full-width stacked rows. Each cell is one disclosure; the
+              parent-owned single-open state still closes the others.
+              The first two cells carry the Animation cell's label
+              height as top padding so the three faces align. */}
+          <div className="demo-cta-select-row flex flex-wrap items-start gap-2">
+          <div className="min-w-0 flex-1 basis-36 pt-7">
           {/* Caption face: each tile set in its own face so the choice is
               visual, not a name to imagine. Selected state is the indigo
               ring, the same language as the accent swatches below. */}
@@ -3051,6 +3117,8 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
               ))}
             </div>
           </FontDisclosure>
+          </div>
+          <div className="min-w-0 flex-1 basis-36 pt-7">
           {/* Shared text treatment for hook, story and end card: one picker
               here, one state, all three painters. Scoped replay resets to
               the hook so the change is visible without scrubbing. */}
@@ -3076,6 +3144,8 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           </div>
           <AccentPicker testPrefix="hook-accent" accent={overlayAccent} onAccentChange={(c) => { setOverlayAccent(c); startScopedPreview("hook"); }} />
           </Disclosure>
+          </div>
+          <div className="min-w-0 flex-1 basis-36">
           <AnimDisclosure
             testId="caption-anim-disclosure"
             open={openDisclosure === "caption-animation"}
@@ -3094,13 +3164,16 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
               <ResetButton onClick={() => { setHookOffsetX(0); setHookOffsetY(0); }}>Reset position</ResetButton>
             )}
           </AnimDisclosure>
+          </div>
+          </div>
         </EditorSection>
 
-        <EditorSection title="Story Text" icon={Type} open={openSections.story} onToggle={() => toggleSection("story")} testId="story-controls">
-          <label className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Switch data-testid="story-toggle" checked={storyEnabled} onCheckedChange={(next) => { setStoryEnabled(next); if (next) startScopedPreview("story", true); }} />
-            Show story text
-          </label>
+        <EditorSection title="Story Text" icon={Type} open={openSections.story} onToggle={() => toggleSection("story")} testId="story-controls" summary={storyEnabled ? "On" : "Off"} headerControl={(
+            <label className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Switch data-testid="story-toggle" checked={storyEnabled} onCheckedChange={(next) => { setStoryEnabled(next); if (next) startScopedPreview("story", true); }} />
+              Show story text
+            </label>
+          )}>
           <label className="block space-y-2">
             <span className="text-sm text-muted-foreground">Text to show in the story</span>
             <textarea
@@ -3141,11 +3214,12 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             in the middle of this column. The anchor is gone: any
             free height lands below this section, outside the
             section flow. */}
-        <EditorSection title="End Card" icon={Megaphone} open={openSections.cta} onToggle={() => toggleSection("cta")} testId="cta-controls">
-          <label className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Switch data-testid="cta-toggle" checked={ctaEnabled} onCheckedChange={(next) => { setCtaEnabled(next); if (next) startScopedPreview("cta", true); }} />
-            Show end card
-          </label>
+        <EditorSection title="End Card" icon={Megaphone} open={openSections.cta} onToggle={() => toggleSection("cta")} testId="cta-controls" summary={ctaEnabled ? `On · ${ctaHeadline || "No text"} · ${ctaTimingMode === "full" ? "Full" : `${ctaDuration.toFixed(1)}s`}` : "Off"} headerControl={(
+            <label className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Switch data-testid="cta-toggle" checked={ctaEnabled} onCheckedChange={(next) => { setCtaEnabled(next); if (next) startScopedPreview("cta", true); }} />
+              Show end card
+            </label>
+          )}>
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm text-muted-foreground">Call-to-action text</span>
@@ -3217,6 +3291,11 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
               })}
             </div>
           </div>
+          {/* The End Card's look picks take the same select row as
+              Opening text's (Dec 10 2026): Font and Animation side by
+              side, the open one spanning the row. */}
+          <div className="demo-cta-select-row flex flex-wrap items-start gap-2">
+          <div className="min-w-0 flex-1 basis-36 pt-7">
           <FontDisclosure
             testId="cta-fonts-disclosure"
             open={openDisclosure === "cta-font"}
@@ -3244,6 +3323,8 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
               ))}
             </div>
           </FontDisclosure>
+          </div>
+          <div className="min-w-0 flex-1 basis-36">
           <AnimDisclosure
             testId="cta-anim-disclosure"
             open={openDisclosure === "cta-animation"}
@@ -3263,6 +3344,8 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             )}
           <AccentPicker testPrefix="overlay-accent" accent={overlayAccent} onAccentChange={(c) => { setOverlayAccent(c); startScopedPreview("cta"); }} />
           </AnimDisclosure>
+          </div>
+          </div>
           <div className="space-y-3 border-t border-[color:var(--hairline)] pt-3" data-testid="look-save-review">
             <SubLabel icon={Heart}>Happy with your look?</SubLabel>
             <div className="space-y-2" data-testid="look-presets-block">
@@ -3357,7 +3440,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           frame resolves below the two-column breakpoint, so the
           frame and the column cannot drift apart there. */}
       <div
-        className="demo-cta-column flex min-w-0 flex-col space-y-3 px-2"
+        className="demo-cta-column demo-cta-panel flex min-w-0 flex-col space-y-3 px-2"
       >
         {/* Text-placement warnings live here and only here: right above the
             preview they describe, so the alert stays in view while copy is
