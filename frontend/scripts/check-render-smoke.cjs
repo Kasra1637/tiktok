@@ -3122,11 +3122,16 @@ async function main() {
         // their buttons; only re-rolls convert. Two DOM legs pin
         // the shape where the controls stand; a source leg pins
         // the whole family on the shared component. Two
-        // relatives keep their icon + text faces under Kasra's
-        // own earlier rulings and are NOT in this family: the
-        // Buffet (its word is the name he gave that control,
-        // ADR 0308) and the rewrite assists (they draft one
-        // line for accept/dismiss, Sparkles by design).
+        // relatives kept their icon + text faces under Kasra's
+        // own earlier rulings and were NOT in this family when
+        // the round landed: the Buffet (its word is the name he
+        // gave that control, ADR 0308) and the rewrite assists
+        // (they draft one line for accept/dismiss, Sparkles by
+        // design). Supersession (Kasra's decision, Dec 9 2026,
+        // later the same day): the Buffet converts too — it
+        // stands below as the shared icon button, its name
+        // living in its label alone; the rewrite assists still
+        // keep their face.
         const assertIconButton = (el, name, label) => {
           if (!el) throw new Error(`${name} is gone`);
           if (el.classList.contains("btn-studio")) throw new Error(`${name} still wears the shared Button's pill`);
@@ -3179,8 +3184,11 @@ async function main() {
           // The shared picks control's two refresh faces: on the
           // link surface (HookSnap) the Result refresh stands as
           // the icon button (ADR 0325's always-offered staging
-          // stands; only the face changed), while the Create
-          // surface keeps the Buffet's icon + name face.
+          // stands; only the face changed), and the Create
+          // surface's Buffet stands as the same icon button
+          // (Kasra's decision, Dec 9 2026, later the same day,
+          // superseding the icon + name face this leg first
+          // pinned) — its name in its label alone.
           const HookPicksControl = load("components/studio/HookPicksControl.jsx").default;
           const picksProps = {
             focusOptions: ["Clearing the day's thoughts out loud", "Fall asleep without replaying the day"],
@@ -3194,10 +3202,10 @@ async function main() {
             "the Result refresh", "New Result options"
           );
           await mount(HookPicksControl, { ...picksProps })(ctx);
-          const buffet = ctx.container.querySelector('[data-testid="hook-picks-focus-refresh"]');
-          if (!buffet || !(buffet.textContent || "").includes("Buffet")) {
-            throw new Error("the Buffet face left the picks control");
-          }
+          assertIconButton(
+            ctx.container.querySelector('[data-testid="hook-picks-focus-refresh"]'),
+            "the Buffet", "Buffet"
+          );
         } finally {
           global.__SMOKE_PARAMS = "";
         }
@@ -3268,18 +3276,20 @@ async function main() {
         }
         // Source leg: every seat of the family keys the shared
         // class on its own busy state — the rewrite assists'
-        // shared trigger, the picks control's Buffet face, the
-        // wizard bar's pulsing action, and the shared Button's
-        // link face. The fresh-deal seats left this family on
-        // Dec 9 2026 (Kasra's order): the direction refresh,
-        // Regenerate angles, Shuffle, the templates and post
-        // kit regenerates, Generate a new hook and the Result
-        // refresh's link face now stand as the shared refresh
-        // icon button, whose busy face is its spinning arrows —
-        // pinned in the Dec 9 2026 check above.
+        // shared trigger, the wizard bar's pulsing action, and
+        // the shared Button's link face. The fresh-deal seats
+        // left this family on Dec 9 2026 (Kasra's order): the
+        // direction refresh, Regenerate angles, Shuffle, the
+        // templates and post kit regenerates, Generate a new
+        // hook and the Result refresh's link face now stand as
+        // the shared refresh icon button, whose busy face is
+        // its spinning arrows — pinned in the Dec 9 2026 check
+        // above. The picks control's Buffet face left with
+        // them later the same day (Kasra's decision, Dec 9
+        // 2026): HookPicksControl no longer wires the pulse at
+        // any seat, and its Buffet leg below pins the new face.
         const seats = [
           ["pages/CreateVideo.jsx", 1],
-          ["components/studio/HookPicksControl.jsx", 1],
           ["components/studio/LineRewriteAction.jsx", 1],
           ["components/ui/button.jsx", 1],
         ];
@@ -3310,9 +3320,14 @@ async function main() {
           throw new Error("a busy filled Button took the text link pulse");
         }
         // The Buffet face of the shared picks control (its
-        // HookSnap twin wears the New options link face, pinned
-        // on the page in the Hook + CTA checks): busy carries
-        // the class, rest does not.
+        // HookSnap twin wears the New options icon face, pinned
+        // on the page in the Hook + CTA checks). This leg first
+        // pinned the Buffet's pulse — busy carried the class,
+        // rest did not. Superseded (Kasra's decision, Dec 9
+        // 2026, later the same day): the Buffet converted to
+        // the shared refresh icon button, so the pulse stands
+        // nowhere on the seat, busy or rest — its busy face is
+        // the spinning arrows, pinned here on the same mounts.
         const HookPicksControl = load("components/studio/HookPicksControl.jsx").default;
         const picksProps = {
           focusOptions: ["Clearing the day's thoughts out loud", "Fall asleep without replaying the day"],
@@ -3322,16 +3337,24 @@ async function main() {
         };
         await mount(HookPicksControl, { ...picksProps, focusRefreshing: true })(ctx);
         const busyBuffet = ctx.container.querySelector('[data-testid="hook-picks-focus-refresh"]');
-        if (!busyBuffet || !(busyBuffet.textContent || "").includes("Buffet")) {
+        if (!busyBuffet || busyBuffet.getAttribute("aria-label") !== "Buffet") {
           throw new Error("the Buffet face did not render on the picks control");
         }
-        if (!busyBuffet.classList.contains("text-link-busy")) {
-          throw new Error("the Buffet wears no pulse while the outcome refresh runs");
+        if (busyBuffet.classList.contains("text-link-busy")) {
+          throw new Error("the Buffet still wears the pulse while the outcome refresh runs");
+        }
+        const busyArrows = busyBuffet.querySelector("svg");
+        if (!busyArrows || !(busyArrows.getAttribute("class") || "").includes("refresh-icon-spin")) {
+          throw new Error("the Buffet's arrows do not spin while the outcome refresh runs");
         }
         await mount(HookPicksControl, { ...picksProps, focusRefreshing: false })(ctx);
         const idleBuffet = ctx.container.querySelector('[data-testid="hook-picks-focus-refresh"]');
         if (!idleBuffet || idleBuffet.classList.contains("text-link-busy")) {
           throw new Error("the Buffet wears the pulse at rest");
+        }
+        const idleArrows = idleBuffet.querySelector("svg");
+        if (!idleArrows || (idleArrows.getAttribute("class") || "").includes("refresh-icon-spin")) {
+          throw new Error("the Buffet's arrows spin at rest");
         }
         // Remake the script (the rewrite assists' shared
         // trigger): no pulse at rest; the trigger pulses while
@@ -19577,8 +19600,10 @@ async function runHookCtaChecks() {
     // refresh, and it is the seat that stands since the
     // Location pick left the page (Kasra's order, Dec 8 2026,
     // evening). The pulse itself survives on the seats that
-    // kept their words (the Buffet, the rewrite assists, the
-    // shared Button's link face), pinned in the Create checks.
+    // kept their words (the rewrite assists, the shared
+    // Button's link face), pinned in the Create checks — the
+    // Buffet stood in that list until Kasra's decision later
+    // on Dec 9 2026 took it into this spin family too.
     let releaseHook;
     let releaseFocus;
     let releaseDirection;

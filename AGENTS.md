@@ -2951,3 +2951,17 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   ADR 0382 check rewritten under the new face, the pulse
   family's source leg and the HookSnap busy check
   re-pinned on the spin, supersessions recorded).
+- Buffet converts to the icon (Dec 9 2026, Kasra's
+  decision, later the same day — superseding the NOT
+  converted seat in the entry above): the Buffet on the
+  Create surface stands as the shared RefreshIconButton
+  like the other eight seats — the cycling icon alone,
+  the spin as its busy face (its Nov 29 2026 pulse is
+  gone), same seat beside the Result label, same staging
+  (ADR 0320), same handler and fresh deal, same testid.
+  The name Buffet (ADR 0308, Kasra's own name for the
+  control) stands in the button's accessible label and
+  hover title alone. Pinned in Jest (two new picks tests)
+  and the render smoke (the icon check's Buffet leg and
+  the pulse check's Buffet leg + source leg amended,
+  supersessions recorded).

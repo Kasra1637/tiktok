@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Eye, Focus, Maximize2, RefreshCw, Shapes, Sparkles, X } from "lucide-react";
+import { Check, Eye, Focus, Maximize2, Shapes, Sparkles, X } from "lucide-react";
 import { Button } from "../ui/button";
 import RefreshIconButton from "./RefreshIconButton";
 import { CONTROL_CLASS } from "../formControls";
@@ -483,7 +483,10 @@ export default function HookPicksControl({
               above): the refresh on this surface stands as the
               shared refresh icon button — the cycling icon alone,
               named "New Result options" in its label; ADR 0325's
-              always-offered staging is unchanged. */}
+              always-offered staging is unchanged. And later the
+              same day, by Kasra's decision, the Buffet on the
+              default surface below wears the same shared button,
+              named "Buffet" in its label alone. */}
           {onRefreshFocus && focusRefreshAsLink && (
             <RefreshIconButton
               label="New Result options"
@@ -494,21 +497,24 @@ export default function HookPicksControl({
             />
           )}
           {onRefreshFocus && !focusRefreshAsLink && (hasHook || focusStale) && (
-            // ADR 0382: on the Create surface the Buffet is a
-            // regenerate too, so it stands as an icon + text link
-            // like its HookSnap "New options" twin above — same
-            // spot beside the Focus label, same staging.
-            <button
-              type="button"
-              className={`inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50${focusRefreshing ? " text-link-busy" : ""}`}
+            // ADR 0382 stood the Buffet as an icon + text link
+            // like its HookSnap twin; Kasra's decision (Dec 9
+            // 2026, later the same day as the regenerate icon
+            // round, superseding that face and the survival the
+            // round pinned for it): the Buffet converts to the
+            // shared refresh icon button like the other eight
+            // seats — the cycling icon alone, its busy face the
+            // spin instead of the old pulse. The name Buffet
+            // (ADR 0308, Kasra's own name for the control) lives
+            // in the button's label and hover title; same spot
+            // beside the Focus label, same staging, same click.
+            <RefreshIconButton
+              label="Buffet"
+              testId={`${testId}-focus-refresh`}
+              refreshing={focusRefreshing}
+              disabled={disabled}
               onClick={onRefreshFocus}
-              disabled={disabled || focusRefreshing}
-              aria-busy={focusRefreshing || undefined}
-              data-testid={`${testId}-focus-refresh`}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Buffet
-            </button>
+            />
           )}
         </div>
   );

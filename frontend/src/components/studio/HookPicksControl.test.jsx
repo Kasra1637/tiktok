@@ -156,6 +156,44 @@ describe("HookPicksControl", () => {
     await view.unmount();
   });
 
+  test("the Buffet stands as the shared refresh icon button, named Buffet in its label (Dec 9 2026)", async () => {
+    // Kasra's decision (Dec 9 2026, later the same day as the
+    // regenerate icon round): the Buffet converts to the shared
+    // RefreshIconButton like the other eight seats, superseding
+    // the survival the icon round pinned for it. The face is the
+    // cycling icon alone — no words — and the name Buffet (his
+    // own name for the control, ADR 0308) stands in the
+    // accessible label and the hover title. The staging
+    // (ADR 0320) and the click's fresh deal are unchanged.
+    const onRefreshFocus = jest.fn();
+    const view = await mount({ onRefreshFocus, hasHook: true });
+    const refresh = view.q("hook-picks-focus-refresh");
+    expect(refresh).not.toBeNull();
+    expect(refresh.textContent.trim()).toBe("");
+    expect(refresh.getAttribute("aria-label")).toBe("Buffet");
+    expect(refresh.getAttribute("title")).toBe("Buffet");
+    expect(refresh.querySelector("svg")).not.toBeNull();
+    expect(refresh.querySelector("svg").getAttribute("class") || "").not.toContain("refresh-icon-spin");
+    await act(async () => { refresh.click(); });
+    expect(onRefreshFocus).toHaveBeenCalledTimes(1);
+    await view.unmount();
+  });
+
+  test("the Buffet's arrows spin while its own refresh runs (Dec 9 2026)", async () => {
+    // The shared button's busy face replaces the Buffet's old
+    // text-link pulse (Nov 29 2026): while the outcome refresh
+    // is in flight the arrows spin and the button rests
+    // disabled; the pulse class stands nowhere on the seat.
+    const view = await mount({ onRefreshFocus: jest.fn(), hasHook: true, focusRefreshing: true });
+    const refresh = view.q("hook-picks-focus-refresh");
+    expect(refresh).not.toBeNull();
+    expect(refresh.disabled).toBe(true);
+    expect(refresh.getAttribute("data-refreshing")).toBe("true");
+    expect(refresh.classList.contains("text-link-busy")).toBe(false);
+    expect(refresh.querySelector("svg").getAttribute("class") || "").toContain("refresh-icon-spin");
+    await view.unmount();
+  });
+
   test("the link surface names New options in its stale note (ADR 0325)", async () => {
     const view = await mount({ onRefreshFocus: jest.fn(), focusStale: true, focusRefreshAsLink: true });
     const note = view.q("hook-picks-focus-stale-note");

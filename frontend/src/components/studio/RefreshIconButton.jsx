@@ -8,7 +8,10 @@ import { RefreshCw } from "lucide-react";
  * Shuffle, the templates Regenerate, the post kit's Regenerate,
  * Generate a new hook — the link is gone and this small icon
  * button stands in its seat: the cycling arrows alone on the
- * face, no words. The action's name lives in the accessible
+ * face, no words. The Buffet joined the family later the same
+ * day (Kasra's decision, Dec 9 2026): its name — his own name
+ * for that control (ADR 0308) — lives in its label like every
+ * other seat's. The action's name lives in the accessible
  * label (and the hover title), so the meaning is never lost.
  * While its own fresh set is being dealt the arrows spin, so
  * the founder sees the app working; the button rests disabled
