@@ -185,7 +185,13 @@ export function PostKitSection({ postKit: initialKit, generationId, onUpdated, t
                 {String(caption).length} / 2,200
               </span>
             </div>
-            <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">
+            {/* The caption contains its own length (Kasra's
+                standing rule, Dec 10 2026): captions are always
+                long, so the caption's box caps its height and
+                scrolls inside itself — a long caption can never
+                grow this panel or stretch any section standing
+                beside it, on any surface the kit stands on. */}
+            <dd className="post-kit-caption min-w-0 break-words text-base leading-relaxed text-foreground/90">
               <span key={String(caption)} className="generated-highlight">{String(caption)}</span>
             </dd>
           </div>

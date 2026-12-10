@@ -76,8 +76,8 @@ import {
   resolveCtaWindow,
   resolveStoryWindow,
 } from "./constants";
-import { checkOverlaySafety, drawEndCard, drawHookOverlay, drawStoryOverlay, getEndCardBounds, getHookBounds, getHookLines, textStylePaint } from "./overlays";
-import { buildCoverBlob, buildCoverFilename, COVER_WIDTH, coverOffsetYForCentre } from "./coverImage";
+import { checkOverlaySafety, drawEndCard, drawHookOverlay, drawStoryOverlay, getEndCardBounds, getHookBounds } from "./overlays";
+import { buildCoverBlob, buildCoverFrameBlob, buildCoverFilename, coverOffsetYForCentre, pickCoverFrameTime } from "./coverImage";
 import { useOverlayTaste } from "./useOverlayTaste";
 import { fitVideoToScreen } from "./fit";
 import { preloadHandViewImages } from "./handView";
@@ -305,15 +305,18 @@ function StylePicker({ label, hint, value, onChange, prefix }) {
  * as cuts), so the motion returns if the setting changes.
  */
 function TransitionPicker({ value, onChange }) {
+  // The control's title reads "Transition" (Kasra's order,
+  // Dec 10 2026) — the shorter name he asked for, on the label
+  // and the accessible name alike; the pick itself is unchanged.
   return (
     <>
-      <SubLabel icon={Repeat}>Transition between clips</SubLabel>
+      <SubLabel icon={Repeat}>Transition</SubLabel>
       <PickSlider
         options={TRANSITIONS.map((t) => ({ value: t.id, label: t.label }))}
         current={value}
         onChange={onChange}
         testId="transition"
-        ariaLabel="Transition between clips"
+        ariaLabel="Transition"
       />
     </>
   );
@@ -646,98 +649,6 @@ function AccentPicker({ testPrefix, accent, onAccentChange }) {
 }
 
 /**
- * The live cover on the Export ready preview (Kasra's order,
- * Dec 9 2026): the cover's words drawn on the finished video
- * itself, in the exact look the cover download will paint — so the
- * founder judges the cover where it will live instead of
- * downloading the PNG to see it. Every value is the cover
- * build's own: the words are the resolved cover text, wrapped
- * by the painter's own wrap at the cover's own width
- * (getHookLines at COVER_WIDTH), the font is the picked cover
- * font's stack, the colours come from the painter's paint
- * recipe for the standing text style (textStylePaint), the
- * size is the painter's fraction of the frame width times the
- * picked cover scale (measured off this overlay's own box in
- * pixels — the build's calc parser cannot read container
- * units, and the painter's size is a plain fraction of the
- * frame anyway), and the block sits centred on the same 70%
- * of the height coverOffsetYForCentre lands the painted block
- * on. It reads the same state the cover build reads, so
- * editing the cover text or its font, accent or size repaints
- * it as it happens. Display only — pointer events are off in
- * the stylesheet and it is hidden from assistive tech; the
- * card's cover text line names the words.
- */
-function ExportCoverLive({ text, font, accent, scale, textStyle }) {
-  // The painter measures with the loaded face (downloadCover
-  // awaits document.fonts.load before painting); until the face
-  // lands the wrap reads the fallback estimate, so re-measure
-  // once it arrives.
-  const [, setFontTick] = useState(0);
-  useEffect(() => {
-    let live = true;
-    try {
-      if (document.fonts?.load) {
-        document.fonts.load(`100px ${font}`).then(() => {
-          if (live) setFontTick((t) => t + 1);
-        }).catch(() => {});
-      }
-    } catch { /* the estimate stands */ }
-    return () => { live = false; };
-  }, [font]);
-  // The overlay's own box is the frame's box, so its width is
-  // the painter's cw at this seat: the words size off it
-  // directly, and a resize re-reads it.
-  const liveRef = useRef(null);
-  const [frameW, setFrameW] = useState(0);
-  useEffect(() => {
-    const node = liveRef.current;
-    if (!node) return undefined;
-    const measure = () => setFrameW(node.clientWidth || 0);
-    measure();
-    if (typeof ResizeObserver !== "undefined") {
-      const observer = new ResizeObserver(measure);
-      observer.observe(node);
-      return () => observer.disconnect();
-    }
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, []);
-  const lines = getHookLines(COVER_WIDTH, text, font, scale);
-  if (!lines.length) return null;
-  const paint = textStylePaint(textStyle, accent, accent);
-  const fontPx = frameW > 0 ? Math.round(frameW * 0.108 * scale * 100) / 100 : 0;
-  return (
-    <div ref={liveRef} className="export-cover-live" data-testid="export-cover-live" aria-hidden="true">
-      <div
-        className="export-cover-live-block"
-        data-testid="export-cover-live-block"
-        style={{ fontFamily: font, fontSize: fontPx > 0 ? `${fontPx}px` : undefined }}
-      >
-        {lines.map((line, i) => (
-          <div key={`${i}-${line}`} className="export-cover-live-line">
-            <span
-              className="export-cover-live-pill"
-              style={{
-                background: paint.pill || "transparent",
-                color: paint.text,
-                boxShadow: paint.pill ? "0 0.06em 0.28em rgba(0,0,0,0.45)" : undefined,
-                textShadow: paint.pill ? undefined : `0 0 ${paint.shadow}em ${paint.glow || "rgba(0,0,0,0.45)"}`,
-              }}
-            >
-              {paint.underline && i === lines.length - 1 && (
-                <span className="export-cover-live-underline" style={{ background: accent }} />
-              )}
-              <span className="export-cover-live-text">{line}</span>
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/**
  * The native Product Demo + CTA editor.
  *
  * Behavior is a faithful port of the standalone app: same defaults, ranges,
@@ -749,7 +660,9 @@ function ExportCoverLive({ text, font, accent, scale, textStyle }) {
  * - The export is saved straight into History as a child of that generation.
  *   That save is the path: the Export ready card's own video Download
  *   button was removed (Kasra's order, Dec 9 2026), and the finished
- *   video is taken from History.
+ *   video is taken from History. The button returned a day later
+ *   (Kasra's order, Dec 10 2026) under its full-video name, beside
+ *   the cover button, delivering the export blob this card holds.
  * - The file picker is the original import path, preserved. Entered from a
  *   Hook + Story it is a fallback that swaps the source for this edit; entered
  *   from the sidebar with no generation it is the whole input, and the export
@@ -847,6 +760,18 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   const [projectCoverText, setProjectCoverText] = useState("");
   const [coverBusy, setCoverBusy] = useState(false);
   const [coverError, setCoverError] = useState(null);
+  // The Export ready cover still (Kasra's order, Dec 10 2026): the
+  // card's preview is the cover itself — one still frame of the
+  // finished video with the cover text painted on it, never a
+  // playing video. coverTime is the frame's seat in the video:
+  // the auto-pick names it first, and the founder can move it with
+  // the frame slider. coverStill is the built image at that seat
+  // ({ url, blob, key }): the preview shows its url and the cover
+  // download delivers its blob, so the image taken is the image
+  // shown. The key names every input the still was built from —
+  // a changed input rebuilds instead of delivering a stale still.
+  const [coverTime, setCoverTime] = useState(null);
+  const [coverStill, setCoverStill] = useState(null);
   const [error, setError] = useState(null);
   const [viewMode, setViewMode] = useState(DEFAULTS.viewMode);
   const [envBg, setEnvBg] = useState(DEFAULTS.envBg);
@@ -1981,6 +1906,20 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   const removeAppend = () => {
     invalidateSequence();
     retireAppendPlayback();
+    // The preview clears the removed clip at once (Kasra's fault
+    // report, Dec 10 2026): the transport hands the stage back to
+    // the base clip here, at the one funnel every full removal
+    // passes through — the added element pauses, the active seat
+    // returns to the base, any scoped replay on the added segment
+    // ends, the playhead clamps back inside the base's own run,
+    // and a repaint is owed, so no frame of the removed clip can
+    // stand on the canvas pretending the clip is still there.
+    try { appendVideoRef.current?.pause?.(); } catch { /* already still */ }
+    activeVideoRef.current = videoRef.current;
+    cancelScopedReplay();
+    setCurrentTime((time) => Math.min(time, baseDuration));
+    dirtyRef.current = true;
+    kickPreviewRef.current?.();
     setAppendItems([]);
     if (appendObjectUrlRef.current) URL.revokeObjectURL(appendObjectUrlRef.current);
     appendObjectUrlRef.current = null;
@@ -2295,51 +2234,157 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   const coverHookWindowEnd = hookEnabled && hookText.trim()
     ? Math.min(hookDuration, baseDuration * 0.45)
     : 0;
+  // The one text pass every cover build shares — the preview still
+  // and the delivered file are painted by the same hand, so they
+  // cannot drift apart.
+  const paintCoverText = coverText
+    ? (ctx, cw, ch) => {
+        const bounds = getHookBounds(cw, ch, coverText, 0, 0, fontStack(coverFont), coverScale);
+        drawHookOverlay(ctx, cw, ch, 2, {
+          text: coverText,
+          duration: 10,
+          accent: coverAccent,
+          offsetX: 0,
+          offsetY: coverOffsetYForCentre(bounds, ch),
+          font: fontStack(coverFont),
+          anim: "punch",
+          scale: coverScale,
+          textStyle,
+        });
+      }
+    : null;
+  const coverStillKey = result?.url
+    ? JSON.stringify([result.url, coverTime, coverText, coverFont, coverAccent, coverScale, textStyle])
+    : null;
+
+  // A new export retires the old still whole: no frame seat and no
+  // built image from the previous video may stand under the new one.
+  useEffect(() => {
+    setCoverTime(null);
+    setCoverStill(null);
+  }, [result?.url]);
+
+  // The auto-pick names the first frame seat: the sharpest frame
+  // past the hook window, the pick the cover build has always made
+  // (Nov 30 2026) — now named as a seat the card holds, so the
+  // founder sees it and can move it.
+  useEffect(() => {
+    if (!result?.url || coverTime !== null) return undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        if (document.fonts?.load) {
+          await document.fonts.load(`100px ${fontStack(coverFont)}`).catch(() => {});
+        }
+        const picked = await pickCoverFrameTime({
+          src: result.url,
+          durationHint: duration,
+          hookWindowEnd: coverHookWindowEnd,
+        });
+        if (!cancelled) setCoverTime(picked.time);
+      } catch {
+        // No pick could be read: the first frame stands as the seat
+        // and the still build below still has a frame to show.
+        if (!cancelled) setCoverTime(0);
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result?.url, coverTime]);
+
+  // The still itself: built at the standing seat with the standing
+  // picks, rebuilt whenever any of them moves. A short settle
+  // keeps a slider drag from building on every tick; a build that
+  // lands after its inputs moved again is dropped by the key.
+  useEffect(() => {
+    if (!result?.url || coverTime === null || !coverStillKey) return undefined;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        if (document.fonts?.load) {
+          await document.fonts.load(`100px ${fontStack(coverFont)}`).catch(() => {});
+        }
+        const blob = await buildCoverFrameBlob({
+          src: result.url,
+          time: coverTime,
+          paintText: paintCoverText,
+        });
+        if (cancelled) return;
+        const url = URL.createObjectURL(blob);
+        setCoverStill((previous) => {
+          if (previous?.url) {
+            try { URL.revokeObjectURL(previous.url); } catch { /* already gone */ }
+          }
+          return { url, blob, key: coverStillKey };
+        });
+        setCoverError(null);
+      } catch (e) {
+        if (!cancelled) setCoverError(e?.message || "The cover image could not be built. Try again.");
+      }
+    }, 150);
+    return () => { cancelled = true; clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coverStillKey]);
+
+  const deliverCoverBlob = (blob) => {
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = buildCoverFilename(result.name);
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => {
+      try { URL.revokeObjectURL(url); } catch { /* already gone */ }
+    }, 4000);
+  };
+
   const downloadCover = async () => {
     if (!result?.url || coverBusy) return;
+    // The shown still is the file: when it stands current, the
+    // download delivers its exact blob — never a re-picked frame.
+    if (coverStill && coverStill.key === coverStillKey) {
+      deliverCoverBlob(coverStill.blob);
+      return;
+    }
     setCoverBusy(true);
     setCoverError(null);
     try {
       if (document.fonts?.load) {
         await document.fonts.load(`100px ${fontStack(coverFont)}`).catch(() => {});
       }
-      const paintCoverText = coverText
-        ? (ctx, cw, ch) => {
-            const bounds = getHookBounds(cw, ch, coverText, 0, 0, fontStack(coverFont), coverScale);
-            drawHookOverlay(ctx, cw, ch, 2, {
-              text: coverText,
-              duration: 10,
-              accent: coverAccent,
-              offsetX: 0,
-              offsetY: coverOffsetYForCentre(bounds, ch),
-              font: fontStack(coverFont),
-              anim: "punch",
-              scale: coverScale,
-              textStyle,
-            });
-          }
-        : null;
-      const blob = await buildCoverBlob({
-        src: result.url,
-        durationHint: duration,
-        hookWindowEnd: coverHookWindowEnd,
-        paintText: paintCoverText,
-      });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = buildCoverFilename(result.name);
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      setTimeout(() => {
-        try { URL.revokeObjectURL(url); } catch { /* already gone */ }
-      }, 4000);
+      const blob = coverTime !== null
+        ? await buildCoverFrameBlob({ src: result.url, time: coverTime, paintText: paintCoverText })
+        : await buildCoverBlob({
+            src: result.url,
+            durationHint: duration,
+            hookWindowEnd: coverHookWindowEnd,
+            paintText: paintCoverText,
+          });
+      deliverCoverBlob(blob);
     } catch (e) {
       setCoverError(e?.message || "The cover image could not be built. Try again.");
     } finally {
       setCoverBusy(false);
     }
+  };
+
+  // The finished video itself, taken from this card (Kasra's
+  // order, Dec 10 2026): the same export the founder previewed
+  // and approved in the editor above, delivered as the file the
+  // export produced — no re-export, no re-render.
+  const downloadFullVideo = () => {
+    if (!result?.blob) return;
+    const url = URL.createObjectURL(result.blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = result.name;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => {
+      try { URL.revokeObjectURL(url); } catch { /* already gone */ }
+    }, 4000);
   };
 
   const interval = tickInterval(duration);
@@ -4058,11 +4103,31 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                   player's own box, so the screen is its anchor
                   now. The player's own cap and the overlay's own
                   seat values are untouched, and the controls
-                  still stand beside the phone. */}
+                  still stand beside the phone. The player and
+                  its overlay are superseded in turn (Kasra's
+                  order, Dec 10 2026): the phone now holds the
+                  cover itself — the one still frame at the
+                  standing frame seat, with the cover text
+                  painted on it exactly as the finished cover
+                  looks — and no playing video stands in this
+                  card at all, because the full video already
+                  stands previewed in the editor above. The
+                  phone, its seat and the still's own cap are
+                  untouched; until the first still lands, the
+                  same box stands empty in its place. */}
               <PhoneMockup className="export-ready-phone shrink-0" testId="export-ready-phone">
-                <video key={result.url} src={result.url} controls loop playsInline preload="auto" className="block w-full max-w-[300px] shrink-0 rounded-xl border border-[color:var(--hairline)] bg-black" />
-                {coverText && (
-                  <ExportCoverLive text={coverText} font={fontStack(coverFont)} accent={coverAccent} scale={coverScale} textStyle={textStyle} />
+                {coverStill ? (
+                  <img
+                    src={coverStill.url}
+                    alt="The cover for this export — the frame the cover button delivers, with its cover text on it"
+                    data-testid="export-cover-still"
+                    className="block aspect-[9/16] w-full max-w-[300px] shrink-0 rounded-xl border border-[color:var(--hairline)] bg-black object-cover"
+                  />
+                ) : (
+                  <div
+                    data-testid="export-cover-still-pending"
+                    className="block aspect-[9/16] w-full max-w-[300px] shrink-0 rounded-xl border border-[color:var(--hairline)] bg-black"
+                  />
                 )}
               </PhoneMockup>
               <div className="min-w-0 flex-1 space-y-5">
@@ -4083,11 +4148,14 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                     ? `Hook holds the first ${(duration > 0 ? Math.min(hookDuration, duration * 0.45) : hookDuration).toFixed(1)}s — aim the payoff inside 2s.`
                     : "No hook text — the opening frame carries no on-screen line."}
                 </p>
-                {/* The video Download button is gone (Kasra's
-                    order, Dec 9 2026): the export already stands
-                    saved in History, and the video is taken from
-                    there — this row keeps the cover download and
-                    the History seats. */}
+                {/* The two downloads stand side by side in this
+                    one row (Kasra's order, Dec 10 2026): the cover
+                    — the exact still shown in the phone — and the
+                    finished full video, the export the founder
+                    already previewed and approved above. The full
+                    video's seat here supersedes its Dec 9 2026
+                    removal, when the video was taken from History
+                    alone; the History seats still follow the row. */}
                 <div className="flex flex-wrap gap-2">
                   <Button
                     variant="secondary"
@@ -4099,6 +4167,14 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                   >
                     <Download className="h-3.5 w-3.5" /> Download cover
                   </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={downloadFullVideo}
+                    data-testid="download-full-video"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Download full video
+                  </Button>
                   {saved ? (
                     <Button variant="accent" size="sm" asChild>
                       <Link to={`/history#generation-${saved.id}`}>View in History</Link>
@@ -4108,6 +4184,25 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                       <RotateCcw className="h-3.5 w-3.5" /> {saving ? "Saving" : saveError ? "Retry save" : "Save to History"}
                     </Button>
                   )}
+                </div>
+                {/* The frame seat (Kasra's order, Dec 10 2026):
+                    the cover's frame is the founder's to move —
+                    the slider walks the finished video, and the
+                    still in the phone and the cover download both
+                    follow the frame it lands on. It stands with
+                    the cover's own controls, in their style, under
+                    the download row it serves. */}
+                <div data-testid="export-cover-frame">
+                  <ControlSlider
+                    label="Cover frame"
+                    value={coverTime ?? 0}
+                    min={0}
+                    max={duration > 0 ? duration : 0}
+                    step={0.1}
+                    onChange={(v) => setCoverTime(v)}
+                    testId="export-cover-frame-slider"
+                    format={(v) => `${Number(v).toFixed(1)}s`}
+                  />
                 </div>
                 {/* The cover words stand in the card (Kasra's fault
                     report, Nov 30 2026): the cover button paints the

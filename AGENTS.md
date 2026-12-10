@@ -3017,3 +3017,38 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   preview column carries the same panel marker; its frame
   token and behaviour are untouched. No wording or behaviour
   changes.
+- Combined round 2 (Dec 10 2026, Kasra's order — six pieces,
+  one push): (1) Export ready shows the cover, not the video:
+  the phone holds one still frame of the finished export with
+  the cover text painted on it (coverImage's pickCoverFrameTime
+  names the auto-picked seat, buildCoverFrameBlob builds at a
+  named seat, buildCoverBlob stands on both), the founder moves
+  the seat with the Cover frame slider, and the cover download
+  delivers the shown still's exact blob. A Download full video
+  button stands beside the cover button, delivering the export
+  blob — superseding the Dec 9 2026 removal. The live cover
+  overlay and its CSS are gone whole. (2) Removing the second
+  clip clears the preview at once: removeAppend hands the
+  transport back to the base (pause, base seat, scoped replay
+  cancelled, playhead clamped, repaint owed), and the preview
+  painter paints the added segment only while a sequence
+  stands — a stale element ref can never reach the canvas.
+  (3) The transition picker's title reads "Transition" (label
+  and accessible name; the pick is unchanged). (4)+(6) Post
+  copy and Plan context share ONE container in History
+  (superseding the ADR 0153 pair and its stretch): the kit
+  leads, the context folds in under it as one row of fields
+  (dividers above and below each part; two-up at the 1080px
+  card breakpoint, stacked below it), and the kit's caption
+  contains its own length (.post-kit-caption caps and scrolls)
+  so no caption can set a neighbour's height anywhere the kit
+  stands. The pair's only standing seat was History — the
+  Demo + CTA kit carries no context panel beside it, so the
+  merge lands where the pair stood and the containment lands
+  on the shared kit. History's Work buttons stack, each on
+  its own full row, and the skeleton mirrors both changes.
+  (5) The Second clip panel stands only while a clip is in
+  use; while the slot is empty one slim add row (demo-cta-
+  second-door) carries its doors and drop target, and the
+  trim card under the preview follows the same rule (it
+  stands only while an added length stands).

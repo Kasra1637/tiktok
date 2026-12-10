@@ -578,14 +578,13 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
   // not exist yet.
   const showJourney = (row.status === "completed" || row.status === "archived") && Boolean(downloadUrl);
   const resultsLine = describeSnapshot(row.performance_snapshot);
-  // The two record sections pair when both slots render (ADR 0153):
-  // the Post copy slot beside Plan context. The slot holds the kit
-  // when one is written and the generate panel when a finished
-  // render has none (ADR 0184) — the pair is a property of the two
-  // slots, not of the kit's presence, so a kit-less card pairs its
-  // empty panel instead of stacking it under the context at full
-  // width the way the mural card did.
-  const hasContext = Boolean(row.audience || row.demo_brief || row.location || row.goal);
+  // The record's copy and context stand in ONE container now
+  // (Kasra's order, Dec 10 2026, superseding the ADR 0153 pair):
+  // the kit slot — the kit when one is written, the generate panel
+  // when a finished render has none (ADR 0184) — leads the
+  // container, and the context row folds in under it, so a kit-less
+  // card's empty panel and its context share the one box instead
+  // of standing as two panels of one forced height.
   // A story render carries the story kit in the same slot and never
   // post copy (ADR 0242): the two kits are exclusive by the project's
   // kind, which the history row now names.
@@ -597,7 +596,6 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
   const isHookCta = row.project_surface === "hook_cta";
   const showEmptyKit = !isStory && !row.post_kit && (row.status === "completed" || row.status === "archived");
   const showEmptyStoryKit = isStory && !row.story_kit && (row.status === "completed" || row.status === "archived");
-  const sectionsPaired = (Boolean(row.post_kit) || Boolean(row.story_kit) || showEmptyKit || showEmptyStoryKit) && hasContext;
   // The journey line's kit item walks to the control that owns it:
   // the kit itself when one is written (scrolling to its solid section),
   // the generate prompt when none is. One click from the state to the
@@ -801,8 +799,13 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
               column's rail structure itself is untouched. */}
           <div className="space-y-2 border-t border-[color:var(--hairline)] px-3 py-3">
             <GroupLabel icon={Clapperboard}>Work with this render</GroupLabel>
+            {/* The render's actions stack (Kasra's order, Dec 10
+                2026): each button stands on its own full row —
+                Demo + CTA first, the draft link under it — never
+                side by side, the same stacked rhythm the Download
+                row above keeps. */}
             <div
-              className="flex flex-wrap gap-2"
+              className="flex flex-col gap-2"
               role="group"
               aria-label="Work with this render"
               data-testid="history-actions"
@@ -812,7 +815,7 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                   variant="accent"
                   asChild
                   data-testid={`demo-cta-history-${row.id}`}
-                  className="min-w-[150px] flex-1"
+                  className="w-full"
                 >
                   <Link to={`/demo-cta/${row.id}`} title="Wrap this clip in a phone mockup and add your close">
                     <Smartphone className="h-4 w-4" /> Demo + CTA
@@ -824,7 +827,7 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                   variant="secondary"
                   asChild
                   data-testid={`history-variation-${row.id}`}
-                  className="min-w-[150px] flex-1"
+                  className="w-full"
                 >
                   <Link
                     to={isHookCta
@@ -968,18 +971,28 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                 </div>
               )}
               {/* Identity lives once, in the summary at this record's head above — nothing below repeats it. */}
-              {/* The two record sections ride one grid. At the paired
-                  breakpoint they stand side by side and STRETCH to one
-                  height, so a short slot (a hook render's Plan context
-                  has no demo brief; a fresh kit's Post copy fills in)
-                  reads as the same sized panel as its neighbour instead
-                  of a ragged half-height box — the same paired rhythm
-                  on every card (ADR 0153). */}
+              {/* One container for the record's copy and context
+                  (Kasra's order, Dec 10 2026, superseding the
+                  ADR 0153 pair): Post copy and Plan context no
+                  longer stand as two panels side by side, stretched
+                  to one height — the context folds into this same
+                  container under the post copy as one row of its
+                  fields, and every box ends where its content
+                  ends. The kit seats (written, empty, story) keep
+                  their places at the container's head on the same
+                  skeleton — header, hairline, content — and the
+                  context row follows whichever stands. The long
+                  caption is contained by the kit itself, so
+                  nothing in this container can set a neighbour's
+                  height either. */}
               {(row.post_kit || row.story_kit || showEmptyKit || showEmptyStoryKit || row.audience || row.demo_brief || row.location || row.goal) && (
-                <div className={`history-record-sections grid grid-cols-1 items-stretch gap-3${sectionsPaired ? " history-record-sections-paired" : ""}`}>
+                <section
+                  className="rounded-xl border border-[color:var(--hairline)] bg-secondary/20 px-3 py-1.5"
+                  data-testid={`history-record-panel-${row.id}`}
+                >
                   {showEmptyStoryKit && (
                     <div
-                      className="space-y-2 rounded-xl border border-dashed border-[color:var(--hairline-strong)] px-3 pb-3 pt-1.5"
+                      className="space-y-2 pb-3 pt-1.5"
                       data-testid={`history-story-kit-missing-${row.id}`}
                     >
                       <p className="flex items-center gap-2 py-1 text-sm font-semibold text-muted-foreground">
@@ -993,21 +1006,22 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                   )}
 
                   {row.story_kit && (
-                    <section
-                      className="rounded-xl border border-[color:var(--hairline)] bg-secondary/20 px-3 py-3"
+                    <div
+                      className="py-3"
                       data-testid={`history-story-kit-${row.id}`}
                     >
                       {/* A legacy story render's kit, read-only since
-                          the Stories removal (ADR 0243): the section
-                          shell is the slot, the kit's saved fields are
-                          its content — no surface writes one anymore. */}
+                          the Stories removal (ADR 0243): the slot is
+                          the container's head, the kit's saved fields
+                          are its content — no surface writes one
+                          anymore. */}
                       <LegacyStoryKit storyKit={row.story_kit} />
-                    </section>
+                    </div>
                   )}
 
                   {showEmptyKit && (
                     <div
-                      className="space-y-2 rounded-xl border border-dashed border-[color:var(--hairline-strong)] px-3 pb-3 pt-1.5"
+                      className="space-y-2 pb-3 pt-1.5"
                       data-testid={`history-generate-post-copy-${row.id}`}
                     >
                       <p className="flex items-center gap-2 py-1 text-sm font-semibold text-muted-foreground">
@@ -1033,81 +1047,71 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                   )}
 
                   {row.post_kit && (
-                    <section
-                      className="flex flex-col rounded-xl border border-[color:var(--hairline)] bg-secondary/20 px-3 py-1.5"
-                      data-testid={`history-post-copy-${row.id}`}
-                    >
+                    <div data-testid={`history-post-copy-${row.id}`}>
                       <div className="flex items-center gap-2 py-1 text-sm font-semibold text-muted-foreground">
                         <MessageSquareText aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                         <span>Post copy</span>
                       </div>
-                      <div className="flex-1 border-t border-[color:var(--hairline)] py-3">
+                      <div className="border-t border-[color:var(--hairline)] py-3">
                         <PostKitSection postKit={row.post_kit} generationId={row.id} onUpdated={(kit) => onUpdated(row.id, { post_kit: kit })} />
                       </div>
-                    </section>
+                    </div>
                   )}
 
                   {(row.audience || row.demo_brief || row.location || row.wardrobe || row.goal) && (
-                    <section
-                      className="flex flex-col rounded-xl border border-[color:var(--hairline)] bg-secondary/20 px-3 py-1.5"
+                    <div
+                      className={(row.post_kit || row.story_kit || showEmptyKit || showEmptyStoryKit) ? "border-t border-[color:var(--hairline)]" : undefined}
                       data-testid="history-context"
                     >
                       <div className="flex items-center gap-2 py-1 text-sm font-semibold text-muted-foreground">
                         <Target aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                         <span>Plan context</span>
                       </div>
-                      {/* The same header hairline Post copy carries, so the
-                          two solid sections are structurally identical:
-                          header, rule, content (ADR 0151 addendum). The
-                          pair fills one height (Kasra's order, Nov 30
-                          2026): the grid stretches both boxes to the
-                          row, and the content area grows to the box's
-                          foot — the ADR 0149 fill doctrine inside the
-                          box, so neither section reads shorter than
-                          its neighbour. */}
-                      <div className="flex flex-1 flex-col border-t border-[color:var(--hairline)]">
-                      {/* No listen control in this box (ADR 0159): the
-                          speaker that sat at its top right is removed —
-                          read-aloud lives on the create page and the
-                          Analytics card, not inside Plan context. The
-                          fields stack, label above value, exactly as
-                          Post copy's do. */}
-                      <dl className="inset-panel mb-3 mt-3 flex-1 divide-y divide-[color:var(--hairline)]">
+                      {/* The context stands as ONE ROW of its fields
+                          under the post copy (Kasra's order, Dec 10
+                          2026): Audience and Location lead it, each
+                          part carrying a divider line above and
+                          below, and the row wraps to stacked parts
+                          on a narrow card — never a stretched panel
+                          beside the copy again. No listen control
+                          stands here (ADR 0159); the fields read
+                          label above value, exactly as Post copy's
+                          do. */}
+                      <dl className="history-context-fields">
                     {row.audience && (
-                      <div className="post-kit-row post-kit-row-stacked">
+                      <div className="history-context-cell">
                         <dt className="eyebrow">Audience</dt>
                         <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">{row.audience}</dd>
                       </div>
                     )}
                     {row.location && (
-                      <div className="post-kit-row post-kit-row-stacked" data-testid={`history-location-${row.id}`}>
+                      <div className="history-context-cell" data-testid={`history-location-${row.id}`}>
                         <dt className="eyebrow">Location</dt>
                         <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">{row.location}</dd>
                       </div>
                     )}
                     {row.wardrobe && (
-                      <div className="post-kit-row post-kit-row-stacked" data-testid={`history-wardrobe-${row.id}`}>
+                      <div className="history-context-cell" data-testid={`history-wardrobe-${row.id}`}>
                         <dt className="eyebrow">Wardrobe</dt>
                         <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">{row.wardrobe}</dd>
                       </div>
                     )}
                     {row.demo_brief && (
-                      <div className="post-kit-row post-kit-row-stacked">
+                      <div className="history-context-cell">
                         <dt className="eyebrow">Your demo brief</dt>
                         <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90"><span className="generated-highlight">{row.demo_brief}</span></dd>
                       </div>
                     )}
                     {row.goal && (
-                      <div className="post-kit-row post-kit-row-stacked" data-testid={`history-goal-${row.id}`}>
+                      <div className="history-context-cell" data-testid={`history-goal-${row.id}`}>
                         <dt className="eyebrow">Goal</dt>
                         <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">{row.goal}</dd>
                       </div>
                     )}
                       </dl>
-                      </div>
-                    </section>
+                    </div>
                   )}
-                </div>
+                </section>
               )}
 
               {error && <p className="text-sm text-destructive-text">{error}</p>}
@@ -1697,9 +1701,9 @@ export default function GenerationHistory() {
                   </div>
                   <div className="space-y-2 border-t border-[color:var(--hairline)] px-3 py-3">
                     <Skeleton className="h-3 w-36" />
-                    <div className="flex flex-wrap gap-2">
-                      <Skeleton className="h-10 min-w-[150px] flex-1" />
-                      <Skeleton className="h-10 min-w-[150px] flex-1" />
+                    <div className="flex flex-col gap-2">
+                      <Skeleton className="h-10 w-full" />
+                      <Skeleton className="h-10 w-full" />
                     </div>
                   </div>
                   {/* The feedback placeholder rides in the media
@@ -1720,19 +1724,14 @@ export default function GenerationHistory() {
                       </div>
                       <Skeleton className="h-3 w-64" />
                       <Skeleton className="h-[46px] w-full" />
-                      {/* The two section placeholders pair side by
-                          side, as the finished sections do (ADR 0153). */}
-                      <div className="history-record-sections history-record-sections-paired grid grid-cols-1 items-start gap-3">
-                        <div className="space-y-2 rounded-xl border border-[color:var(--hairline)] px-3 py-3">
-                          <Skeleton className="h-3 w-24" />
-                          <Skeleton className="h-3 w-full" />
-                          <Skeleton className="h-3 w-2/3" />
-                        </div>
-                        <div className="space-y-2 rounded-xl border border-[color:var(--hairline)] px-3 py-3">
-                          <Skeleton className="h-3 w-24" />
-                          <Skeleton className="h-3 w-full" />
-                          <Skeleton className="h-3 w-2/3" />
-                        </div>
+                      {/* One container placeholder, as the finished
+                          record's one container stands (Dec 10 2026):
+                          the copy's lines, then the context row's. */}
+                      <div className="space-y-2 rounded-xl border border-[color:var(--hairline)] px-3 py-3">
+                        <Skeleton className="h-3 w-24" />
+                        <Skeleton className="h-3 w-full" />
+                        <Skeleton className="h-3 w-2/3" />
+                        <Skeleton className="h-3 w-1/2" />
                       </div>
                     </div>
                   </div>

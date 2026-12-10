@@ -8920,7 +8920,7 @@ async function main() {
     }
     for (const [pattern, where] of [
       [/<SubLabel icon=\{Smartphone\}>\{label\}<\/SubLabel>/, "the style pickers"],
-      [/<SubLabel icon=\{Repeat\}>Transition between clips<\/SubLabel>/, "Transition between clips"],
+      [/<SubLabel icon=\{Repeat\}>Transition<\/SubLabel>/, "Transition"],
       [/<SubLabel icon=\{ImageIcon\}>Background<\/SubLabel>/, "Background"],
       [/<SubLabel icon=\{Sparkles\}>Animation<\/SubLabel>/, "Animation"],
       [/<SubLabel icon=\{SlidersHorizontal\}>Customize<\/SubLabel>/, "Customize"],
@@ -31957,37 +31957,52 @@ async function runDemoCtaChecks() {
   // columns now, the player stands at the container's left at the
   // same capped size, and the controls stand beside it — so no
   // mx-auto stands on the player anymore.
-  await check("the Export ready player stands capped at the container's left, and the cap is its alone (Nov 29 2026, recomposed Dec 3 2026)", async () => {
+  await check("the Export ready cover still stands capped at the container's left, and the cap is its alone (Nov 29 2026, recomposed Dec 3 2026; the still replaced the player Dec 10 2026)", async () => {
     const src = fs.readFileSync(
       path.join(__dirname, "..", "src", "demoCta", "DemoCtaEditor.jsx"),
       "utf8"
     );
     const cardAt = src.indexOf('title="Export ready"');
     if (cardAt === -1) throw new Error("no Export ready card in the editor");
-    const videoAt = src.indexOf("<video", cardAt);
-    const tagEnd = videoAt === -1 ? -1 : src.indexOf("/>", videoAt);
-    if (videoAt === -1 || tagEnd === -1) {
-      throw new Error("the Export ready card carries no video player");
+    // The cap's seat moved from the player to the cover still
+    // (Kasra's order, Dec 10 2026): the phone holds the still
+    // image — built, or its pending box in the same seat — and
+    // no video stands in the phone at all.
+    const phoneAt = src.indexOf('testId="export-ready-phone"', cardAt);
+    const phoneEnd = phoneAt === -1 ? -1 : src.indexOf("</PhoneMockup>", phoneAt);
+    if (phoneAt === -1 || phoneEnd === -1) {
+      throw new Error("the Export ready card carries no phone seat");
     }
-    const tag = src.slice(videoAt, tagEnd);
+    const phone = src.slice(phoneAt, phoneEnd);
+    if (phone.includes("<video")) {
+      throw new Error("a video player still stands in the Export phone — the still replaced it");
+    }
+    const imgAt = phone.indexOf('data-testid="export-cover-still"');
+    const tagStart = imgAt === -1 ? -1 : phone.lastIndexOf("<img", imgAt);
+    const tagEnd = imgAt === -1 ? -1 : phone.indexOf("/>", imgAt);
+    if (imgAt === -1 || tagStart === -1 || tagEnd === -1) {
+      throw new Error("the Export ready phone carries no cover still");
+    }
+    const tag = phone.slice(tagStart, tagEnd);
     for (const needed of ["max-w-[300px]", "w-full"]) {
       if (!tag.includes(needed)) {
         throw new Error(
-          `the Export ready player is missing ${needed} — uncapped it renders ` +
+          `the Export ready cover still is missing ${needed} — uncapped it renders ` +
             "at the column's full width and towers at 9:16."
         );
       }
     }
     if (tag.includes("mx-auto")) {
       throw new Error(
-        "the Export ready player is centered again — it stands at the " +
+        "the Export ready cover still is centered again — it stands at the " +
           "container's left now, with the controls beside it (Dec 3 2026)."
       );
     }
     const caps = src.split("max-w-[300px]").length - 1;
-    if (caps !== 1) {
+    if (caps !== 2 || phone.split("max-w-[300px]").length - 1 !== 2) {
       throw new Error(
-        `the 300px cap stands in ${caps} seats — it belongs to the Export ready player alone; ` +
+        `the 300px cap stands in ${caps} seats — it belongs to the Export cover still's one box alone ` +
+          "(the built still and its pending seat are the same box); " +
           "the preview stage and every other player keep their own size."
       );
     }
@@ -32011,8 +32026,12 @@ async function runDemoCtaChecks() {
   // 2026): the video Download button itself comes out of Export
   // ready — the founder takes the video from History — and
   // Download cover stands at the head of the row, with the History
-  // seats still following it.
-  await check("the Download cover button stands in the Export ready card and the video Download button is gone (Nov 30 2026; the video download removed Dec 9 2026)", async () => {
+  // seats still following it. The removal is superseded in turn
+  // (Kasra's order, Dec 10 2026): the full video's download stands
+  // in the row again, under its full-video name, beside the cover
+  // button — the two downloads side by side in the one area, the
+  // video delivered as the export blob the card already holds.
+  await check("the two download buttons stand side by side in the Export ready card — the cover and the full video (Nov 30 2026; the video download removed Dec 9 2026, returned Dec 10 2026)", async () => {
     const src = fs.readFileSync(
       path.join(__dirname, "..", "src", "demoCta", "DemoCtaEditor.jsx"),
       "utf8"
@@ -32028,8 +32047,19 @@ async function runDemoCtaChecks() {
     if (coverAt === -1) {
       throw new Error("the cover button does not stand inside the Export ready card");
     }
-    if (card.indexOf("download={result.name}") !== -1 || card.indexOf("href={result.url}") !== -1) {
-      throw new Error("the video Download button still stands in the Export ready card — it was removed Dec 9 2026");
+    const fullCount = src.split("Download full video").length - 1;
+    if (fullCount !== 1) {
+      throw new Error(`"Download full video" stands ${fullCount} times in the editor — the one button beside the cover button is the whole feature`);
+    }
+    const fullAt = card.indexOf('data-testid="download-full-video"');
+    if (fullAt === -1 || fullAt < coverAt) {
+      throw new Error("the full video button does not stand beside the cover button in the Export ready card");
+    }
+    if (!card.slice(fullAt, fullAt + 300).includes("Download full video")) {
+      throw new Error("the full video button's label does not stand on the button");
+    }
+    if (!src.includes("const downloadFullVideo") || !src.includes("URL.createObjectURL(result.blob)")) {
+      throw new Error("the full video button does not deliver the export blob the card holds");
     }
     if (src.includes('recordSignal("video_downloaded"')) {
       throw new Error("the removed Download button's signal still stands in the editor — its only seat was that anchor");
@@ -32119,10 +32149,11 @@ async function runDemoCtaChecks() {
         // card's own video Download button is gone (Kasra's
         // order, Dec 9 2026), so no a[download] stands in the
         // card to read it from — the save carries the same
-        // name the result carries. The finished video standing
-        // in the card is the landing evidence.
-        if (!ctx.container.querySelector("video[controls]")) {
-          throw new Error("the export never produced its finished video");
+        // name the result carries. The Export ready card standing
+        // with its phone seat and download row is the landing
+        // evidence.
+        if (!ctx.container.querySelector('[data-testid="export-ready-phone"]')) {
+          throw new Error("the export never produced its Export ready card");
         }
         if (!videoName) throw new Error("the export never reached its save — no name crossed the save seam");
         const coverButton = ctx.container.querySelector('[data-testid="download-cover"]');
@@ -32194,22 +32225,20 @@ async function runDemoCtaChecks() {
           if (!card.contains(kit)) {
             throw new Error("the caption box stands outside the Export ready container");
           }
-          const video = card.querySelector("video[controls]");
-          if (!video) throw new Error("the Export ready container carries no finished-video player");
-          // The video's row is its phone's parent since the
-          // phone round (Kasra's order, Dec 9 2026): the player
-          // stands inside the shared phone at the row's left,
-          // and the cover style block stands beside the phone in
-          // that row — the same beside-the-video seat, read
-          // through the phone.
-          const phone = video.closest('[data-testid="export-ready-phone"]');
-          if (!phone) throw new Error("the Export ready player does not stand in its phone");
+          // The phone's row is its parent since the phone round
+          // (Kasra's order, Dec 9 2026): the phone stands at the
+          // row's left, and the cover style block stands beside
+          // the phone in that row — the same beside-the-phone
+          // seat. The phone holds the cover still now, not a
+          // player (Kasra's order, Dec 10 2026).
+          const phone = card.querySelector('[data-testid="export-ready-phone"]');
+          if (!phone) throw new Error("the Export ready phone does not stand in the container");
           const row = phone.parentElement;
           if (!row || !row.contains(style)) {
-            throw new Error("the cover style block does not stand beside the video in its row");
+            throw new Error("the cover style block does not stand beside the phone in its row");
           }
-          if (!(video.compareDocumentPosition(style) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
-            throw new Error("the cover style block does not stand after the video, beside it");
+          if (!(phone.compareDocumentPosition(style) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
+            throw new Error("the cover style block does not stand after the phone, beside it");
           }
           const previewColumn = container.querySelector(".demo-cta-column");
           if (!previewColumn) throw new Error("no preview column to check the container against");
@@ -32261,10 +32290,10 @@ async function runDemoCtaChecks() {
           if (!kit) throw new Error("no caption box stands in the exported state");
           const card = kit.closest(".surface");
           if (!card) throw new Error("the caption box stands in no card");
-          const video = card.querySelector("video[controls]");
-          if (!video) throw new Error("the Export ready container carries no finished-video player");
-          const row = video.parentElement;
-          if (!row) throw new Error("the finished video stands in no row");
+          const phone = card.querySelector('[data-testid="export-ready-phone"]');
+          if (!phone) throw new Error("the Export ready container carries no phone");
+          const row = phone.parentElement;
+          if (!row) throw new Error("the phone stands in no row");
           if (row.contains(kit)) {
             throw new Error(
               "the caption box still stands inside the video's row — it spans the " +
@@ -32533,10 +32562,13 @@ async function runDemoCtaChecks() {
           // card's own video Download button is gone (Kasra's
           // order, Dec 9 2026), so no a[download] stands in the
           // card to read it from — the save carries the same
-          // name the result carries. The finished video standing
+          // name the result carries. The Export ready card standing
+        // with its phone seat and download row is the landing
+        // evidence — the card holds the cover still now, not a
+        // player (Kasra's order, Dec 10 2026). The finished video standing
           // in the card is the landing evidence.
-          if (!ctx.container.querySelector("video[controls]")) {
-            throw new Error("the export never produced its finished video");
+          if (!ctx.container.querySelector('[data-testid="export-ready-phone"]')) {
+            throw new Error("the export never produced its Export ready card");
           }
           if (!videoName) throw new Error("the export never reached its save — no name crossed the save seam");
           const coverButton = ctx.container.querySelector('[data-testid="download-cover"]');
@@ -32787,10 +32819,11 @@ async function runDemoCtaChecks() {
         // card's own video Download button is gone (Kasra's
         // order, Dec 9 2026), so no a[download] stands in the
         // card to read it from — the save carries the same
-        // name the result carries. The finished video standing
-        // in the card is the landing evidence.
-        if (!ctx.container.querySelector("video[controls]")) {
-          throw new Error("the export never produced its finished video");
+        // name the result carries. The Export ready card standing
+        // with its phone seat and download row is the landing
+        // evidence.
+        if (!ctx.container.querySelector('[data-testid="export-ready-phone"]')) {
+          throw new Error("the export never produced its Export ready card");
         }
         if (!videoName) throw new Error("the export never reached its save — no name crossed the save seam");
         const coverButton = ctx.container.querySelector('[data-testid="download-cover"]');
@@ -32991,105 +33024,240 @@ async function runDemoCtaChecks() {
     }
   );
 
-  // The live cover on the Export preview (Kasra's order, Dec 9
-  // 2026): the cover words stood only as a text line in the card's
-  // right column and the preview frame carried nothing, so the
-  // founder judged the cover's look blind and only saw it after
-  // downloading the PNG. The words now stand on the finished
-  // video itself, drawn from the cover build's own values — the
-  // painter's wrap at the cover's own width, the picked font
-  // stack, the picked accent, the picked size, the block centred
-  // at the painter's 70% seat — so the preview cannot drift from
-  // what Download cover delivers. This drives one export, then
-  // works the section's own cover controls (font tile, accent
-  // swatch, size preset) and requires the overlay to follow
-  // each one.
+  // The still cover on the Export preview (Kasra's order,
+  // Dec 10 2026): the live overlay and its playing video come
+  // out — the Export phone shows ONLY the still frame the cover
+  // build picks, the cover text painted on it exactly as the
+  // finished cover looks, so what the founder sees is the cover
+  // itself. A frame slider under the download row moves the
+  // picked frame; the preview and the download follow the shown
+  // frame. This drives one export, waits for the still to land,
+  // requires no video anywhere in the phone, then moves the
+  // frame pick and requires the still to be rebuilt for it.
   await check(
-    "the Export preview carries the cover live, and the overlay follows the section's own cover picks (Dec 9 2026)",
+    "the Export preview shows only the picked cover still — no video — and the frame slider moves it (Dec 10 2026)",
     async (ctx) => {
       const kitCopy = {
         caption: "That unnamed feeling fading fast, do you chase it too?",
         hashtags: ["#alexithymia", "#emotions", "#journaling", "#mentalhealth", "#selfawareness"],
         cover_text: "Trying to sleep, thoughts racing",
       };
-      // jsdom lays nothing out, so the frame's width is stubbed
-      // at the player's own 300px cap for this drive: the
-      // overlay measures its box in pixels, and the size
-      // assertions below read the painter's fraction off that
-      // width (300 * 0.108 = 32.4px at the standing scale).
-      const widthProto = dom.window.HTMLElement.prototype;
-      const widthDescriptor = Object.getOwnPropertyDescriptor(widthProto, "clientWidth")
-        || Object.getOwnPropertyDescriptor(dom.window.Element.prototype, "clientWidth");
-      Object.defineProperty(widthProto, "clientWidth", { configurable: true, get() { return 300; } });
-      try {
+      const coverSrc = fs.readFileSync(path.join(SRC, "demoCta", "coverImage.js"), "utf8");
+      if (!coverSrc.includes("export async function pickCoverFrameTime") || !coverSrc.includes("export async function buildCoverFrameBlob")) {
+        throw new Error("coverImage.js does not stand the frame pick and the named-frame build apart — the shown still and the download could drift");
+      }
+      const editorSrc = fs.readFileSync(path.join(SRC, "demoCta", "DemoCtaEditor.jsx"), "utf8");
+      if (!editorSrc.includes("buildCoverFrameBlob({") || !editorSrc.includes("coverStill.blob")) {
+        throw new Error("the editor does not build its shown still from the named-frame build, or Download cover does not deliver the shown still's own blob");
+      }
+      if (!editorSrc.includes("result.url, coverTime, coverText") || !editorSrc.includes("}, [coverStillKey]);")) {
+        throw new Error("the still's build is not keyed on the frame seat — a moved pick would not rebuild the shown still");
+      }
+      if (!editorSrc.includes("pickCoverFrameTime({")) {
+        throw new Error("the editor does not name its first frame seat from the cover build's own pick walk");
+      }
+      if (editorSrc.includes("ExportCoverLive")) {
+        throw new Error("the live cover overlay still stands in the editor — the still replaced it whole");
+      }
       await driveCoverExport(
         ctx,
-        { id: "export-cover-live-export", post_kit: kitCopy },
+        { id: "export-cover-still-export", post_kit: kitCopy },
         async (inspectCtx) => {
           const container = inspectCtx.container;
-          const overlay = container.querySelector('[data-testid="export-cover-live"]');
-          if (!overlay) throw new Error("no live cover stands on the Export preview");
-          const card = overlay.closest(".surface");
-          const video = card && card.querySelector("video[controls]");
-          if (!video) throw new Error("the live cover stands in no Export card with the finished video");
-          if (video.parentElement !== overlay.parentElement) {
-            throw new Error("the live cover does not stand in the video's own row, over the frame");
+          const phone = container.querySelector('[data-testid="export-ready-phone"]');
+          if (!phone) throw new Error("no Export phone stands in the exported state");
+          // The still builds off the finished video's own seeks;
+          // in the harness those land on the seek timeout, so the
+          // poll allows for the pick walk plus the build.
+          let still = null;
+          const deadline = Date.now() + 12000;
+          while (!still && Date.now() < deadline) {
+            still = phone.querySelector('[data-testid="export-cover-still"]');
+            if (!still) await new Promise((r) => setTimeout(r, 100));
           }
-          if (!(video.compareDocumentPosition(overlay) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
-            throw new Error("the live cover does not follow the video in its row — it must overlay the frame");
+          if (!still) throw new Error("the Export phone never showed the picked cover still");
+          if (still.tagName !== "IMG") throw new Error("the cover still is not a still image");
+          if (phone.querySelector("video")) {
+            throw new Error("a video still stands in the Export phone — the preview is the still alone");
           }
-          const overlayLines = [...overlay.querySelectorAll(".export-cover-live-line")].map((el) => el.textContent.trim());
-          const overlayText = overlayLines.join(" ");
-          if (overlayText !== "TRYING TO SLEEP, THOUGHTS RACING") {
-            throw new Error(`the live cover does not carry the cover's own words, uppercased as the painter paints them: ${overlayText}`);
+          const card = phone.closest(".surface");
+          if (card && card.querySelector("video[controls]")) {
+            throw new Error("a playable video still stands in the Export ready card");
           }
-          const block = overlay.querySelector('[data-testid="export-cover-live-block"]');
-          if (!block) throw new Error("the live cover carries no text block");
-          if (!block.style.fontFamily.includes("Anton")) {
-            throw new Error(`the live cover does not stand in the cover's standing font: ${block.style.fontFamily}`);
+          const frameSeat = container.querySelector('[data-testid="export-cover-frame"]');
+          if (!frameSeat) throw new Error("no cover frame control stands in the Export ready card");
+          const sliderSeat = container.querySelector('[data-testid="export-cover-frame-slider"]');
+          const thumb = sliderSeat && sliderSeat.querySelector('[role="slider"]');
+          if (!thumb) throw new Error("the cover frame control carries no slider");
+          const labelBefore = frameSeat.textContent;
+          await act(async () => thumb.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+          await act(async () => thumb.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+          if (frameSeat.textContent === labelBefore) {
+            throw new Error("the cover frame slider did not move the picked frame");
           }
-          const pill = overlay.querySelector(".export-cover-live-pill");
-          if (!pill) throw new Error("the live cover's words carry no painted pill");
-          if (pill.style.color !== "rgb(200, 255, 46)") {
-            throw new Error(`the live cover's words do not stand in the standing accent: ${pill.style.color}`);
-          }
-          // The section's own font pick repaints the overlay.
-          await clickEl(inspectCtx, container.querySelector('[data-testid="cover-font-inter"]'), "no Inter tile in the cover font picker");
-          if (!block.style.fontFamily.includes("Inter")) {
-            throw new Error(`the live cover did not follow the font pick: ${block.style.fontFamily}`);
-          }
-          // The section's own accent pick recolors it.
-          await clickEl(inspectCtx, container.querySelector('[data-testid="cover-accent-ff4d8d"]'), "no pink swatch in the cover accent picker");
-          const pillAfter = overlay.querySelector(".export-cover-live-pill");
-          if (!pillAfter || pillAfter.style.color !== "rgb(255, 77, 141)") {
-            throw new Error(`the live cover did not follow the accent pick: ${pillAfter && pillAfter.style.color}`);
-          }
-          // The section's own size pick rescales it: the block's
-          // pixel size is the painter's fraction of the frame
-          // width (300px here, stubbed above) times the picked
-          // scale — 32.4px at the standing 1, then the L
-          // preset's 1.15 takes it to 37.26px.
-          const sizeBefore = block.style.fontSize;
-          if (sizeBefore !== "32.4px") {
-            throw new Error(`the live cover's words do not stand at the painter's size for the frame (expected 32.4px, got ${sizeBefore || "unset"})`);
-          }
-          await clickEl(inspectCtx, container.querySelector('[data-testid="cover-size-preset-l"]'), "no L preset in the cover size presets");
-          const sizeAfter = block.style.fontSize;
-          if (sizeAfter !== "37.26px") {
-            throw new Error(`the live cover did not follow the size pick (was ${sizeBefore}, now ${sizeAfter || "unset"}, expected 37.26px)`);
-          }
-          const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
-          if (!/\.export-cover-live-block\s*\{[^}]*top:\s*70%/.test(css)) {
-            throw new Error("index.css does not seat the live cover's block at the painter's 70% centre");
+          // The rebuild window: the settle plus one seek on the
+          // harness's timeout. After it, the still stands — the
+          // seat it was rebuilt for is the moved one, pinned by
+          // the keyed build effect in this check's source half.
+          await new Promise((r) => setTimeout(r, 1500));
+          if (!phone.querySelector('[data-testid="export-cover-still"]')) {
+            throw new Error("the cover still did not stand after the frame move");
           }
         }
       );
-      } finally {
-        if (widthDescriptor) Object.defineProperty(widthProto, "clientWidth", widthDescriptor);
-        else delete widthProto.clientWidth;
-      }
     }
   );
+
+  // Removing the second clip clears its frame at once (Kasra's
+  // screenshot, Dec 10 2026 ~00:28 PST): with the second clip
+  // removed and none selected, the preview still showed the
+  // removed clip's content. The removal now hands the stage back
+  // to the base clip — transport, range and paint — and the
+  // Second clip section itself stands only while a second clip
+  // is in use (Kasra's order, Dec 10 2026): before one lands and
+  // after it goes, a slim door with the add controls stands in
+  // its place. This drives the whole arc on the real editor.
+  await check("removing the second clip clears its frame from the preview at once, and its section stands only while a clip is in use (Dec 10 2026)", async (ctx) => {
+    const draws = [];
+    const clip = installLoadedClipStubs({ width: 1080, height: 1920, onDraw: (...args) => draws.push(args) });
+    try {
+      await clip.loadClip(ctx);
+      const baseEl = ctx.container.querySelector("video");
+      Object.defineProperty(baseEl, "readyState", { configurable: true, value: 4 });
+      if (ctx.container.querySelector('[data-testid="demo-cta-second"]')) {
+        throw new Error("the Second clip panel stands before any second clip is used");
+      }
+      if (!ctx.container.querySelector('[data-testid="demo-cta-second-door"]')) {
+        throw new Error("no Second clip door stands while the sequence is empty");
+      }
+      const input = ctx.container.querySelector('[data-testid="append-upload-input"]');
+      Object.defineProperty(input, "files", { configurable: true, value: [new dom.window.File(["phone"], "phone.mp4", { type: "video/mp4" })] });
+      await act(async () => input.dispatchEvent(new dom.window.Event("change", { bubbles: true })));
+      await clip.flush();
+      const appendEl = ctx.container.querySelector('[data-testid="append-video"]');
+      if (!appendEl) throw new Error("the added clip never mounted its preview element");
+      if (!ctx.container.querySelector('[data-testid="demo-cta-second"]')) {
+        throw new Error("the Second clip panel did not stand once its clip landed");
+      }
+      Object.defineProperty(appendEl, "readyState", { configurable: true, value: 4 });
+      await act(async () => appendEl.dispatchEvent(new dom.window.Event("loadeddata")));
+      await clip.flush();
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="demo-cta-second"] button'), "open the second clip group");
+      const removeBtn = ctx.container.querySelector('[data-testid^="append-item-remove-"]');
+      if (!removeBtn) throw new Error("the added clip carries no remove control");
+      draws.length = 0;
+      await clickEl(ctx, removeBtn, "remove the second clip");
+      await clip.flush();
+      if (ctx.container.querySelector('[data-testid="append-video"]')) {
+        throw new Error("the removed clip's preview element still stands");
+      }
+      if (ctx.container.querySelector('[data-testid="demo-cta-second"]')) {
+        throw new Error("the Second clip panel still stands after its clip was removed");
+      }
+      if (!ctx.container.querySelector('[data-testid="demo-cta-second-door"]')) {
+        throw new Error("the Second clip door did not return once the sequence emptied");
+      }
+      const base = baseEl;
+      const seek = ctx.container.querySelector('[aria-label="Seek"]');
+      await act(async () => seek.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Home", bubbles: true })));
+      await act(async () => base.dispatchEvent(new dom.window.Event("seeked")));
+      await clip.flush();
+      if (draws.some((a) => a[0] === appendEl)) {
+        throw new Error("a repaint after the removal still painted the removed clip");
+      }
+      if (!draws.some((a) => a[0] === base)) {
+        throw new Error("the preview painted nothing after the removal — the base clip should stand");
+      }
+    } finally {
+      clip.restore();
+    }
+  });
+
+  // The History record's work stack and its contained caption
+  // (Kasra's order, Dec 10 2026): on the record the Download and
+  // Demo + CTA buttons stand STACKED, each on its own full row,
+  // never side by side; and a long caption stays inside its own
+  // capped area, so it can never grow any other section.
+  await check("on a History record the work buttons stand stacked full-row and a long caption stays in its own capped area (Dec 10 2026)", async (ctx) => {
+    const GenerationHistory = load("pages/GenerationHistory.jsx").default;
+    const previousParams = global.__SMOKE_PARAMS;
+    try {
+      global.__SMOKE_PARAMS = "";
+      const longKit = { ...POST_KIT, caption: "This caption runs long the way captions always do. ".repeat(14).trim() };
+      await withApi({
+        getGenerationHistory: async () => ({ generations: [
+          { ...COMPLETED, id: "stack-1", post_kit: longKit, audience: "Night scrollers", location: "Kitchen table" },
+        ] }),
+        getAppProfiles: async () => ({ profiles: [PROFILE] }),
+      }, async () => {
+        await mount(GenerationHistory)(ctx);
+        const card = ctx.container.querySelector("#generation-stack-1");
+        const actions = card?.querySelector('[data-testid="history-actions"]');
+        if (!actions) throw new Error("the record carries no work row");
+        if (!actions.classList.contains("flex-col")) {
+          throw new Error("the work buttons do not stand stacked — they must each take their own full row");
+        }
+        const demoBtn = card.querySelector('[data-testid="demo-cta-history-stack-1"]');
+        if (!demoBtn) throw new Error("the record carries no Demo + CTA button");
+        if (!demoBtn.classList.contains("w-full")) {
+          throw new Error("the Demo + CTA button does not take its own full row");
+        }
+        if (!actions.contains(demoBtn)) {
+          throw new Error("the Demo + CTA button does not stand in the work stack");
+        }
+        const downloadBtn = card.querySelector('[data-testid="history-media-actions"] a[href]');
+        if (!downloadBtn || !downloadBtn.textContent.includes("Download")) {
+          throw new Error("the record carries no Download button in its media row");
+        }
+        if (actions.contains(downloadBtn)) {
+          throw new Error("the Download button stands inside the work stack — the two never share a row seat");
+        }
+        const panel = card.querySelector('[data-testid="history-record-panel-stack-1"]');
+        if (!panel) throw new Error("the record's sections do not stand in the one container");
+        const caption = panel.querySelector(".post-kit-caption");
+        if (!caption) throw new Error("the long caption does not stand in its own capped area");
+        if (!caption.textContent.includes("This caption runs long")) {
+          throw new Error("the capped caption area does not carry the caption");
+        }
+        const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
+        const capAt = css.indexOf(".post-kit-caption");
+        const capRule = capAt === -1 ? "" : css.slice(capAt, css.indexOf("}", capAt));
+        if (!capRule.includes("max-height") || !capRule.includes("overflow-y: auto")) {
+          throw new Error("the caption's own area is not capped with its own scroll in the stylesheet");
+        }
+      });
+    } finally {
+      global.__SMOKE_PARAMS = previousParams;
+    }
+  });
+
+  // Source pins for the Dec 10 2026 combined round's moving
+  // parts: the removal's transport reset, the preview loop's
+  // stale-element guard, the Second clip gate, and the merged
+  // History container.
+  await check("the Dec 10 2026 combined round's source pins stand (removal reset, preview guard, second clip gate, one History container)", async () => {
+    const editor = fs.readFileSync(path.join(SRC, "demoCta", "DemoCtaEditor.jsx"), "utf8");
+    const removeAt = editor.indexOf("const removeAppend = () => {");
+    const removeBody = removeAt === -1 ? "" : editor.slice(removeAt, removeAt + 1600);
+    if (!removeBody.includes("activeVideoRef.current = videoRef.current") || !removeBody.includes("Math.min(time, baseDuration)")) {
+      throw new Error("the second clip removal does not hand the stage and the range back to the base clip");
+    }
+    const loop = fs.readFileSync(path.join(SRC, "demoCta", "usePreviewLoop.js"), "utf8");
+    if (!loop.includes("sequence && addedEl && v === addedEl")) {
+      throw new Error("the preview loop does not guard its added segment against a stale element");
+    }
+    if (!editor.includes('data-testid="demo-cta-second-door"') || !editor.includes("appendItems.length > 0 && (")) {
+      throw new Error("the Second clip section is not gated on a clip in use, with its door standing while empty");
+    }
+    const history = fs.readFileSync(path.join(SRC, "pages", "GenerationHistory.jsx"), "utf8");
+    if (!history.includes("history-record-panel-${row.id}") || history.includes("history-record-sections")) {
+      throw new Error("the History record's sections do not stand in the one container");
+    }
+    const kit = fs.readFileSync(path.join(SRC, "components", "PostKitSection.jsx"), "utf8");
+    if (!kit.includes("post-kit-caption")) {
+      throw new Error("the shared post kit's caption does not stand in its own capped area");
+    }
+  });
 
   // The preview phone (Kasra's order, Dec 9 2026): both Demo +
   // CTA previews — the editor's stage frame and the Export ready
@@ -33212,15 +33380,15 @@ async function runDemoCtaChecks() {
   );
 
   await check(
-    "the Export ready preview and its live cover stand inside the landing header's phone (Dec 9 2026)",
+    "the Export ready preview and its cover still stand inside the landing header's phone (Dec 9 2026; the still replaced the player Dec 10 2026)",
     async (ctx) => {
       const editor = fs.readFileSync(path.join(SRC, "demoCta", "DemoCtaEditor.jsx"), "utf8");
       const seats = editor.split("<PhoneMockup").length - 1;
       if (seats !== 2) {
-        throw new Error(`the editor builds ${seats} phone seats — the stage preview and the Export ready player are the two`);
+        throw new Error(`the editor builds ${seats} phone seats — the stage preview and the Export ready preview are the two`);
       }
       if (!editor.includes('testId="export-ready-phone"')) {
-        throw new Error("the Export ready player stands in no phone seat");
+        throw new Error("the Export ready preview stands in no phone seat");
       }
       const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
       const sheet = css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -33229,16 +33397,16 @@ async function runDemoCtaChecks() {
         if (start === -1) throw new Error(`index.css carries no ${sel} rule`);
         return sheet.slice(start, sheet.indexOf("}", start));
       };
-      // The Export phone's seat spends the player's own 300px
-      // cap plus the bezel's 20px; the player's rule and the
-      // live cover's seat values are untouched.
+      // The Export phone's seat spends the still's own 300px
+      // cap plus the bezel's 20px; the seat rule is untouched.
+      // The live cover's rules are gone whole (Dec 10 2026):
+      // the still is an image, not an overlay.
       const seatRule = rule(".export-ready-phone");
       if (!seatRule.includes("320px")) {
-        throw new Error("the Export phone's seat does not spend the player's 300px cap plus the bezel's 20px");
+        throw new Error("the Export phone's seat does not spend the still's 300px cap plus the bezel's 20px");
       }
-      const overlayRule = rule(".export-cover-live");
-      if (!overlayRule.includes("max-width: 300px") || !overlayRule.includes("aspect-ratio: 9 / 16")) {
-        throw new Error("the live cover's seat moved — it must keep measuring the player's own box inside the phone");
+      if (sheet.includes(".export-cover-live")) {
+        throw new Error("the live cover's rules still stand in index.css — the still replaced the overlay whole");
       }
       const kitCopy = {
         caption: "That unnamed feeling fading fast, do you chase it too?",
@@ -33251,17 +33419,17 @@ async function runDemoCtaChecks() {
         async (inspectCtx) => {
           const container = inspectCtx.container;
           const phone = container.querySelector('[data-testid="export-ready-phone"]');
-          if (!phone) throw new Error("the Export ready player does not stand in a phone");
+          if (!phone) throw new Error("the Export ready preview does not stand in a phone");
           if (!phone.classList.contains("phone-mockup")) {
             throw new Error("the Export ready phone is not the shared phone");
           }
-          const video = phone.querySelector("video[controls]");
-          if (!video) throw new Error("the Export ready phone holds no finished video");
-          const overlay = phone.querySelector('[data-testid="export-cover-live"]');
-          if (!overlay) throw new Error("the live cover does not stand in the Export phone");
-          if (video.parentElement !== overlay.parentElement
-            || !video.parentElement.classList.contains("phone-mockup-screen")) {
-            throw new Error("the Export player and its live cover do not share the phone's screen");
+          if (phone.querySelector("video")) {
+            throw new Error("the Export ready phone still holds a video — the still stands there alone now");
+          }
+          const stillSeat = phone.querySelector('[data-testid="export-cover-still"], [data-testid="export-cover-still-pending"]');
+          if (!stillSeat) throw new Error("the cover still does not stand in the Export phone");
+          if (!stillSeat.closest(".phone-mockup-screen")) {
+            throw new Error("the cover still does not stand in the phone's screen");
           }
           if (!phone.querySelector(".phone-mockup-notch") || !phone.querySelector(".phone-mockup-homebar")) {
             throw new Error("the Export phone is missing its notch or home bar");
@@ -34712,11 +34880,15 @@ async function runDemoCtaChecks() {
       if (!skelLead || skelLead.children.length !== 3) {
         throw new Error("the skeleton's record does not open with the three-line summary placeholder");
       }
-      // The record's section placeholders pair the same way the
-      // finished card's sections do (ADR 0153).
-      const skelPair = skelRecord?.querySelector(".history-record-sections-paired");
-      if (!skelPair || skelPair.children.length !== 2) {
-        throw new Error("the skeleton's record does not pair its section placeholders");
+      // The record's sections stand in ONE container placeholder,
+      // the way the finished card's one panel stands (the pair is
+      // superseded, Kasra's order, Dec 10 2026).
+      if (skelRecord?.querySelector(".history-record-sections-paired")) {
+        throw new Error("the skeleton still pairs its section placeholders — the seats merged into one container");
+      }
+      const skelPanel = skelRecord?.children[1];
+      if (!skelPanel || !skelPanel.className.includes("rounded-xl")) {
+        throw new Error("the skeleton's record does not carry the one container placeholder");
       }
       await act(async () => pending[0]({ generations: [] }));
     });
@@ -37823,13 +37995,15 @@ await check(
     }
   });
 
-  await check("Plan context closes with the plan's Goal and the pair fills one height", async (ctx) => {
+  await check("Plan context closes with the plan's Goal inside the one record container", async (ctx) => {
     // Kasra's approved mock (Nov 30 2026): in the record, Plan
     // context stands shorter than Post copy with dead space in the
-    // pair. The pair now fills one shared height — the grid
-    // stretches both sections to the row, and each section stands
-    // as a flex column whose content area grows to its foot, the
-    // ADR 0149 fill doctrine inside the boxes. Plan context also
+    // pair. The pair filled one shared height under the ADR 0149
+    // fill doctrine — superseded (Kasra's order, Dec 10 2026):
+    // the two sections stand in ONE container now, the post copy
+    // at its head and the plan context fields in one row under
+    // it between divider lines, and no box stretches to a
+    // neighbour's height. Plan context also
     // gains the one line Kasra approved to fill it: the plan's
     // Goal, in plain language, as the closing row under Location,
     // read from the payload's goal (the plan's own stored goal —
@@ -37850,28 +38024,17 @@ await check(
       }, async () => {
         await mount(GenerationHistory)(ctx);
         const card = ctx.container.querySelector("#generation-goal-1");
-        const pair = card?.querySelector(".history-record-sections-paired");
-        if (!pair) throw new Error("Post copy and Plan context do not stand paired");
-        if (!pair.classList.contains("items-stretch")) {
-          throw new Error("the paired sections do not stretch to the row's one height");
+        const panel = card?.querySelector('[data-testid="history-record-panel-goal-1"]');
+        if (!panel) throw new Error("Post copy and Plan context do not stand in the one record container");
+        if (card.querySelector(".history-record-sections")) {
+          throw new Error("the old paired sections wrapper still stands — the two seats merged into one container Dec 10 2026");
         }
-        const postCopy = pair.querySelector('[data-testid="history-post-copy-goal-1"]');
-        const context = pair.querySelector('[data-testid="history-context"]');
-        if (!postCopy || !context) throw new Error("the pair lost a section");
-        for (const [section, name] of [[postCopy, "Post copy"], [context, "Plan context"]]) {
-          if (!section.classList.contains("flex") || !section.classList.contains("flex-col")) {
-            throw new Error(`${name} does not stand as a flex column, so its box cannot fill the pair's height`);
-          }
-          const content = section.children[1];
-          if (!content?.classList.contains("flex-1")) {
-            throw new Error(`${name}'s content area does not grow to fill its box`);
-          }
-        }
-        const contextList = context.querySelector("dl");
-        if (!contextList?.classList.contains("flex-1")) {
-          throw new Error("Plan context's field panel does not grow to fill its box");
-        }
-        const rows = [...context.querySelectorAll(".post-kit-row")];
+        const postCopy = panel.querySelector('[data-testid="history-post-copy-goal-1"]');
+        const context = panel.querySelector('[data-testid="history-context"]');
+        if (!postCopy || !context) throw new Error("the container lost a section");
+        const contextList = context.querySelector("dl.history-context-fields");
+        if (!contextList) throw new Error("Plan context's fields do not stand in the one-row fields seat");
+        const rows = [...context.querySelectorAll(".history-context-cell")];
         const labels = rows.map((r) => r.querySelector("dt")?.textContent);
         if (labels[labels.length - 1] !== "Goal") {
           throw new Error(`Plan context does not close with the Goal line (saw: ${labels.join(", ")})`);
@@ -38108,9 +38271,11 @@ await check(
           if (!card.querySelector('[data-testid="history-context"]')) {
             throw new Error(`${label} has no Plan context section`);
           }
-          const sections = card.querySelector(".history-record-sections");
-          if (!sections || !sections.className.includes("history-record-sections-paired")) {
-            throw new Error(`${label}'s sections do not pair like a regular card's`);
+          const panel = card.querySelector('[data-testid^="history-record-panel-"]');
+          if (!panel
+            || !panel.contains(card.querySelector(`[data-testid="history-post-copy-${id}"]`))
+            || !panel.contains(card.querySelector('[data-testid="history-context"]'))) {
+            throw new Error(`${label}'s sections do not stand in the one record container like a regular card's`);
           }
           if (!card.querySelector(`[data-testid="history-journey-${id}"]`)) {
             throw new Error(`${label} has no journey line`);
@@ -38248,8 +38413,10 @@ await check(
 
   // Post copy and plan context stand as solid sections (ADR 0151):
   // no disclosure, no toggle, no chevron — every fact on screen from
-  // the first render. At wide widths the two pair side by side
-  // (ADR 0153); below that they stack. Either way post copy leads.
+  // the first render. The two paired side by side at wide widths
+  // (ADR 0153) — superseded (Kasra's order, Dec 10 2026): they
+  // stand in one container now, post copy leading, plan context
+  // under it. Either way post copy leads.
   await check(
     "History sets post copy and plan context as solid sections, copy first",
     async (ctx) => {
@@ -38301,25 +38468,21 @@ await check(
           if (!(copy.compareDocumentPosition(context) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
             throw new Error("post copy does not lead plan context");
           }
-          // Polish (ADR 0151 addendum): the two sections are related
-          // blocks, so their wrapper rides the 12px related-blocks
-          // gap, not the 8px list-item gap, and plan context
-          // separates its header from its content with the same
-          // hairline post copy carries — the two sections are
-          // structurally identical.
-          const stack = copy.parentElement;
-          if (!stack?.className.includes("gap-3") || stack.className.includes("gap-2")) {
-            throw new Error("the record sections do not ride the related-blocks gap");
+          // One container now (Kasra's order, Dec 10 2026,
+          // superseding the ADR 0153 pair, its related-blocks
+          // gap and its one-height stretch): both sections stand
+          // inside the record panel, each ending where its
+          // content ends, and plan context separates from the
+          // kit above it with the divider hairline.
+          const panel = copy.parentElement;
+          if (!panel || panel.dataset.testid !== "history-record-panel-fold-1" || !panel.contains(context)) {
+            throw new Error("post copy and plan context do not stand in the one record container");
           }
-          // The two panels stand at ONE height (the founder's paired-card
-          // standard): a short slot stretches to its neighbour instead of
-          // ending ragged halfway down the card.
-          if (!stack?.className.includes("items-stretch") || stack?.className.includes("items-start")) {
-            throw new Error("the paired record sections do not stretch to one height");
+          if (panel.className.includes("items-stretch")) {
+            throw new Error("the record container stretches its sections to one height again");
           }
-          const contextRule = context.querySelector("dl")?.parentElement;
-          if (!contextRule?.className.includes("border-t")) {
-            throw new Error("plan context lacks the header hairline post copy carries");
+          if (!context.className.includes("border-t")) {
+            throw new Error("plan context lacks the divider hairline under the post copy");
           }
           } finally {
             global.__SMOKE_PARAMS = previousParams;
@@ -38337,7 +38500,7 @@ await check(
   // stacking, and the feedback block rides in the media column under
   // the work row. A row with only one section keeps the full record
   // width, and a compact row keeps its feedback in the record.
-  await check("a full History card pairs its sections and carries feedback in the media column", async (ctx) => {
+  await check("a full History card stands its sections in one container and carries feedback in the media column", async (ctx) => {
     const GenerationHistory = load("pages/GenerationHistory.jsx").default;
     const previousParams = global.__SMOKE_PARAMS;
     try {
@@ -38356,12 +38519,18 @@ await check(
         if (!full || full.classList.contains("history-card-compact")) {
           throw new Error("the full row is not a standard card");
         }
-        const stack = full.querySelector('[data-testid="history-post-copy-pair-full"]')?.parentElement;
-        if (!stack?.classList.contains("history-record-sections")) {
-          throw new Error("the sections wrapper lost its named class");
+        const recordPanel = full.querySelector('[data-testid="history-record-panel-pair-full"]');
+        if (!recordPanel) throw new Error("the record's sections do not stand in the one container");
+        if (!recordPanel.contains(full.querySelector('[data-testid="history-post-copy-pair-full"]'))
+          || !recordPanel.contains(full.querySelector('[data-testid="history-context"]'))) {
+          throw new Error("the one container does not hold both the post copy and the plan context");
         }
-        if (!stack.classList.contains("history-record-sections-paired")) {
-          throw new Error("a row with both sections does not pair them");
+        if (full.querySelector(".history-record-sections")) {
+          throw new Error("the old sections wrapper still stands — the seats merged into one container Dec 10 2026");
+        }
+        const fields = full.querySelector(".history-context-fields");
+        if (!fields || ![...fields.children].every((c) => c.classList.contains("history-context-cell"))) {
+          throw new Error("the plan context fields do not stand as cells of the one-row fields seat");
         }
         const media = full.querySelector(".history-media");
         const panel = full.querySelector('[data-testid="history-detail-panel"]');
@@ -38372,33 +38541,46 @@ await check(
         if (panel?.contains(feedback)) {
           throw new Error("the full card's feedback block still sits in the detail panel");
         }
-        // ADR 0184 flipped pair-context: a completed kit-less row
-        // with context pairs now — its empty post-copy panel stands
-        // in the Post copy column (pinned in full by the next check).
-        const emptyWrap = ctx.container.querySelector("#generation-pair-context")?.querySelector(".history-record-sections");
-        if (!emptyWrap?.classList.contains("history-record-sections-paired")) {
-          throw new Error("pair-context does not pair its empty post-copy panel");
+        // A completed kit-less row with context stands in the
+        // same one container — its empty post-copy panel at the
+        // container's head, the plan context under it (pinned in
+        // full by the next check).
+        const emptyPanel = ctx.container.querySelector('[data-testid="history-record-panel-pair-context"]');
+        if (!emptyPanel) throw new Error("pair-context lost its one container");
+        if (!emptyPanel.querySelector('[data-testid="history-generate-post-copy-pair-context"]')) {
+          throw new Error("pair-context's container does not hold the empty post-copy panel");
         }
-        if (!emptyWrap.querySelector('[data-testid="history-generate-post-copy-pair-context"]')) {
-          throw new Error("pair-context's pair does not hold the empty post-copy panel");
+        if (!emptyPanel.querySelector('[data-testid="history-context"]')) {
+          throw new Error("pair-context's container does not hold the plan context");
         }
-        // Rows with genuinely one section keep the full record
-        // width: a kit with no context, and a context whose render
-        // never finished (no post-copy panel is offered for it).
+        // Rows with genuinely one section keep the one container
+        // at the full record width: a kit with no context, and a
+        // context whose render never finished (no post-copy seat
+        // is offered for it).
         for (const id of ["pair-failed", "pair-kit"]) {
-          const wrap = ctx.container.querySelector(`#generation-${id}`)?.querySelector(".history-record-sections");
-          if (!wrap) throw new Error(`${id} lost its sections wrapper`);
-          if (wrap.classList.contains("history-record-sections-paired")) {
-            throw new Error(`${id} pairs with only one section present`);
-          }
+          const onePanel = ctx.container.querySelector(`[data-testid="history-record-panel-${id}"]`);
+          if (!onePanel) throw new Error(`${id} lost its record container`);
+        }
+        const kitPanel = ctx.container.querySelector('[data-testid="history-record-panel-pair-kit"]');
+        if (kitPanel.querySelector('[data-testid="history-context"]')) {
+          throw new Error("pair-kit grew a plan context it has no fields for");
+        }
+        const failedPanel = ctx.container.querySelector('[data-testid="history-record-panel-pair-failed"]');
+        if (failedPanel.querySelector('[data-testid^="history-post-copy-"]')) {
+          throw new Error("pair-failed offers a post copy seat for a render that never finished");
         }
       });
-      // The pair template lives in the stylesheet at the card
-      // container breakpoint: the card is the container, so the
-      // sections pair only when the record is genuinely wide.
+      // The fields row template lives in the stylesheet at the
+      // card container breakpoint: the card is the container, so
+      // the plan context fields form their one row only when the
+      // record is genuinely wide. The paired sections rules are
+      // gone from the stylesheet whole.
       const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
-      if (!/@container \(min-width: 1080px\)[\s\S]{0,300}?\.history-record-sections\.history-record-sections-paired\s*\{\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/.test(css)) {
-        throw new Error("the paired sections template is not defined at the card container breakpoint");
+      if (!/@container \(min-width: 1080px\)[\s\S]{0,300}?\.history-context-fields\s*\{\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/.test(css)) {
+        throw new Error("the plan context fields do not form their one row at the card container breakpoint");
+      }
+      if (/\.history-record-sections/.test(css.replace(/\/\*[\s\S]*?\*\//g, ""))) {
+        throw new Error("the paired sections rules still stand in the stylesheet — the seats merged Dec 10 2026");
       }
     } finally {
       global.__SMOKE_PARAMS = previousParams;
@@ -38413,7 +38595,7 @@ await check(
   // below the sections wrapper at full width, so a kit-less card
   // stacked where a kitted neighbour paired (the mural card,
   // 2026-11-16: Post copy under Plan context, top to bottom).
-  await check("a finished render without post copy pairs its empty panel with plan context", async (ctx) => {
+  await check("a finished render without post copy stands its empty panel with plan context in the one container", async (ctx) => {
     const GenerationHistory = load("pages/GenerationHistory.jsx").default;
     const previousParams = global.__SMOKE_PARAMS;
     try {
@@ -38426,18 +38608,16 @@ await check(
         global.__SMOKE_PARAMS = "";
         await mount(GenerationHistory)(ctx);
         const card = ctx.container.querySelector("#generation-pair-empty");
-        const stack = card?.querySelector(".history-record-sections");
-        if (!stack) throw new Error("the kit-less card lost its sections wrapper");
-        if (!stack.classList.contains("history-record-sections-paired")) {
-          throw new Error("a kit-less card with plan context does not pair its sections");
-        }
+        const panel = card?.querySelector('[data-testid="history-record-panel-pair-empty"]');
+        if (!panel) throw new Error("the kit-less card lost its one record container");
         const box = card.querySelector('[data-testid="history-generate-post-copy-pair-empty"]');
         if (!box) throw new Error("the empty post-copy panel is missing");
-        if (box.parentElement !== stack) {
-          throw new Error("the empty post-copy panel stands outside the sections pair");
+        if (box.parentElement !== panel) {
+          throw new Error("the empty post-copy panel stands outside the one container");
         }
         const context = card.querySelector('[data-testid="history-context"]');
         if (!context) throw new Error("plan context is missing");
+        if (!panel.contains(context)) throw new Error("plan context stands outside the one container");
         if (!(box.compareDocumentPosition(context) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
           throw new Error("the empty post-copy panel does not lead plan context");
         }
@@ -38501,15 +38681,18 @@ await check(
         global.__SMOKE_PARAMS = "";
         await mount(GenerationHistory)(ctx);
         const sections = [
-          [ctx.container.querySelector('[data-testid="history-post-copy-stack-1"]'), "post copy"],
-          [ctx.container.querySelector('[data-testid="history-context"]'), "plan context"],
+          [ctx.container.querySelector('[data-testid="history-post-copy-stack-1"]'), "post copy", ".post-kit-row"],
+          [ctx.container.querySelector('[data-testid="history-context"]'), "plan context", ".history-context-cell"],
         ];
-        for (const [section, name] of sections) {
+        for (const [section, name, rowClass] of sections) {
           if (!section) throw new Error(`the ${name} section is missing`);
-          const rows = [...section.querySelectorAll(".post-kit-row")];
+          const rows = [...section.querySelectorAll(rowClass)];
           if (!rows.length) throw new Error(`the ${name} section has no labelled rows`);
           for (const row of rows) {
-            if (!row.classList.contains("post-kit-row-stacked")) {
+            // The kit's rows carry the stacked layout class; the
+            // plan context's one-row cells (Dec 10 2026) stack
+            // their label over the value by their own rule.
+            if (rowClass === ".post-kit-row" && !row.classList.contains("post-kit-row-stacked")) {
               throw new Error(`a ${name} row does not carry the stacked label layout`);
             }
             const label = row.querySelector("dt");

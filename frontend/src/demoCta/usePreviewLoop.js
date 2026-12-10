@@ -1086,11 +1086,19 @@ export function usePreviewLoop(settings) {
       // (ADR 0237): it hands over the frame it composes for its own
       // clock, and the painter treats that canvas like any decoded
       // clip frame. A real element paints itself, as before.
-      const segment = v === appendVideoRef?.current ? 1 : 0;
-      const frame = segment === 1 && v && typeof v.frameCanvas === "function" ? v.frameCanvas() || v : v;
+      // The added segment paints only while a sequence stands
+      // (Dec 10 2026): with the second clip removed, a stale ref to
+      // its element — unmounted, but still the last active seat —
+      // must never reach the canvas, so the frame source falls back
+      // to the base element and the paint resolves on the base's
+      // own clock. What exists is all the preview can show.
+      const addedEl = appendVideoRef?.current;
+      const segment = sequence && addedEl && v === addedEl ? 1 : 0;
+      const frameEl = segment === 1 ? v : (video || v);
+      const frame = segment === 1 && frameEl && typeof frameEl.frameCanvas === "function" ? frameEl.frameCanvas() || frameEl : frameEl;
       if (playing || dirtyRef.current) {
         dirtyRef.current = false;
-        paintFrame(canvas, timelineTime(v), frame, segment);
+        paintFrame(canvas, timelineTime(frameEl), frame, segment);
       }
       // A scoped replay parks at its window end instead of playing past it:
       // pausing here lands the scrubber on the exact window frame, and the

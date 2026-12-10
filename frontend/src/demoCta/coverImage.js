@@ -141,6 +141,110 @@ function canvasToBlob(canvas) {
   });
 }
 
+function loadCoverVideo(src) {
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  video.src = src;
+  try { video.load(); } catch { /* the metadata wait covers it */ }
+  return video;
+}
+
+function retireCoverVideo(video) {
+  try { video.pause(); } catch { /* already still */ }
+  try { video.removeAttribute("src"); } catch { /* throwaway element */ }
+}
+
+async function coverVideoDuration(video, durationHint, metadataTimeoutMs) {
+  let duration = Number(video.duration);
+  if (!Number.isFinite(duration) || duration <= 0) {
+    await waitForEvent(video, "loadedmetadata", metadataTimeoutMs);
+    duration = Number(video.duration);
+  }
+  if (!Number.isFinite(duration) || duration <= 0) duration = Number(durationHint) || 0;
+  return duration;
+}
+
+// The cover's auto-pick, standing alone (Kasra's order, Dec 10
+// 2026): the Export ready preview IS the cover, so the pick has to
+// be a value the card can hold, show and let the founder move —
+// not a step buried inside the download. Walk the finished video
+// at the candidate times and name the sharpest frame's time; the
+// card then builds its still at that time (and rebuilds at any
+// time the founder picks instead). Returns the time and the
+// video's own duration, so the card's frame control runs on the
+// same length the pick read.
+export async function pickCoverFrameTime({
+  src,
+  durationHint = 0,
+  hookWindowEnd = 0,
+  seekTimeoutMs = 300,
+  metadataTimeoutMs = 1200,
+} = {}) {
+  if (!src) throw new Error("The finished video is not ready yet.");
+  const video = loadCoverVideo(src);
+  try {
+    const duration = await coverVideoDuration(video, durationHint, metadataTimeoutMs);
+    const times = coverCandidateTimes({ duration, hookWindowEnd });
+    const scratch = document.createElement("canvas");
+    scratch.width = SAMPLE_WIDTH;
+    scratch.height = SAMPLE_HEIGHT;
+    const sctx = scratch.getContext("2d");
+    let bestTime = times[0];
+    let bestScore = -1;
+    for (const t of times) {
+      await seekTo(video, t, seekTimeoutMs);
+      let score = 0;
+      try {
+        sctx.drawImage(video, 0, 0, SAMPLE_WIDTH, SAMPLE_HEIGHT);
+        const img = sctx.getImageData(0, 0, SAMPLE_WIDTH, SAMPLE_HEIGHT);
+        score = img && img.data ? frameSharpness(img.data, SAMPLE_WIDTH, SAMPLE_HEIGHT) : 0;
+      } catch {
+        score = 0;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestTime = t;
+      }
+    }
+    return { time: bestTime, duration };
+  } finally {
+    retireCoverVideo(video);
+  }
+}
+
+// One frame of the finished video, painted at 1080x1920 with the
+// caller's text pass over it, as a PNG blob — the cover at one
+// named time. The Export ready preview shows exactly this blob
+// and the cover download delivers the same one, so what the
+// founder sees is what they take.
+export async function buildCoverFrameBlob({
+  src,
+  time = 0,
+  paintText = null,
+  seekTimeoutMs = 300,
+  metadataTimeoutMs = 1200,
+} = {}) {
+  if (!src) throw new Error("The finished video is not ready yet.");
+  const video = loadCoverVideo(src);
+  try {
+    await coverVideoDuration(video, 0, metadataTimeoutMs);
+    await seekTo(video, Math.max(0, Number(time) || 0), seekTimeoutMs);
+    const canvas = document.createElement("canvas");
+    canvas.width = COVER_WIDTH;
+    canvas.height = COVER_HEIGHT;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(video, 0, 0, COVER_WIDTH, COVER_HEIGHT);
+    if (paintText) paintText(ctx, COVER_WIDTH, COVER_HEIGHT);
+    const blob = await canvasToBlob(canvas);
+    if (!blob) throw new Error("The cover image could not be built. Try again.");
+    return blob;
+  } finally {
+    retireCoverVideo(video);
+  }
+}
+
 // Walk the finished video at the candidate times, keep the sharpest
 // frame, paint it at 1080x1920 and hand back the PNG blob.
 // paintText(ctx, width, height) — the caller's text pass — runs on
@@ -154,51 +258,6 @@ export async function buildCoverBlob({
   seekTimeoutMs = 300,
   metadataTimeoutMs = 1200,
 } = {}) {
-  if (!src) throw new Error("The finished video is not ready yet.");
-  const video = document.createElement("video");
-  video.muted = true;
-  video.playsInline = true;
-  video.preload = "auto";
-  video.src = src;
-  try { video.load(); } catch { /* metadata wait below covers it */ }
-  let duration = Number(video.duration);
-  if (!Number.isFinite(duration) || duration <= 0) {
-    await waitForEvent(video, "loadedmetadata", metadataTimeoutMs);
-    duration = Number(video.duration);
-  }
-  if (!Number.isFinite(duration) || duration <= 0) duration = Number(durationHint) || 0;
-  const times = coverCandidateTimes({ duration, hookWindowEnd });
-  const scratch = document.createElement("canvas");
-  scratch.width = SAMPLE_WIDTH;
-  scratch.height = SAMPLE_HEIGHT;
-  const sctx = scratch.getContext("2d");
-  let bestTime = times[0];
-  let bestScore = -1;
-  for (const t of times) {
-    await seekTo(video, t, seekTimeoutMs);
-    let score = 0;
-    try {
-      sctx.drawImage(video, 0, 0, SAMPLE_WIDTH, SAMPLE_HEIGHT);
-      const img = sctx.getImageData(0, 0, SAMPLE_WIDTH, SAMPLE_HEIGHT);
-      score = img && img.data ? frameSharpness(img.data, SAMPLE_WIDTH, SAMPLE_HEIGHT) : 0;
-    } catch {
-      score = 0;
-    }
-    if (score > bestScore) {
-      bestScore = score;
-      bestTime = t;
-    }
-  }
-  await seekTo(video, bestTime, seekTimeoutMs);
-  const canvas = document.createElement("canvas");
-  canvas.width = COVER_WIDTH;
-  canvas.height = COVER_HEIGHT;
-  const ctx = canvas.getContext("2d");
-  ctx.drawImage(video, 0, 0, COVER_WIDTH, COVER_HEIGHT);
-  if (paintText) paintText(ctx, COVER_WIDTH, COVER_HEIGHT);
-  const blob = await canvasToBlob(canvas);
-  try { video.pause(); } catch { /* already still */ }
-  try { video.removeAttribute("src"); } catch { /* throwaway element */ }
-  if (!blob) throw new Error("The cover image could not be built. Try again.");
-  return blob;
+  const { time } = await pickCoverFrameTime({ src, durationHint, hookWindowEnd, seekTimeoutMs, metadataTimeoutMs });
+  return buildCoverFrameBlob({ src, time, paintText, seekTimeoutMs, metadataTimeoutMs });
 }
