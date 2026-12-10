@@ -831,6 +831,33 @@ body {
     aspect-ratio: 9 / 16;
 }
 
+/* The stage preview's phone seat (Kasra's order, Dec 9 2026):
+   the shared phone (the .phone-mockup rules below) wraps the
+   locked frame, so the seat spends the frame's locked token
+   plus the bezel's 20px — the 9px padding and 1px border on
+   each side — capped by the column. The frame inside keeps
+   the exact box the lock sets: its own rule above is
+   untouched, and its width token now resolves against the
+   phone's screen, which is the token's width again once the
+   bezel is spent. On a column narrower than the cap plus the
+   bezel the phone takes the column and the frame takes what
+   the bezel leaves — the bezel has to stand somewhere. */
+.demo-cta-phone {
+    width: calc(var(--demo-cta-frame-w) + 20px);
+    max-width: 100%;
+}
+
+/* The Export ready phone seat (Kasra's order, Dec 9 2026):
+   the shared phone wraps the finished player, so the seat
+   spends the player's own 300px cap plus the bezel's 20px,
+   capped by the card. The player inside keeps its capped box
+   (its w-full max-w-[300px] rule is untouched) and the live
+   cover overlay, standing in the same screen, keeps measuring
+   the player's box exactly as it measured it in the row. */
+.export-ready-phone {
+    width: min(100%, 320px);
+}
+
 /* The live cover on the Export ready preview (Kasra's order,
  * Dec 9 2026): the cover's words stand on the finished video in
  * the Export card, drawn with the cover build's own values so
@@ -842,7 +869,10 @@ body {
  * picked scale — the component measures this overlay's own box
  * in pixels and sets that size inline, because the build's calc
  * parser cannot read container units and the painter's size is
- * a plain fraction of the frame anyway. The
+ * a plain fraction of the frame anyway. Since the phone
+ * round (Kasra's order, Dec 9 2026) the overlay's anchor is
+ * the phone's screen, which is the player's own box exactly —
+ * every value below stands as it stood. The
  * per-line pills carry the painter's proportions: 0.3em of side
  * padding, a 0.96em body centred in the 1em line, a radius of
  * a quarter of the pill's height, and the signature underline
@@ -1827,6 +1857,96 @@ h1,
    assembled steps page, which is what reduced motion stands
    on. No JS, no controls, no captions — the steps live below,
    in the How it works strip. */
+
+/* The one phone (Kasra's order, Dec 9 2026): the landing page
+   header's phone mockup is the app's only phone — one shared
+   component (components/PhoneMockup.jsx) wears this skin in
+   every seat: the header's hero story, the Demo + CTA editor's
+   preview and the Export ready section's preview. The skin is
+   the header phone's own, moved whole from the hero-story
+   rules it stood in until this round: the bezel body (9px
+   padding, the hairline indigo border, the 34px radius, the
+   dark gradient and its elevation shadows), the screen (26px
+   radius, its layered background and inset ring, the glass
+   sheen lying over it), the Dynamic Island notch with its
+   camera dot, and the home bar. A seat adds only its own
+   layout over this skin — the hero keeps its size and float,
+   the previews keep their locked sizes — so the phone itself
+   can never drift between seats. */
+.phone-mockup {
+    position: relative;
+    display: flex;
+    padding: 9px;
+    border: 1px solid rgba(165, 180, 252, 0.28);
+    border-radius: 34px;
+    background: linear-gradient(155deg, hsl(228 16% 16%) 0%, hsl(228 14% 8%) 50%, hsl(228 14% 12%) 100%);
+    /* Depth: clean dark elevation shadows and bezel rim, no colored glow. */
+    box-shadow:
+        0 28px 56px rgba(0, 0, 0, 0.52),
+        0 10px 22px rgba(0, 0, 0, 0.38),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+}
+.phone-mockup-screen {
+    position: relative;
+    flex: 1;
+    border-radius: 26px;
+    overflow: hidden;
+    background:
+        radial-gradient(110% 55% at 50% 0%, rgba(99, 102, 241, 0.16), transparent 62%),
+        linear-gradient(180deg, var(--indigo-8), transparent 55%),
+        hsl(228 14% 11%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+/* Dynamic Island notch & bottom home indicator inside the phone screen. */
+.phone-mockup-notch {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 3;
+    width: 62px;
+    height: 14px;
+    border-radius: 999px;
+    background: hsl(228 18% 6%);
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.07), 0 1px 2px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+}
+.phone-mockup-notch::after {
+    content: "";
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    background: radial-gradient(circle at 35% 35%, rgba(129, 140, 248, 0.55), rgba(30, 27, 75, 0.9));
+}
+.phone-mockup-homebar {
+    position: absolute;
+    bottom: 7px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 3;
+    width: 72px;
+    height: 3.5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.22);
+    pointer-events: none;
+}
+/* A glass reflection lies over the screen (ADR 0175): a faint
+   diagonal sheen, strongest at the top corner and gone by the
+   middle — depth for the phone, never a layout change. */
+.phone-mockup-screen::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    border-radius: inherit;
+    background: linear-gradient(115deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.025) 30%, transparent 48%);
+    pointer-events: none;
+}
 .hero-story {
     position: absolute;
     inset: 0;
@@ -1859,85 +1979,23 @@ h1,
 .hero-story-page2 {
     opacity: 1;
 }
+/* The hero's seat on the shared phone (Dec 9 2026): the skin
+   itself — bezel, screen, notch, home bar, sheen — stands in
+   the .phone-mockup rules above, the one skin every seat
+   wears. What stands here is the hero's layout alone: the
+   phone fills its frame at its capped width (its float rides
+   this class in the motion gate below), and its screen lays
+   the two process pages in a column with the standing gaps
+   and insets. The look is the header phone's own, unchanged. */
 .hero-story-phone {
-    position: relative;
     flex: 1;
     width: min(80%, 248px);
-    display: flex;
-    padding: 9px;
-    border: 1px solid rgba(165, 180, 252, 0.28);
-    border-radius: 34px;
-    background: linear-gradient(155deg, hsl(228 16% 16%) 0%, hsl(228 14% 8%) 50%, hsl(228 14% 12%) 100%);
-    /* Depth: clean dark elevation shadows and bezel rim, no colored glow. */
-    box-shadow:
-        0 28px 56px rgba(0, 0, 0, 0.52),
-        0 10px 22px rgba(0, 0, 0, 0.38),
-        inset 0 1px 0 rgba(255, 255, 255, 0.14),
-        inset 0 -1px 0 rgba(0, 0, 0, 0.45);
 }
 .hero-story-screen {
-    position: relative;
-    flex: 1;
     display: flex;
     flex-direction: column;
     gap: 12px;
     padding: 18px 14px 14px;
-    border-radius: 26px;
-    overflow: hidden;
-    background:
-        radial-gradient(110% 55% at 50% 0%, rgba(99, 102, 241, 0.16), transparent 62%),
-        linear-gradient(180deg, var(--indigo-8), transparent 55%),
-        hsl(228 14% 11%);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
-}
-/* Dynamic Island notch & bottom home indicator inside the phone screen. */
-.hero-story-notch {
-    position: absolute;
-    top: 8px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 3;
-    width: 62px;
-    height: 14px;
-    border-radius: 999px;
-    background: hsl(228 18% 6%);
-    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.07), 0 1px 2px rgba(0, 0, 0, 0.45);
-    pointer-events: none;
-}
-.hero-story-notch::after {
-    content: "";
-    position: absolute;
-    right: 6px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 5px;
-    height: 5px;
-    border-radius: 999px;
-    background: radial-gradient(circle at 35% 35%, rgba(129, 140, 248, 0.55), rgba(30, 27, 75, 0.9));
-}
-.hero-story-homebar {
-    position: absolute;
-    bottom: 7px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 3;
-    width: 72px;
-    height: 3.5px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.22);
-    pointer-events: none;
-}
-/* A glass reflection lies over the screen (ADR 0175): a faint
-   diagonal sheen, strongest at the top corner and gone by the
-   middle — depth for the phone, never a layout change. */
-.hero-story-screen::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 4;
-    border-radius: inherit;
-    background: linear-gradient(115deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.025) 30%, transparent 48%);
-    pointer-events: none;
 }
 /* The video's progress rides the top edge of its stage (ADR
    0176): the bar belongs to the video in page two's center

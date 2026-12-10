@@ -16792,13 +16792,20 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
       throw new Error("the presenter is not a filled, shaded figure in a scene");
     }
     // The phone carries clean dark elevation depth and a glass sheen on the screen (no colored outer glow).
-    const phoneRuleStart = css.indexOf(".hero-story-phone {");
-    if (phoneRuleStart === -1) throw new Error("index.css carries no .hero-story-phone rule");
+    // The skin's seat is superseded (Kasra's order, Dec 9 2026):
+    // the phone is one shared component now (PhoneMockup), worn
+    // by the header and both Demo + CTA previews alike, so its
+    // declarations stand in the shared .phone-mockup rules and
+    // the hero's own rules keep only its layout. The values are
+    // the header phone's own, moved whole — the look is
+    // unchanged, and the phone checks below pin the shared seat.
+    const phoneRuleStart = css.indexOf(".phone-mockup {");
+    if (phoneRuleStart === -1) throw new Error("index.css carries no .phone-mockup rule");
     const phoneRule = css.slice(phoneRuleStart, css.indexOf("}", phoneRuleStart));
     if (!phoneRule.includes("box-shadow:")) {
       throw new Error("the phone carries no elevation shadow");
     }
-    if (!css.includes(".hero-story-screen::after")) {
+    if (!css.includes(".phone-mockup-screen::after")) {
       throw new Error("the screen carries no glass reflection");
     }
     // The step checks draw themselves in (ADR 0175): each badge's
@@ -31748,7 +31755,15 @@ async function runDemoCtaChecks() {
           }
           const video = card.querySelector("video[controls]");
           if (!video) throw new Error("the Export ready container carries no finished-video player");
-          const row = video.parentElement;
+          // The video's row is its phone's parent since the
+          // phone round (Kasra's order, Dec 9 2026): the player
+          // stands inside the shared phone at the row's left,
+          // and the cover style block stands beside the phone in
+          // that row — the same beside-the-video seat, read
+          // through the phone.
+          const phone = video.closest('[data-testid="export-ready-phone"]');
+          if (!phone) throw new Error("the Export ready player does not stand in its phone");
+          const row = phone.parentElement;
           if (!row || !row.contains(style)) {
             throw new Error("the cover style block does not stand beside the video in its row");
           }
@@ -32632,6 +32647,186 @@ async function runDemoCtaChecks() {
         if (widthDescriptor) Object.defineProperty(widthProto, "clientWidth", widthDescriptor);
         else delete widthProto.clientWidth;
       }
+    }
+  );
+
+  // The preview phone (Kasra's order, Dec 9 2026): both Demo +
+  // CTA previews — the editor's stage frame and the Export ready
+  // player — stand inside the landing page header's exact phone
+  // mockup, the same phone the hero story stands in. The phone
+  // is one shared component (components/PhoneMockup.jsx) and its
+  // skin stands in one place in the stylesheet (the .phone-mockup
+  // rules, the header phone's own declarations moved whole): the
+  // bezel body with its 9px padding, hairline indigo border,
+  // 34px radius, dark gradient and elevation shadows; the screen
+  // at 26px radius with its layered background, inset ring and
+  // glass sheen; the Dynamic Island notch and the home bar. The
+  // header builds its phone from the same component and keeps
+  // its own size and float — its look is unchanged — and no
+  // second copy of the skin stands anywhere. The previews keep
+  // their own sizes inside it: the stage frame keeps the Dec 9
+  // 2026 lock's box (its rule is untouched; the phone seat spends
+  // the locked token plus the bezel's 20px), and the Export
+  // player keeps its 300px cap (the phone seat spends the cap
+  // plus the bezel). The two checks below pin the source shape;
+  // their DOM halves stand the real seats up.
+  await check(
+    "the editor's preview stands inside the landing header's phone, the one shared phone (Dec 9 2026)",
+    async (ctx) => {
+      const compPath = path.join(SRC, "components", "PhoneMockup.jsx");
+      if (!fs.existsSync(compPath)) {
+        throw new Error("no shared PhoneMockup component stands in components/ — the phone is not one component");
+      }
+      const comp = fs.readFileSync(compPath, "utf8");
+      for (const cls of ["phone-mockup", "phone-mockup-screen", "phone-mockup-notch", "phone-mockup-homebar"]) {
+        if (!comp.includes(cls)) {
+          throw new Error(`the shared phone does not render its ${cls}`);
+        }
+      }
+      const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
+      const sheet = css.replace(/\/\*[\s\S]*?\*\//g, "");
+      const rule = (sel) => {
+        const start = sheet.indexOf(`${sel} {`);
+        if (start === -1) throw new Error(`index.css carries no ${sel} rule`);
+        return sheet.slice(start, sheet.indexOf("}", start));
+      };
+      // The skin stands in the shared rules, in the header
+      // phone's own values.
+      const phoneRule = rule(".phone-mockup");
+      for (const decl of ["padding: 9px", "border: 1px solid rgba(165, 180, 252, 0.28)", "border-radius: 34px", "box-shadow:"]) {
+        if (!phoneRule.includes(decl)) {
+          throw new Error(`the shared phone's bezel lost ${decl} — it must be the header phone's own skin`);
+        }
+      }
+      const screenRule = rule(".phone-mockup-screen");
+      for (const decl of ["border-radius: 26px", "overflow: hidden"]) {
+        if (!screenRule.includes(decl)) {
+          throw new Error(`the shared phone's screen lost ${decl} — it must be the header phone's own screen`);
+        }
+      }
+      if (!sheet.includes(".phone-mockup-screen::after")) {
+        throw new Error("the shared phone's screen carries no glass sheen");
+      }
+      rule(".phone-mockup-notch");
+      rule(".phone-mockup-homebar");
+      // And nowhere else: the hero's own skin rules are gone, and
+      // its layout rule carries no skin of its own.
+      for (const retired of [".hero-story-notch", ".hero-story-homebar", ".hero-story-screen::after"]) {
+        if (sheet.includes(retired)) {
+          throw new Error(`the hero still carries its own ${retired} rule — the phone's skin stands in two places`);
+        }
+      }
+      const heroPhoneRule = rule(".hero-story-phone");
+      if (heroPhoneRule.includes("box-shadow") || heroPhoneRule.includes("background") || heroPhoneRule.includes("border")) {
+        throw new Error("the hero phone still carries skin of its own — the shared phone's skin must be the only one");
+      }
+      // The header builds its phone from the shared component,
+      // keeping its hero seat (size and float ride the class).
+      const landing = fs.readFileSync(path.join(SRC, "pages", "Landing.jsx"), "utf8");
+      if (!landing.includes("PhoneMockup")) {
+        throw new Error("the landing header does not build its phone from the shared component");
+      }
+      if (landing.includes("hero-story-notch") || landing.includes("hero-story-homebar")) {
+        throw new Error("the landing header still hand-builds pieces of its phone");
+      }
+      if (!landing.includes("hero-story-phone")) {
+        throw new Error("the header phone lost its hero-story-phone seat — its size and float ride that class");
+      }
+      // The editor's stage seat: the phone wraps the locked
+      // frame, and the frame's own rule is untouched.
+      const editor = fs.readFileSync(path.join(SRC, "demoCta", "DemoCtaEditor.jsx"), "utf8");
+      if (!editor.includes('testId="demo-cta-phone"')) {
+        throw new Error("the editor's stage preview stands in no phone seat");
+      }
+      const frameRule = rule(".demo-cta-frame");
+      if (!frameRule.includes("width: var(--demo-cta-frame-w)") || !frameRule.includes("aspect-ratio: 9 / 16")) {
+        throw new Error("the preview frame's locked rule moved — the phone wraps the locked frame, it does not resize it");
+      }
+      const seatRule = rule(".demo-cta-phone");
+      if (!seatRule.includes("calc(var(--demo-cta-frame-w) + 20px)")) {
+        throw new Error("the stage phone's seat does not spend the locked token plus the bezel's 20px");
+      }
+      // The DOM half: the real frame, standing in the phone.
+      const clip = installLoadedClipStubs({ width: 1080, height: 1920 });
+      try {
+        await clip.loadClip(ctx);
+        const frame = ctx.container.querySelector(".demo-cta-frame");
+        if (!frame) throw new Error("no preview frame stands in the editor");
+        const phone = frame.closest('[data-testid="demo-cta-phone"]');
+        if (!phone) throw new Error("the editor's preview frame does not stand in a phone");
+        if (!phone.classList.contains("phone-mockup")) {
+          throw new Error("the editor's preview phone is not the shared phone");
+        }
+        const screen = frame.closest(".phone-mockup-screen");
+        if (!screen || !phone.contains(screen)) {
+          throw new Error("the editor's preview frame does not stand in the phone's screen");
+        }
+        if (!phone.querySelector(".phone-mockup-notch") || !phone.querySelector(".phone-mockup-homebar")) {
+          throw new Error("the editor's preview phone is missing its notch or home bar");
+        }
+      } finally {
+        clip.restore();
+      }
+    }
+  );
+
+  await check(
+    "the Export ready preview and its live cover stand inside the landing header's phone (Dec 9 2026)",
+    async (ctx) => {
+      const editor = fs.readFileSync(path.join(SRC, "demoCta", "DemoCtaEditor.jsx"), "utf8");
+      const seats = editor.split("<PhoneMockup").length - 1;
+      if (seats !== 2) {
+        throw new Error(`the editor builds ${seats} phone seats — the stage preview and the Export ready player are the two`);
+      }
+      if (!editor.includes('testId="export-ready-phone"')) {
+        throw new Error("the Export ready player stands in no phone seat");
+      }
+      const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
+      const sheet = css.replace(/\/\*[\s\S]*?\*\//g, "");
+      const rule = (sel) => {
+        const start = sheet.indexOf(`${sel} {`);
+        if (start === -1) throw new Error(`index.css carries no ${sel} rule`);
+        return sheet.slice(start, sheet.indexOf("}", start));
+      };
+      // The Export phone's seat spends the player's own 300px
+      // cap plus the bezel's 20px; the player's rule and the
+      // live cover's seat values are untouched.
+      const seatRule = rule(".export-ready-phone");
+      if (!seatRule.includes("320px")) {
+        throw new Error("the Export phone's seat does not spend the player's 300px cap plus the bezel's 20px");
+      }
+      const overlayRule = rule(".export-cover-live");
+      if (!overlayRule.includes("max-width: 300px") || !overlayRule.includes("aspect-ratio: 9 / 16")) {
+        throw new Error("the live cover's seat moved — it must keep measuring the player's own box inside the phone");
+      }
+      const kitCopy = {
+        caption: "That unnamed feeling fading fast, do you chase it too?",
+        hashtags: ["#alexithymia", "#emotions", "#journaling", "#mentalhealth", "#selfawareness"],
+        cover_text: "Trying to sleep, thoughts racing",
+      };
+      await driveCoverExport(
+        ctx,
+        { id: "export-phone-export", post_kit: kitCopy },
+        async (inspectCtx) => {
+          const container = inspectCtx.container;
+          const phone = container.querySelector('[data-testid="export-ready-phone"]');
+          if (!phone) throw new Error("the Export ready player does not stand in a phone");
+          if (!phone.classList.contains("phone-mockup")) {
+            throw new Error("the Export ready phone is not the shared phone");
+          }
+          const video = phone.querySelector("video[controls]");
+          if (!video) throw new Error("the Export ready phone holds no finished video");
+          const overlay = phone.querySelector('[data-testid="export-cover-live"]');
+          if (!overlay) throw new Error("the live cover does not stand in the Export phone");
+          if (video.parentElement !== overlay.parentElement
+            || !video.parentElement.classList.contains("phone-mockup-screen")) {
+            throw new Error("the Export player and its live cover do not share the phone's screen");
+          }
+          if (!phone.querySelector(".phone-mockup-notch") || !phone.querySelector(".phone-mockup-homebar")) {
+            throw new Error("the Export phone is missing its notch or home bar");
+          }
+        }
+      );
     }
   );
 

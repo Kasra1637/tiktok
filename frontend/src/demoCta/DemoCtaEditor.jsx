@@ -49,6 +49,7 @@ import { useTourEligibility } from "../components/onboarding/OnboardingProvider"
 import TourStartLink from "../components/onboarding/TourStartLink";
 import { SectionCard, GroupLabel } from "../components/SectionCard";
 import { PostKitSection } from "../components/PostKitSection";
+import { PhoneMockup } from "../components/PhoneMockup";
 import { CONTROL_CLASS } from "../components/formControls";
 import { AppSelect } from "../components/AppSelect";
 import { Chip } from "../components/Chip";
@@ -3426,7 +3427,13 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             the one locked token in index.css (`--demo-cta-frame-w`, a fixed
             380px cap under the column's width) — the same box with every
             settings card open or closed, so the cards can never resize
-            the preview. */}
+            the preview. Since the phone round (Kasra's order,
+            Dec 9 2026) the frame stands inside the landing
+            header's phone — the shared PhoneMockup — which
+            wraps the locked frame without touching its box:
+            the seat spends the locked token plus the bezel,
+            and the frame's own rule stands as it stood. */}
+        <PhoneMockup className="demo-cta-phone" testId="demo-cta-phone">
         <div
           className={`demo-cta-frame relative mx-auto flex items-center justify-center overflow-hidden rounded-xl border ${
             videoUrl ? "border-[color:var(--hairline)] bg-black" : "border-dashed border-[color:var(--hairline-strong)] bg-secondary/20"
@@ -3565,6 +3572,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
               </div>
             )}
         </div>
+        </PhoneMockup>
         </div>
 
         {/* The History door lives only in the empty frame: upload or History,
@@ -3954,11 +3962,22 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                   anchor (Kasra's order, Dec 9 2026): the overlay
                   stands over the player's own box at the row's
                   left, so the player keeps its direct seat in the
-                  row and the cover rides it at either direction. */}
-              <video key={result.url} src={result.url} controls loop playsInline preload="auto" className="block w-full max-w-[300px] shrink-0 rounded-xl border border-[color:var(--hairline)] bg-black" />
-              {coverText && (
-                <ExportCoverLive text={coverText} font={fontStack(coverFont)} accent={coverAccent} scale={coverScale} textStyle={textStyle} />
-              )}
+                  row and the cover rides it at either direction.
+                  The direct seat is superseded (Kasra's order,
+                  Dec 9 2026, the phone round): the player stands
+                  inside the landing header's phone — the shared
+                  PhoneMockup — at the row's left, and the live
+                  cover overlay stands in the same screen over the
+                  player's own box, so the screen is its anchor
+                  now. The player's own cap and the overlay's own
+                  seat values are untouched, and the controls
+                  still stand beside the phone. */}
+              <PhoneMockup className="export-ready-phone shrink-0" testId="export-ready-phone">
+                <video key={result.url} src={result.url} controls loop playsInline preload="auto" className="block w-full max-w-[300px] shrink-0 rounded-xl border border-[color:var(--hairline)] bg-black" />
+                {coverText && (
+                  <ExportCoverLive text={coverText} font={fontStack(coverFont)} accent={coverAccent} scale={coverScale} textStyle={textStyle} />
+                )}
+              </PhoneMockup>
               <div className="min-w-0 flex-1 space-y-5">
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span>MP4 · 1080×1920 · 30 fps • {(result.size / 1024 / 1024).toFixed(2)} MB</span>

@@ -2904,3 +2904,23 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   Pinned in the render smoke (the wearer checks
   rewritten under the new form, the direction-row
   slider count amended with the supersession).
+- Preview phone mockup (Dec 9 2026, Kasra's order): both
+  Demo + CTA previews — the editor's stage frame and the
+  Export ready player — stand inside the landing page
+  header's exact phone mockup. The phone is one shared
+  component now (components/PhoneMockup.jsx) worn by all
+  three seats, header included, and its skin stands once
+  in index.css (the .phone-mockup rules: the bezel body,
+  the screen, the notch, the home bar, the sheen — the
+  header phone's own declarations moved whole; the hero's
+  rules keep only its layout, its size and float, and its
+  look is unchanged). The phone wraps the previews without
+  resizing them: the stage seat spends the Dec 9 lock's
+  token plus the bezel's 20px and the frame's own rule is
+  untouched, the Export seat spends the player's 300px
+  cap plus the bezel, and the live cover overlay stands
+  in the same screen over the player's box, its seat
+  values untouched. Pinned in the render smoke (two new
+  phone checks; the hero process check's skin assertions
+  and the Export container check's row read amended with
+  the supersessions recorded).

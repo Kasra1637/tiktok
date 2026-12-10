@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { EyebrowPill, MarketingHeader, MarketingFooter, FinalCta } from "../components/Marketing";
+import { PhoneMockup } from "../components/PhoneMockup";
 
 const FEATURES = [
   {
@@ -204,7 +205,11 @@ const FLOW_STEPS = [
  * deliberate departure (ADR 0178): the mockup's button wears
  * Generate's accent treatment under its own shorter label,
  * because the mirrored secondary surface read wrong live; the
- * real app's button and label are untouched.
+ * real app's button and label are untouched. The phone itself
+ * is the shared PhoneMockup (Kasra's order, Dec 9 2026): the
+ * same component the Demo + CTA previews stand in, wearing
+ * the one skin in index.css — the hero keeps its size and
+ * float through its own classes, and its look is unchanged.
  */
 function HeroStory() {
   return (
@@ -213,9 +218,7 @@ function HeroStory() {
       role="img"
       aria-label="How it works in one motion: type your app or website link, click Research my app to get your profile, step through App Profile, Audience and template, Review and submit, and Demo and CTA, click Generate the video, and the finished video appears right there on the steps page and plays."
     >
-      <div className="hero-story-phone" aria-hidden="true">
-        <div className="hero-story-screen">
-          <div className="hero-story-notch" />
+      <PhoneMockup className="hero-story-phone" screenClassName="hero-story-screen" ariaHidden>
           <div className="hero-story-page1">
             <div className="hero-story-field">
               <Link2 className="h-3.5 w-3.5" />
@@ -319,9 +322,7 @@ function HeroStory() {
               <span className="hero-story-ripple" />
             </div>
           </div>
-          <div className="hero-story-homebar" />
-        </div>
-      </div>
+      </PhoneMockup>
     </div>
   );
 }
