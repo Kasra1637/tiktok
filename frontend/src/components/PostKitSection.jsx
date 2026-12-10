@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, RotateCcw } from "lucide-react";
+import { Check, Copy } from "lucide-react";
+import RefreshIconButton from "./studio/RefreshIconButton";
 import { Button } from "./ui/button";
 import { GroupLabel } from "./SectionCard";
 import { FactChip, FactList } from "./FactChip";
@@ -117,17 +118,15 @@ export function PostKitSection({ postKit: initialKit, generationId, onUpdated, t
             // ADR 0382: a regenerate stands as an icon + text link
             // beside its section heading, never a pill — it already
             // sat on this heading line, beside Copy all.
-            <button
-              type="button"
-              className={`inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50${regenBusy ? " text-link-busy" : ""}`}
+            // Dec 9 2026 (Kasra's order, superseding the face): the
+            // shared refresh icon button stands here now — the icon
+            // alone, named for the copy it regenerates in its label.
+            <RefreshIconButton
+              label="Regenerate caption, hashtags and cover"
+              testId="postkit-regenerate"
+              refreshing={regenBusy}
               onClick={handleRegenerate}
-              disabled={regenBusy}
-              aria-busy={regenBusy || undefined}
-              data-testid="postkit-regenerate"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              {regenBusy ? "Regenerating copy" : "Regenerate"}
-            </button>
+            />
           )}
           <CopyButton
             testId="postkit-copy-all"

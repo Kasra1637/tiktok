@@ -3161,6 +3161,26 @@ h1,
     }
 }
 
+/* The refresh icon button's spinning arrows (Dec 9 2026,
+   Kasra's order): the fresh-deal seats left the text-link
+   family above for the shared RefreshIconButton, and their
+   busy face is the cycling arrows themselves turning while
+   the deal runs — the motion the pulse used to carry. The
+   seat is disabled while it runs, so under reduced motion
+   (the app's pattern: the animation stands only under
+   no-preference) the button simply stands at its steady
+   disabled opacity. */
+@keyframes refresh-icon-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .refresh-icon-spin {
+        animation: refresh-icon-spin 1s linear infinite;
+    }
+}
+
 /* ---------- Equal alignment inside containers (layout reset) ----------
    Kasra's order, Nov 27 2026, superseding ADR 0381's app-wide
    centering whole: ONE title spacing and ONE equal alignment

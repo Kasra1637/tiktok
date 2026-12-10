@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Eye, Focus, Maximize2, RefreshCw, Shapes, Sparkles, X } from "lucide-react";
 import { Button } from "../ui/button";
+import RefreshIconButton from "./RefreshIconButton";
 import { CONTROL_CLASS } from "../formControls";
 import { GroupLabel } from "../SectionCard";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
@@ -477,17 +478,20 @@ export default function HookPicksControl({
               the page's own "New options" text link — the same
               small underlined link the page's direction picks use —
               in the same left-hand spot, so the page reads as one
-              design. The Buffet above is untouched without it. */}
+              design. The Buffet above is untouched without it.
+              Dec 9 2026 (Kasra's order, superseding the link face
+              above): the refresh on this surface stands as the
+              shared refresh icon button — the cycling icon alone,
+              named "New Result options" in its label; ADR 0325's
+              always-offered staging is unchanged. */}
           {onRefreshFocus && focusRefreshAsLink && (
-            <button
-              type="button"
+            <RefreshIconButton
+              label="New Result options"
+              testId={`${testId}-focus-refresh`}
+              refreshing={focusRefreshing}
+              disabled={disabled}
               onClick={onRefreshFocus}
-              disabled={disabled || focusRefreshing}
-              data-testid={`${testId}-focus-refresh`}
-              className={`shrink-0 text-sm text-muted-foreground underline disabled:opacity-50${focusRefreshing ? " text-link-busy" : ""}`}
-            >
-              {focusRefreshing ? "Finding new options…" : "New options"}
-            </button>
+            />
           )}
           {onRefreshFocus && !focusRefreshAsLink && (hasHook || focusStale) && (
             // ADR 0382: on the Create surface the Buffet is a

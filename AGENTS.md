@@ -2924,3 +2924,30 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   phone checks; the hero process check's skin assertions
   and the Export container check's row read amended with
   the supersessions recorded).
+- Regenerate icon (Dec 9 2026, Kasra's order): every text
+  link that dealt a fresh selection or regenerated a
+  section's output now stands as ONE shared icon button
+  (components/studio/RefreshIconButton.jsx) — the cycling
+  arrows alone on the face, the action's name in its
+  accessible label (and hover title), the arrows spinning
+  while its own deal runs, disabled through the flight.
+  Seats: the direction picks' and the Moment's refresh
+  (ReviewPanels, both pages), the Result refresh's link
+  face (HookPicksControl), Regenerate angles and Shuffle
+  (SelectionPanels), the templates Regenerate (Create),
+  the post kit's Regenerate, and Generate a new hook
+  (HookSnap) — the same handlers, the same fresh deals,
+  the same testids. This supersedes ADR 0382's icon + text
+  face and the Nov 29 2026 pulse at those seats (the busy
+  signal is the spin now; .refresh-icon-spin in index.css,
+  reduced-motion gated like the pulse). NOT converted:
+  the Buffet (its word is Kasra's own name for the
+  control, ADR 0308 — it keeps its icon + name face and
+  its pulse), the rewrite assists (one drafted line for
+  accept/dismiss, Sparkles by design), and every filled
+  Button (Render it again, Regenerate plan, the bar).
+  Pinned in Jest (the component's own suite; the picks
+  link-surface test amended) and the render smoke (the
+  ADR 0382 check rewritten under the new face, the pulse
+  family's source leg and the HookSnap busy check
+  re-pinned on the spin, supersessions recorded).

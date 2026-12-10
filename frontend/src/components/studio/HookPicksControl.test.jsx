@@ -138,12 +138,18 @@ describe("HookPicksControl", () => {
     await view.unmount();
   });
 
-  test("the link surface offers New options from the start (ADR 0325)", async () => {
+  test("the link surface offers the refresh icon from the start (ADR 0325; the icon face, Dec 9 2026)", async () => {
+    // ADR 0325's rule stands — this surface offers the refresh
+    // from the start — but its face changed (Kasra's order,
+    // Dec 9 2026, superseding the "New options" text link):
+    // the shared refresh icon button stands in the seat, no
+    // words on its face, the action named in its label.
     const onRefreshFocus = jest.fn();
     const view = await mount({ onRefreshFocus, focusRefreshAsLink: true });
     const refresh = view.q("hook-picks-focus-refresh");
     expect(refresh).not.toBeNull();
-    expect(refresh.textContent).toContain("New options");
+    expect(refresh.textContent.trim()).toBe("");
+    expect(refresh.getAttribute("aria-label")).toBe("New Result options");
     expect(refresh.textContent).not.toContain("Buffet");
     await act(async () => { refresh.click(); });
     expect(onRefreshFocus).toHaveBeenCalledTimes(1);

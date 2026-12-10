@@ -3109,24 +3109,34 @@ async function main() {
         }
       });
 
-      await check("regenerates stand as icon + text links beside their headings (ADR 0382)", async (ctx) => {
-        // Kasra's order (Nov 26 2026): a regenerate is a third-tier
-        // control, not even a secondary button — every regenerate
-        // loses its pill and stands as an icon + text link wearing
-        // the "New options" treatment (muted, underlined, no
-        // btn-studio surface), beside its section heading. First
+      await check("regenerates stand as the shared refresh icon button beside their headings (Dec 9 2026)", async (ctx) => {
+        // Kasra's order (Dec 9 2026, superseding ADR 0382's
+        // icon + text link face for the fresh-deal family):
+        // everywhere a text link dealt a fresh selection or
+        // regenerated a section's output, the link is gone and
+        // ONE shared icon button (RefreshIconButton) stands in
+        // its seat — the cycling arrows alone on the face, no
+        // words, the action's name in its accessible label,
+        // beside the same section heading as before. First
         // generations (Generate angles, Generate the hook) keep
         // their buttons; only re-rolls convert. Two DOM legs pin
-        // the shape where the controls stand on Create; a source
-        // leg pins the rest of the family — Shuffle, the post
-        // kit's Regenerate, the templates Regenerate, HookSnap's
-        // Generate a new hook, the rewrite assists and Create's
-        // Buffet — so none of their testids rides the shared
-        // Button again.
-        const assertLink = (el, name) => {
+        // the shape where the controls stand; a source leg pins
+        // the whole family on the shared component. Two
+        // relatives keep their icon + text faces under Kasra's
+        // own earlier rulings and are NOT in this family: the
+        // Buffet (its word is the name he gave that control,
+        // ADR 0308) and the rewrite assists (they draft one
+        // line for accept/dismiss, Sparkles by design).
+        const assertIconButton = (el, name, label) => {
           if (!el) throw new Error(`${name} is gone`);
           if (el.classList.contains("btn-studio")) throw new Error(`${name} still wears the shared Button's pill`);
-          if (!el.classList.contains("underline")) throw new Error(`${name} does not wear the underlined link treatment`);
+          if (el.classList.contains("underline")) throw new Error(`${name} still wears the underlined link treatment`);
+          if ((el.textContent || "").trim() !== "") {
+            throw new Error(`${name} still carries words on its face: ${JSON.stringify(el.textContent)}`);
+          }
+          if (el.getAttribute("aria-label") !== label) {
+            throw new Error(`${name} does not name its action: ${JSON.stringify(el.getAttribute("aria-label"))}`);
+          }
           if (!el.querySelector("svg")) throw new Error(`${name} lost its icon`);
         };
         const threeDays = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
@@ -3139,12 +3149,9 @@ async function main() {
               await mount(CreateVideo, {})(ctx);
               await openStep(ctx, "Audience & template");
               await passAngleGate(ctx);
-              const link = ctx.container.querySelector('[data-testid="regenerate-angles-button"]');
-              assertLink(link, "Regenerate angles");
-              if ((link.textContent || "").trim() !== "Regenerate angles") {
-                throw new Error(`Regenerate angles lost its label: ${JSON.stringify(link.textContent)}`);
-              }
-              if (!(link.parentElement.textContent || "").includes("Audience angle")) {
+              const button = ctx.container.querySelector('[data-testid="regenerate-angles-button"]');
+              assertIconButton(button, "Regenerate angles", "Regenerate angles");
+              if (!(button.parentElement.textContent || "").includes("Audience angle")) {
                 throw new Error("Regenerate angles does not stand beside the Audience angle heading");
               }
             }
@@ -3169,34 +3176,66 @@ async function main() {
               }
             }
           );
+          // The shared picks control's two refresh faces: on the
+          // link surface (HookSnap) the Result refresh stands as
+          // the icon button (ADR 0325's always-offered staging
+          // stands; only the face changed), while the Create
+          // surface keeps the Buffet's icon + name face.
+          const HookPicksControl = load("components/studio/HookPicksControl.jsx").default;
+          const picksProps = {
+            focusOptions: ["Clearing the day's thoughts out loud", "Fall asleep without replaying the day"],
+            focus: "", shape: "statement", opening: "action",
+            onFocusChange: () => {}, onShapeChange: () => {}, onOpeningChange: () => {},
+            onRefreshFocus: () => {}, hasHook: true,
+          };
+          await mount(HookPicksControl, { ...picksProps, focusRefreshAsLink: true })(ctx);
+          assertIconButton(
+            ctx.container.querySelector('[data-testid="hook-picks-focus-refresh"]'),
+            "the Result refresh", "New Result options"
+          );
+          await mount(HookPicksControl, { ...picksProps })(ctx);
+          const buffet = ctx.container.querySelector('[data-testid="hook-picks-focus-refresh"]');
+          if (!buffet || !(buffet.textContent || "").includes("Buffet")) {
+            throw new Error("the Buffet face left the picks control");
+          }
         } finally {
           global.__SMOKE_PARAMS = "";
         }
-        // Source leg: in each home file, the opening tag nearest
-        // before every converted testid is a plain <button>, never
-        // the shared <Button>.
-        const family = [
-          ["components/studio/SelectionPanels.jsx", ["regenerate-angles-button", "regenerate-goals-button"]],
-          ["components/PostKitSection.jsx", ["postkit-regenerate"]],
-          ["pages/CreateVideo.jsx", ["regenerate-templates-button"]],
-          ["pages/HookCta.jsx", ["hook-generate-new"]],
-          ["components/studio/HookPicksControl.jsx", ["-focus-refresh`"]],
-          ["components/studio/LineRewriteAction.jsx", ["testIdPrefix}-button`"]],
+        // Source leg: the shared component renders one plain
+        // <button> wearing the caller's testid and label, its
+        // arrows carrying the spin class while a deal runs;
+        // every converted home renders that component, and the
+        // old busy words are gone from the converted files.
+        const component = fs.readFileSync(path.join(SRC, "components/studio/RefreshIconButton.jsx"), "utf8");
+        if (!component.includes("<button")) throw new Error("RefreshIconButton does not render a plain button");
+        if (!component.includes("data-testid={testId}")) throw new Error("RefreshIconButton lost the caller's testid");
+        if (!component.includes("aria-label={label}")) throw new Error("RefreshIconButton lost the accessible label");
+        if (!component.includes("refresh-icon-spin")) throw new Error("RefreshIconButton lost the spinning arrows");
+        const homes = [
+          "components/studio/ReviewPanels.jsx",
+          "components/studio/SelectionPanels.jsx",
+          "components/studio/HookPicksControl.jsx",
+          "components/PostKitSection.jsx",
+          "pages/CreateVideo.jsx",
+          "pages/HookCta.jsx",
         ];
-        for (const [rel, testids] of family) {
+        for (const rel of homes) {
           const source = fs.readFileSync(path.join(SRC, rel), "utf8");
-          for (const testid of testids) {
-            let idx = source.indexOf(testid);
-            if (idx === -1) throw new Error(`${rel} no longer carries ${testid}`);
-            while (idx !== -1) {
-              const openButton = source.lastIndexOf("<Button", idx);
-              const openPlain = source.lastIndexOf("<button", idx);
-              if (openPlain === -1 || openButton > openPlain) {
-                throw new Error(`${testid} in ${rel} rides the shared Button again (ADR 0382)`);
-              }
-              idx = source.indexOf(testid, idx + 1);
-            }
+          if (!source.includes("<RefreshIconButton")) {
+            throw new Error(`${rel} does not render the shared refresh icon button`);
           }
+          if (source.includes("Finding new options")) {
+            throw new Error(`${rel} still deals its fresh set behind the old words`);
+          }
+        }
+        // The one unconverted relative keeps its ADR 0382 plain
+        // <button> leg: the rewrite assists' shared trigger.
+        const assist = fs.readFileSync(path.join(SRC, "components/studio/LineRewriteAction.jsx"), "utf8");
+        const assistIdx = assist.indexOf("testIdPrefix}-button`");
+        const assistOpenButton = assist.lastIndexOf("<Button", assistIdx);
+        const assistOpenPlain = assist.lastIndexOf("<button", assistIdx);
+        if (assistIdx === -1 || assistOpenPlain === -1 || assistOpenButton > assistOpenPlain) {
+          throw new Error("the rewrite assists' trigger rides the shared Button again (ADR 0382)");
         }
       });
 
@@ -3228,18 +3267,19 @@ async function main() {
           throw new Error("the text link pulse does not run the shared 1.6s cycle");
         }
         // Source leg: every seat of the family keys the shared
-        // class on its own busy state — the ADR 0382 text links,
-        // the direction refresh (one shared component serves
-        // Location and Wardrobe on both pages), the rewrite
-        // assists' shared trigger, the picks control's two
-        // refresh faces, and the shared Button's link face.
+        // class on its own busy state — the rewrite assists'
+        // shared trigger, the picks control's Buffet face, the
+        // wizard bar's pulsing action, and the shared Button's
+        // link face. The fresh-deal seats left this family on
+        // Dec 9 2026 (Kasra's order): the direction refresh,
+        // Regenerate angles, Shuffle, the templates and post
+        // kit regenerates, Generate a new hook and the Result
+        // refresh's link face now stand as the shared refresh
+        // icon button, whose busy face is its spinning arrows —
+        // pinned in the Dec 9 2026 check above.
         const seats = [
-          ["components/studio/SelectionPanels.jsx", 2],
-          ["components/PostKitSection.jsx", 1],
-          ["pages/CreateVideo.jsx", 2],
-          ["pages/HookCta.jsx", 1],
-          ["components/studio/HookPicksControl.jsx", 2],
-          ["components/studio/ReviewPanels.jsx", 1],
+          ["pages/CreateVideo.jsx", 1],
+          ["components/studio/HookPicksControl.jsx", 1],
           ["components/studio/LineRewriteAction.jsx", 1],
           ["components/ui/button.jsx", 1],
         ];
@@ -3329,8 +3369,10 @@ async function main() {
             }
           }
         );
-        // Shuffle on Create: the class rides the link only
-        // while its own reshuffle is in flight.
+        // Shuffle on Create: the icon button's arrows spin
+        // only while its own reshuffle is in flight (Dec 9
+        // 2026 — the seat left the pulse family above when it
+        // took the shared icon face).
         const SIX = ANGLE_GOALS.problem_solution;
         let releaseShuffle;
         const shuffleGate = new Promise((resolve) => { releaseShuffle = resolve; });
@@ -3354,21 +3396,23 @@ async function main() {
               await passAngleGate(ctx);
               await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-option-a1"]'), "no angle row to pick");
               await passGoalGate(ctx);
-              const restLink = ctx.container.querySelector('[data-testid="regenerate-goals-button"]');
-              if (!restLink) throw new Error("the Shuffle link did not render");
-              if (restLink.classList.contains("text-link-busy")) {
-                throw new Error("the Shuffle link wears the pulse at rest");
+              const spin = (el) => Boolean(el) && Boolean(el.querySelector("svg"))
+                && el.querySelector("svg").classList.contains("refresh-icon-spin");
+              const restButton = ctx.container.querySelector('[data-testid="regenerate-goals-button"]');
+              if (!restButton) throw new Error("the Shuffle button did not render");
+              if (spin(restButton)) {
+                throw new Error("the Shuffle arrows spin at rest");
               }
-              await clickEl(ctx, restLink);
+              await clickEl(ctx, restButton);
               const busyShuffle = ctx.container.querySelector('[data-testid="regenerate-goals-button"]');
-              if (!busyShuffle || !busyShuffle.classList.contains("text-link-busy")) {
-                throw new Error("the Shuffle link wears no pulse while goals reshuffle");
+              if (!busyShuffle || !spin(busyShuffle)) {
+                throw new Error("the Shuffle arrows do not spin while goals reshuffle");
               }
               await act(async () => { releaseShuffle({ goal_variant: 1, suggestions: [...SIX].reverse() }); });
               await act(async () => {});
               const settled = ctx.container.querySelector('[data-testid="regenerate-goals-button"]');
-              if (!settled || settled.classList.contains("text-link-busy")) {
-                throw new Error("the Shuffle link still wears the pulse after the reshuffle landed");
+              if (!settled || spin(settled)) {
+                throw new Error("the Shuffle arrows still spin after the reshuffle landed");
               }
             } finally {
               global.__SMOKE_PARAMS = "";
@@ -14486,16 +14530,19 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
           await clickEl(ctx, ctx.container.querySelector('[data-testid="regenerate-goals-button"]'), "no shuffle button");
           const busyBtn = ctx.container.querySelector('[data-testid="regenerate-goals-button"]');
           if (!busyBtn) throw new Error("no shuffle control while goals reshuffle");
-          // ADR 0382: Shuffle is a link now, not the shared Button,
-          // so its busy face is the link's — aria-busy set, the
-          // control disabled, the label naming the work (below) —
-          // where the pill carried the same state as data-busy and
-          // its sweep. The substance is unchanged: the busy state
-          // lives on the control itself, never a second narrator.
-          if (busyBtn.getAttribute("aria-busy") !== "true") throw new Error("the shuffle link wears no busy marker while goals reshuffle");
-          if (!busyBtn.disabled) throw new Error("the shuffle link stays enabled while goals reshuffle");
-          if (!/Shuffling goals/.test(busyBtn.textContent || "")) {
-            throw new Error(`the button label does not name the work: ${JSON.stringify(busyBtn.textContent)}`);
+          // Dec 9 2026 (superseding ADR 0382's link face):
+          // Shuffle stands as the shared refresh icon button,
+          // so its busy face is the icon button's — aria-busy
+          // set, the control disabled, the arrows spinning
+          // (below) — where the pill carried the same state as
+          // data-busy and its sweep. The substance is unchanged:
+          // the busy state lives on the control itself, never a
+          // second narrator.
+          if (busyBtn.getAttribute("aria-busy") !== "true") throw new Error("the shuffle button wears no busy marker while goals reshuffle");
+          if (!busyBtn.disabled) throw new Error("the shuffle button stays enabled while goals reshuffle");
+          const busyIcon = busyBtn.querySelector("svg");
+          if (!busyIcon || !busyIcon.classList.contains("refresh-icon-spin")) {
+            throw new Error("the shuffle arrows do not spin while goals reshuffle");
           }
           if (ctx.container.querySelector('[data-testid="goals-progress"]')) {
             throw new Error("a second narrator line renders beside the busy button");
@@ -19463,7 +19510,9 @@ async function runHookCtaChecks() {
           throw new Error("a Suggest a clearer hook button stands beside the written hook");
         }
         const fresh = ctx.container.querySelectorAll('[data-testid="hook-generate-new"]');
-        if (fresh.length !== 1 || !fresh[0].textContent.includes("Generate a new hook")) {
+        // Dec 9 2026: the re-roll wears the shared refresh icon
+        // button, so its name stands in its label, not its text.
+        if (fresh.length !== 1 || fresh[0].getAttribute("aria-label") !== "Generate a new hook") {
           throw new Error("the one button did not become Generate a new hook once the line existed");
         }
         for (const el of ctx.container.querySelectorAll("button")) {
@@ -19514,17 +19563,22 @@ async function runHookCtaChecks() {
     );
   });
 
-  await check("HookSnap's text links pulse while their own process runs (Kasra's order, Nov 29 2026)", async (ctx) => {
-    // The page-level half of the shared text-link pulse (the
-    // stylesheet and the family's other seats are pinned in the
-    // Create checks): Generate a new hook, the Focus New options
-    // link and the Wardrobe New options link each wear
-    // .text-link-busy only while their own call is in flight —
-    // never at rest, never after the output lands, and never on
-    // a sibling's flight. The direction seat is Wardrobe's: it
-    // rides the shared DirectionSelect refresh, and it is the
-    // seat that stands since the Location pick left the page
-    // (Kasra's order, Dec 8 2026, evening).
+  await check("HookSnap's refresh icons spin while their own process runs (Dec 9 2026)", async (ctx) => {
+    // The page-level half of the shared busy face. This check
+    // stood as the Nov 29 2026 text-link pulse check until
+    // Kasra's Dec 9 2026 order took the seats' text links away
+    // whole: Generate a new hook, the Result New options link
+    // and the Wardrobe New options link now stand as the shared
+    // refresh icon button, so the signal pinned here is the new
+    // face's own — the arrows spin only while the seat's own
+    // call is in flight, never at rest, never after the output
+    // lands, and never on a sibling's flight. The direction
+    // seat is Wardrobe's: it rides the shared DirectionSelect
+    // refresh, and it is the seat that stands since the
+    // Location pick left the page (Kasra's order, Dec 8 2026,
+    // evening). The pulse itself survives on the seats that
+    // kept their words (the Buffet, the rewrite assists, the
+    // shared Button's link face), pinned in the Create checks.
     let releaseHook;
     let releaseFocus;
     let releaseDirection;
@@ -19542,34 +19596,35 @@ async function runHookCtaChecks() {
       },
       "",
       async () => {
-        const pulse = (testid) => {
+        const spinning = (testid) => {
           const el = ctx.container.querySelector(`[data-testid="${testid}"]`);
           if (!el) throw new Error(`${testid} did not render`);
-          return el.classList.contains("text-link-busy");
+          const icon = el.querySelector("svg");
+          return Boolean(icon) && icon.classList.contains("refresh-icon-spin");
         };
-        if (pulse("hook-generate-new")) throw new Error("Generate a new hook wears the pulse at rest");
-        if (pulse("hook-picks-focus-refresh")) throw new Error("the Focus New options link wears the pulse at rest");
-        if (pulse("hook-cta-wardrobe-refresh")) throw new Error("the Wardrobe New options link wears the pulse at rest");
+        if (spinning("hook-generate-new")) throw new Error("Generate a new hook's arrows spin at rest");
+        if (spinning("hook-picks-focus-refresh")) throw new Error("the Result refresh's arrows spin at rest");
+        if (spinning("hook-cta-wardrobe-refresh")) throw new Error("the Wardrobe refresh's arrows spin at rest");
         await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-generate-new"]'));
-        if (!pulse("hook-generate-new")) throw new Error("Generate a new hook wears no pulse while the hook is written");
-        if (pulse("hook-picks-focus-refresh")) throw new Error("the Focus link pulses on the hook's flight, not its own");
+        if (!spinning("hook-generate-new")) throw new Error("Generate a new hook's arrows do not spin while the hook is written");
+        if (spinning("hook-picks-focus-refresh")) throw new Error("the Result refresh spins on the hook's flight, not its own");
         await act(async () => { releaseHook(hookRow({ id: "hook-cta-1", hook_line: HOOK })); });
         await act(async () => {});
-        if (pulse("hook-generate-new")) throw new Error("Generate a new hook still wears the pulse after the hook landed");
+        if (spinning("hook-generate-new")) throw new Error("Generate a new hook's arrows still spin after the hook landed");
         await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-picks-focus-refresh"]'));
-        if (!pulse("hook-picks-focus-refresh")) throw new Error("the Focus New options link wears no pulse while outcomes refresh");
+        if (!spinning("hook-picks-focus-refresh")) throw new Error("the Result refresh's arrows do not spin while outcomes refresh");
         await act(async () => {
           releaseFocus({ id: "p1", brand_name: "Threadly", status: "approved", outcome_statements: [], desired_outcomes: [] });
         });
         await act(async () => {});
-        if (pulse("hook-picks-focus-refresh")) throw new Error("the Focus New options link still wears the pulse after the refresh landed");
+        if (spinning("hook-picks-focus-refresh")) throw new Error("the Result refresh's arrows still spin after the refresh landed");
         await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-cta-wardrobe-refresh"]'));
-        if (!pulse("hook-cta-wardrobe-refresh")) throw new Error("the Wardrobe New options link wears no pulse while options generate");
+        if (!spinning("hook-cta-wardrobe-refresh")) throw new Error("the Wardrobe refresh's arrows do not spin while options generate");
         await act(async () => {
           releaseDirection({ options: ["Fresh wardrobe one", "Fresh wardrobe two", "Fresh wardrobe three", "Fresh wardrobe four"] });
         });
         await act(async () => {});
-        if (pulse("hook-cta-wardrobe-refresh")) throw new Error("the Wardrobe New options link still wears the pulse after the options landed");
+        if (spinning("hook-cta-wardrobe-refresh")) throw new Error("the Wardrobe refresh's arrows still spin after the options landed");
       }
     );
   });
@@ -19639,7 +19694,8 @@ async function runHookCtaChecks() {
           }
         }
         const fresh = ctx.container.querySelector('[data-testid="hook-generate-new"]');
-        if (!fresh || !fresh.textContent.includes("Generate a new hook")) {
+        // Dec 9 2026: the icon button's name is its label.
+        if (!fresh || fresh.getAttribute("aria-label") !== "Generate a new hook") {
           throw new Error("Generate a new hook is not the written hook's one hook button");
         }
         if (rewrites.length) {
@@ -19865,8 +19921,10 @@ async function runHookCtaChecks() {
         }
         const fresh = ctx.container.querySelector('[data-testid="hook-generate-new"]');
         if (!fresh) throw new Error("the fresh-generate button does not stand beside the written hook");
-        if (!fresh.textContent.includes("Generate a new hook")) {
-          throw new Error(`the fresh-generate button reads "${fresh.textContent}", expected Generate a new hook`);
+        // Dec 9 2026: the fresh-generate icon button names
+        // itself in its label; its face carries no words.
+        if (fresh.getAttribute("aria-label") !== "Generate a new hook") {
+          throw new Error(`the fresh-generate button is labelled "${fresh.getAttribute("aria-label")}", expected Generate a new hook`);
         }
         if (ctx.container.querySelector('[data-testid="hook-generate"]')) {
           throw new Error("the first-generate button still stands beside the written hook");
@@ -19908,7 +19966,8 @@ async function runHookCtaChecks() {
         // And Generate a new hook still stands, unchanged, with
         // no suggestion control beside it.
         const freshAfter = ctx.container.querySelector('[data-testid="hook-generate-new"]');
-        if (!freshAfter || !freshAfter.textContent.includes("Generate a new hook")) {
+        // Dec 9 2026: the icon button's name is its label.
+        if (!freshAfter || freshAfter.getAttribute("aria-label") !== "Generate a new hook") {
           throw new Error("Generate a new hook changed when the fresh hook landed");
         }
         if (ctx.container.querySelector('[data-testid="hook-rewrite-button"]')) {
@@ -22926,15 +22985,17 @@ async function runHookCtaChecks() {
         }
         // ADR 0325 (Kasra's ruling, Nov 24 2026, superseding ADR
         // 0320 on this surface): on the HookSnap page the Focus
-        // refresh is always available, wearing the page's own
-        // "New options" text link — never the Buffet button, which
-        // remains the control's default rendering elsewhere.
+        // refresh is always available — never the Buffet button,
+        // which remains the control's default rendering elsewhere.
+        // Dec 9 2026 (Kasra's order, superseding the face): it
+        // wears the shared refresh icon button, named "New
+        // Result options" in its label.
         const refreshEarly = card.querySelector('[data-testid="hook-picks-focus-refresh"]');
         if (!refreshEarly) {
           throw new Error("the Focus refresh does not stand before any hook (ADR 0325)");
         }
-        if (!refreshEarly.textContent.includes("New options") || refreshEarly.textContent.includes("Buffet")) {
-          throw new Error(`the Focus refresh reads "${refreshEarly.textContent}", expected the New options link (ADR 0325)`);
+        if (refreshEarly.getAttribute("aria-label") !== "New Result options" || refreshEarly.textContent.includes("Buffet")) {
+          throw new Error(`the Focus refresh is labelled "${refreshEarly.getAttribute("aria-label")}", expected the New Result options icon button (ADR 0325; the icon face, Dec 9 2026)`);
         }
         // The taps move each pick OFF its standing first stop
         // (Nov 28 2026): the draft stands on the first focus line

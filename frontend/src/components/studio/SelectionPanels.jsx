@@ -9,12 +9,13 @@ import { Alert, AlertDescription } from "../ui/alert";
 import { GroupLabel, SectionHeading, SectionRevealBody, useUnlockReveal } from "../SectionCard";
 
 import { FitBadge } from "../FitBadge";
+import RefreshIconButton from "./RefreshIconButton";
 
 import { sentenceCase } from "../../lib/copyCase";
 import { angleDetails, angleFitScore, formatVerdicts, goalFitScore } from "../../lib/angleSubtitle";
 import { angleSetAge } from "../../lib/angleFreshness";
 import { BUSY_ETA_SECONDS } from "../../lib/busyEta";
-import { TriangleAlert as AlertTriangle, Target, Check, Sparkles, RefreshCw, Maximize2, X, Image as ImageIcon } from "lucide-react";
+import { TriangleAlert as AlertTriangle, Target, Check, Sparkles, Maximize2, X, Image as ImageIcon } from "lucide-react";
 
 import AssetLibrary from "../../pages/AssetLibrary";
 
@@ -614,19 +615,18 @@ export function AngleSelector({
             as a pill. It stands only while a list stands (the same
             condition that picks the list face below); the gate
             face's first generation keeps its button. The busy
-            wording stays on the link, disabled while it runs. */}
+            wording stays on the link, disabled while it runs.
+            Dec 9 2026 (Kasra's order, superseding the face): the
+            link is now the shared refresh icon button — the icon
+            alone, its name in the label, its arrows spinning
+            while the regeneration runs. */}
         {angles.length > 0 && !(landingGate && !showAngles) && (
-          <button
-            type="button"
-            className={`inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50${generating ? " text-link-busy" : ""}`}
+          <RefreshIconButton
+            label="Regenerate angles"
+            testId="regenerate-angles-button"
+            refreshing={generating}
             onClick={onRegenerate}
-            disabled={generating}
-            aria-busy={generating || undefined}
-            data-testid="regenerate-angles-button"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            {generating ? "Regenerating angles" : "Regenerate angles"}
-          </button>
+          />
         )}
       </div>
       {body}
@@ -958,20 +958,19 @@ export function AngleGoalPicker({
                   suggestions are already here). The gated Review copies
                   keep their Generate action as the gate button below.
                   ADR 0382: Shuffle stands here as an icon + text link,
-                  not a pill — it already sat beside its heading. */}
+                  not a pill — it already sat beside its heading.
+                  Dec 9 2026 (Kasra's order, superseding the face):
+                  the shared refresh icon button stands here now —
+                  the icon alone, named "Shuffle goals" in its
+                  label, the long explanation kept as its title. */}
               {onRegenerate && revealed && featured.length > 0 && (
-                <button
-                  type="button"
-                  className={`inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50${regenerating ? " text-link-busy" : ""}`}
+                <RefreshIconButton
+                  label="Shuffle goals"
+                  testId="regenerate-goals-button"
+                  refreshing={regenerating}
                   onClick={onRegenerate}
-                  disabled={regenerating}
-                  aria-busy={regenerating || undefined}
                   title="Same suggestions, a different ranking — which three sit on top changes. Shuffling never changes the set itself — regenerate angles for genuinely new direction. Your selection is kept."
-                  data-testid="regenerate-goals-button"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  {regenerating ? "Shuffling goals" : "Shuffle"}
-                </button>
+                />
               )}
             </div>
           )}

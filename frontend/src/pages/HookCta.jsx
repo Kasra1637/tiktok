@@ -24,6 +24,7 @@ import HookRenderPanel from "../components/studio/HookRenderPanel";
 import VoiceModeControl from "../components/studio/VoiceModeControl";
 import WardrobeWearerControl from "../components/studio/WardrobeWearerControl";
 import EnergyControl from "../components/studio/EnergyControl";
+import RefreshIconButton from "../components/studio/RefreshIconButton";
 import HookPicksControl, { profileOutcomeLines, profileOutcomeMenuStale } from "../components/studio/HookPicksControl";
 import { DemoCtaGenerationEditor } from "./DemoCtaStudio";
 import { useWizardDirections } from "./useWizardDirections";
@@ -1229,21 +1230,21 @@ export default function HookCta() {
                     Generate a new hook stands as an icon + text
                     link in this row; the first generation below
                     keeps its accent button, because a first
-                    generation is a step action, not a regenerate. */}
+                    generation is a step action, not a regenerate.
+                    Dec 9 2026 (Kasra's order, superseding the face):
+                    the re-roll stands as the shared refresh icon
+                    button — the cycling icon alone, named "Generate
+                    a new hook" in its label, its arrows spinning
+                    while the hook is written. */}
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-start gap-2">
                   {hasHook ? (
-                    <button
-                      type="button"
-                      className={`inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50${hookBusy ? " text-link-busy" : ""}`}
+                    <RefreshIconButton
+                      label="Generate a new hook"
+                      testId="hook-generate-new"
+                      refreshing={hookBusy}
                       onClick={generateHook}
-                      disabled={hookBusy}
-                      aria-busy={hookBusy || undefined}
-                      data-testid="hook-generate-new"
-                    >
-                      <Sparkles className="h-4 w-4" />
-                      {hookBusy ? "Writing the hook" : "Generate a new hook"}
-                    </button>
+                    />
                   ) : (
                     <Button
                       variant="accent"

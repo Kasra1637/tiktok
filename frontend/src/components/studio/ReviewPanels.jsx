@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "../ui/button";
 import { GroupLabel } from "../SectionCard";
 import { PickSlider } from "./HookPicksControl";
+import RefreshIconButton from "./RefreshIconButton";
 
 /**
  * One profile-aware set of option buttons for a direction field (the
@@ -18,7 +19,9 @@ import { PickSlider } from "./HookPicksControl";
  * Create's direction section unifies its four group headings on
  * that face; ADR 0364: HookSnap's card passes its icons too, so
  * both pages' Location and Wardrobe wear the face). The "New
- * options" action sits beside the label either way.
+ * options" action sits beside the label either way — since
+ * Dec 9 2026 (Kasra's order) as the shared refresh icon
+ * button, its name in the button's label, no words on its face.
  */
 // Kasra's cap (ADR 0332): a direction button's text never runs
 // past 25 characters, so the row stays a row of buttons instead
@@ -85,7 +88,9 @@ export function DirectionSelect({
   // for four new options grounded in the profile and the selected
   // angle — the static category list repeats itself across videos, and
   // a founder who has seen all four has nowhere else to go.
-  // { onRefresh, refreshing, refreshTestId }.
+  // { onRefresh, refreshing, refreshTestId }. The action's face is
+  // the shared RefreshIconButton (Dec 9 2026): the cycling icon
+  // alone, named "New <field> options" in its accessible label.
   refresh = null,
   // The slider form (Kasra's order, Nov 27 2026): the standing
   // picks stand as the unified slider's stops instead of buttons
@@ -158,19 +163,17 @@ export function DirectionSelect({
           <span id={`${id}-label`} className="text-sm font-semibold">{label}</span>
         )}
         {refresh && (
-          <button
-            type="button"
+          <RefreshIconButton
+            label={`New ${label} options`}
+            testId={refresh.refreshTestId}
+            refreshing={refresh.refreshing}
+            disabled={disabled}
             onClick={() => {
               revealEarnedRef.current = true;
               setRevealed(true);
               refresh.onRefresh();
             }}
-            disabled={disabled || refresh.refreshing}
-            data-testid={refresh.refreshTestId}
-            className={`shrink-0 text-sm text-muted-foreground underline disabled:opacity-50${refresh.refreshing ? " text-link-busy" : ""}`}
-          >
-            {refresh.refreshing ? "Finding new options…" : "New options"}
-          </button>
+          />
         )}
       </div>
       {asSlider && options ? (
@@ -401,15 +404,13 @@ export function MomentSelect({
           <span id={`${id}-label`} className="text-sm font-semibold">{label}</span>
         )}
         {refresh && (
-          <button
-            type="button"
+          <RefreshIconButton
+            label={`New ${label} options`}
+            testId={refresh.refreshTestId}
+            refreshing={refresh.refreshing}
+            disabled={disabled}
             onClick={() => refresh.onRefresh()}
-            disabled={disabled || refresh.refreshing}
-            data-testid={refresh.refreshTestId}
-            className={`shrink-0 text-sm text-muted-foreground underline disabled:opacity-50${refresh.refreshing ? " text-link-busy" : ""}`}
-          >
-            {refresh.refreshing ? "Finding new options…" : "New options"}
-          </button>
+          />
         )}
       </div>
       <div data-testid={testId} data-value={value || ""}>

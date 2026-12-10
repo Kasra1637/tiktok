@@ -4,6 +4,7 @@ import HookLineEditor from "../components/studio/HookLineEditor";
 import VoiceModeControl from "../components/studio/VoiceModeControl";
 import WardrobeWearerControl from "../components/studio/WardrobeWearerControl";
 import EnergyControl from "../components/studio/EnergyControl";
+import RefreshIconButton from "../components/studio/RefreshIconButton";
 import { HookShapeSelect, PickSlider } from "../components/studio/HookPicksControl";
 import VoiceWayBar from "../components/VoiceWayBar";
 import { BackdropDemoPicker } from "../components/studio/BackdropDemoPicker";
@@ -3261,19 +3262,19 @@ export default function CreateVideo() {
                   </GroupLabel>
                   {/* ADR 0382: the templates Regenerate stands as an
                       icon + text link beside its heading, not as a
-                      pill on its own row under it. */}
+                      pill on its own row under it. Dec 9 2026
+                      (Kasra's order, superseding the face): the
+                      shared refresh icon button stands here now —
+                      the icon alone, its name in its label, the
+                      fresh-set explanation kept as its title. */}
                   {profileId && objective && (
-                    <button
-                      type="button"
-                      className={`inline-flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground underline disabled:opacity-50${tailoring ? " text-link-busy" : ""}`}
+                    <RefreshIconButton
+                      label="Regenerate templates"
+                      testId="regenerate-templates-button"
+                      refreshing={tailoring}
                       onClick={() => runTailoring(true)}
-                      disabled={tailoring}
-                      aria-busy={tailoring || undefined}
                       title="Replace this goal's tailored templates with a fresh set"
-                      data-testid="regenerate-templates-button"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" /> Regenerate
-                    </button>
+                    />
                   )}
                 </div>
                 {/* Shared fit notes, read once: the scorer reasons per factor
