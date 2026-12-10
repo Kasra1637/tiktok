@@ -77,7 +77,7 @@ import {
   resolveStoryWindow,
 } from "./constants";
 import { checkOverlaySafety, drawEndCard, drawHookOverlay, drawStoryOverlay, getEndCardBounds, getHookBounds } from "./overlays";
-import { buildCoverBlob, buildCoverFrameBlob, buildCoverFilename, coverOffsetYForCentre, pickCoverFrameTime } from "./coverImage";
+import { COVER_HEIGHT, COVER_WIDTH, buildCoverBlob, buildCoverFrameBlob, buildCoverFilename, clampCoverSteps, coverOffsetYForSteps, coverStepsRange, pickCoverFrameTime } from "./coverImage";
 import { useOverlayTaste } from "./useOverlayTaste";
 import { fitVideoToScreen } from "./fit";
 import { preloadHandViewImages } from "./handView";
@@ -814,6 +814,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     coverFont, setCoverFont,
     coverAccent, setCoverAccent,
     coverScale, setCoverScale,
+    coverOffsetSteps, setCoverOffsetSteps,
     updateCtaHeadline, surpriseCtaVariant,
     customLookPresets,
     allLookPresets,
@@ -1638,7 +1639,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     storyEnabled, storyText, storyTiming, storyOffsetY,
     ctaEnabled, ctaHeadline, ctaHandle, ctaDuration, ctaOffsetX, ctaOffsetY, ctaTimingMode,
     overlayAccent, captionFont, ctaFont, captionAnim, ctaAnim, captionScale, ctaScale, textStyle,
-    coverFont, coverAccent, coverScale,
+    coverFont, coverAccent, coverScale, coverOffsetSteps,
     appendMode, appendBg, appendAnim, appendEnv, appendOverlays, transition, baseMuted, appendMuted,
     appendVideoFit, appendVideoScale, appendVideoOffsetX, appendVideoOffsetY,
     appendScale, appendHandZoom, appendHandPanX, appendHandPanY, appendMockupStretchY,
@@ -1675,6 +1676,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
       overlayAccent: setOverlayAccent, captionFont: setCaptionFont, ctaFont: setCtaFont, captionAnim: setCaptionAnim, ctaAnim: setCtaAnim,
       captionScale: setCaptionScale, ctaScale: setCtaScale, textStyle: setTextStyle,
       coverFont: setCoverFont, coverAccent: setCoverAccent, coverScale: setCoverScale,
+      coverOffsetSteps: setCoverOffsetSteps,
       appendMode: setAppendMode, appendBg: setAppendBg, appendAnim: setAppendAnim, appendEnv: setAppendEnv,
       appendOverlays: setAppendOverlays, transition: setTransition, baseMuted: setBaseMuted, appendMuted: setAppendMuted,
       appendVideoFit: setAppendVideoFit, appendVideoScale: setAppendVideoScale,
@@ -2245,7 +2247,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           duration: 10,
           accent: coverAccent,
           offsetX: 0,
-          offsetY: coverOffsetYForCentre(bounds, ch),
+          offsetY: coverOffsetYForSteps(bounds, ch, coverOffsetSteps),
           font: fontStack(coverFont),
           anim: "punch",
           scale: coverScale,
@@ -2253,8 +2255,16 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
         });
       }
     : null;
+  // The position control's own measure of the same block at the
+  // cover's true size: the step range the block leaves open, so
+  // the seats can rest at the ends and each press can clamp
+  // against the block as it will actually paint.
+  const coverBounds = coverText
+    ? getHookBounds(COVER_WIDTH, COVER_HEIGHT, coverText, 0, 0, fontStack(coverFont), coverScale)
+    : null;
+  const coverPositionRange = coverStepsRange(coverBounds, COVER_HEIGHT);
   const coverStillKey = result?.url
-    ? JSON.stringify([result.url, coverTime, coverText, coverFont, coverAccent, coverScale, textStyle])
+    ? JSON.stringify([result.url, coverTime, coverText, coverFont, coverAccent, coverScale, textStyle, coverOffsetSteps])
     : null;
 
   // A new export retires the old still whole: no frame seat and no
@@ -4114,7 +4124,56 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                   stands previewed in the editor above. The
                   phone, its seat and the still's own cap are
                   untouched; until the first still lands, the
-                  same box stands empty in its place. */}
+                  same box stands empty in its place. The cover
+                  text's position control stands beside it
+                  (Kasra's order, Dec 10 2026): a small up/down
+                  stepper TO THE LEFT of the phone — never the
+                  top right, never the right side — with a Reset
+                  position under it, moving the painted text in
+                  small steps inside its safe band; it stands as
+                  the row's own first seat, so the phone keeps
+                  its direct seat in the row. */}
+                {coverText ? (
+                  <div
+                    data-testid="export-cover-position"
+                    className="flex shrink-0 flex-col items-center gap-1 pt-1"
+                    role="group"
+                    aria-label="Cover text position"
+                  >
+                    <button
+                      type="button"
+                      data-testid="export-cover-position-up"
+                      title="Move the cover text up"
+                      aria-label="Move the cover text up"
+                      disabled={coverOffsetSteps <= coverPositionRange.min}
+                      onClick={() => setCoverOffsetSteps(clampCoverSteps(coverOffsetSteps - 1, coverBounds, COVER_HEIGHT))}
+                      className="rounded-lg border border-[color:var(--hairline)] p-1.5 text-muted-foreground transition hover:border-[color:var(--hairline-strong)] hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--brand-indigo)]/40 disabled:opacity-40"
+                    >
+                      <ChevronUp className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="export-cover-position-down"
+                      title="Move the cover text down"
+                      aria-label="Move the cover text down"
+                      disabled={coverOffsetSteps >= coverPositionRange.max}
+                      onClick={() => setCoverOffsetSteps(clampCoverSteps(coverOffsetSteps + 1, coverBounds, COVER_HEIGHT))}
+                      className="rounded-lg border border-[color:var(--hairline)] p-1.5 text-muted-foreground transition hover:border-[color:var(--hairline-strong)] hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--brand-indigo)]/40 disabled:opacity-40"
+                    >
+                      <ChevronDown className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="export-cover-position-reset"
+                      title="Return the cover text to its standing position"
+                      disabled={coverOffsetSteps === 0}
+                      onClick={() => setCoverOffsetSteps(0)}
+                      className="mt-1 rounded-lg border border-[color:var(--hairline)] px-2 py-1 text-[11px] leading-tight text-muted-foreground transition hover:border-[color:var(--hairline-strong)] hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--brand-indigo)]/40 disabled:opacity-40"
+                    >
+                      Reset position
+                    </button>
+                  </div>
+                ) : null}
               <PhoneMockup className="export-ready-phone shrink-0" testId="export-ready-phone">
                 {coverStill ? (
                   <img

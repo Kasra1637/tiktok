@@ -710,11 +710,15 @@ check("the preset catalog survived the port",
   DC.PRESETS.length === 1 && DC.PRESETS[0].id === "tiktok");
 // Aurora Waves was removed deliberately (a catalog trim, not port drift),
 // and six low-pick motions followed in ADR 0018 — so the animation count is
-// 9 and each absence is pinned below.
+// 9 and each absence is pinned below. The accent count is 7 since
+// Dec 10 2026 (Kasra's order): the standing five plus amber and a
+// near-black, the dark colour he named.
 check("backgrounds, animations, environments and accents survived the port",
   DC.BACKGROUNDS.length === 7 && DC.ANIMATIONS.length === 9
-    && DC.ENVIRONMENTS.length === 5 && DC.ACCENT_SWATCHES.length === 5
-    && DC.ACCENT_SWATCHES.includes("#8b5cf6"));
+    && DC.ENVIRONMENTS.length === 5 && DC.ACCENT_SWATCHES.length === 7
+    && DC.ACCENT_SWATCHES.includes("#8b5cf6")
+    && DC.ACCENT_SWATCHES.includes("#ffb02e")
+    && DC.ACCENT_SWATCHES.includes("#17181c"));
 
 check("the animation catalog holds nine motions, without Aurora or the six retired in ADR 0018",
   DC.ANIMATIONS.some((a) => a.id === "bloom") && DC.ANIMATIONS.some((a) => a.id === "embers")
@@ -1154,6 +1158,27 @@ check("the cover block centres on the lower portion of the frame",
     return Math.abs((250 + 60 + off * 1920) - 0.7 * 1920) < 1 &&
       COVER.coverOffsetYForCentre(null, 1920) === 0 &&
       COVER.COVER_WIDTH === 1080 && COVER.COVER_HEIGHT === 1920;
+  })());
+// The cover text's position control (Kasra's order, Dec 10 2026):
+// steps move the painted block from its standing centre, the
+// default is the standing centre exactly, and the travel clamps
+// so the whole block always stays inside the frame's safe band.
+check("the cover text position steps move the block and clamp inside the frame (Dec 10 2026)",
+  (() => {
+    if (typeof COVER.coverOffsetYForSteps !== "function" ||
+        typeof COVER.coverStepsRange !== "function" ||
+        typeof COVER.clampCoverSteps !== "function") return false;
+    const bounds = { y: 250, h: 120 };
+    const centre = (steps) => 250 + 60 + COVER.coverOffsetYForSteps(bounds, 1920, steps) * 1920;
+    const range = COVER.coverStepsRange(bounds, 1920);
+    return COVER.coverOffsetYForSteps(bounds, 1920, 0) === COVER.coverOffsetYForCentre(bounds, 1920) &&
+      Math.abs(centre(3) - 0.76 * 1920) < 1 &&
+      Math.abs(centre(-2) - 0.66 * 1920) < 1 &&
+      centre(100) <= 0.95 * 1920 - 60 + 1 &&
+      centre(-100) >= 0.05 * 1920 + 60 - 1 &&
+      COVER.clampCoverSteps(100, bounds, 1920) === range.max &&
+      COVER.clampCoverSteps(-100, bounds, 1920) === range.min &&
+      COVER.coverOffsetYForSteps(null, 1920, 5) === 0;
   })());
 
 // Paused/idle preview paints on demand, not per frame. A paused clip with

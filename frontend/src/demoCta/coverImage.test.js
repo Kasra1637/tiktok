@@ -1,9 +1,15 @@
 import {
+  COVER_CENTRE_RATIO,
   COVER_HEIGHT,
+  COVER_POSITION_STEP,
   COVER_WIDTH,
   buildCoverFilename,
+  clampCoverSteps,
   coverCandidateTimes,
+  coverCentreRatioForSteps,
   coverOffsetYForCentre,
+  coverOffsetYForSteps,
+  coverStepsRange,
   frameSharpness,
 } from "./coverImage";
 
@@ -87,5 +93,58 @@ describe("coverOffsetYForCentre", () => {
     expect(coverOffsetYForCentre(null, 1920)).toBe(0);
     expect(COVER_WIDTH).toBe(1080);
     expect(COVER_HEIGHT).toBe(1920);
+  });
+});
+
+// The cover text's position control (Kasra's order, Dec 10 2026):
+// the founder moves the painted block up and down in steps from
+// its standing centre; the arithmetic must land the default
+// exactly where the cover has always painted, move the centre by
+// one step per press, and clamp so the whole block always stays
+// inside the frame's safe band.
+describe("cover text position steps", () => {
+  const bounds = { y: 250, h: 120 };
+  const centreAt = (steps) => 250 + 60 + coverOffsetYForSteps(bounds, 1920, steps) * 1920;
+
+  test("zero steps is the standing default, exactly", () => {
+    expect(COVER_CENTRE_RATIO).toBe(0.7);
+    expect(coverCentreRatioForSteps(0)).toBe(0.7);
+    expect(coverOffsetYForSteps(bounds, 1920, 0)).toBe(coverOffsetYForCentre(bounds, 1920));
+  });
+
+  test("each step moves the centre by one step of the frame height", () => {
+    expect(COVER_POSITION_STEP).toBe(0.02);
+    expect(Math.abs(centreAt(3) - 0.76 * 1920)).toBeLessThan(1);
+    expect(Math.abs(centreAt(-2) - 0.66 * 1920)).toBeLessThan(1);
+    expect(coverCentreRatioForSteps(3)).toBeCloseTo(0.76, 10);
+  });
+
+  test("extreme steps clamp with the whole block inside the safe band", () => {
+    for (const steps of [100, -100]) {
+      const top = 250 + coverOffsetYForSteps(bounds, 1920, steps) * 1920;
+      expect(top).toBeGreaterThanOrEqual(0.05 * 1920 - 1e-6);
+      expect(top + 120).toBeLessThanOrEqual(0.95 * 1920 + 1e-6);
+    }
+    // Past the end the painted centre stops moving: the clamp,
+    // not the step count, owns the ends.
+    expect(coverOffsetYForSteps(bounds, 1920, 100)).toBe(coverOffsetYForSteps(bounds, 1920, 500));
+    expect(coverOffsetYForSteps(bounds, 1920, -100)).toBe(coverOffsetYForSteps(bounds, 1920, -500));
+  });
+
+  test("the range and the clamp agree, and in-range steps pass through", () => {
+    const range = coverStepsRange(bounds, 1920);
+    expect(range.min).toBeLessThan(0);
+    expect(range.max).toBeGreaterThan(0);
+    expect(clampCoverSteps(100, bounds, 1920)).toBe(range.max);
+    expect(clampCoverSteps(-100, bounds, 1920)).toBe(range.min);
+    expect(clampCoverSteps(2, bounds, 1920)).toBe(2);
+    expect(clampCoverSteps(2.9, bounds, 1920)).toBe(2);
+    expect(clampCoverSteps(NaN, bounds, 1920)).toBe(0);
+  });
+
+  test("missing bounds fall back to no offset and a closed range", () => {
+    expect(coverOffsetYForSteps(null, 1920, 5)).toBe(0);
+    expect(coverStepsRange(null, 1920)).toEqual({ min: 0, max: 0 });
+    expect(clampCoverSteps(5, null, 1920)).toBe(0);
   });
 });

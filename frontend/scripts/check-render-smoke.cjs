@@ -32891,6 +32891,7 @@ async function runDemoCtaChecks() {
     const fills = [];
     const fontSets = [];
     const fillStyles = [];
+    const translates = [];
     let videoName = "";
     let savedDraft = null;
     let savedPrefs = null;
@@ -32909,6 +32910,11 @@ async function runDemoCtaChecks() {
             });
           }
           if (prop === "fillText") return (text) => { fills.push(String(text)); };
+          if (prop === "translate") {
+            return (x, y) => {
+              if (!canvasEl.isConnected) translates.push([Number(x) || 0, Number(y) || 0]);
+            };
+          }
           if (typeof prop === "string" && prop.startsWith("create")) {
             return () => ({ addColorStop() {} });
           }
@@ -32961,7 +32967,7 @@ async function runDemoCtaChecks() {
         if (!coverButton) {
           throw new Error("no Download cover button stands in the Export ready card");
         }
-        if (inspect) await inspect(ctx, clip);
+        if (inspect) await inspect(ctx, clip, { fills, fontSets, fillStyles, translates });
         // Only paints from this click count: the preview loop
         // paints through the same recording context.
         fills.length = 0;
@@ -32998,7 +33004,7 @@ async function runDemoCtaChecks() {
       clip.restore();
       delete global.__SMOKE_DRAFTS;
     }
-    return { downloads, fills, fontSets, fillStyles, videoName, savedDraft, savedPrefs };
+    return { downloads, fills, fontSets, fillStyles, translates, videoName, savedDraft, savedPrefs };
   };
 
   await check(
@@ -33151,6 +33157,265 @@ async function runDemoCtaChecks() {
       }
       if (!fillStyles.includes("#c8ff2e")) {
         throw new Error(`an untouched cover no longer paints in today's colour (fillStyles set: ${fillStyles.join(" | ") || "none"})`);
+      }
+    }
+  );
+
+  // The cover text's position control (Kasra's order, Dec 10
+  // 2026): beside the Export cover, an up/down controller stands
+  // TO THE LEFT of the phone — never the top right, never the
+  // right side — and moves the painted cover text up and down in
+  // small steps; a Reset position under it returns the text to
+  // its standing centre. The travel clamps so the whole block
+  // always stays inside the frame's safe band, the preview and
+  // the download paint the same position (the one painter, the
+  // still keyed on the steps), and the chosen offset persists
+  // with the project on both standing paths, the remembered
+  // taste and the edit draft. The same drive also picks the
+  // dark accent from the seven-dot row (the standing five plus
+  // amber and the near-black Kasra named, Dec 10 2026): the
+  // download that follows paints in it. The painted centre is
+  // read off the recording context's translate calls on the
+  // cover's own canvas — the first translate of the text pass
+  // lands on the block's centre, so the centre's height in the
+  // frame is the evidence.
+  await check(
+    "the cover text position control stands to the left of the Export cover and moves the text in the preview and the download (Dec 10 2026)",
+    async (ctx) => {
+      const editorSrc = fs.readFileSync(path.join(SRC, "demoCta", "DemoCtaEditor.jsx"), "utf8");
+      const coverSrc = fs.readFileSync(path.join(SRC, "demoCta", "coverImage.js"), "utf8");
+      const tasteSrc = fs.readFileSync(path.join(SRC, "demoCta", "useOverlayTaste.js"), "utf8");
+      if (!coverSrc.includes("export function coverOffsetYForSteps") || !coverSrc.includes("export function clampCoverSteps")) {
+        throw new Error("coverImage.js carries no stepped, clamped offset for the cover text — the control would paint unclamped");
+      }
+      if (!editorSrc.includes("offsetY: coverOffsetYForSteps(bounds, ch, coverOffsetSteps)")) {
+        throw new Error("the cover painter does not read the founder's position steps");
+      }
+      if (!editorSrc.includes("coverScale, textStyle, coverOffsetSteps]")) {
+        throw new Error("the cover still's key does not carry the position steps — a moved text would not rebuild the shown still");
+      }
+      if (!editorSrc.includes("coverAccent, coverScale, coverOffsetSteps") || !editorSrc.includes("coverOffsetSteps: setCoverOffsetSteps")) {
+        throw new Error("the position steps do not ride the edit draft's snapshot and restore — the choice would not survive a reload");
+      }
+      if (!tasteSrc.includes("coverOffsetSteps")) {
+        throw new Error("the position steps do not ride the remembered overlay taste — the cover's other picks persist there");
+      }
+      const kitCopy = {
+        caption: "That unnamed feeling fading fast, do you chase it too?",
+        hashtags: ["#alexithymia", "#emotions", "#journaling", "#mentalhealth", "#selfawareness"],
+        cover_text: "Trying to sleep, thoughts racing",
+      };
+      // The hammers below count their own effective presses —
+      // each press on a live seat moves exactly one step, and a
+      // seat goes dead exactly at its end — so the step count the
+      // drive ends on is known without assuming the block's
+      // measured height, and the persisted offset must equal it.
+      let expectedFinalSteps = null;
+      const { downloads, fillStyles, savedDraft, savedPrefs } = await driveStyledCoverExport(
+        ctx,
+        { id: "cover-position-export", post_kit: kitCopy },
+        async (inspectCtx, clip, rec) => {
+          const container = inspectCtx.container;
+          const phone = container.querySelector('[data-testid="export-ready-phone"]');
+          if (!phone) throw new Error("no Export phone stands in the exported state");
+          const control = container.querySelector('[data-testid="export-cover-position"]');
+          if (!control) throw new Error("no cover text position control stands in the Export ready card");
+          if (!(control.compareDocumentPosition(phone) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
+            throw new Error("the position control does not stand to the left of the cover preview");
+          }
+          const upBtn = () => control.querySelector('[data-testid="export-cover-position-up"]');
+          const downBtn = () => control.querySelector('[data-testid="export-cover-position-down"]');
+          const resetBtn = () => control.querySelector('[data-testid="export-cover-position-reset"]');
+          if (!upBtn() || !downBtn() || !resetBtn()) {
+            throw new Error("the position control is missing its up, down or Reset position seat");
+          }
+          if (!resetBtn().textContent.includes("Reset position")) {
+            throw new Error("the reset seat does not read Reset position");
+          }
+          if (!resetBtn().disabled) {
+            throw new Error("Reset position stands live before the text has moved");
+          }
+          // The accent row offers the seven dots: the standing
+          // five plus amber and the near-black.
+          const style = container.querySelector('[data-testid="export-cover-style"]');
+          const accentIds = [...style.querySelectorAll('[data-testid^="cover-accent-"]')]
+            .map((b) => b.getAttribute("data-testid").slice("cover-accent-".length));
+          if (accentIds.length !== 7 || !accentIds.includes("17181c") || !accentIds.includes("ffb02e")) {
+            throw new Error(`the cover accent row offers ${accentIds.join(", ") || "none"} — seven dots stand, the dark one among them`);
+          }
+          const waitCentre = async (expected, from) => {
+            const deadline = Date.now() + 9000;
+            while (Date.now() < deadline) {
+              if (rec.translates.slice(from).some(([, y]) => Math.abs(y - expected) < 2)) return true;
+              await new Promise((r) => setTimeout(r, 100));
+              await clip.flush();
+            }
+            return false;
+          };
+          // The first still paints at the standing centre. The
+          // painter translates to the text block's own centre
+          // while the bounds carry the pill's padding too, so
+          // the painted centre is read off the log itself and
+          // every later position is measured against it — the
+          // steps and the reset are deltas, exact by construction.
+          let still = null;
+          const stillDeadline = Date.now() + 12000;
+          while (!still && Date.now() < stillDeadline) {
+            still = phone.querySelector('[data-testid="export-cover-still"]');
+            if (!still) await new Promise((r) => setTimeout(r, 100));
+          }
+          if (!still) throw new Error("the Export phone never showed the cover still");
+          const painted = rec.translates.map(([, y]) => y).filter((y) => y > 0);
+          if (!painted.length) throw new Error("the cover still built without a recorded text paint");
+          const centre0 = painted[painted.length - 1];
+          // The harness's shared measure context wraps wider
+          // than the painting one, so the bounds the offset is
+          // computed from stand taller than the painted block
+          // and the painted centre sits off the nominal 70% by
+          // that fixed skew. The skew is constant across steps —
+          // every position below is a delta from this centre,
+          // exact by construction — and the byte-exact default
+          // is pinned by the cover arithmetic's own Jest suite
+          // and the untouched-defaults check above.
+          if (centre0 < 0.4 * 1920 || centre0 > 0.85 * 1920) {
+            throw new Error(`the untouched cover painted its centre at ${centre0}, far from its standing centre`);
+          }
+          // Three steps down: the preview rebuilds with the
+          // block's centre three steps lower (one step is 2% of
+          // the 1920 frame height).
+          let mark = rec.translates.length;
+          for (let i = 0; i < 3; i += 1) await clickEl(inspectCtx, downBtn(), "move the cover text down");
+          await clip.flush();
+          if (!(await waitCentre(centre0 + 3 * 0.02 * 1920, mark))) {
+            throw new Error("the preview did not repaint the cover text three steps down");
+          }
+          if (resetBtn().disabled) throw new Error("Reset position stayed dead after the text moved");
+          // Reset returns the preview to the standing centre.
+          mark = rec.translates.length;
+          await clickEl(inspectCtx, resetBtn(), "reset the cover text position");
+          await clip.flush();
+          if (!(await waitCentre(centre0, mark))) {
+            throw new Error("Reset position did not return the cover text to its standing centre");
+          }
+          if (!resetBtn().disabled) throw new Error("Reset position stands live again at the default");
+          // Hammer up: the steps clamp at the band's edge, the
+          // painted centre stops inside the frame, and the up
+          // seat goes dead at the end. The mark is taken before
+          // the hammer falls, and the end state is accepted
+          // only once the paints settle on it — intermediate
+          // builds pass through the range on their way.
+          const waitStableCentre = async (lo, hi, from, settled) => {
+            const deadline = Date.now() + 12000;
+            let accepted = null;
+            let quietSince = 0;
+            while (Date.now() < deadline) {
+              const centres = rec.translates.slice(from).map(([, y]) => y).filter((y) => y > 0);
+              const last = centres.length ? centres[centres.length - 1] : null;
+              if (last !== null && last >= lo && last <= hi && settled()) {
+                if (accepted === null || Math.abs(last - accepted) > 2) {
+                  accepted = last;
+                  quietSince = Date.now();
+                } else if (Date.now() - quietSince > 800) {
+                  return accepted;
+                }
+              } else {
+                accepted = null;
+              }
+              await new Promise((r) => setTimeout(r, 100));
+              await clip.flush();
+            }
+            return accepted;
+          };
+          mark = rec.translates.length;
+          let upClicks = 0;
+          for (let i = 0; i < 45 && upBtn() && !upBtn().disabled; i += 1) {
+            await clickEl(inspectCtx, upBtn(), "move the cover text up");
+            upClicks += 1;
+          }
+          await clip.flush();
+          const upCentre = await waitStableCentre(0, centre0 - 900, mark, () => !upBtn() || upBtn().disabled);
+          if (upCentre === null) {
+            throw new Error("the clamped-up cover text never settled inside the frame's safe band");
+          }
+          if (upClicks < 20) throw new Error(`the up travel stopped after ${upClicks} steps — the band should leave a long travel`);
+          if (!upBtn().disabled) throw new Error("the up seat stands live past the top of the travel");
+          // Hammer down the same way: the centre stops inside
+          // the band and the down seat goes dead.
+          mark = rec.translates.length;
+          let downClicks = 0;
+          for (let i = 0; i < 55 && downBtn() && !downBtn().disabled; i += 1) {
+            await clickEl(inspectCtx, downBtn(), "move the cover text down");
+            downClicks += 1;
+          }
+          await clip.flush();
+          const downCentre = await waitStableCentre(centre0 + 150, 1824, mark, () => !downBtn() || downBtn().disabled);
+          if (downCentre === null) {
+            throw new Error("the clamped-down cover text never settled inside the frame's safe band");
+          }
+          if (!downBtn().disabled) throw new Error("the down seat stands live past the bottom of the travel");
+          expectedFinalSteps = downClicks - upClicks;
+          // Last, the dark accent — picked without waiting, so
+          // the drive's Download cover click below takes the
+          // build path and paints it.
+          await clickEl(inspectCtx, style.querySelector('[data-testid="cover-accent-17181c"]'), "pick the dark cover accent");
+          await clip.flush();
+        }
+      );
+      if (!downloads.some((d) => d.endsWith("-cover.png"))) {
+        throw new Error(`no cover download arrived (downloads seen: ${downloads.join(", ") || "none"})`);
+      }
+      if (!fillStyles.includes("#17181c")) {
+        throw new Error(`the downloaded cover never painted in the dark accent (fillStyles set: ${fillStyles.join(" | ") || "none"})`);
+      }
+      // The final offset (the down hammer's end) persists on
+      // both standing paths, at exactly the step count the two
+      // hammers prove the control stopped on.
+      if (expectedFinalSteps === null || expectedFinalSteps <= 0) {
+        throw new Error(`the drive never settled on a positive final offset (got ${expectedFinalSteps})`);
+      }
+      if (!savedPrefs || savedPrefs.global?.coverOffsetSteps !== expectedFinalSteps) {
+        throw new Error(`the position offset did not persist in the overlay taste (saved: ${JSON.stringify(savedPrefs?.global || null)}, expected ${expectedFinalSteps})`);
+      }
+      if (!savedDraft || savedDraft.coverOffsetSteps !== expectedFinalSteps) {
+        throw new Error(`the position offset did not persist in the edit draft (saved: ${JSON.stringify(savedDraft && { coverOffsetSteps: savedDraft.coverOffsetSteps })}, expected ${expectedFinalSteps})`);
+      }
+    }
+  );
+
+  await check(
+    "a saved draft's cover text position restores on reload (Dec 10 2026)",
+    async (ctx) => {
+      // The restore half of the position's draft path: a stored
+      // draft carries the offset back into the editor's state on
+      // load, through restoreEdit's setters, and the restored
+      // state is read back through the overlay taste it rewrites
+      // as it lands — the pattern the cover picks' restore check
+      // stands on.
+      const GEN = { id: "gen-cover-position-restore", brand_profile_id: "b1" };
+      global.__SMOKE_DRAFTS = new Map([
+        ["anonymous:gen-cover-position-restore", { coverOffsetSteps: -4 }],
+      ]);
+      dom.window.localStorage.removeItem("hookforge.demoCta.overlayPrefs.v1");
+      const Editor = load("demoCta/DemoCtaEditor.jsx").DemoCtaEditor;
+      try {
+        await mount(Editor, { generation: GEN })(ctx);
+        let prefs = null;
+        const deadline = Date.now() + 5000;
+        while (Date.now() < deadline) {
+          await act(async () => {});
+          await new Promise((r) => setTimeout(r, 50));
+          try {
+            prefs = JSON.parse(dom.window.localStorage.getItem("hookforge.demoCta.overlayPrefs.v1") || "null");
+          } catch { prefs = null; }
+          if (prefs?.global?.coverOffsetSteps === -4) break;
+        }
+        if (!prefs || prefs.global?.coverOffsetSteps !== -4) {
+          throw new Error(`the draft's cover text position did not restore (taste after load: ${JSON.stringify(prefs?.global || null)})`);
+        }
+      } finally {
+        await act(async () => ctx.root.unmount());
+        delete global.__SMOKE_DRAFTS;
+        dom.window.localStorage.removeItem("hookforge.demoCta.overlayPrefs.v1");
       }
     }
   );

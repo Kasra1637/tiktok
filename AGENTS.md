@@ -3083,3 +3083,21 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   control's Jest suite and two render-smoke checks; the
   _hook_cta_steering pins in test_plan_create_picks were
   amended (the helper now hands the tools payload over too).
+- Cover text position + two more accents (Dec 10 2026, Kasra's order):
+  Export Ready gains a position control for the cover text — an
+  up/down stepper standing TO THE LEFT of the Export phone with a
+  Reset position under it. The stored value is a step count
+  (coverOffsetSteps, riding the overlay taste and the edit draft
+  beside the other cover picks); one step is 2% of the frame
+  height from the standing 0.7 centre, and coverImage's
+  coverOffsetYForSteps clamps the painted centre so the whole
+  block stays inside a 5% safe band at each edge — at zero steps
+  the offset is the standing coverOffsetYForCentre value exactly,
+  so an untouched project builds the identical cover. The still
+  key carries the steps, so the preview and Download cover paint
+  the one position. ACCENT_SWATCHES gains amber (#ffb02e) and a
+  near-black (#17181c) after the standing five — seven dots in
+  every accent row; no default reads the list. History renders no
+  painted cover of its own, so nothing changed there. Pinned in
+  coverImage's Jest suite, the frontend-logic gate and two
+  render-smoke checks.

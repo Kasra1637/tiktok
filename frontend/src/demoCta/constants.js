@@ -90,7 +90,13 @@ export const HAND_IMAGE_URL = `${ASSET_BASE}hand.jpg`;
 
 export const DEFAULT_SCREEN = { x: 0.3275, y: 0.09, w: 0.3608, h: 0.7708 };
 
-export const ACCENT_SWATCHES = ["#c8ff2e", "#ff4d8d", "#4dd8ff", "#ffffff", "#8b5cf6"];
+// The accent row (Kasra's order, Dec 10 2026): the standing five —
+// lime, hot pink, sky, white, purple — plus two more he asked for
+// beside them: amber, which reads on bright and dark covers alike,
+// and a near-black, the dark colour he named. The order is the
+// row's order in every picker; the defaults never read this list,
+// so an untouched project paints exactly the accent it always did.
+export const ACCENT_SWATCHES = ["#c8ff2e", "#ff4d8d", "#4dd8ff", "#ffffff", "#8b5cf6", "#ffb02e", "#17181c"];
 
 /**
  * Caption/CTA overlay faces. Anton first: it is the long-standing default,

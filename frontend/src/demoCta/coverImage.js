@@ -82,6 +82,66 @@ export function coverOffsetYForCentre(bounds, canvasHeight, centreRatio = 0.7) {
   return (centreRatio * canvasHeight - centre) / canvasHeight;
 }
 
+// The cover text's position control (Kasra's order, Dec 10 2026):
+// the founder moves the painted block up and down from its
+// standing centre in small steps — one step is 2% of the frame
+// height (about 38px on the 1920 cover: a visible nudge, fine
+// enough to seat the words against the frame in a handful of
+// presses). The stored value is the step count alone; zero is
+// the standing centre, and the offset it paints is the standing
+// coverOffsetYForCentre value exactly, so an untouched project
+// builds the identical cover it always did. The travel clamps
+// against the block's own bounds: the whole block always stays
+// inside the frame with a safe band of 5% of the height at each
+// edge — clear of the frame's rims and the platform furniture
+// that crowds them — and past the ends the painted centre simply
+// stops moving.
+export const COVER_CENTRE_RATIO = 0.7;
+export const COVER_POSITION_STEP = 0.02;
+export const COVER_SAFE_MARGIN = 0.05;
+
+export function coverCentreRatioForSteps(steps) {
+  const n = Number(steps);
+  return COVER_CENTRE_RATIO + (Number.isFinite(n) ? Math.trunc(n) : 0) * COVER_POSITION_STEP;
+}
+
+// The step range the block's own size leaves open: the counts at
+// which the requested centre reaches the safe band's edges. A
+// block too tall for the band leaves no travel at all.
+export function coverStepsRange(bounds, canvasHeight) {
+  if (!bounds || !canvasHeight) return { min: 0, max: 0 };
+  const half = bounds.h / 2 / canvasHeight;
+  const lo = COVER_SAFE_MARGIN + half;
+  const hi = 1 - COVER_SAFE_MARGIN - half;
+  if (lo > hi) return { min: 0, max: 0 };
+  return {
+    min: Math.ceil((lo - COVER_CENTRE_RATIO) / COVER_POSITION_STEP - 1e-9),
+    max: Math.floor((hi - COVER_CENTRE_RATIO) / COVER_POSITION_STEP + 1e-9),
+  };
+}
+
+export function clampCoverSteps(steps, bounds, canvasHeight) {
+  const n = Number(steps);
+  const s = Number.isFinite(n) ? Math.trunc(n) : 0;
+  const { min, max } = coverStepsRange(bounds, canvasHeight);
+  return Math.min(max, Math.max(min, s));
+}
+
+// The painter's offsetY for a stepped position: the requested
+// centre, clamped into the safe band for the block as measured,
+// then the standing centre arithmetic. At zero steps the clamp
+// leaves the standing centre untouched for any block the band
+// can hold, so the default path is the old value byte for byte.
+export function coverOffsetYForSteps(bounds, canvasHeight, steps) {
+  if (!bounds || !canvasHeight) return 0;
+  const half = bounds.h / 2 / canvasHeight;
+  const lo = COVER_SAFE_MARGIN + half;
+  const hi = 1 - COVER_SAFE_MARGIN - half;
+  const wanted = coverCentreRatioForSteps(steps);
+  const centreRatio = lo <= hi ? Math.min(hi, Math.max(lo, wanted)) : COVER_CENTRE_RATIO;
+  return coverOffsetYForCentre(bounds, canvasHeight, centreRatio);
+}
+
 function waitForEvent(target, event, timeoutMs) {
   return new Promise((resolve) => {
     let settled = false;

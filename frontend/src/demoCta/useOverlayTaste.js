@@ -46,6 +46,14 @@ function prefScale(profileKey, field, fallback) {
   const value = Number(prefFor(profileKey, field, fallback));
   return Number.isFinite(value) ? value : fallback;
 }
+function prefSteps(profileKey, field, fallback) {
+  // A stored step count is a whole number in a sane span; anything
+  // else — a hand-edited store, an old shape — reads as unset, so
+  // the cover falls back to its standing centre.
+  const value = Number(prefFor(profileKey, field, fallback));
+  if (!Number.isFinite(value)) return fallback;
+  return Math.max(-50, Math.min(50, Math.trunc(value)));
+}
 function prefVariants(profileKey, field, fallbackList) {
   const value = prefFor(profileKey, field, null);
   // CTA presets remain user-editable and remembered independently of openings.
@@ -93,6 +101,11 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
   const [coverFont, setCoverFont] = useState(() => prefFont(overlayScope, "coverFont", captionFont));
   const [coverAccent, setCoverAccent] = useState(() => prefFor(overlayScope, "coverAccent", overlayAccent));
   const [coverScale, setCoverScale] = useState(() => prefScale(overlayScope, "coverScale", captionScale));
+  // The cover text's position (Kasra's order, Dec 10 2026): the
+  // founder's up/down steps from the standing centre, remembered
+  // with the cover's other picks. Unset is zero — the standing
+  // centre — so an untouched project builds the identical cover.
+  const [coverOffsetSteps, setCoverOffsetSteps] = useState(() => prefSteps(overlayScope, "coverOffsetSteps", 0));
   const [ctaVariants, setCtaVariants] = useState(() => prefVariants(overlayScope, "ctaVariants", CTA_COPY_VARIANTS));
   const [activeCtaVariant, setActiveCtaVariant] = useState(0);
   const [customLookPresets, setCustomLookPresets] = useState(() => prefLookPresets(overlayScope));
@@ -126,6 +139,7 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
         coverFont,
         coverAccent,
         coverScale,
+        coverOffsetSteps,
         ctaVariants,
         lookPresets: customLookPresets,
       };
@@ -138,7 +152,7 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
     } catch {
       // Nothing to do: persistence is a convenience, not the feature.
     }
-  }, [overlayAccent, captionFont, ctaFont, captionAnim, ctaAnim, captionScale, ctaScale, textStyle, coverFont, coverAccent, coverScale, ctaVariants, customLookPresets, overlayScope]);
+  }, [overlayAccent, captionFont, ctaFont, captionAnim, ctaAnim, captionScale, ctaScale, textStyle, coverFont, coverAccent, coverScale, coverOffsetSteps, ctaVariants, customLookPresets, overlayScope]);
 
   const surpriseCtaVariant = () => {
     if (ctaVariants.length === 0) return;
@@ -223,6 +237,7 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
     coverFont, setCoverFont,
     coverAccent, setCoverAccent,
     coverScale, setCoverScale,
+    coverOffsetSteps, setCoverOffsetSteps,
     ctaVariants, activeCtaVariant,
     updateCtaHeadline, surpriseCtaVariant,
     customLookPresets,
