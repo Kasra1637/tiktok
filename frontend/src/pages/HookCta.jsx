@@ -1293,18 +1293,6 @@ export default function HookCta() {
               onProjectChanged={(updated) => dispatch({ type: "project-received", project: updated || project })}
               onRefreshProject={refreshProject}
               onProjectAssetsChanged={(assets) => dispatch({ type: "project-received", project: { ...project, assets } })}
-              wearerControl={(
-                // The same pick at the photo step (Kasra's
-                // order, Dec 8 2026): the photo is picked late,
-                // at render time, so the wearer must be
-                // changeable here too — the same stored value,
-                // the same save, the same re-deal.
-                <WardrobeWearerControl
-                  testId="hook-cta-photo-wearer"
-                  value={editValue("wardrobe_wearer", "")}
-                  onChange={(value) => editField("wardrobe_wearer", value, { omitDefault: true, fallback: "" })}
-                />
-              )}
             />
           )}
 

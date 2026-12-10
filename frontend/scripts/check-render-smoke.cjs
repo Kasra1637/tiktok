@@ -20608,13 +20608,15 @@ async function runHookCtaChecks() {
         const card = ctx.container.querySelector('[data-testid="hook-cta-direction-card"]');
         if (!card) throw new Error("the direction card did not render");
         const sliders = card.querySelectorAll(".pick-slider");
-        // Four since the wearer pick joined the wardrobe column
-        // (Kasra's order, Dec 8 2026, evening): Voice, Moment,
-        // Wardrobe — and Clothing for above the clothing options,
-        // pinned by its own check below. Five since the Energy
-        // pick joined the row (Kasra's order, Dec 9 2026).
-        if (sliders.length !== 5) {
-          throw new Error(`the direction row carries ${sliders.length} sliders, not five (Voice, Moment, Wardrobe, Clothing for, Energy)`);
+        // Four: Voice, Moment, Wardrobe, Energy. Clothing for
+        // stood as the fifth slider from Dec 8 2026 (Kasra's
+        // wearer order) until the Dec 9 2026 re-scope made it
+        // one clean button in the wardrobe column — it wears
+        // no slider now and is pinned by its own check below;
+        // the Energy pick joined the row the same morning
+        // (Kasra's order, Dec 9 2026).
+        if (sliders.length !== 4) {
+          throw new Error(`the direction row carries ${sliders.length} sliders, not four (Voice, Moment, Wardrobe, Energy)`);
         }
         // Voice: two stops (Nov 28 2026, the App's choice
         // removal), no pick lit on a fresh draft (ADR 0361), the
@@ -20761,20 +20763,30 @@ async function runHookCtaChecks() {
         }
       }
     );
-  await check("the wardrobe wearer toggle stands over HookSnap's clothing options and at its photo step (Dec 8 2026)", async (ctx) => {
-    // Kasra's order (Dec 8 2026): who wears the clothes — a
-    // woman or a man — is picked in the wardrobe section itself,
-    // above the clothing options, and again at the presenter
-    // photo step, because the photo is picked late, at render
-    // time. The pick steers the wardrobe offers only; the
-    // backend half (the sets served, the refresh grounding, the
-    // flip clearing the stored outfit) is pinned in
-    // backend/test_wardrobe_wearer.py. Unset is the standing
-    // face here: no stop picked, the name under the knob reads
-    // "Not set", and nothing has saved. A tap rides the page's
-    // autosave like every other pick on this page, and the
-    // photo step's toggle is the same stored value.
+  await check("the wardrobe wearer pick stands over HookSnap's clothing options as one button, and no seat stands at its photo step (Dec 9 2026)", async (ctx) => {
+    // Kasra's re-scope (Dec 9 2026, superseding the two-seat
+    // half of his Dec 8 2026 order and the same day's "keep
+    // both seats" tap): who wears the clothes — a woman or a
+    // man — is picked in ONE seat, the wardrobe section
+    // itself, above the clothing options, and the seat is
+    // ONE clean button, not the two-stop slider the pick
+    // wore for a day. The presenter photo step carries no
+    // seat at all. The button's face is the current pick —
+    // "Not set" while none stands — a push flips it (from
+    // no pick the first push picks Woman), and no push ever
+    // clears back to no pick. The pick steers the wardrobe
+    // offers only; the backend half (the sets served, the
+    // refresh grounding, the flip clearing the stored
+    // outfit) is pinned in backend/test_wardrobe_wearer.py.
+    // A push rides the page's autosave like every other pick
+    // on this page, and the standing lists re-deal to the
+    // new setting on the spot — the mock serves a different
+    // wardrobe set per wearer, so the re-deal is read off
+    // the Wardrobe slider's stops.
     const MOMENTS = ["Trying to sleep while thoughts race", "On the train home after a long shift", "At the desk, overwhelmed by the inbox", "Waking up with a tight chest"];
+    const NEUTRAL_WARDROBES = ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"];
+    const WOMAN_WARDROBES = ["Woman outfit one", "Woman outfit two", "Woman outfit three", "Woman outfit four"];
+    const MAN_WARDROBES = ["Man outfit one", "Man outfit two", "Man outfit three", "Man outfit four"];
     const patches = [];
     let row = blankRow({ id: "hook-cta-1", hook_line: "A hook line stands" });
     await inHookCta(
@@ -20787,9 +20799,10 @@ async function runHookCtaChecks() {
           row = { ...row, ...patch };
           return row;
         },
-        getDirectionOptions: async () => ({
+        getDirectionOptions: async (_id, _angle, _camera, _backdrop, wearer) => ({
           group: "default",
-          location: [], wardrobe: ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"],
+          location: [],
+          wardrobe: wearer === "woman" ? WOMAN_WARDROBES : wearer === "man" ? MAN_WARDROBES : NEUTRAL_WARDROBES,
           setting: [], lighting: [], voice: [], tone: [],
         }),
         getGenerations: async () => ({ generations: [] }),
@@ -20798,65 +20811,108 @@ async function runHookCtaChecks() {
       async () => {
         const card = ctx.container.querySelector('[data-testid="hook-cta-direction-card"]');
         if (!card) throw new Error("the direction card did not render");
+        // One seat only, anywhere on the page.
+        const seats = ctx.container.querySelectorAll('[data-testid="hook-cta-wardrobe-wearer"]');
+        if (seats.length !== 1) {
+          throw new Error(`the wearer pick stands in ${seats.length} seats, not one`);
+        }
         const wearer = card.querySelector('[data-testid="hook-cta-wardrobe-wearer"]');
-        if (!wearer) throw new Error("the Clothing for toggle is gone from the wardrobe section");
+        if (!wearer) throw new Error("the Clothing for pick is gone from the wardrobe section");
         if (wearer.getAttribute("data-value") !== "") {
-          throw new Error("the wearer toggle stands set on a project that never picked it");
+          throw new Error("the wearer pick stands set on a project that never picked it");
         }
-        const stops = [...wearer.querySelectorAll(".pick-slider-stop")].map((b) => b.dataset.value);
-        if (stops.join(",") !== "woman,man") {
-          throw new Error(`the wearer slider carries ${stops.join(",") || "no stops"}, not Woman then Man`);
+        // One clean button: no slider stands in the seat, one
+        // button does, and its face is the whole statement.
+        if (wearer.querySelector(".pick-slider")) {
+          throw new Error("a slider still stands in the wearer seat — the pick is one button now");
         }
-        for (const stop of wearer.querySelectorAll(".pick-slider-stop")) {
-          if (stop.getAttribute("aria-pressed") === "true") {
-            throw new Error("a wearer stop stands picked before any pick — unset is its own face");
-          }
+        const button = wearer.querySelector('[data-testid="hook-cta-wardrobe-wearer-button"]');
+        if (!button) throw new Error("the wearer seat carries no button");
+        if (wearer.querySelectorAll("button").length !== 1) {
+          throw new Error("the wearer seat carries more than its one button");
         }
-        const value = wearer.querySelector('[data-testid="hook-cta-wardrobe-wearer-value"]');
-        if (!value || value.textContent.trim() !== "Not set") {
-          throw new Error("the unset wearer toggle does not read Not set under its knob");
+        const face = wearer.querySelector('[data-testid="hook-cta-wardrobe-wearer-value"]');
+        if (!face || face.textContent.trim() !== "Not set") {
+          throw new Error("the unset wearer button does not read Not set on its face");
+        }
+        if (button.getAttribute("data-active") === "true") {
+          throw new Error("the unset wearer button wears the picked face");
         }
         // Above the clothing options: the Wardrobe slider follows it.
         const wardrobe = card.querySelector('[data-testid="hook-cta-wardrobe"]');
         if (!wardrobe) throw new Error("the Wardrobe slider is gone from the direction card");
         if (!(wearer.compareDocumentPosition(wardrobe) & Node.DOCUMENT_POSITION_FOLLOWING)) {
-          throw new Error("the wearer toggle does not stand above the clothing options");
+          throw new Error("the wearer pick does not stand above the clothing options");
         }
-        // A tap saves the pick through the page's autosave.
-        await pickPairButton(ctx, "hook-cta-wardrobe-wearer", "man");
-        await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
-        if (!patches.some((patch) => patch.wardrobe_wearer === "man")) {
-          throw new Error(`tapping Man never saved the wearer pick: ${JSON.stringify(patches)}`);
+        const stopsOf = () => [...wardrobe.querySelectorAll(".pick-slider-stop")].map((b) => b.dataset.value);
+        if (stopsOf().join(",") !== NEUTRAL_WARDROBES.join(",")) {
+          throw new Error(`the unpicked wardrobe offers ${stopsOf().join(",") || "nothing"}, not the standing set`);
         }
-        const settled = ctx.container.querySelector('[data-testid="hook-cta-wardrobe-wearer"]');
-        if (!settled || settled.getAttribute("data-value") !== "man") {
-          throw new Error("the saved wearer pick does not stand on the toggle after the save");
-        }
-        // The same pick at the photo step: it opens on the saved
-        // pick, and a change there saves the same way.
-        const photo = ctx.container.querySelector('[data-testid="template-photo"]');
-        if (!photo) throw new Error("the presenter photo section did not render");
-        const photoWearer = photo.querySelector('[data-testid="hook-cta-photo-wearer"]');
-        if (!photoWearer) throw new Error("the wearer toggle is gone from the photo step");
-        if (photoWearer.getAttribute("data-value") !== "man") {
-          throw new Error("the photo step's toggle does not open on the saved pick");
-        }
-        await pickPairButton(ctx, "hook-cta-photo-wearer", "woman");
+        // The first push picks Woman, saves her through the
+        // page's autosave, and the clothing re-deals to her
+        // set on the spot.
+        await clickEl(ctx, button);
         await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
         if (!patches.some((patch) => patch.wardrobe_wearer === "woman")) {
-          throw new Error("changing the wearer at the photo step never saved");
+          throw new Error(`the first push never saved Woman: ${JSON.stringify(patches)}`);
+        }
+        const settled = ctx.container.querySelector('[data-testid="hook-cta-wardrobe-wearer"]');
+        if (!settled || settled.getAttribute("data-value") !== "woman") {
+          throw new Error("the saved wearer pick does not stand on the seat after the save");
+        }
+        const settledFace = settled.querySelector('[data-testid="hook-cta-wardrobe-wearer-value"]');
+        if (!settledFace || settledFace.textContent.trim() !== "Woman") {
+          throw new Error("the button's face does not read Woman after the first push");
+        }
+        if (stopsOf().join(",") !== WOMAN_WARDROBES.join(",")) {
+          throw new Error(`the clothing did not re-deal to the Woman set after the flip: ${stopsOf().join(",") || "nothing"}`);
+        }
+        // A second push flips the pick to Man — the face and
+        // the offers follow — and no push clears it back.
+        await clickEl(ctx, settled.querySelector('[data-testid="hook-cta-wardrobe-wearer-button"]'));
+        await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
+        if (!patches.some((patch) => patch.wardrobe_wearer === "man")) {
+          throw new Error(`the second push never saved Man: ${JSON.stringify(patches)}`);
+        }
+        const flipped = ctx.container.querySelector('[data-testid="hook-cta-wardrobe-wearer"]');
+        const flippedFace = flipped?.querySelector('[data-testid="hook-cta-wardrobe-wearer-value"]');
+        if (!flipped || flipped.getAttribute("data-value") !== "man" || !flippedFace || flippedFace.textContent.trim() !== "Man") {
+          throw new Error("the button does not stand on Man after the second push");
+        }
+        if (stopsOf().join(",") !== MAN_WARDROBES.join(",")) {
+          throw new Error(`the clothing did not re-deal to the Man set after the flip: ${stopsOf().join(",") || "nothing"}`);
+        }
+        if (patches.some((patch) => patch.wardrobe_wearer === "")) {
+          throw new Error("a push cleared the pick back to no pick — no push may clear it");
+        }
+        // No seat at the photo step: the section stands, and
+        // no Clothing for control stands inside it.
+        const photo = ctx.container.querySelector('[data-testid="template-photo"]');
+        if (!photo) throw new Error("the presenter photo section did not render");
+        if (photo.querySelector('[data-testid="hook-cta-photo-wearer"]')) {
+          throw new Error("a wearer seat still stands at the photo step");
+        }
+        if (photo.textContent.includes("Clothing for")) {
+          throw new Error("the Clothing for pick still stands inside the photo section");
         }
       }
     );
   });
 
-  await check("Create's wardrobe seat and photo step carry the same wearer toggle (Dec 8 2026)", async (ctx) => {
-    // The same pick on Create (Kasra's order, Dec 8 2026): the
-    // toggle stands above the Wardrobe slider on the Audience &
-    // template step and again inside the presenter photo
-    // section, bound to the same stored value, saving through
-    // the wizard's draft autosave like the camera pick beside
-    // it. Unset reads "Not set" with no stop picked.
+  await check("Create's wardrobe seat carries the wearer pick as one button, and its photo step carries none (Dec 9 2026)", async (ctx) => {
+    // The same re-scope on Create (Kasra's order, Dec 9
+    // 2026, superseding the two-seat half of his Dec 8
+    // order): the pick stands above the Wardrobe slider on
+    // the Audience & template step as ONE clean button, and
+    // the presenter photo section carries no seat. The
+    // button's face is the current pick ("Not set" while
+    // none stands); a push flips it — from no pick the
+    // first push picks Woman — saving through the wizard's
+    // draft autosave like the camera pick beside it, and
+    // no push clears it back. The offers' re-deal on a flip
+    // rides the same shared directions hook HookSnap's
+    // check pins; here the flip, the save and the empty
+    // photo step are what stand pinned.
     global.__SMOKE_PARAMS = "?project=p1";
     let saved = { ...BASE_PROJECT, assets: [] };
     const patches = [];
@@ -20879,40 +20935,66 @@ async function runHookCtaChecks() {
         async () => {
           await mount(CreateVideo, {})(ctx);
           await clickEl(ctx, stepPill(ctx, "Audience & template"));
+          // One seat only, anywhere on the page.
+          const seats = ctx.container.querySelectorAll('[data-testid="review-wardrobe-wearer"]');
+          if (seats.length !== 1) {
+            throw new Error(`Create's wearer pick stands in ${seats.length} seats, not one`);
+          }
           const wearer = ctx.container.querySelector('[data-testid="review-wardrobe-wearer"]');
-          if (!wearer) throw new Error("the Clothing for toggle is gone from Create's wardrobe seat");
+          if (!wearer) throw new Error("the Clothing for pick is gone from Create's wardrobe seat");
           if (wearer.getAttribute("data-value") !== "") {
-            throw new Error("Create's wearer toggle stands set on a project that never picked it");
+            throw new Error("Create's wearer pick stands set on a project that never picked it");
           }
-          const stops = [...wearer.querySelectorAll(".pick-slider-stop")].map((b) => b.dataset.value);
-          if (stops.join(",") !== "woman,man") {
-            throw new Error(`Create's wearer slider carries ${stops.join(",") || "no stops"}, not Woman then Man`);
+          if (wearer.querySelector(".pick-slider")) {
+            throw new Error("a slider still stands in Create's wearer seat — the pick is one button now");
           }
-          const value = wearer.querySelector('[data-testid="review-wardrobe-wearer-value"]');
-          if (!value || value.textContent.trim() !== "Not set") {
-            throw new Error("Create's unset wearer toggle does not read Not set under its knob");
+          const button = wearer.querySelector('[data-testid="review-wardrobe-wearer-button"]');
+          if (!button) throw new Error("Create's wearer seat carries no button");
+          if (wearer.querySelectorAll("button").length !== 1) {
+            throw new Error("Create's wearer seat carries more than its one button");
+          }
+          const face = wearer.querySelector('[data-testid="review-wardrobe-wearer-value"]');
+          if (!face || face.textContent.trim() !== "Not set") {
+            throw new Error("Create's unset wearer button does not read Not set on its face");
           }
           const wardrobe = ctx.container.querySelector('[data-testid="review-wardrobe"]');
           if (!wardrobe) throw new Error("Create's Wardrobe slider is gone");
           if (!(wearer.compareDocumentPosition(wardrobe) & Node.DOCUMENT_POSITION_FOLLOWING)) {
-            throw new Error("Create's wearer toggle does not stand above the clothing options");
+            throw new Error("Create's wearer pick does not stand above the clothing options");
           }
-          await pickPairButton(ctx, "review-wardrobe-wearer", "woman");
+          // The first push picks Woman and saves her.
+          await clickEl(ctx, button);
           await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
           if (!patches.some((patch) => patch.wardrobe_wearer === "woman")) {
-            throw new Error(`tapping Woman on Create never saved the wearer pick: ${JSON.stringify(patches)}`);
+            throw new Error(`the first push on Create never saved Woman: ${JSON.stringify(patches)}`);
           }
           const settledSeat = ctx.container.querySelector('[data-testid="review-wardrobe-wearer"]');
-          if (!settledSeat || settledSeat.getAttribute("data-value") !== "woman") {
-            throw new Error("Create's wearer toggle does not stand on the saved pick after the save settled");
+          const settledFace = settledSeat?.querySelector('[data-testid="review-wardrobe-wearer-value"]');
+          if (!settledSeat || settledSeat.getAttribute("data-value") !== "woman" || !settledFace || settledFace.textContent.trim() !== "Woman") {
+            throw new Error("Create's wearer button does not stand on Woman after the first push");
           }
-          // The photo step carries the same toggle on the same value.
+          // A second push flips to Man — never back to no pick.
+          await clickEl(ctx, settledSeat.querySelector('[data-testid="review-wardrobe-wearer-button"]'));
+          await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
+          if (!patches.some((patch) => patch.wardrobe_wearer === "man")) {
+            throw new Error(`the second push on Create never saved Man: ${JSON.stringify(patches)}`);
+          }
+          const flippedSeat = ctx.container.querySelector('[data-testid="review-wardrobe-wearer"]');
+          const flippedFace = flippedSeat?.querySelector('[data-testid="review-wardrobe-wearer-value"]');
+          if (!flippedSeat || flippedSeat.getAttribute("data-value") !== "man" || !flippedFace || flippedFace.textContent.trim() !== "Man") {
+            throw new Error("Create's wearer button does not stand on Man after the second push");
+          }
+          if (patches.some((patch) => patch.wardrobe_wearer === "")) {
+            throw new Error("a push on Create cleared the pick back to no pick — no push may clear it");
+          }
+          // No seat at the photo step.
           const photo = ctx.container.querySelector('[data-testid="template-photo"]');
           if (!photo) throw new Error("Create's presenter photo section did not render");
-          const photoWearer = photo.querySelector('[data-testid="create-photo-wearer"]');
-          if (!photoWearer) throw new Error("the wearer toggle is gone from Create's photo step");
-          if (photoWearer.getAttribute("data-value") !== "woman") {
-            throw new Error("Create's photo step toggle does not open on the saved pick");
+          if (photo.querySelector('[data-testid="create-photo-wearer"]')) {
+            throw new Error("a wearer seat still stands at Create's photo step");
+          }
+          if (photo.textContent.includes("Clothing for")) {
+            throw new Error("the Clothing for pick still stands inside Create's photo section");
           }
         }
       );

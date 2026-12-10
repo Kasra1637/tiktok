@@ -3377,19 +3377,6 @@ export default function CreateVideo() {
                   api.getStudioProject(project.id).then(receiveProject).catch(() => {});
                 }}
                 onProjectAssetsChanged={(assets) => dispatchDraft({ type: "project-received", project: { ...project, assets } })}
-                wearerControl={(
-                  // The same pick at the photo step (Kasra's
-                  // order, Dec 8 2026): the photo is picked late,
-                  // at render time, so the wearer must be
-                  // changeable here too — the same stored value,
-                  // the same save, the same re-deal.
-                  <WardrobeWearerControl
-                    testId="create-photo-wearer"
-                    value={editValue("wardrobe_wearer", "")}
-                    disabled={busy}
-                    onChange={(value) => dispatchDraft({ type: "edit-field", field: "wardrobe_wearer", value, omitDefault: true, fallback: "" })}
-                  />
-                )}
               />
             )}
           </div>

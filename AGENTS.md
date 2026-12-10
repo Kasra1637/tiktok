@@ -2887,3 +2887,20 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   prompt words, charges or judging standards changed;
   the Dec 8 Ember fallback stands verbatim. Pinned in
   backend/test_generation_call_budget.py.
+- Gender pick, one seat, one button (Dec 9 2026, Kasra's
+  re-scope, superseding the two-seat half of the Dec 8
+  2026 wearer entry above and the same day's "keep both
+  seats" tap): the Clothing for pick now stands ONLY in
+  Place and Wardrobe, above the clothing options, on
+  both pages — the presenter photo section carries no
+  seat at all, on either page. The one seat is ONE
+  button whose face shows the current pick: one push
+  flips Woman ↔ Man in place, the first push from no
+  pick picks Woman, and no push clears back to no-pick.
+  The stored value and its closed set, unset behaviour,
+  the flip's clothing re-deal and old-outfit clear, the
+  filming guard, the neutral lines and the untouched
+  Voice all stand exactly as the Dec 8 entry records.
+  Pinned in the render smoke (the wearer checks
+  rewritten under the new form, the direction-row
+  slider count amended with the supersession).
