@@ -1,0 +1,116 @@
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import OpeningToolsControl, { nextOpeningTools } from "./OpeningToolsControl";
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const ALL_OFF = { belief: false, cost: false, charges: false, frame: false };
+
+async function mount(props = {}) {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const onChange = jest.fn();
+  await act(async () => {
+    root.render(
+      <OpeningToolsControl tools={ALL_OFF} onChange={onChange} {...props} />
+    );
+  });
+  const q = (id) => container.querySelector(`[data-testid="${id}"]`);
+  return {
+    container, q, onChange,
+    unmount: async () => { await act(async () => root.unmount()); container.remove(); },
+  };
+}
+
+describe("OpeningToolsControl", () => {
+  test("the row is named Opening Tools and every toggle stands off by default", async () => {
+    // Kasra's order (Dec 10 2026): one row named "Opening Tools"
+    // in the hook area, every tool off until the founder turns
+    // it on.
+    const view = await mount({ testId: "create-opening-tools" });
+    expect(view.container.textContent).toContain("Opening Tools");
+    for (const key of ["belief", "cost", "charges", "frame"]) {
+      const toggle = view.q(`create-opening-tools-${key}`);
+      expect(toggle).not.toBeNull();
+      expect(toggle.getAttribute("data-state")).toBe("unchecked");
+      expect(toggle.getAttribute("aria-checked")).toBe("false");
+    }
+    await view.unmount();
+  });
+
+  test("each toggle is labelled plainly for its tip", async () => {
+    const view = await mount({ testId: "create-opening-tools" });
+    const text = view.container.textContent;
+    expect(text).toContain("Belief-breaking hook");
+    expect(text).toContain("Cost-first opening");
+    expect(text).toContain("Charged middle beats");
+    expect(text).toContain("First-frame match");
+    await view.unmount();
+  });
+
+  test("without the charges seat exactly three toggles stand (the HookSnap face)", async () => {
+    // HookSnap has no script middle to charge, so the charges
+    // toggle has no seat there (Kasra's order, Dec 10 2026).
+    const view = await mount({
+      testId: "hook-cta-opening-tools", showCharges: false,
+    });
+    expect(view.q("hook-cta-opening-tools-belief")).not.toBeNull();
+    expect(view.q("hook-cta-opening-tools-cost")).not.toBeNull();
+    expect(view.q("hook-cta-opening-tools-frame")).not.toBeNull();
+    expect(view.q("hook-cta-opening-tools-charges")).toBeNull();
+    await view.unmount();
+  });
+
+  test("flipping a toggle reports the whole next set", async () => {
+    const view = await mount({ testId: "create-opening-tools" });
+    await act(async () => {
+      view.q("create-opening-tools-frame").click();
+    });
+    expect(view.onChange).toHaveBeenCalledWith({
+      belief: false, cost: false, charges: false, frame: true,
+    });
+    await view.unmount();
+  });
+
+  test("the link note stands only while a lead tool is on, and says why", async () => {
+    const off = await mount({ testId: "create-opening-tools" });
+    expect(off.q("create-opening-tools-link-note")).toBeNull();
+    await off.unmount();
+    const on = await mount({
+      testId: "create-opening-tools",
+      tools: { ...ALL_OFF, belief: true },
+    });
+    const note = on.q("create-opening-tools-link-note");
+    expect(note).not.toBeNull();
+    expect(note.textContent).toContain("only one can be on at a time");
+    await on.unmount();
+  });
+});
+
+describe("nextOpeningTools — the 1–3 link", () => {
+  test("turning the belief tool on turns the cost tool off", () => {
+    expect(nextOpeningTools({ ...ALL_OFF, cost: true }, "belief", true))
+      .toEqual({ belief: true, cost: false, charges: false, frame: false });
+  });
+
+  test("turning the cost tool on turns the belief tool off", () => {
+    expect(nextOpeningTools({ ...ALL_OFF, belief: true }, "cost", true))
+      .toEqual({ belief: false, cost: true, charges: false, frame: false });
+  });
+
+  test("turning a lead tool off leaves the other as it stands", () => {
+    expect(nextOpeningTools({ ...ALL_OFF, belief: true }, "belief", false))
+      .toEqual(ALL_OFF);
+    expect(nextOpeningTools({ ...ALL_OFF, cost: true }, "cost", false))
+      .toEqual(ALL_OFF);
+  });
+
+  test("the free tools never touch the leads", () => {
+    const leads = { ...ALL_OFF, belief: true };
+    expect(nextOpeningTools(leads, "charges", true))
+      .toEqual({ belief: true, cost: false, charges: true, frame: false });
+    expect(nextOpeningTools(leads, "frame", true))
+      .toEqual({ belief: true, cost: false, charges: false, frame: true });
+  });
+});

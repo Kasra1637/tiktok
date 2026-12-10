@@ -2217,6 +2217,73 @@ async function main() {
     }
   });
 
+  await check("the Opening Tools row stands beside Create's Shape pick — four tools, all off, the leads linked (Dec 10 2026)", async (ctx) => {
+    // Kasra's order (Dec 10 2026): the same row stands on Create
+    // beside the Shape pick in the plan area, with all four
+    // tools — Charged middle beats included, because Create's
+    // plan writes the script middle the tool charges. Every
+    // tool rests off, a flip saves through the project update
+    // like every other pick, and the belief/cost link holds
+    // here too: turning Cost-first opening on saves the belief
+    // tool cleared in the same flow.
+    global.__SMOKE_PARAMS = "?project=p1";
+    let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld" };
+    try {
+      await withApi({
+        getStudioProject: async () => saved,
+        getAppProfile: async () => ({ ...PROFILE, usage_moments: ["Lying awake at night", "Right after a hard conversation"] }),
+        getDirectionOptions: async () => ({
+          group: "default",
+          location: ["Location one", "Location two", "Location three"],
+          wardrobe: ["Wardrobe one", "Wardrobe two", "Wardrobe three"],
+        }),
+        updateStudioProject: async (_id, patch) => {
+          saved = { ...saved, ...patch };
+          return saved;
+        },
+        markProjectReady: async () => saved,
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await openStep(ctx, "Review & submit");
+        const tools = ctx.container.querySelector('[data-testid="create-opening-tools"]');
+        if (!tools) throw new Error("the Opening Tools row did not render on Create");
+        if (!tools.textContent.includes("Opening Tools")) {
+          throw new Error("the row is not named Opening Tools");
+        }
+        for (const [key, label] of [
+          ["belief", "Belief-breaking hook"],
+          ["cost", "Cost-first opening"],
+          ["charges", "Charged middle beats"],
+          ["frame", "First-frame match"],
+        ]) {
+          const toggle = tools.querySelector(`[data-testid="create-opening-tools-${key}"]`);
+          if (!toggle) throw new Error(`the ${label} toggle did not render on Create`);
+          if (toggle.getAttribute("data-state") !== "unchecked") {
+            throw new Error(`${label} does not rest off on a fresh project`);
+          }
+          if (!tools.textContent.includes(label)) {
+            throw new Error(`the row does not label the ${label} toggle`);
+          }
+        }
+        await clickEl(ctx, tools.querySelector('[data-testid="create-opening-tools-belief"]'), "turn the belief tool on");
+        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+        if (saved.opening_tool_belief !== "on") {
+          throw new Error(`turning Belief-breaking hook on did not save it, got ${JSON.stringify(saved.opening_tool_belief)}`);
+        }
+        await clickEl(ctx, tools.querySelector('[data-testid="create-opening-tools-cost"]'), "turn the cost tool on");
+        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+        if (saved.opening_tool_cost !== "on") {
+          throw new Error(`turning Cost-first opening on did not save it, got ${JSON.stringify(saved.opening_tool_cost)}`);
+        }
+        if (saved.opening_tool_belief !== "") {
+          throw new Error(`the link did not clear the belief tool in the save, got ${JSON.stringify(saved.opening_tool_belief)}`);
+        }
+      });
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
   await check("the demo picker tiles seek to a frame so the clip shows", async (ctx) => {
     // Kasra's live report (Dec 4 2026): the demo picker's tiles
     // stood as empty dark rectangles — the names showed, no frame
@@ -20636,6 +20703,70 @@ async function runHookCtaChecks() {
     if (css.includes(".pick-slider-explain")) {
       throw new Error("the removed explainer face still stands in the stylesheet");
     }
+  });
+
+  await check("HookSnap's Opening Tools row stands under the hook picks — three tools, all off, the leads linked (Dec 10 2026)", async (ctx) => {
+    // Kasra's order (Dec 10 2026): one row named "Opening Tools"
+    // in the hook area holding the add-only tools, every one off
+    // by default. HookSnap carries three — Charged middle beats
+    // has no seat here, because this page has no script middle
+    // to charge. Belief-breaking hook and Cost-first opening are
+    // linked: both lead the hook, so turning one on turns the
+    // other off, and the note saying why stands while a lead is
+    // on.
+    const row = hookRow({ id: "hook-cta-1", hook_line: HOOK });
+    await inHookCta(
+      ctx,
+      {
+        createHookCtaProject: async () => row,
+        updateStudioProject: async (_id, patch) => ({ ...row, ...patch }),
+        getGenerations: async () => ({ generations: [] }),
+      },
+      "",
+      async () => {
+        const tools = ctx.container.querySelector('[data-testid="hook-cta-opening-tools"]');
+        if (!tools) throw new Error("the Opening Tools row did not render on HookSnap");
+        if (!tools.textContent.includes("Opening Tools")) {
+          throw new Error("the row is not named Opening Tools");
+        }
+        for (const [key, label] of [
+          ["belief", "Belief-breaking hook"],
+          ["cost", "Cost-first opening"],
+          ["frame", "First-frame match"],
+        ]) {
+          const toggle = tools.querySelector(`[data-testid="hook-cta-opening-tools-${key}"]`);
+          if (!toggle) throw new Error(`the ${label} toggle did not render`);
+          if (toggle.getAttribute("data-state") !== "unchecked") {
+            throw new Error(`${label} does not rest off on a fresh project`);
+          }
+          if (!tools.textContent.includes(label)) {
+            throw new Error(`the row does not label the ${label} toggle`);
+          }
+        }
+        if (tools.querySelector('[data-testid="hook-cta-opening-tools-charges"]')) {
+          throw new Error("the Charged middle beats toggle stands on HookSnap, which has no script middle");
+        }
+        if (tools.querySelector('[data-testid="hook-cta-opening-tools-link-note"]')) {
+          throw new Error("the link note stands while both leads are off");
+        }
+        const belief = tools.querySelector('[data-testid="hook-cta-opening-tools-belief"]');
+        await clickEl(ctx, belief, "turn the belief tool on");
+        if (belief.getAttribute("data-state") !== "checked") {
+          throw new Error("the belief toggle did not turn on");
+        }
+        if (!tools.querySelector('[data-testid="hook-cta-opening-tools-link-note"]')) {
+          throw new Error("the link note does not stand while a lead tool is on");
+        }
+        const cost = tools.querySelector('[data-testid="hook-cta-opening-tools-cost"]');
+        await clickEl(ctx, cost, "turn the cost tool on");
+        if (cost.getAttribute("data-state") !== "checked") {
+          throw new Error("the cost toggle did not turn on");
+        }
+        if (belief.getAttribute("data-state") !== "unchecked") {
+          throw new Error("turning Cost-first opening on did not turn Belief-breaking hook off — the leads are not linked");
+        }
+      }
+    );
   });
 
   await check("the hook picks wear their new icons and an eye each (Nov 28 2026)", async (ctx) => {

@@ -26,6 +26,7 @@ import WardrobeWearerControl from "../components/studio/WardrobeWearerControl";
 import EnergyControl from "../components/studio/EnergyControl";
 import RefreshIconButton from "../components/studio/RefreshIconButton";
 import HookPicksControl, { profileOutcomeLines, profileOutcomeMenuStale } from "../components/studio/HookPicksControl";
+import OpeningToolsControl from "../components/studio/OpeningToolsControl";
 import { DemoCtaGenerationEditor } from "./DemoCtaStudio";
 import { useWizardDirections } from "./useWizardDirections";
 import { useTourEligibility } from "../components/onboarding/OnboardingProvider";
@@ -811,6 +812,26 @@ export default function HookCta() {
     editField(field, value, options);
   };
   changePickRef.current = changePick;
+  // The Opening Tools (Kasra's order, Dec 10 2026): the row's
+  // four on/off picks read through editValue like every pick
+  // above, and a flip writes each changed tool's field through
+  // the same changePick autosave — the control applies the
+  // belief/cost link, so a flip can change two fields at once.
+  // Charges stands in the set (Create's seat) but this page
+  // renders no toggle for it and never writes it.
+  const openingTools = {
+    belief: editValue("opening_tool_belief", "") === "on",
+    cost: editValue("opening_tool_cost", "") === "on",
+    charges: editValue("opening_tool_charges", "") === "on",
+    frame: editValue("opening_tool_frame", "") === "on",
+  };
+  const changeOpeningTools = (next) => {
+    for (const key of ["belief", "cost", "charges", "frame"]) {
+      if (Boolean(next[key]) !== openingTools[key]) {
+        changePick(`opening_tool_${key}`, next[key] ? "on" : "", { omitDefault: true, fallback: "" });
+      }
+    }
+  };
 
   return (
     <PageFrame className="space-y-6">
@@ -1123,6 +1144,19 @@ export default function HookCta() {
                   hasHook={hasHook}
                   focusStale={focusMenuStale}
                   stale={picksStale && hasHook}
+                />
+                {/* The Opening Tools (Kasra's order, Dec 10
+                    2026) stand under the picks they steer
+                    beside: three of the four tools — Charged
+                    middle beats has no seat on this page,
+                    because HookSnap has no script middle to
+                    charge. Every tool rests off; a flip rides
+                    the same draft autosave as the picks. */}
+                <OpeningToolsControl
+                  testId="hook-cta-opening-tools"
+                  showCharges={false}
+                  tools={openingTools}
+                  onChange={changeOpeningTools}
                 />
               </div>
             </SectionCard>

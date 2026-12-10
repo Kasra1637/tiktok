@@ -68,6 +68,16 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+# The Opening Tools' plain names, for the update path's worded
+# refusals (Dec 10 2026) — the same names the row's toggles
+# carry on both pages.
+_OPENING_TOOL_LABELS = {
+    "opening_tool_belief": "The Belief-breaking hook tool",
+    "opening_tool_cost": "The Cost-first opening tool",
+    "opening_tool_charges": "The Charged middle beats tool",
+    "opening_tool_frame": "The First-frame match tool",
+}
+
 _server = None
 
 
@@ -410,6 +420,13 @@ def _public_project(row: dict, brand_name: str = "") -> dict:
     # resolution to a place lives at generation, where the
     # profile and the picked Moment are in hand.
     out["hook_location_pick"] = out.get("hook_location_pick") or ""
+    # The Opening Tools (Dec 10 2026) read back normalized like
+    # the picks above: a stored "on" stands, anything else — a
+    # row from before migration step 25 included — reads off.
+    for _tool_key, _tool_column in ai_service.OPENING_TOOL_COLUMNS.items():
+        out[_tool_column] = (
+            "on" if ai_service.opening_tool_on(out, _tool_key) else ""
+        )
     out["hook_seconds"] = int(out.get("hook_seconds") or 0)
     out["strategy_version"] = int(out.get("strategy_version") or 0)
     # Which script the strategy was built from, and whether the script has moved
@@ -1732,6 +1749,21 @@ async def update_studio_project(
                     detail="Energy is steady, lively, or bold.",
                 )
             value = value or None
+        elif key in ai_service.OPENING_TOOL_COLUMNS.values():
+            # The Opening Tools (Kasra's order, Dec 10 2026) are
+            # on/off picks like the voice pick above: "on" while
+            # a tool stands, empty clears it back off. Anything
+            # else is a value no control offers, refused in words
+            # naming the tool the field belongs to.
+            value = (value or "").strip().lower()
+            if value not in ("on", ""):
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"{_OPENING_TOOL_LABELS[key]} is on or off."
+                    ),
+                )
+            value = value or None
         elif key == "hook_shape":
             # The hook shape pick (ADR 0247) is a closed set like the
             # voice pick above: a question, a statement, or a
@@ -2175,12 +2207,14 @@ def _hook_cta_steering(row: dict) -> dict:
     row that never stored a pick keeps empty kwargs and the rewrite's
     defaults govern, exactly as before the picks existed. Focus
     stays hook_cta's: Create's goal already does its job there.
+    Both rows hand over the Opening Tools payload (Dec 10 2026).
     """
     if (row.get("surface") or "") != "hook_cta":
         shape = str(row.get("hook_shape") or "").strip().lower()
+        steering = {"opening_tools": ai_service.opening_tools_payload(row)}
         if shape in ai_service.HOOK_SHAPE_PICKS:
-            return {"hook_shape": shape}
-        return {}
+            steering["hook_shape"] = shape
+        return steering
     return {
         # Focus stays the raw stored pick: this helper carries no
         # profile to resolve the first standing line against, and
@@ -2196,6 +2230,10 @@ def _hook_cta_steering(row: dict) -> dict:
         # Kasra removed Tone entirely; nothing is handed over for
         # it now.)
         "hook_shape": ai_service._hook_shape_pick(row),
+        # The Opening Tools (Dec 10 2026) ride the rewrite too:
+        # the payload the generation surfaces read, so a clearer
+        # line keeps the lead its tool gave it.
+        "opening_tools": ai_service.opening_tools_payload(row),
     }
 
 
@@ -2579,6 +2617,10 @@ async def generate_plan(
                 # same way (Kasra's order, Dec 9 2026): unset
                 # resolves to Lively inside the plan.
                 energy=row.get("energy") or "",
+                # The Opening Tools ride the plan the same way
+                # (Kasra's order, Dec 10 2026): the payload the
+                # generator resolves beside the Shape pick.
+                opening_tools=ai_service.opening_tools_payload(row),
             ),
             user_id,
             brand_profile_id=row.get("brand_profile_id"),
@@ -3031,6 +3073,10 @@ async def generate_project_strategy(
                 # resolves it — unset reads as the default,
                 # Lively — before it steers the performance.
                 energy=row.get("energy") or "",
+                # The Opening Tools ride the strategy too
+                # (Dec 10 2026): only the frame match steers
+                # there — the line was written at the plan.
+                opening_tools=ai_service.opening_tools_payload(row),
             ),
             user_id,
             brand_profile_id=row.get("brand_profile_id"),
@@ -3291,6 +3337,10 @@ async def suggest_strategy_refresh(
                 # same way (Kasra's order, Dec 9 2026): unset
                 # resolves to Lively inside the plan.
                 energy=row.get("energy") or "",
+                # The Opening Tools ride the plan the same way
+                # (Kasra's order, Dec 10 2026): the payload the
+                # generator resolves beside the Shape pick.
+                opening_tools=ai_service.opening_tools_payload(row),
             ),
             user_id,
             brand_profile_id=row.get("brand_profile_id"),

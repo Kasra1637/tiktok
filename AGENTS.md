@@ -3052,3 +3052,34 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   second-door) carries its doors and drop target, and the
   trim card under the preview follows the same rule (it
   stands only while an added length stands).
+- Opening Tools (Dec 10 2026, Kasra's order): one new row
+  named "Opening Tools" in the hook area on both pages,
+  holding four add-only on/off tools — Belief-breaking hook,
+  Cost-first opening, Charged middle beats, First-frame
+  match — all off by default and inert while off. HookSnap
+  carries belief, cost and frame (charges has no seat there:
+  no script middle); Create carries all four. The tools ride
+  their own project columns (migration step 25) beside the
+  hook picks, read by _hook_steering_block and
+  _plan_steering_block, and each steer is threaded through
+  the draft prompt, the bake-off, the correction loops and
+  (frame) the visual beat fold — never a new prompt section,
+  so the render fit guarantee stands. Belief and cost are
+  LINKED (one lead owns the hook's first clause; turning one
+  on turns the other off, with a note saying why), and the
+  backend keeps the same precedence as a safety net: belief
+  leads, cost rides as stakes. Cost is COST-FIRST ONLY — its
+  result half is refused by the settled no-payoff law, and
+  every cost steer carries that refusal. Belief yields to a
+  Question Shape pick and outranks Create's HOOK FORM block;
+  the standing Opening pick leads first everywhere. Charges
+  are dealt by sentence role (proof on the action, stakes on
+  the problem/insight, contrast on the shift) inside the
+  plan's writing rules — no new judge loop. The frame match
+  is decided on the finished line and folds into the
+  existing visual beat sentence on the plan, strategy and
+  HookSnap seats; while cost stands, the frame promises the
+  cost only. Pinned in backend/test_opening_tools.py, the
+  control's Jest suite and two render-smoke checks; the
+  _hook_cta_steering pins in test_plan_create_picks were
+  amended (the helper now hands the tools payload over too).

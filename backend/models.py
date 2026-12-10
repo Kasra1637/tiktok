@@ -400,6 +400,17 @@ STUDIO_EDITABLE_FIELDS = STUDIO_TEXT_FIELDS + (
     # the wardrobe. No pick resolves to Lively, the middle stop
     # (the deliberate default exception in template_library).
     "energy",
+    # The Opening Tools (Kasra's order, Dec 10 2026): four
+    # add-only on/off tools in the hook area — belief-breaking
+    # hook, cost-first opening, charged middle beats,
+    # first-frame match (migration step 25). Deliberately NOT
+    # studio text fields, like the picks above them: each
+    # steers only the writing of the words and the beat it
+    # names while it stands, and an unset tool steers nothing.
+    "opening_tool_belief",
+    "opening_tool_cost",
+    "opening_tool_charges",
+    "opening_tool_frame",
 )
 
 
@@ -501,6 +512,13 @@ class UpdateStudioProjectRequest(BaseModel):
     # the voice pick above; empty clears the pick back to
     # unset, which resolves to Lively at every read.
     energy: Optional[str] = None
+    # The Opening Tools (Dec 10 2026): each is \"on\" while it
+    # stands and empty to clear it back off, validated in the
+    # update path like the picks above.
+    opening_tool_belief: Optional[str] = None
+    opening_tool_cost: Optional[str] = None
+    opening_tool_charges: Optional[str] = None
+    opening_tool_frame: Optional[str] = None
     # The cover text (ADR 0145): post copy drafted with the plan. It is
     # editable like the plan's words, but it is not plan content — the
     # update path writes it without a version bump or a stale strategy.

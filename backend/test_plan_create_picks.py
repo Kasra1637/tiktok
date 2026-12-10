@@ -393,18 +393,31 @@ class TestStudioSeats:
             "id": "p1", "surface": "wizard",
             "hook_shape": "statement",
         }
-        assert studio._hook_cta_steering(row) == {"hook_shape": "statement"}
+        # Amended by the Opening Tools round (Dec 10 2026): the
+        # steering helper now hands the tools payload over too —
+        # all off here, exactly as an untouched row reads.
+        assert studio._hook_cta_steering(row) == {
+            "hook_shape": "statement",
+            "opening_tools": {
+                "belief": "", "cost": "", "charges": "", "frame": ""},
+        }
 
     def test_a_wizard_row_without_a_pick_rewrites_unsteered(self):
         from routers import studio
 
         # The serializer heals hook_shape to "question" on read,
         # but the RAW stored value is the pick — a row that never
-        # stored one rewrites exactly as it does today.
+        # stored one rewrites exactly as it does today. (The
+        # tools payload rides along since the Opening Tools
+        # round, Dec 10 2026 — all off, so nothing steers.)
+        all_off = {
+            "belief": "", "cost": "", "charges": "", "frame": ""}
         row = {"id": "p1", "surface": "wizard", "hook_shape": None}
-        assert studio._hook_cta_steering(row) == {}
+        assert studio._hook_cta_steering(row) == {
+            "opening_tools": all_off}
         row = {"id": "p1", "surface": "wizard"}
-        assert studio._hook_cta_steering(row) == {}
+        assert studio._hook_cta_steering(row) == {
+            "opening_tools": all_off}
 
     def test_the_plan_call_sites_pass_the_shape_pick_only(self):
         # The seats are pinned at the source: both create paths

@@ -4,6 +4,7 @@ import HookLineEditor from "../components/studio/HookLineEditor";
 import VoiceModeControl from "../components/studio/VoiceModeControl";
 import WardrobeWearerControl from "../components/studio/WardrobeWearerControl";
 import EnergyControl from "../components/studio/EnergyControl";
+import OpeningToolsControl from "../components/studio/OpeningToolsControl";
 import RefreshIconButton from "../components/studio/RefreshIconButton";
 import { HookShapeSelect, PickSlider } from "../components/studio/HookPicksControl";
 import VoiceWayBar from "../components/VoiceWayBar";
@@ -1579,6 +1580,24 @@ export default function CreateVideo() {
   // unset project writes nothing.
   const applyEnergy = (value) => {
     dispatchDraft({ type: "edit-field", field: "energy", value, omitDefault: true, fallback: "lively" });
+  };
+  // The Opening Tools (Kasra's order, Dec 10 2026): the row's
+  // four on/off picks read through editValue like every pick,
+  // and a flip writes each changed tool's field through the
+  // same draft edit applyEnergy uses — the control applies
+  // the belief/cost link, so a flip can change two fields.
+  const openingTools = {
+    belief: editValue("opening_tool_belief", "") === "on",
+    cost: editValue("opening_tool_cost", "") === "on",
+    charges: editValue("opening_tool_charges", "") === "on",
+    frame: editValue("opening_tool_frame", "") === "on",
+  };
+  const applyOpeningTools = (next) => {
+    for (const key of ["belief", "cost", "charges", "frame"]) {
+      if (Boolean(next[key]) !== openingTools[key]) {
+        dispatchDraft({ type: "edit-field", field: `opening_tool_${key}`, value: next[key] ? "on" : "", omitDefault: true, fallback: "" });
+      }
+    }
   };
   const applyBackdropMode = (value) => {
     dispatchDraft({ type: "edit-field", field: "backdrop_mode", value, omitDefault: true, fallback: "place" });
@@ -3474,6 +3493,20 @@ export default function CreateVideo() {
             onShapeChange={applyHookShape}
             disabled={busy}
             testId="plan-shape"
+          />
+        </div>
+        {/* The Opening Tools (Kasra's order, Dec 10 2026)
+            stand beside the Shape pick on the plan tab — all
+            four tools on this page, Charged middle beats
+            included, because Create's plan writes the script
+            middle the tool charges. Every tool rests off; a
+            flip rides the same draft save as the picks. */}
+        <div className={effectiveReviewTab === "plan" ? "" : "hidden"}>
+          <OpeningToolsControl
+            testId="create-opening-tools"
+            tools={openingTools}
+            onChange={applyOpeningTools}
+            disabled={busy}
           />
         </div>
         {!project?.script_version && planFailed && !busy ? (

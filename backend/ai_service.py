@@ -6103,6 +6103,167 @@ def rebind_derived_location(project: dict, profile: dict, scene: dict) -> str:
 HOOK_SHAPE_PICKS = ("question", "statement", "command")
 HOOK_OPENING_PICKS = ("action", "feeling", "reaction")
 
+# The Opening Tools (Kasra's order, Dec 10 2026): four add-only
+# on/off tools standing in the hook area on both pages, beside
+# the picks above — belief-breaking hook, cost-first opening,
+# charged middle beats and first-frame match. Each tool rides
+# its own project column (migration step 25) and stores "on"
+# while it stands; anything else reads off, so an untouched
+# project is steered by none of them. The tools are LINKED in
+# the UI where they collide (belief and cost both claim the
+# hook's first clause, so turning one on turns the other off);
+# resolve + the steering lines below carry the same precedence
+# as a safety net when both arrive on anyway.
+OPENING_TOOLS = ("belief", "cost", "charges", "frame")
+OPENING_TOOL_COLUMNS = {
+    "belief": "opening_tool_belief",
+    "cost": "opening_tool_cost",
+    "charges": "opening_tool_charges",
+    "frame": "opening_tool_frame",
+}
+
+
+def _opening_tool_reads_on(raw) -> bool:
+    """One stored or payload value read as the tool's state:
+    only the stored "on" (or a resolved True) stands."""
+    if raw is True:
+        return True
+    return isinstance(raw, str) and raw.strip().lower() == "on"
+
+
+def opening_tool_on(source, key: str) -> bool:
+    """Whether one Opening Tool stands on a source: a project
+    row (read by its column) or a payload / resolved dict (read
+    by the tool's own key)."""
+    source = source or {}
+    column = OPENING_TOOL_COLUMNS[key]
+    if column in source:
+        return _opening_tool_reads_on(source.get(column))
+    return _opening_tool_reads_on(source.get(key))
+
+
+def resolve_opening_tools(source) -> dict:
+    """Every Opening Tool's state off one source, keyed by the
+    tool's short name — the one read every generation surface
+    starts from."""
+    return {key: opening_tool_on(source, key) for key in OPENING_TOOLS}
+
+
+def opening_tools_payload(row) -> dict:
+    """The tools as the generation calls carry them: each tool's
+    short name mapped to its stored value ("on" or "")."""
+    row = row or {}
+    return {
+        key: ("on" if opening_tool_on(row, key) else "")
+        for key in OPENING_TOOLS
+    }
+
+
+def _opening_tool_steering_lines(tools, shape: str = "",
+                                 plan: bool = False) -> list:
+    """The steering lines the standing Opening Tools add to a
+    hook-writing block — empty while every tool is off, so an
+    untouched project's block stays byte-for-byte its own.
+
+    The precedence is Kasra's settled shape: the standing
+    Opening pick (its lines stand above these in the block)
+    leads first, and ONE lead owns the hook's first clause —
+    with the belief tool on it leads, and a cost tool that also
+    stands rides inside the line as its stakes, never a second
+    lead. The belief tool yields to a Question Shape pick
+    (statement and command compose with it); on the plan
+    surface it outranks the HOOK FORM block. The cost tool is
+    COST-FIRST ONLY: its result half is refused by settled law
+    (the coverage judgment's BEFORE THE APP charge, the
+    certified-outcome promise rule), so its line carries the
+    refusal in its own words. The charges line stands on the
+    plan surface only — HookSnap has no script middle to
+    charge. The frame line binds the finished line's one
+    object to the opening action; the beat itself is written
+    under _visual_beat_rules_block's fold.
+    """
+    tools = tools or {}
+    lines = []
+    belief_active = bool(tools.get("belief")) and shape != "question"
+    if belief_active:
+        line = (
+            "- OPENING TOOL — BELIEF-BREAKING HOOK: the founder "
+            "turned this tool on, so this hook challenges a "
+            "common belief the app's customers "
+            "hold — a thing everyone 'knows' about this problem "
+            "that is not true — stated from inside her own "
+            "moment, in her own words, grounded in the app's "
+            "facts above. The belief-break leads the line: it "
+            "owns the first clause's content (the Opening pick's "
+            "first beat still shapes how the line opens), and "
+            "the line still closes on her brief next step — "
+            "never naming the app, never hinting at help found, "
+            "inside the same budgets."
+        )
+        if plan:
+            line += (
+                " Where the HOOK FORM rule would pick this "
+                "hook's form from the angle, this tool outranks "
+                "it: the line takes the belief-breaking form. "
+                "A Shape pick standing in this block outranks "
+                "the tool."
+            )
+        lines.append(line)
+    if tools.get("cost"):
+        if belief_active:
+            lines.append(
+                "- OPENING TOOL — COST-FIRST OPENING: the "
+                "founder turned this tool on. The belief-break "
+                "above owns this line's lead, so the cost of "
+                "waiting rides inside the line as its stakes — "
+                "what the problem costs her while it stays "
+                "unsolved, in her own words — never as a second "
+                "lead, and never as a result: no payoff, no "
+                "relief, nothing she tried that worked."
+            )
+        else:
+            lines.append(
+                "- OPENING TOOL — COST-FIRST OPENING: the "
+                "founder turned this tool on, so the line leads "
+                "with the cost of waiting — what this problem "
+                "costs her while it stays unsolved, one more day "
+                "of it, in her own words — as its stakes. The "
+                "cost owns the first clause's content (the "
+                "Opening pick's first beat still shapes how the "
+                "line opens). It is a cost, never a result: no "
+                "payoff, no relief, nothing she tried that "
+                "worked — the line is spoken from before the "
+                "app, exactly as every rule above holds, and it "
+                "still closes on her brief next step."
+            )
+    if plan and tools.get("charges"):
+        lines.append(
+            "- OPENING TOOL — CHARGED MIDDLE BEATS: the founder "
+            "turned this tool on. The script's charges are dealt "
+            "by sentence job, never stacked: PROOF rides the "
+            "action — one concrete detail from the app's "
+            "recorded facts inside the doing (the lock-in's "
+            "early proof); STAKES rides the problem and insight "
+            "sentences — what the trying costs her; CONTRAST "
+            "rides the shift — the before set against the after "
+            "in her own words. No sentence carries another job's "
+            "charge, no sentence is added for a charge, and the "
+            "script's shape, arc and budgets stand exactly as "
+            "written above."
+        )
+    if tools.get("frame"):
+        lines.append(
+            "- OPENING TOOL — FIRST-FRAME MATCH: the founder "
+            "turned this tool on. The hook line keeps ONE object "
+            "— the thing her effort holds — and the opening "
+            "action is planned around that same object and "
+            "effort, so the first frame visibly promises exactly "
+            "what the first spoken words say. The match is read "
+            "off the finished line: whichever object the final "
+            "line names is the object the frame shows."
+        )
+    return lines
+
 
 def _hook_shape_pick(project: dict) -> str:
     """The project's shape pick, normalized: a value outside the
@@ -6240,7 +6401,7 @@ def _shape_steering_line(shape: str) -> str:
     return ""
 
 
-def _plan_steering_block(shape: str) -> str:
+def _plan_steering_block(shape: str, tools=None) -> str:
     """The founder's Shape pick as plan prompt lines (Kasra's
     order, Dec 4 2026).
 
@@ -6257,16 +6418,22 @@ def _plan_steering_block(shape: str) -> str:
     project's RAW stored pick, never the hook surface's healed
     value: no pick set ⇒ this returns "" and the plan prompt
     stays byte-identical to the one it has always been built
-    from.
+    from. The Opening Tools (Dec 10 2026) ride the same block
+    under the same header: a standing tool joins the block even
+    with no Shape pick, and with every tool off the block is
+    exactly the shape line it has always been.
     """
     shape_line = _shape_steering_line(shape)
-    if not shape_line:
+    tool_lines = _opening_tool_steering_lines(
+        resolve_opening_tools(tools), shape=shape, plan=True)
+    lines = ([shape_line] if shape_line else []) + tool_lines
+    if not lines:
         return ""
     return (
         "\nFOUNDER'S STEERING (the founder's picks for this hook — "
         "they steer the line inside every rule above, never past "
         "its budgets):\n"
-        + shape_line
+        + "\n".join(lines)
         + "\n"
     )
 
@@ -6349,6 +6516,15 @@ def _hook_steering_block(project: dict, profile: dict) -> str:
             "cost right behind it. The face reacts before anything "
             "moves — never a neutral face over an action opening."
         )
+    # The Opening Tools (Dec 10 2026) ride the same block, below
+    # the picks: the Opening pick's line stands above them, so
+    # the pick leads first and the tools steer under it. The
+    # healed Shape pick is the shape the belief tool reads — a
+    # Question shape yields the lead to the pick, exactly as
+    # the page shows it.
+    lines.extend(_opening_tool_steering_lines(
+        resolve_opening_tools(project),
+        shape=_hook_shape_pick(project)))
     if not lines:
         return ""
     return (
@@ -7431,6 +7607,26 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
             "this scene and this hook's object, riding the "
             "gesture itself."
         )
+    # The first-frame match (Opening Tools, Dec 10 2026) folds
+    # into this same beat sentence — the HookSnap form of
+    # _visual_beat_rules_block's fold: the beat's object is the
+    # finished line's own object, decided on the line the
+    # bake-off settles, and while the cost-first tool stands
+    # the frame promises the cost, never a result.
+    hook_tools = resolve_opening_tools(project)
+    if hook_tools["frame"]:
+        hook_beat_sentence += (
+            " The founder turned on the first-frame match (an "
+            "Opening Tool): the beat's object is the hook "
+            "line's own object — the first frame shows the "
+            "thing the first spoken words name, so the frame "
+            "promises what the words say."
+        )
+        if hook_tools["cost"]:
+            hook_beat_sentence += (
+                " The frame promises the cost the words name, "
+                "never a result."
+            )
     prompt += (
         f"\nFRAME: one presenter hook of {seconds} seconds, vertical 9:16, "
         "that flows straight into the founder's app demo — the demo is "
@@ -9515,7 +9711,9 @@ def _energy_rules_block(energy: str) -> str:
     )
 
 
-def _visual_beat_rules_block(camera_setup: str = "") -> str:
+def _visual_beat_rules_block(camera_setup: str = "",
+                             frame_match: bool = False,
+                             cost_first: bool = False) -> str:
     """The planned visual beat, for every prompt that writes the
     opening's filming direction (the creative plan and the video
     strategy; the render prompt restates it in
@@ -9552,7 +9750,36 @@ def _visual_beat_rules_block(camera_setup: str = "") -> str:
     menu; the guard itself stands as the safety net for
     anything written before the fix or by hand. Under a free
     camera the block stands byte-for-byte as the tip wrote it.
+
+    The first-frame match (Opening Tools, Kasra's order,
+    Dec 10 2026): while the frame tool stands, one folded
+    sentence joins both forms — the beat IS the finished hook
+    line's promise made visible, read off the line's own
+    object and effort, never off a belief clause the line
+    carries; and while the cost-first tool also stands, the
+    frame promises the cost the words name, never a result
+    the words withhold. Off, both forms stay byte-for-byte
+    the blocks above.
     """
+    match_sentence = ""
+    if frame_match:
+        match_sentence = (
+            " The founder turned on the FIRST-FRAME MATCH (an "
+            "Opening Tool): the beat is the finished hook line's "
+            "promise made visible — it shows the line's own "
+            "object and effort, the very thing the first spoken "
+            "words name, so the first frame promises exactly "
+            "what the first words say. Read the match off the "
+            "finished line, never off a belief the line "
+            "challenges or a clause it does not carry."
+        )
+        if cost_first:
+            match_sentence += (
+                " While the cost-first opening stands, the "
+                "frame promises the cost the words name — the "
+                "stuck moment itself — never a result the words "
+                "withhold."
+            )
     if resolve_camera_setup(camera_setup) == "fixed":
         return (
             "VISUAL BEAT — the opening's one planned visual hook: "
@@ -9561,7 +9788,9 @@ def _visual_beat_rules_block(camera_setup: str = "") -> str:
             "or brings the hook's one object up into frame — chosen "
             "for THIS scene and THIS hook's object, and written into "
             "the opening action itself (the hook action, the hook "
-            "beat, segment 0's action). The camera for this video "
+            "beat, segment 0's action)."
+            + match_sentence +
+            " The camera for this video "
             "is FIXED — placed, not held — so the lean-in is off "
             "the menu: leaning toward the lens is camera movement, "
             "and the fixed camera owns framing and every movement; "
@@ -9580,7 +9809,9 @@ def _visual_beat_rules_block(camera_setup: str = "") -> str:
         "object up into frame — chosen for THIS scene and THIS "
         "hook's object, and written into the opening action "
         "itself (the hook action, the hook beat, segment 0's "
-        "action). It rides the opening's own movement at the "
+        "action)."
+        + match_sentence +
+        " It rides the opening's own movement at the "
         "Energy level: one beat only, first seconds only, and "
         "everything after the first seconds is written exactly "
         "as it would be without it."
@@ -9774,7 +10005,7 @@ HOOK_REWRITE_JSON_SCHEMA = _strict_object({"hook_line": {"type": "string"}})
 REWRITE_MAX_TOKENS = 6000
 
 
-async def rewrite_hook_line(profile: dict, angle: Optional[dict], hook_line: str, objective: str = "", *, max_chars: int = 0, hook_focus: str = "", hook_shape: str = "") -> str:
+async def rewrite_hook_line(profile: dict, angle: Optional[dict], hook_line: str, objective: str = "", *, max_chars: int = 0, hook_focus: str = "", hook_shape: str = "", opening_tools=None) -> str:
     """A clearer version of the founder's hook that names the real action (ADR 0084).
 
     A suggestion only: nothing is saved here. A reply that fails a
@@ -9792,7 +10023,11 @@ async def rewrite_hook_line(profile: dict, angle: Optional[dict], hook_line: str
     pick governs the question rule below, outranking the
     preserve-the-founder's-form default, because on that page the
     pick IS the founder's standing request. Unset (every other
-    caller), the rewrite behaves exactly as it always has. (The
+    caller), the rewrite behaves exactly as it always has. The
+    Opening Tools (Dec 10 2026) arrive the same way as the
+    `opening_tools` kwarg: a standing belief or cost tool keeps
+    its lead through the rewrite, under the generation blocks'
+    precedence. (The
     tone pick rode here too until Nov 30 2026, when Kasra removed
     Tone entirely; the profile's recorded voice in the facts is
     the rewrite's register now.)
@@ -9860,6 +10095,37 @@ async def rewrite_hook_line(profile: dict, angle: Optional[dict], hook_line: str
             "aimed at her, never a question and never a first-person "
             "report."
         )
+    # The Opening Tools (Dec 10 2026) ride the same sentences:
+    # a clearer line keeps the lead its tool gave it — the
+    # belief lead under a non-question shape, the cost as lead
+    # or as stakes behind it, under the same precedence the
+    # generation blocks carry. The frame and charges tools
+    # steer the beat and the script, never the line alone, so
+    # they add nothing here.
+    rewrite_tools = resolve_opening_tools(opening_tools)
+    belief_active = rewrite_tools["belief"] and shape != "question"
+    if belief_active:
+        steering += (
+            " The founder turned on the belief-breaking opening "
+            "(an Opening Tool): the clearer line keeps the belief "
+            "it challenges in the lead — the same challenged "
+            "belief, in clearer words."
+        )
+    if rewrite_tools["cost"]:
+        if belief_active:
+            steering += (
+                " The founder turned on the cost-first opening "
+                "(an Opening Tool): the cost of waiting stays "
+                "inside the line as its stakes, behind the belief "
+                "lead — never a result."
+            )
+        else:
+            steering += (
+                " The founder turned on the cost-first opening "
+                "(an Opening Tool): the clearer line keeps leading "
+                "with the cost of waiting — never a result, no "
+                "payoff, no relief."
+            )
     prompt = (
         f"VERIFIED APP FACTS:\n{facts or '- (none recorded)'}\n\n"
         f"{_angle_goal_block(angle, objective)}\n\n"
@@ -9984,6 +10250,7 @@ async def rewrite_spoken_line(
     hook_shape: str = "",
     recent_scripts=None,
     demo_brief="",
+    opening_tools=None,
 ) -> str:
     """A clearer version of any one spoken line — the per-line rewrite assist.
 
@@ -10014,7 +10281,8 @@ async def rewrite_spoken_line(
     if role == "hook":
         return await rewrite_hook_line(
             profile, angle, line, objective, max_chars=max_chars,
-            hook_focus=hook_focus, hook_shape=hook_shape)
+            hook_focus=hook_focus, hook_shape=hook_shape,
+            opening_tools=opening_tools)
     if role == "script":
         return await rewrite_whole_script(
             profile, angle, line,
@@ -11683,6 +11951,7 @@ async def generate_creative_plan(
     recent_scripts=None,
     hook_shape: str = "",
     energy: str = "",
+    opening_tools=None,
 ) -> dict:
     """
     Generate an editable creative plan from an approved App Profile + template.
@@ -11769,7 +12038,13 @@ async def generate_creative_plan(
     plan_shape = str(hook_shape or "").strip().lower()
     if plan_shape not in HOOK_SHAPE_PICKS:
         plan_shape = ""
-    plan_steering = _plan_steering_block(plan_shape)
+    # The Opening Tools (Dec 10 2026) resolve beside the shape:
+    # their lines ride the steering block under the shape's, and
+    # the frame tool folds into the visual beat below. No tool
+    # standing, the plan prompt is built exactly as it always
+    # has been.
+    plan_tools = resolve_opening_tools(opening_tools)
+    plan_steering = _plan_steering_block(plan_shape, plan_tools)
     # The Energy pick resolves before the prompt is built
     # (Kasra's order, Dec 9 2026): an unset or stale value
     # resolves to the default, Lively, and only the resolved
@@ -12030,7 +12305,7 @@ async def generate_creative_plan(
         f"{_spoken_line_rules_block()}\n"
         f"{_behavior_direction_rules_block()}\n"
         f"{_energy_rules_block(energy)}\n"
-        f"{_visual_beat_rules_block(camera_setup)}\n"
+        f"{_visual_beat_rules_block(camera_setup, frame_match=plan_tools['frame'], cost_first=plan_tools['cost'])}\n"
         f"{_cover_text_rules_block()}\n"
         f"{_hook_form}\n"
         f"{plan_steering}"
@@ -13024,6 +13299,7 @@ async def generate_video_strategy(
     goal_rationale: str = "",
     recent_scripts=None,
     energy: str = "",
+    opening_tools=None,
 ) -> dict:
     """
     Turn an App Profile into a video strategy specific to THIS app.
@@ -13059,6 +13335,13 @@ async def generate_video_strategy(
     # 2026): an unset or stale value resolves to the default,
     # Lively, and only the resolved level reaches the prompt.
     energy = resolve_energy(energy)
+    # The Opening Tools (Dec 10 2026): the strategy writes the
+    # filming instructions off the approved plan, so of the
+    # tools only the frame match steers here — it folds into
+    # the visual beat below, with the cost-first frame
+    # restriction riding it. The line itself was written (and
+    # steered) at the plan.
+    strategy_tools = resolve_opening_tools(opening_tools)
 
     def _list(name):
         val = profile.get(name)
@@ -13310,7 +13593,7 @@ async def generate_video_strategy(
         f"{_spoken_line_rules_block()}\n"
         f"{_behavior_direction_rules_block()}\n"
         f"{_energy_rules_block(energy)}\n"
-        f"{_visual_beat_rules_block(camera_setup)}\n"
+        f"{_visual_beat_rules_block(camera_setup, frame_match=strategy_tools['frame'], cost_first=strategy_tools['cost'])}\n"
         f"{_hook_form}\n"
         "Return ONLY a JSON object with this exact schema:\n"
         "{\n"

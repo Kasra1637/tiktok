@@ -1533,6 +1533,32 @@ async def _migration_0024_project_energy(conn):
     await conn.commit()
 
 
+async def _migration_0025_project_opening_tools(conn):
+    """The Opening Tools (Kasra's order, Dec 10 2026): four
+    add-only on/off tools in the hook area — belief-breaking
+    hook, cost-first opening, charged middle beats, first-frame
+    match — each riding its own column (opening_tool_*) beside
+    the other closed picks, validated in the update path like
+    them. A tool stores "on" while it stands; NULL is off, so
+    rows from before this step carry no tool and behave exactly
+    as every project behaves today. Added only when missing,
+    so a database that already has them passes through
+    untouched."""
+    cursor = await conn.execute("PRAGMA table_info(studio_projects)")
+    cols = {row[1] for row in await cursor.fetchall()}
+    for column in (
+        "opening_tool_belief",
+        "opening_tool_cost",
+        "opening_tool_charges",
+        "opening_tool_frame",
+    ):
+        if column not in cols:
+            await conn.execute(
+                f"ALTER TABLE studio_projects ADD COLUMN {column} TEXT"
+            )
+    await conn.commit()
+
+
 MIGRATION_STEPS = (
     (2, "jobs queue for post-render persistence", _migration_0002_jobs),
     (3, "whole-video verdicts with frozen bundles", _migration_0003_video_verdicts),
@@ -1557,6 +1583,7 @@ MIGRATION_STEPS = (
     (22, "generation backdrop demo end", _migration_0022_backdrop_end),
     (23, "project wardrobe wearer", _migration_0023_project_wardrobe_wearer),
     (24, "project energy", _migration_0024_project_energy),
+    (25, "project opening tools", _migration_0025_project_opening_tools),
 )
 
 
