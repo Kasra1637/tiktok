@@ -1,6 +1,7 @@
 import { Zap } from "lucide-react";
 import { GroupLabel } from "../SectionCard";
-import { PickInfoHint, PickSlider } from "./HookPicksControl";
+import { PickInfoHint } from "./HookPicksControl";
+import { PickDropDown } from "./PickSelect";
 
 /**
  * The Energy pick (Kasra's order, Dec 9 2026), shared by the two
@@ -59,12 +60,15 @@ export default function EnergyControl({
 }) {
   const current = OPTIONS.some((option) => option.value === value) ? value : "lively";
   return (
-    <div className="space-y-2" data-testid={testId} data-value={current}>
+    <div className="space-y-2">
       <div className="flex items-center gap-1.5">
         <GroupLabel icon={Zap}>Energy</GroupLabel>
         <PickInfoHint label="Energy" text={ENERGY_INFO} testId={`${testId}-info`} />
       </div>
-      <PickSlider
+      {/* The unified selection design (Dec 11 2026): the pick
+          is one drop-down button like every pick in its row —
+          the slider it wore since Dec 9 is gone. */}
+      <PickDropDown
         options={OPTIONS}
         current={current}
         restValue="lively"

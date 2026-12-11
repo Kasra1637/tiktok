@@ -1,7 +1,7 @@
-import { Wrench } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown, Wrench } from "lucide-react";
 import { GroupLabel } from "../SectionCard";
 import { PickInfoHint } from "./HookPicksControl";
-import { Switch } from "../ui/switch";
 
 /**
  * The Opening Tools (Kasra's order, Dec 10 2026): one row in
@@ -25,6 +25,23 @@ import { Switch } from "../ui/switch";
  * place both pages share — and while either stands on, the
  * note under the row says why, so the pair can never be
  * picked by accident. The other two tools stand free.
+ *
+ * The face is the unified selection design (Kasra's order,
+ * Dec 11 2026, approved from his mock): ONE button in the
+ * shared selection face, showing the row's state — "None
+ * on", the one tool's name, or the count standing on — with
+ * the chevron at its right edge, opening on tap. A
+ * multi-toggle cannot be a single-choice drop-down, so the
+ * button opens a panel holding the four tools as toggle
+ * rows (the closest single-button open-on-tap face; the
+ * deviation from a pure drop-down is the panel's alone).
+ * Under the button stands the shared info line in the
+ * design's treatment — its space always reserved — naming
+ * the tool just flipped and its new state. Same labels,
+ * same link note, same per-tool testids, all-off allowed;
+ * nextOpeningTools is untouched. The face this replaces: a
+ * vertical stack of switches (Dec 10), then one row of
+ * toggle pills (earlier the same Dec 11 round).
  *
  * The control is presentational like its neighbours: the
  * page owns the stored values and the writes, which ride the
@@ -72,31 +89,93 @@ export default function OpeningToolsControl({
     (option) => showCharges || option.key !== "charges"
   );
   const aLeadStands = current.belief || current.cost;
+  const standing = options.filter((option) => current[option.key]);
+  const summary = standing.length === 0
+    ? "None on"
+    : standing.length === 1
+      ? standing[0].label
+      : `${standing.length} tools on`;
+  const [open, setOpen] = useState(false);
+  const [info, setInfo] = useState("");
+  const wrapRef = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (event) => {
+      if (wrapRef.current && !wrapRef.current.contains(event.target)) {
+        setOpen(false);
+      }
+    };
+    const onKey = (event) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open ]);
+  const flip = (option) => {
+    const on = !current[option.key];
+    onChange?.(nextOpeningTools(current, option.key, on));
+    setInfo(`${option.label} ${on ? "on" : "off"}`);
+  };
   return (
     <div className="space-y-2" data-testid={testId}>
       <div className="flex items-center gap-1.5">
         <GroupLabel icon={Wrench}>Opening Tools</GroupLabel>
         <PickInfoHint label="Opening Tools" text={TOOLS_INFO} testId={`${testId}-info`} />
       </div>
-      <div className="space-y-2">
-        {options.map((option) => (
-          <label
-            key={option.key}
-            className="flex items-center gap-2 text-sm text-foreground"
+      <div className="pick-select" ref={wrapRef}>
+        <button
+          type="button"
+          disabled={disabled}
+          data-testid={`${testId}-button`}
+          aria-label="Opening Tools"
+          aria-haspopup="true"
+          aria-expanded={open}
+          className="pick-select-button focus-ring"
+          onClick={() => setOpen((value) => !value)}
+        >
+          <span className="pick-select-label">{summary}</span>
+          <ChevronDown
+            aria-hidden="true"
+            className={`h-4 w-4 shrink-0 ${open ? "rotate-180" : ""}`}
+          />
+        </button>
+        {open && (
+          <div
+            className="pick-select-menu"
+            role="group"
+            aria-label="Opening Tools"
+            data-testid={`${testId}-menu`}
+            style={{ width: "100%" }}
           >
-            <Switch
-              data-testid={`${testId}-${option.key}`}
-              checked={Boolean(current[option.key])}
-              onCheckedChange={(next) =>
-                onChange?.(nextOpeningTools(current, option.key, next))
-              }
-              disabled={disabled}
-              aria-label={option.label}
-            />
-            <span>{option.label}</span>
-          </label>
-        ))}
+            {options.map((option) => {
+              const on = Boolean(current[option.key]);
+              return (
+                <button
+                  key={option.key}
+                  type="button"
+                  aria-pressed={on}
+                  data-testid={`${testId}-${option.key}`}
+                  className={`pick-select-option ${on ? "pick-select-option-picked" : ""}`}
+                  disabled={disabled}
+                  onClick={() => flip(option)}
+                >
+                  <span className="pick-select-check" aria-hidden="true">
+                    {on && <Check className="h-4 w-4" />}
+                  </span>
+                  <span>{option.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
+      <p className="pick-row-info" data-testid={`${testId}-info-line`} aria-live="polite">
+        {info}
+      </p>
       {aLeadStands ? (
         <p
           className="text-xs text-muted-foreground"

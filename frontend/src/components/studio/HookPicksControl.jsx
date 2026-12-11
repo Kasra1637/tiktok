@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Check, Eye, Focus, Maximize2, Shapes, Sparkles, X } from "lucide-react";
 import { Button } from "../ui/button";
 import RefreshIconButton from "./RefreshIconButton";
+import { PickDropDown, PickRow } from "./PickSelect";
 import { CONTROL_CLASS } from "../formControls";
 import { GroupLabel } from "../SectionCard";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
@@ -204,7 +205,10 @@ export function HookShapeSelect({ shape = "question", onShapeChange, disabled = 
         <GroupLabel icon={Shapes}>Shape</GroupLabel>
         <PickInfoHint label="Shape" text={PICK_INFO.shape} testId={`${testId}-info`} />
       </div>
-      <PickSlider
+      {/* The unified selection design (Dec 11 2026): the pick
+          is one drop-down button like every pick in its row —
+          the slider it wore since Nov 27 2026 is gone. */}
+      <PickDropDown
         options={SHAPE_OPTIONS}
         current={shapeValue}
         onChange={onShapeChange}
@@ -448,16 +452,11 @@ export default function HookPicksControl({
   // 2026): the "Let the app choose" row that led this list is
   // removed with the App's choice stop everywhere else.
   const focusRows = focusOptions.map((line) => ({ value: line, label: line }));
-  // The slider's STANDING stops cap at four (Kasra's 3–4 range
-  // rule, Nov 27 2026): the first four complete lines. A chosen
-  // line outside the standing four takes the fourth seat beside
-  // the first three lines, so the pick always stands visible and
-  // selected. The pop-up form above keeps the full list — it is
-  // a menu, not a standing toggle track.
-  const focusSliderRows =
-    focusValue && !focusRows.slice(0, 4).some((row) => row.value === focusValue)
-      ? [...focusRows.slice(0, 3), focusRows.find((row) => row.value === focusValue)]
-      : focusRows.slice(0, 4);
+  // The slider's standing stops capped at four (Kasra's 3–4
+  // range rule, Nov 27 2026) while this form wore sliders;
+  // the drop-down menu that replaced them (Dec 11 2026)
+  // carries the full list, like the pop-up form above — it
+  // is a menu, not a standing toggle track.
   const focusHeader = (
         <div className="flex items-center gap-2">
           <GroupLabel icon={Focus}>Result</GroupLabel>
@@ -629,20 +628,28 @@ export default function HookPicksControl({
           form. Without the prop this block renders the pill row
           above, unchanged. */}
       {picksAsSliders ? (
-        <div className="section-trio">
+        // The unified selection design (Kasra's order, Dec 11
+        // 2026, approved from his mock): the row's picks are
+        // columns of ONE drop-down button each — the sliders
+        // this form wore since Nov 27 2026 are gone — separated
+        // by the polished fading dividers, with the one shared
+        // info line under the row naming only the pick just
+        // changed. The Focus menu carries the full list (a
+        // menu has no standing stops, so the slider's
+        // four-stop cap does not bind it; the pop-up form's
+        // full list is the precedent).
+        <PickRow rowClassName="section-trio" infoTestId={`${testId}-info-line`}>
           <div className="space-y-2">
             {focusHeader}
             {focusRows.length > 0 && (
-            <div data-testid={`${testId}-focus`}>
-              <PickSlider
-                options={focusSliderRows}
+              <PickDropDown
+                options={focusRows}
                 current={focusValue}
                 onChange={onFocusChange}
                 disabled={disabled}
                 testId={`${testId}-focus`}
                 ariaLabel="Result"
               />
-            </div>
             )}
           </div>
 
@@ -658,7 +665,7 @@ export default function HookPicksControl({
               <GroupLabel icon={Sparkles}>Opening</GroupLabel>
               <PickInfoHint label="Opening" text={PICK_INFO.opening} testId={`${testId}-opening-info`} />
             </div>
-            <PickSlider
+            <PickDropDown
               options={OPENING_OPTIONS}
               current={openingValue}
               onChange={onOpeningChange}
@@ -667,7 +674,7 @@ export default function HookPicksControl({
               ariaLabel="Hook opening"
             />
           </div>
-        </div>
+        </PickRow>
       ) : (
         <div className="section-pair">
           <div className="space-y-2">
@@ -701,8 +708,8 @@ export default function HookPicksControl({
         )}
       {stale && (
         <p role="status" className="text-sm text-muted-foreground" data-testid={`${testId}-stale-note`}>
-          The line on file was written before these picks — generate a new hook to
-          write it with them.
+          The line on file was written before these picks — the Generate button
+          beside the line writes it with them.
         </p>
       )}
     </div>

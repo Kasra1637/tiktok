@@ -3378,6 +3378,158 @@ h1,
     color: var(--brand-indigo);
 }
 
+/* ---------- The unified selection design (Dec 11 2026) ----------
+   Kasra's approved mock, applied in the Hook container and in
+   Place and Wardrobe on both pages: every pick is ONE button
+   showing only its current choice with a small chevron at its
+   right edge, the option list hidden until the button opens
+   it; the picks stand as columns in one row separated by
+   polished hairline dividers, soft light grey, gently fading
+   at their top and bottom ends; and ONE shared info line
+   under the row — its space always reserved, so nothing
+   shifts — displays only the text of the pick the user just
+   selected or changed, under a horizontal line wearing the
+   same fade. All selection buttons share the one height,
+   border and quiet face stated here. */
+.pick-select {
+    position: relative;
+    width: 100%;
+}
+.pick-select-button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+    height: 2.5rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--hairline);
+    border-radius: 0.75rem;
+    background-color: hsl(var(--secondary) / 0.3);
+    color: hsl(var(--foreground));
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    text-align: left;
+    cursor: pointer;
+}
+.pick-select-button:hover:not(:disabled) {
+    border-color: var(--hairline-strong);
+}
+.pick-select-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+.pick-select-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.pick-select-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 50;
+    min-width: 100%;
+    width: max-content;
+    max-width: min(24rem, 90vw);
+    max-height: 16rem;
+    overflow-y: auto;
+    background-color: hsl(var(--popover));
+    color: hsl(var(--popover-foreground));
+    border: 1px solid var(--hairline);
+    border-radius: 0.75rem;
+    box-shadow: var(--shadow-lg), inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
+    padding: 4px;
+}
+.pick-select-option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 6px 8px;
+    border: none;
+    background: none;
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    user-select: none;
+}
+.pick-select-option-active {
+    background-color: hsl(228 14% 16%);
+}
+.pick-select-option-picked {
+    background-color: var(--indigo-15);
+}
+.pick-select-check {
+    display: inline-flex;
+    width: 1rem;
+    flex: none;
+    color: var(--brand-indigo);
+}
+/* The row's dividers, polished: inside a pick row the
+   section-trio's plain hairline gives way to the fading
+   gradient — vertical between the columns on one line,
+   horizontal between the stacked groups below it. The
+   trio's spacing (its symmetric channel) is untouched: the
+   line stands exactly where its border stood. */
+.pick-row > * + * {
+    position: relative;
+}
+@media (max-width: 1023.98px) {
+    .pick-row.section-trio > * + * {
+        border-top: none;
+    }
+    .pick-row > * + *::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 1px;
+        background: linear-gradient(to right, transparent, var(--hairline) 18%, var(--hairline) 82%, transparent);
+    }
+}
+@media (min-width: 1024px) {
+    .pick-row.section-trio > * + * {
+        border-left: none;
+    }
+    .pick-row > * + *::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 0.25rem;
+        bottom: 0.25rem;
+        width: 1px;
+        background: linear-gradient(to bottom, transparent, var(--hairline) 20%, var(--hairline) 80%, transparent);
+    }
+}
+/* The shared info line: reserved whether or not a pick has
+   been changed this visit, so the row never moves when the
+   text lands. The line above it wears the same fade as the
+   dividers, sideways. */
+.pick-row-info {
+    position: relative;
+    min-height: 1.375rem;
+    margin-top: 0.75rem;
+    padding-top: 0.625rem;
+    font-size: 0.875rem;
+    line-height: 1.375rem;
+    color: hsl(var(--muted-foreground));
+}
+.pick-row-info::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--hairline) 15%, var(--hairline) 85%, transparent);
+}
+
 /* ---------- History verdict focus, distinct from selection ----------
    History-only: the generic thumb halo above is identical to the selected
    halo, so a focused-but-already-chosen verdict button read as merely

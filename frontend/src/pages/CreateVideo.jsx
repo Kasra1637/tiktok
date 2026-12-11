@@ -6,7 +6,8 @@ import WardrobeWearerControl from "../components/studio/WardrobeWearerControl";
 import EnergyControl from "../components/studio/EnergyControl";
 import OpeningToolsControl from "../components/studio/OpeningToolsControl";
 import RefreshIconButton from "../components/studio/RefreshIconButton";
-import { HookShapeSelect, PickSlider } from "../components/studio/HookPicksControl";
+import { HookShapeSelect } from "../components/studio/HookPicksControl";
+import { PickDropDown, PickRow } from "../components/studio/PickSelect";
 import VoiceWayBar from "../components/VoiceWayBar";
 import { BackdropDemoPicker } from "../components/studio/BackdropDemoPicker";
 import CoverTextEditor from "../components/studio/CoverTextEditor";
@@ -50,6 +51,7 @@ import { useUnsavedChangesGuard } from "../lib/useUnsavedChangesGuard";
 import { templateComparison } from "../lib/templateComparison";
 import { BUSY_ETA_SECONDS, formatBusyElapsed } from "../lib/busyEta";
 import { directionDrifted } from "../lib/strategyStaleness";
+import { hookPicksMatchStamp } from "../lib/hookBirthPicks";
 import { recordSignal, recordBehavior, classifyScriptEdit } from "../lib/feedback";
 import { readyRefusalMessage } from "../lib/readyRefusal";
 import { rememberDraft } from "../lib/recentDraft";
@@ -1599,6 +1601,29 @@ export default function CreateVideo() {
       }
     }
   };
+  // The hook line's birth selection (Kasra's order, Dec 11 2026):
+  // the plan stamps the picks it consumed — the Shape pick and
+  // the Opening Tools — on the row as it writes the line. While
+  // the live picks differ from the stamp, the standing hook line
+  // predates them and the freshness Generate button stands
+  // beside the line on Review; its tap is the plan regeneration
+  // under the current picks (handleGeneratePlan itself, the
+  // direct generation — not the plan panel's confirm dialog,
+  // which exists to guard the panel's own Regenerate), and the
+  // regenerated plan re-stamps the line and hides the button.
+  // Changing the picks back to the stamp hides it too, and no
+  // pick change ever fires a generation on its own. A plan
+  // written before the stamp existed carries none, and raises
+  // nothing — the standing Regenerate plan keeps its job.
+  const planBirthStamp = project?.hook_birth_picks || null;
+  const planHookStale = Boolean(
+    String(editValue("hook_line", "")).trim()
+    && planBirthStamp
+    && !hookPicksMatchStamp({
+        hook_shape: editValue("hook_shape", "question"),
+        tools: openingTools,
+      }, planBirthStamp, "plan"),
+  );
   const applyBackdropMode = (value) => {
     dispatchDraft({ type: "edit-field", field: "backdrop_mode", value, omitDefault: true, fallback: "place" });
   };
@@ -2441,7 +2466,7 @@ export default function CreateVideo() {
         ],
         currentValue: editValue("voice_mode", "talking"),
         satisfied: Boolean(editPick("voice_mode", "talking")),
-        sectionTarget: '[data-testid="voice-mode-slider"]',
+        sectionTarget: '[data-testid="voice-mode"]',
       },
       {
         // The Energy pick rides the walk beside the voice pick
@@ -2457,7 +2482,7 @@ export default function CreateVideo() {
         ],
         currentValue: editValue("energy", "lively"),
         satisfied: Boolean(editPick("energy", "lively")),
-        sectionTarget: '[data-testid="energy-slider"]',
+        sectionTarget: '[data-testid="energy"]',
       },
       {
         id: "backdrop",
@@ -2979,7 +3004,12 @@ export default function CreateVideo() {
                   the demo (the quint), at the unified smaller
                   toggle size the same round sets, with no
                   overlap at the row's widths. */}
-              <div className={backdropModeValue === "demo" ? "section-trio section-quint" : "section-trio section-sept"}>
+              {/* The unified selection design (Dec 11 2026):
+                  the row stands inside PickRow, whose polished
+                  fading dividers separate the columns and whose
+                  shared info line under the row names only the
+                  pick just changed. */}
+              <PickRow rowClassName={backdropModeValue === "demo" ? "section-trio section-quint" : "section-trio section-sept"} infoTestId="review-direction-info-line">
               {backdropModeValue !== "demo" && (
               <div className="space-y-2">
                 <GroupLabel icon={Camera}>Camera setup</GroupLabel>
@@ -3010,23 +3040,19 @@ export default function CreateVideo() {
                     or rewritten, and flipping the backdrop off
                     brings the group back with its pick intact,
                     the renders following the setup again. */}
-                <div
-                  data-testid="camera-setup"
-                  data-value={editValue("camera_setup", "handheld")}
-                >
-                  <PickSlider
-                    options={[
-                      { value: "handheld", label: "Handheld selfie" },
-                      { value: "fixed", label: "Fixed camera" },
-                    ]}
-                    current={editPick("camera_setup", "handheld")}
-                    restValue={editValue("camera_setup", "handheld")}
-                    onChange={applyCameraSetup}
-                    disabled={busy}
-                    testId="camera-setup"
-                    ariaLabel="Camera setup"
-                  />
-                </div>
+                <PickDropDown
+                  options={[
+                    { value: "handheld", label: "Handheld selfie" },
+                    { value: "fixed", label: "Fixed camera" },
+                  ]}
+                  current={editPick("camera_setup", "handheld")}
+                  restValue={editValue("camera_setup", "handheld")}
+                  dataValue={editValue("camera_setup", "handheld")}
+                  onChange={applyCameraSetup}
+                  disabled={busy}
+                  testId="camera-setup"
+                  ariaLabel="Camera setup"
+                />
               </div>
               )}
               {/* The voice pick (ADR 0246) sits with the movement and
@@ -3093,23 +3119,24 @@ export default function CreateVideo() {
                   the demo stands. */}
               <div className="space-y-2">
                 <GroupLabel icon={Layers}>Backdrop</GroupLabel>
-                <div
-                  data-testid="backdrop-mode"
-                  data-value={editValue("backdrop_mode", "place")}
-                >
-                  <div className="flex items-center gap-2">
-                    <Switch
-                      data-testid="backdrop-mode-toggle"
-                      checked={editValue("backdrop_mode", "place") === "demo"}
-                      onCheckedChange={(next) => applyBackdropMode(next ? "demo" : "place")}
-                      disabled={busy}
-                      aria-label={editValue("backdrop_mode", "place") === "demo" ? "App demo behind the character" : "Real place behind the character"}
-                    />
-                    <span className="text-sm">
-                      {editValue("backdrop_mode", "place") === "demo" ? "App demo behind the character" : "Real place behind the character"}
-                    </span>
-                  </div>
-                </div>
+                {/* The unified selection design (Dec 11 2026):
+                    the on/off switch this pick wore since Dec 2
+                    2026 gives way to the one drop-down button —
+                    the button shows the standing wording, its
+                    menu the two states in the same words, and
+                    the pick itself (place/demo through
+                    applyBackdropMode) is untouched. */}
+                <PickDropDown
+                  options={[
+                    { value: "place", label: "Real place behind the character" },
+                    { value: "demo", label: "App demo behind the character" },
+                  ]}
+                  current={editValue("backdrop_mode", "place")}
+                  onChange={applyBackdropMode}
+                  disabled={busy}
+                  testId="backdrop-mode"
+                  ariaLabel="Backdrop"
+                />
               </div>
               {/* Location stands fourth in the row and Wardrobe
                   closes it (Moment between them since Dec 4
@@ -3199,7 +3226,7 @@ export default function CreateVideo() {
                   </p>
                 )}
               </div>
-              </div>
+              </PickRow>
               {/* The demo picker keeps the section's full
                   width under the row: it stood at full width
                   under the Backdrop pick while the pick sat in
@@ -3771,6 +3798,25 @@ export default function CreateVideo() {
             <p className="text-sm text-muted-foreground" data-testid="hook-live-count">
               {spokenCountNote(editValue("hook_line", ""), project?.spoken_check?.hook)}
             </p>
+            {/* The freshness Generate (Dec 11 2026): stands only
+                while the live Shape pick or Opening Tools differ
+                from the selection this hook line was born under —
+                see planHookStale above. Its face is the
+                first-generation button's accent face, and its
+                tap regenerates the plan under the current picks. */}
+            {planHookStale && (
+              <div>
+                <Button
+                  variant="accent"
+                  onClick={handleGeneratePlan}
+                  disabled={busy}
+                  busy={busy}
+                  data-testid="review-hook-generate-stale"
+                >
+                  Generate
+                </Button>
+              </div>
+            )}
             <div className="space-y-4">
               <GroupLabel as="label" htmlFor="review-script" icon={PenLine}>Script</GroupLabel>
               {/* The script stands in the generated-text highlight too

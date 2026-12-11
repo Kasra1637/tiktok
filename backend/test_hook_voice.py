@@ -1400,3 +1400,65 @@ def test_the_strategy_schema_hook_line_speaks_first_person(monkeypatch):
     assert "not a ration" in description
     assert "at most one 'I'" not in description
     assert "at most one 'I'" not in calls[0]["prompt"]
+
+
+# ---------------------------------------------------------------------------
+# Kasra's Dec 11 2026 order: the verb-fit law and the both-ends
+# settled-loss law, in the one block every hook-writing path reads.
+#
+# The racing lean shipped lines whose verb outran the founder's
+# picks — a quiet Result ("get thoughts out in a quiet minute")
+# answered with a racing verb — and a regenerated line opened on
+# the settled loss ("I lost another morning…", rated 5/10 live).
+# The softening is prompt law in the shared block, so generation
+# and regeneration are held to it alike; these pins hold the text
+# in the block and in the rewrite prompt that carries it.
+# ---------------------------------------------------------------------------
+
+def test_the_block_carries_the_verb_fit_law():
+    block = ai_service._spoken_line_rules_block()
+    # The verb's pace answers to the Moment and Result picks; a
+    # quiet Result may open still and plain, in Kasra's approved
+    # shape; racing is never the default reach.
+    assert "THE VERB'S PACE MUST FIT THE PICKS" in block
+    assert (
+        "Tight head at alarm, let's get these thoughts out before "
+        "they fade, in one quiet minute."
+    ) in block
+    assert "never the verb the line reaches for by default" in block
+    # The motion law itself stands — softened, not removed.
+    assert "THE EFFORT IS A VERB IN MOTION" in block
+
+
+def test_the_block_carries_the_settled_loss_law_at_both_ends():
+    block = ai_service._spoken_line_rules_block()
+    # The ending's law stands as it stood...
+    assert "END MID-RACE, NOT ON THE VERDICT" in block
+    assert "and it keeps slipping away" in block
+    # ...and the same law now guards the opening: a completed-loss
+    # first breath is refused the same way, the cost riding only
+    # as a live threat, her next step still carried.
+    assert "THE SAME LAW GUARDS THE OPENING" in block
+    assert "I lost another morning" in block
+    assert "never as something already lost" in block
+
+
+def test_the_rewrite_prompt_carries_the_fit_law_and_the_both_ends_law(monkeypatch):
+    # Regeneration reads the same block — the clearer-hook rewrite
+    # prompt — so a regenerated line is held to the softened fit
+    # and the both-ends law exactly as a fresh one is.
+    calls = []
+
+    async def fake_chat(**kwargs):
+        calls.append(kwargs)
+        return {"hook_line": "After masking all day, the words still are not mine."}
+
+    monkeypatch.setattr(ai_service, "_chat_json", fake_chat)
+    asyncio.run(
+        ai_service.rewrite_hook_line(
+            {"brand_name": "Journal"}, None,
+            "Now reflections sound like me after a long day.",
+        )
+    )
+    assert "THE VERB'S PACE MUST FIT THE PICKS" in calls[0]["prompt"]
+    assert "THE SAME LAW GUARDS THE OPENING" in calls[0]["prompt"]

@@ -1,7 +1,7 @@
 import { Mic } from "lucide-react";
 import { Button } from "../ui/button";
 import { GroupLabel } from "../SectionCard";
-import { PickSlider } from "./HookPicksControl";
+import { PickDropDown } from "./PickSelect";
 
 /**
  * The presenter voice pick (ADR 0246), shared by the Hook + CTA
@@ -78,16 +78,21 @@ export default function VoiceModeControl({
       {/* The pick wears the resolution treatment (ADR 0331) in its
           default form: the shared Button in a thumb-pair row, brand
           and thumb-selected on the pick. The slider form (Kasra's
-          order, Nov 27 2026) supersedes the row wherever a host
+          order, Nov 27 2026) superseded the row wherever a host
           passes asSlider — HookSnap first, then Create too, when
           the unified toggle spread app-wide: the same two choices
           as the one groove slider, the knob resting on the mode
           that will render while no pick stands (ADR 0361's
           unpicked state, restValue), a click or drag earning the
           pick exactly as a pill click does (ADR 0373's repair
-          rides the same onChange). */}
+          rides the same onChange). Since Dec 11 2026 (the
+          unified selection design) that seat wears the one
+          drop-down button instead: the same two choices behind
+          one button showing the standing mode, the resting
+          mode named on the button while no pick stands, the
+          same onChange earning the pick. */}
       {asSlider ? (
-        <PickSlider
+        <PickDropDown
           options={OPTIONS}
           current={pickedCurrent}
           restValue={current}

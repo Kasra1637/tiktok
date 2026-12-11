@@ -1611,6 +1611,34 @@ async def _migration_0026_generation_frozen_words(conn):
     await conn.commit()
 
 
+async def _migration_0027_project_hook_birth_picks(conn):
+    """The hook line's birth selection (Kasra's order, Dec 11
+    2026): the steering picks the standing hook line was
+    written under, stamped on the project row by the generation
+    seats that write the line (the HookSnap hook endpoint, the
+    Create plan) at the moment they consume them. The pages
+    read the stamp beside the live picks: a pick changed since
+    the line was born makes the line stale for the new picks
+    and raises the Generate button that rewrites it under the
+    current selection, while the regeneration icon keeps its
+    one job — a fresh line under the stamped selection, applied
+    to the generation's working copy only, never written over
+    the row's standing picks. One JSON column holds the whole
+    stamp (the pick fields and the four Opening Tools), so the
+    two surfaces stamp the same shape. NULL is a line written
+    before this step, or by hand: it carries no birth record,
+    and every surface behaves for it exactly as it does today.
+    Added only when missing, so a database that already has it
+    passes through untouched."""
+    cursor = await conn.execute("PRAGMA table_info(studio_projects)")
+    cols = {row[1] for row in await cursor.fetchall()}
+    if "hook_birth_picks" not in cols:
+        await conn.execute(
+            "ALTER TABLE studio_projects ADD COLUMN hook_birth_picks TEXT"
+        )
+    await conn.commit()
+
+
 MIGRATION_STEPS = (
     (2, "jobs queue for post-render persistence", _migration_0002_jobs),
     (3, "whole-video verdicts with frozen bundles", _migration_0003_video_verdicts),
@@ -1637,6 +1665,7 @@ MIGRATION_STEPS = (
     (24, "project energy", _migration_0024_project_energy),
     (25, "project opening tools", _migration_0025_project_opening_tools),
     (26, "generation frozen words", _migration_0026_generation_frozen_words),
+    (27, "project hook birth picks", _migration_0027_project_hook_birth_picks),
 )
 
 

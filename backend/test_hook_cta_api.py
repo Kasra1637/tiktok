@@ -469,6 +469,29 @@ class TestGenerateHookLine:
         _run(ai_service.generate_hook_line(_statement_project(), PROFILE_FACTS))
         assert "ALREADY ON FILE" not in calls[0]["prompt"]
 
+    def test_a_quiet_result_pick_carries_the_fit_law_in_the_prompt(self, monkeypatch):
+        import ai_service
+        # Kasra's Dec 11 2026 softening: the Result pick here is
+        # the quiet one — clearing the day's thoughts out loud,
+        # at the winding-down moment — so the generation prompt
+        # must carry the verb-fit law that lets the line open
+        # still and plain instead of racing by default.
+        calls = _stub_chat(monkeypatch, [_hook_reply()])
+        _run(ai_service.generate_hook_line(
+            _statement_project(
+                hook_focus="Clearing the day's thoughts out loud",
+                hook_moment="Winding down after work",
+            ),
+            PROFILE_FACTS))
+        prompt = _draft_calls(calls)[0]["prompt"]
+        assert "THE VERB'S PACE MUST FIT THE PICKS" in prompt
+        assert (
+            "Tight head at alarm, let's get these thoughts out before "
+            "they fade, in one quiet minute."
+        ) in prompt
+        # The both-ends settled-loss law rides the same prompt.
+        assert "THE SAME LAW GUARDS THE OPENING" in prompt
+
     def test_a_good_reply_returns_the_line_and_its_direction(self, monkeypatch):
         import ai_service
         _stub_chat(monkeypatch, [_hook_reply()])
@@ -1661,16 +1684,29 @@ class TestHookRewriteSteering:
     """The clearer-hook surface on this page honors the same picks
     (ADR 0247): the rewrite endpoint hands the row's saved picks to
     the rewrite for a hook_cta project — and hands nothing for a
-    wizard project, whose rewrite keeps its own rules."""
+    wizard project, whose rewrite keeps its own rules.
+
+    Since the birth selection (Dec 11 2026) the picks handed over
+    are the ones the standing line was BORN under: the generation
+    stamps them, and a pick changed after the line was written
+    does not steer its rewrite — the founder regenerates under
+    new picks instead."""
 
     def test_the_rewrite_endpoint_hands_the_picks_over(self, api, monkeypatch):
         from models import RewriteLineRequest, UpdateStudioProjectRequest
         project, _profile = TestHookSteeringPicks()._draft(api, "Rewrite Picks")
-        _write_hook(api, project["id"], monkeypatch)
         _run(api.update_studio_project(
             project["id"],
             UpdateStudioProjectRequest(
                 hook_focus=STATEMENT_OUTCOME, hook_shape="question", tone="warm"),
+            ANON))
+        # The generation stamps the picks it consumed...
+        _write_hook(api, project["id"], monkeypatch)
+        # ...and a pick changed after the line was born does not
+        # steer the rewrite: the stamp governs, not the live row.
+        _run(api.update_studio_project(
+            project["id"],
+            UpdateStudioProjectRequest(hook_focus=FLAT_OUTCOME),
             ANON))
         captured = {}
 

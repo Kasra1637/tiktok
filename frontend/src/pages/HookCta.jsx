@@ -40,6 +40,8 @@ import {
   partitionProfiles,
 } from "../lib/profileSelection";
 import { createHookCtaDraft, hookCtaDraftReducer } from "./hookCtaDraft";
+import { hookPicksMatchStamp } from "../lib/hookBirthPicks";
+import { PickRow } from "../components/studio/PickSelect";
 
 /**
  * The Hook + CTA page (ADR 0244), built where the Stories page stood
@@ -647,7 +649,16 @@ export default function HookCta() {
   // flushed first so the hook is written from the saved direction
   // and length, then the returned row is adopted whole — it carries
   // the line and the strategy the render reads.
-  const generateHook = async () => {
+  //
+  // birthSelection (Dec 11 2026) is the regeneration icon's one
+  // job: the fresh line is written under the selection the
+  // standing line was born under — the endpoint applies the
+  // row's stamp to its working copy, so the flush above saves
+  // the founder's current picks without the generation adopting
+  // them. Every other caller writes under the current picks,
+  // and the generation re-stamps the row with the picks it
+  // consumed.
+  const generateHook = async (birthSelection = false) => {
     if (!project || draftRef.current.project?.id !== project.id || hookFlight.current) return;
     const id = project.id;
     const scope = scopeRef.current;
@@ -675,6 +686,7 @@ export default function HookCta() {
       const saved = draftRef.current.project;
       const hooked = await api.generateHookLine(id, {
         frame_seconds: Number(saved.duration_seconds) || undefined,
+        ...(birthSelection ? { use_birth_selection: true } : {}),
       });
       if (!stillOpen()) return;
       dispatch({ type: "project-received", project: hooked });
@@ -803,10 +815,10 @@ export default function HookCta() {
   // The steering picks (ADR 0247) ride the same draft edits as every
   // other pick on the page; changing one over a written hook marks
   // the line as predating them — the note in the picks control says
-  // so, and nothing rewrites the line until the founder presses the
-  // card's one remedy — the fresh generate from the current picks
-  // (ADR 0265; the clearer-hook suggestion left this page with
-  // ADR 0313).
+  // so, and nothing rewrites the line until the founder presses
+  // the freshness Generate button beside the line — the fresh
+  // generate from the current picks (ADR 0265; the clearer-hook
+  // suggestion left this page with ADR 0313).
   const changePick = (field, value, options = {}) => {
     if (hasHook) setPicksStale(true);
     editField(field, value, options);
@@ -832,6 +844,27 @@ export default function HookCta() {
       }
     }
   };
+  // The line's birth selection (Kasra's order, Dec 11 2026): the
+  // stamp the last generation wrote on the row, compared against
+  // the live picks above. While they differ, the standing line
+  // predates the current selection: the stale note stands in the
+  // picks control and the freshness Generate button stands
+  // beside the regeneration icon — the icon itself now writes
+  // under the stamp, so the two never fight over which
+  // selection a regeneration uses. A line with no stamp (one
+  // written before the stamp existed) falls back to the session
+  // flag the pick changes have always raised, until its first
+  // generation under this build stamps it.
+  const birthStamp = project?.hook_birth_picks || null;
+  const hookStale = hasHook && (birthStamp
+    ? !hookPicksMatchStamp({
+        hook_focus: editValue("hook_focus", ""),
+        hook_shape: editValue("hook_shape", "question"),
+        hook_opening: editValue("hook_opening", "action"),
+        hook_moment: editValue("hook_moment", ""),
+        tools: openingTools,
+      }, birthStamp, "hook")
+    : picksStale);
 
   return (
     <PageFrame className="space-y-6">
@@ -1001,7 +1034,12 @@ export default function HookCta() {
                     plan-default line stands under the row. Below
                     1024px the trio stacks and the stylesheet's
                     rhythm puts a hairline between each two groups. */}
-                <div className="section-trio section-quint">
+                {/* The unified selection design (Dec 11 2026):
+                    the row stands inside PickRow, whose polished
+                    fading dividers separate the five columns and
+                    whose shared info line under the row names
+                    only the pick just changed. */}
+                <PickRow rowClassName="section-trio section-quint" infoTestId="hook-cta-direction-info-line">
                   <div className="space-y-2">
                     <VoiceModeControl
                       value={editValue("voice_mode", "talking")}
@@ -1087,7 +1125,7 @@ export default function HookCta() {
                       onChange={(value) => editField("energy", value, { omitDefault: true, fallback: "lively" })}
                     />
                   </div>
-                </div>
+                </PickRow>
                 {project?.visual_direction && !edits.visual_direction && (
                   <p className="text-sm text-muted-foreground">
                     Plan default: {sentenceCase(project.visual_direction)}
@@ -1121,6 +1159,25 @@ export default function HookCta() {
                     always five seconds, so there is nothing to choose
                     and no 4/5 buttons to show. The server pins the
                     length the same way. */}
+                {/* The Opening Tools (Kasra's order, Dec 10
+                    2026) stand immediately BEFORE the picks row
+                    in this card (Dec 11 2026): the seat Kasra
+                    named — left of Shape — has no literal form
+                    here, because Shape stands as a slider inside
+                    the picks control's own trio row, so the
+                    tools row takes the nearest seat the card
+                    offers, ahead of the picks it stands beside.
+                    Three of the four tools stand here — Charged
+                    middle beats has no seat on this page,
+                    because HookSnap has no script middle to
+                    charge. Every tool rests off; a flip rides
+                    the same draft autosave as the picks. */}
+                <OpeningToolsControl
+                  testId="hook-cta-opening-tools"
+                  showCharges={false}
+                  tools={openingTools}
+                  onChange={changeOpeningTools}
+                />
                 {/* The steering picks (ADR 0247) stand above the
                     generate action they steer: the focus,
                     shape and opening the hook is written with, each
@@ -1143,20 +1200,7 @@ export default function HookCta() {
                   picksAsSliders
                   hasHook={hasHook}
                   focusStale={focusMenuStale}
-                  stale={picksStale && hasHook}
-                />
-                {/* The Opening Tools (Kasra's order, Dec 10
-                    2026) stand under the picks they steer
-                    beside: three of the four tools — Charged
-                    middle beats has no seat on this page,
-                    because HookSnap has no script middle to
-                    charge. Every tool rests off; a flip rides
-                    the same draft autosave as the picks. */}
-                <OpeningToolsControl
-                  testId="hook-cta-opening-tools"
-                  showCharges={false}
-                  tools={openingTools}
-                  onChange={changeOpeningTools}
+                  stale={hookStale}
                 />
               </div>
             </SectionCard>
@@ -1285,20 +1329,45 @@ export default function HookCta() {
                     the re-roll stands as the shared refresh icon
                     button — the cycling icon alone, named "Generate
                     a new hook" in its label, its arrows spinning
-                    while the hook is written. */}
+                    while the hook is written.
+                    Dec 11 2026 (Kasra's order): the icon's job is
+                    now the birth selection alone — it writes the
+                    fresh line under the selection the standing
+                    line was born under, never silently adopting a
+                    changed pick. While the live picks differ from
+                    that stamp, the freshness Generate button
+                    stands beside it in the first generation's
+                    accent face: its tap is the current-picks
+                    generation, which re-stamps the line and hides
+                    the button; changing the picks back to the
+                    stamp hides it too. No pick change ever fires
+                    a generation on its own. */}
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-start gap-2">
                   {hasHook ? (
-                    <RefreshIconButton
-                      label="Generate a new hook"
-                      testId="hook-generate-new"
-                      refreshing={hookBusy}
-                      onClick={generateHook}
-                    />
+                    <>
+                      <RefreshIconButton
+                        label="Generate a new hook"
+                        testId="hook-generate-new"
+                        refreshing={hookBusy}
+                        onClick={() => generateHook(true)}
+                      />
+                      {hookStale && (
+                        <Button
+                          variant="accent"
+                          onClick={() => generateHook(false)}
+                          disabled={hookBusy}
+                          busy={hookBusy}
+                          data-testid="hook-generate-stale"
+                        >
+                          Generate
+                        </Button>
+                      )}
+                    </>
                   ) : (
                     <Button
                       variant="accent"
-                      onClick={generateHook}
+                      onClick={() => generateHook(false)}
                       disabled={hookBusy}
                       busy={hookBusy}
                       data-testid="hook-generate"

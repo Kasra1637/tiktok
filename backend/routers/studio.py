@@ -333,6 +333,13 @@ def _public_project(row: dict, brand_name: str = "") -> dict:
     # the app alone. A standing pick reads as itself.
     out["wardrobe_wearer"] = template_library.normalize_wardrobe_wearer(
         out.get("wardrobe_wearer"))
+    # The hook line's birth selection (migration step 27, Dec 11
+    # 2026): the steering picks the standing hook line was written
+    # under, served as the parsed stamp (or None for a line with
+    # no birth record) — the pages compare it against their live
+    # picks to raise the freshness Generate button, so the served
+    # shape is the stamp's own, never the raw column text.
+    out["hook_birth_picks"] = ai_service.hook_birth_picks(out)
     # The Energy pick (Kasra's own idea, Dec 9 2026): a row from
     # before migration step 24 carries no pick at all, and a
     # stored value outside the closed set is a value no control
@@ -2240,7 +2247,31 @@ def _hook_cta_steering(row: dict) -> dict:
     defaults govern, exactly as before the picks existed. Focus
     stays hook_cta's: Create's goal already does its job there.
     Both rows hand over the Opening Tools payload (Dec 10 2026).
+
+    The selection read is the line's BIRTH selection when a stamp
+    stands (Kasra's order, Dec 11 2026): the rewrite's whole job
+    is to say the standing line clearer under the selection it
+    was born under, so a pick changed after the line was written
+    never steers its rewrite — the founder regenerates under new
+    picks from the freshness Generate button instead, which
+    re-stamps. A row with no stamp (a line written before the
+    stamp existed) steers from its live picks exactly as above.
     """
+    stamp = ai_service.hook_birth_picks(row)
+    if stamp:
+        tools = ai_service.hook_birth_tools_payload(stamp)
+        if (row.get("surface") or "") != "hook_cta":
+            shape = str(stamp.get("hook_shape") or "").strip().lower()
+            steering = {"opening_tools": tools}
+            if shape in ai_service.HOOK_SHAPE_PICKS:
+                steering["hook_shape"] = shape
+            return steering
+        return {
+            "hook_focus": stamp.get("hook_focus") or "",
+            "hook_shape": ai_service._hook_shape_pick(
+                {"hook_shape": stamp.get("hook_shape")}),
+            "opening_tools": tools,
+        }
     if (row.get("surface") or "") != "hook_cta":
         shape = str(row.get("hook_shape") or "").strip().lower()
         steering = {"opening_tools": ai_service.opening_tools_payload(row)}
@@ -2726,6 +2757,7 @@ async def generate_plan(
              objective = ?,
              duration_seconds = ?, tone = ?, script_version = script_version + 1,
              plan_trimmed_chars = ?, angle_scene_note = ?,
+             hook_birth_picks = ?,
              status = 'draft', updated_at = ?
            WHERE id = ? AND user_id = ?""",
         (plan["hook_line"], plan["script"], json.dumps(plan["beat_timeline"]),
@@ -2736,7 +2768,15 @@ async def generate_plan(
          # words they may have already approved or edited.
          plan.get("cover_text") or (row.get("cover_text") or ""),
          objective, duration, tone or None,
-         trimmed_chars, look["note"] or None, now, project_id, user_id),
+         trimmed_chars, look["note"] or None,
+         # The plan-born hook line's birth selection (Dec 11 2026):
+         # the steering picks this plan consumed — the row's Shape
+         # pick and Opening Tools as they stood when the plan was
+         # generated — stamped in the same write, so the Review
+         # step can raise its freshness Generate button when the
+         # founder changes them after the line was born.
+         json.dumps(ai_service.hook_birth_stamp(row)),
+         now, project_id, user_id),
     )
     # Behavior, both directions. Writing this plan means moving forward with
     # the goal and template behind it, so both are adopted. Overwriting a

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../ui/button";
 import { GroupLabel } from "../SectionCard";
-import { PickSlider } from "./HookPicksControl";
+import { PickDropDown } from "./PickSelect";
 import RefreshIconButton from "./RefreshIconButton";
 
 /**
@@ -177,18 +177,24 @@ export function DirectionSelect({
         )}
       </div>
       {asSlider && options ? (
-        <div data-testid={testId} data-value={value || ""}>
-          <PickSlider
-            options={shown.map((option) => ({ value: option, label: optionLabels?.[option] ?? directionButtonLabel(option) }))}
-            current={value || ""}
-            restValue={shown[0]}
-            restLabel={value ? (optionLabels?.[value] ?? directionButtonLabel(value)) : undefined}
-            onChange={onPick}
-            disabled={disabled}
-            testId={`${testId}-slider`}
-            ariaLabel={label}
-          />
-        </div>
+        // The unified selection design (Dec 11 2026): on the
+        // rows it governs, the pick is ONE drop-down button —
+        // the whole set waits inside its menu (a menu has no
+        // standing stops, so the four-stop cap the slider
+        // lived under does not bind it), the button shows the
+        // standing pick's label, or the first option's while
+        // none stands, and the refresh beside the label still
+        // re-deals the set the menu carries.
+        <PickDropDown
+          options={all.map((option) => ({ value: option, label: optionLabels?.[option] ?? directionButtonLabel(option) }))}
+          current={value || ""}
+          restValue={shown[0]}
+          restLabel={value ? (optionLabels?.[value] ?? directionButtonLabel(value)) : undefined}
+          onChange={onPick}
+          disabled={disabled}
+          testId={testId}
+          ariaLabel={label}
+        />
       ) : (
       <div
         className="thumb-pair"
@@ -362,7 +368,9 @@ export function momentNamedPlace(moment) {
  * in when they reach for the app, one of the profile's recorded
  * usage moments. It stands in the direction section's pattern —
  * the GroupLabel heading with its icon, the "New options" link
- * beside it, the unified PickSlider under it — with ONE
+ * beside it, the one selection button under it (the unified
+ * PickSlider until Dec 11 2026, the unified drop-down since,
+ * under the unified selection design) — with ONE
  * deliberate difference from DirectionSelect above: a moment is
  * a complete situation line, so its stops carry the FULL line
  * (the Focus pick's pattern for line-length picks), never the
@@ -413,22 +421,29 @@ export function MomentSelect({
           />
         )}
       </div>
-      <div data-testid={testId} data-value={value || ""}>
-        {!options ? (
+      {!options ? (
+        <div data-testid={testId} data-value={value || ""}>
           <span className="text-sm text-muted-foreground">Loading options…</span>
-        ) : shown.length > 0 ? (
-          <PickSlider
-            options={shown.map((option) => ({ value: option, label: option }))}
-            current={value || ""}
-            restValue={shown[0]}
-            restLabel={value || undefined}
-            onChange={onPick}
-            disabled={disabled}
-            testId={`${testId}-slider`}
-            ariaLabel={label}
-          />
-        ) : null}
-      </div>
+        </div>
+      ) : shown.length > 0 ? (
+        // The unified selection design (Dec 11 2026): one
+        // drop-down button, the moments as full lines inside
+        // its menu — a menu has no standing stops, so the
+        // whole set stands in it, not only the four the
+        // slider capped at.
+        <PickDropDown
+          options={all.map((option) => ({ value: option, label: option }))}
+          current={value || ""}
+          restValue={shown[0]}
+          restLabel={value || undefined}
+          onChange={onPick}
+          disabled={disabled}
+          testId={testId}
+          ariaLabel={label}
+        />
+      ) : (
+        <div data-testid={testId} data-value={value || ""} />
+      )}
     </div>
   );
 }

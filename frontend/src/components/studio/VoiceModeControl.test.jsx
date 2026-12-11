@@ -104,36 +104,32 @@ describe("VoiceModeControl", () => {
     await view.unmount();
   });
 
-  test("the slider form rests the knob on the standing mode with no pick lit", async () => {
-    // Nov 27 2026 (Kasra's order): HookSnap passes asSlider — the
-    // choices stand as slider stops. Unpicked (ADR 0361), no
-    // stop is pressed, the knob rests on the mode that will
-    // render, and its name stands under the track. No note ever
-    // stands: the text-to-speech handover note is removed whole
-    // (Kasra's order, later Nov 27 2026), for the standing pick
-    // and for the change onto silent alike.
+  test("the drop-down form rests on the standing mode with no pick lit", async () => {
+    // Nov 27 2026 (Kasra's order): HookSnap passes asSlider —
+    // the seat inside the direction rows. Since Dec 11 2026
+    // (the unified selection design) that seat is the one
+    // drop-down button: unpicked (ADR 0361), no option reads
+    // as chosen, and the button names the mode that will
+    // render. No note ever stands: the text-to-speech handover
+    // note is removed whole (Kasra's order, later Nov 27 2026),
+    // for the standing pick and for the change onto silent
+    // alike.
     const view = await mount({ value: "silent", pickedValue: "", asSlider: true });
-    expect(view.q("voice-mode-slider")).not.toBeNull();
-    const knob = view.q("voice-mode-knob");
-    expect(knob).not.toBeNull();
-    expect(knob.getAttribute("role")).toBe("slider");
-    // Silent is the second stop since the App's choice removal
-    // (Nov 28 2026), so the resting knob reads 1.
-    expect(knob.getAttribute("aria-valuenow")).toBe("1");
-    expect(view.q("voice-mode-talking").getAttribute("aria-pressed")).toBe("false");
-    expect(view.q("voice-mode-silent").getAttribute("aria-pressed")).toBe("false");
-    expect(view.q("voice-mode-value").textContent).toBe("Character stays silent");
+    expect(view.q("voice-mode")).not.toBeNull();
+    expect(view.q("voice-mode-button").textContent).toContain("Character stays silent");
+    expect(view.q("voice-mode-talking")).toBeNull();
+    await act(async () => { view.q("voice-mode-button").click(); });
+    expect(view.q("voice-mode-talking").getAttribute("aria-selected")).toBe("false");
+    expect(view.q("voice-mode-silent").getAttribute("aria-selected")).toBe("false");
     expect(view.q("voice-mode-silent-note")).toBeNull();
     await act(async () => { view.q("voice-mode-talking").click(); });
     expect(view.onChange).toHaveBeenCalledWith("talking");
-    await act(async () => { view.q("voice-mode-silent").click(); });
-    expect(view.q("voice-mode-silent-note")).toBeNull();
     await view.unmount();
   });
 
-  test("the default rendering carries no slider", async () => {
+  test("the default rendering carries no drop-down", async () => {
     const view = await mount();
-    expect(view.q("voice-mode-slider")).toBeNull();
+    expect(view.q("voice-mode-button")).toBeNull();
     expect(view.q("voice-mode-knob")).toBeNull();
     await view.unmount();
   });
@@ -147,22 +143,21 @@ describe("VoiceModeControl", () => {
     await view.unmount();
   });
 
-  test("the slider carries two stops and no explainer ever stands", async () => {
+  test("the drop-down carries two options and no explainer ever stands", async () => {
     // Kasra's orders: the Voiceover stop was removed Nov 27 2026
-    // and the App's choice stop Nov 28 2026 — two stops remain,
+    // and the App's choice stop Nov 28 2026 — two options remain,
     // both real choices, and no third is invented to fill his
     // 3–4 range (he was told Voice drops to two by name and did
     // not object). No explainer line stands under any toggle —
     // standing or after a change, the pick's name is the whole
     // information.
     const view = await mount({ value: "talking", pickedValue: "", asSlider: true });
-    const stops = [...view.container.querySelectorAll('[data-testid="voice-mode-slider"] .pick-slider-stop')]
+    await act(async () => { view.q("voice-mode-button").click(); });
+    const options = [...view.container.querySelectorAll('[data-testid="voice-mode"] [role="option"]')]
       .map((b) => b.dataset.value);
-    expect(stops).toEqual(["talking", "silent"]);
+    expect(options).toEqual(["talking", "silent"]);
     expect(view.q("voice-mode-explain")).toBeNull();
     await act(async () => { view.q("voice-mode-silent").click(); });
-    expect(view.q("voice-mode-explain")).toBeNull();
-    await act(async () => { view.q("voice-mode-talking").click(); });
     expect(view.q("voice-mode-explain")).toBeNull();
     await view.unmount();
   });

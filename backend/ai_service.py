@@ -6159,6 +6159,73 @@ def opening_tools_payload(row) -> dict:
     }
 
 
+# ---------------------------------------------------------------------
+# The hook line's birth selection (Kasra's order, Dec 11 2026)
+#
+# The generation seats that write a hook line stamp the project
+# row with the steering picks they consumed (migration step 27's
+# hook_birth_picks column). The stamp is the one record of which
+# selection the standing line was written under: the pages
+# compare it against the live picks to raise the freshness
+# Generate button, the HookSnap regeneration icon asks the hook
+# endpoint to write under it, and the clearer-hook rewrite's
+# steering reads it — so a pick changed after the line was born
+# never silently rewrites the line's meaning under a stale
+# selection, and never silently adopts the new one either.
+# ---------------------------------------------------------------------
+
+#: The pick fields a birth stamp records, in the order the
+#: surfaces read them. Both surfaces stamp the same shape; a
+#: surface compares and applies only the keys it steers with
+#: (HookSnap: all of them; Create's plan: hook_shape + tools).
+HOOK_BIRTH_PICK_FIELDS = (
+    "hook_focus", "hook_shape", "hook_opening", "hook_moment",
+)
+
+
+def hook_birth_stamp(source) -> dict:
+    """The birth stamp of the selection one source carries: the
+    four pick fields as stored (raw — the generation heals them
+    the same way it heals the row's) plus the Opening Tools as
+    resolved booleans."""
+    source = source or {}
+    stamp = {
+        field: str(source.get(field) or "")
+        for field in HOOK_BIRTH_PICK_FIELDS
+    }
+    stamp["tools"] = resolve_opening_tools(source)
+    return stamp
+
+
+def hook_birth_picks(row):
+    """The row's birth stamp as a dict, or None when the row
+    carries none (a line written before the stamp existed, or
+    by hand): the column reads back parsed wherever the row is
+    read through models.row_to_dict, and as raw JSON text on a
+    bare row — both shapes are accepted here."""
+    raw = (row or {}).get("hook_birth_picks")
+    if isinstance(raw, dict):
+        return raw or None
+    if isinstance(raw, str) and raw.strip():
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            return None
+        return parsed if isinstance(parsed, dict) and parsed else None
+    return None
+
+
+def hook_birth_tools_payload(stamp) -> dict:
+    """A stamp's Opening Tools in the payload shape the
+    generation calls carry ("on"/"" per tool) — the rewrite
+    steering's read of the stamped selection."""
+    tools = (stamp or {}).get("tools") or {}
+    return {
+        key: ("on" if tools.get(key) else "")
+        for key in OPENING_TOOLS
+    }
+
+
 def _opening_tool_steering_lines(tools, shape: str = "",
                                  plan: bool = False) -> list:
     """The steering lines the standing Opening Tools add to a
@@ -9559,6 +9626,20 @@ def _spoken_line_rules_block() -> str:
     judge charges its absence, and plain words win every fight
     the phrase starts (the precedence is stated in the bullet
     itself, where the writer reads it).
+
+    Kasra's Dec 11 2026 order softens the verb-in-motion reach
+    inside the HOOK POWER bullet: the verb's pace must fit the
+    Moment and Result picks — a quiet Result may open still and
+    plain, naming her next step in that quiet key, and racing
+    stands only where the moment truly is fast and urgent,
+    never as the default lean. The same order extends the
+    settled-loss law to both ends of the line: a completed-loss
+    opening ('I lost another morning') is refused the way the
+    settled ending is, the cost riding only as a live
+    'before it…' threat, and the line still carrying her brief
+    next step. This block is the one text every hook-writing
+    path reads — generation and regeneration alike — so both
+    halves of the order bind every surface that writes a hook.
     """
     return (
         "SPOKEN LINE CRAFT (both spoken lines, every draft):\n"
@@ -9633,6 +9714,8 @@ def _spoken_line_rules_block() -> str:
         "never a question the demo that follows cannot answer. It is "
         "built like every hook: a concrete body signal opens it, "
         "grounded in time (never a place), a verb already in motion "
+        "— at the pace the picks earn, per the fit law in HOOK "
+        "POWER below — "
         "carries the trying AND what the trying costs her (ADR 0344), "
         "one object is named plainly and held to the end, and the line "
         "ends on the live race — the catch undecided — so the demo "
@@ -9683,7 +9766,8 @@ def _spoken_line_rules_block() -> str:
         "on a concrete body signal or sensation, grounded in time "
         "(after dinner, after lunch — never a named place), a verb "
         "already in motion carries the effort — racing, chasing, "
-        "trying — one clear object is named plainly and held the "
+        "trying, at the pace the picks earn under the fit law in "
+        "HOOK POWER — one clear object is named plainly and held the "
         "whole way, and the end stays a live race on that same "
         "object: it can slip, vanish, fade or hide, never a settled "
         "loss and never a new abstract object. Her stated next "
@@ -9760,6 +9844,20 @@ def _spoken_line_rules_block() -> str:
         "puts her mid-effort from the first word, against the loss the "
         "line names. Pick the verb the moment earns — it changes with "
         "the scenario, so no two hooks open the same way. "
+        "THE VERB'S PACE MUST FIT THE PICKS (Kasra's order, Dec 11 "
+        "2026, softening the reach above — the motion law stands, "
+        "its default lean does not): the verb's speed answers to "
+        "the Moment and the Result the founder picked. When they "
+        "point to a quiet outcome — getting the thoughts out in "
+        "one quiet minute — the line may open still and plain "
+        "instead, naming her next step in that same quiet key: "
+        "'Tight head at alarm, let's get these thoughts out before "
+        "they fade, in one quiet minute.' Racing and its fast kin "
+        "stand only where the moment truly is fast and urgent; "
+        "they are never the verb the line reaches for by default. "
+        "A quiet pick answered with a racing verb is the wrong "
+        "line, however strong the race reads — rewrite it inside "
+        "this same generation. "
         "WITHHOLD THE RESOLUTION: name the problem, state her next "
         "step briefly in her own words when the line carries one "
         "(Kasra's order, Dec 9 2026), and stop there — no fix, "
@@ -9772,7 +9870,17 @@ def _spoken_line_rules_block() -> str:
         "the story is over before the demo can start. End with the "
         "attempt still live against the loss — 'before it slips away' "
         "— the catch undecided, so the demo that follows starts on "
-        "the very next beat and lands as the catch. ONE "
+        "the very next beat and lands as the catch. THE SAME LAW "
+        "GUARDS THE OPENING (Kasra's order, Dec 11 2026): never open "
+        "on the settled loss either — 'I lost another morning' "
+        "states the loss as finished fact in the line's first "
+        "breath, and the race is over before it starts. The cost "
+        "may ride in the line only as a live 'before it…' threat, "
+        "at whichever end it stands — never as something already "
+        "lost — and the line still carries her brief next step: a "
+        "line that opens on the finished loss, or drops her step, "
+        "has failed at both ends and is rewritten inside this same "
+        "generation. ONE "
         "STATEMENT: one thought only, never two statements jammed into one "
         "line. FELT DETAIL, NOT VERDICTS: a concrete thing the moment or the "
         "body does, never an abstract verdict word like 'borrowed'. Scored "

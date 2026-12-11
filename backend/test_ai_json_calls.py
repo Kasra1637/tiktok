@@ -3671,7 +3671,20 @@ class TestStrategyBudget:
         # The fully populated prompt now measures 61,279, so the
         # ceiling moves by a measured 1,400 to 61,950, keeping
         # ~670 of headroom.
-        CEILING = 61_950
+        #
+        # Kasra's Dec 11 2026 combined order grows the shared
+        # block once more, measured: the block itself grows by
+        # exactly 1,408 (19,238 -> 20,646) for the verb-fit law
+        # inside HOOK POWER (the verb's pace must fit the Moment
+        # and Result picks — a quiet Result may open still and
+        # plain, racing never the default reach) and the
+        # both-ends settled-loss law beside END MID-RACE (a
+        # completed-loss opening refused the same way, the cost
+        # riding only as a live 'before it…' threat). The fully
+        # populated prompt now measures 62,687, so the ceiling
+        # moves by a measured 1,400 to 63,350, keeping ~660 of
+        # headroom.
+        CEILING = 63_350
         assert len(prompt) <= CEILING, (
             f"fully-populated strategy prompt is {len(prompt)} chars "
             f"(~{len(prompt) // 4} tokens), over the {CEILING} ceiling. "

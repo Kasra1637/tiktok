@@ -1,0 +1,246 @@
+import {
+  createContext, useCallback, useContext, useEffect, useRef, useState,
+} from "react";
+import { Check, ChevronDown } from "lucide-react";
+
+/**
+ * The unified selection design (Kasra's order, Dec 11 2026,
+ * approved from his mock): every pick in the Hook container
+ * and in Place and Wardrobe, on both pages, wears ONE face —
+ *
+ *   - a list pick is ONE button showing only its current
+ *     choice, with a small chevron at its right edge; the
+ *     option list stays hidden until the button opens it —
+ *     no pill rows, no segmented groups, no stacked options,
+ *     no sliders;
+ *   - the picks stand as columns in one row, separated by
+ *     polished hairline dividers that fade gently at their
+ *     top and bottom ends (the .pick-row treatment in
+ *     index.css, over the section-trio grid);
+ *   - ONE shared info line stands under the row, its space
+ *     always reserved so nothing shifts: it displays only
+ *     the text of the pick the user just selected or
+ *     changed, updating in place in that same seat, and
+ *     otherwise stands empty and quiet — a pick's value text
+ *     never stands displayed anywhere else at all times.
+ *
+ * Every selection button shares one height, one border and
+ * one quiet face (.pick-select-button); the titles keep the
+ * shared eyebrow face the groups already wear. Every option,
+ * word and behaviour stays exactly as reachable as it was —
+ * the design rearranges the picks, it removes nothing.
+ *
+ * PickDropDown is the list pick's button + menu, drawn by
+ * the app like every dropdown here (the AppSelect contract,
+ * ADRs 0162/0163: focus stays on the button, Escape and an
+ * outside press close, the chosen option wears the selection
+ * indigo with a check). Its rest pattern is the voice pick's:
+ * while no pick stands (current outside the options), the
+ * button shows the resting option's label — or restLabel
+ * where the seat names one ("Not set") — and no option
+ * reads as chosen.
+ *
+ * PickRow is the row shell: it carries the columns, the
+ * dividers (through its CSS) and the shared info line, and
+ * hands the announce seat to every pick inside it through
+ * context. A pick outside a PickRow announces nowhere — the
+ * standalone seats (the Opening Tools block) keep their own
+ * line in the same treatment.
+ */
+export const PickInfoContext = createContext(null);
+
+export function usePickAnnounce() {
+  return useContext(PickInfoContext);
+}
+
+export function PickRow({ children, rowClassName = "", infoTestId }) {
+  const [info, setInfo] = useState("");
+  const announce = useCallback((text) => {
+    setInfo(text || "");
+  }, []);
+  return (
+    <PickInfoContext.Provider value={announce}>
+      <div>
+        <div className={`pick-row ${rowClassName}`}>{children}</div>
+        <p
+          className="pick-row-info"
+          data-testid={infoTestId}
+          aria-live="polite"
+        >
+          {info}
+        </p>
+      </div>
+    </PickInfoContext.Provider>
+  );
+}
+
+export function PickDropDown({
+  options,
+  current,
+  onChange,
+  disabled = false,
+  testId,
+  ariaLabel,
+  restValue,
+  restLabel,
+  dataValue,
+}) {
+  const announce = usePickAnnounce();
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const wrapRef = useRef(null);
+  const buttonRef = useRef(null);
+  const listRef = useRef(null);
+
+  const found = options.findIndex((option) => option.value === current);
+  const restFound = options.findIndex((option) => option.value === restValue);
+  const buttonLabel = found >= 0
+    ? options[found].label
+    : restLabel ?? (restFound >= 0 ? options[restFound].label : "");
+
+  const openMenu = () => {
+    if (disabled) return;
+    setOpen(true);
+    setActiveIndex(found >= 0 ? found : restFound >= 0 ? restFound : 0);
+    buttonRef.current?.focus();
+  };
+  const closeMenu = () => setOpen(false);
+  const choose = (index) => {
+    const option = options[index];
+    setOpen(false);
+    buttonRef.current?.focus();
+    if (option && option.value !== current) {
+      onChange?.(option.value);
+      announce?.(option.label);
+    }
+  };
+  const moveActive = (delta) => {
+    setActiveIndex((index) => {
+      if (options.length === 0) return -1;
+      const next = index < 0 ? (delta > 0 ? 0 : options.length - 1)
+        : (((index + delta) % options.length) + options.length) % options.length;
+      return next;
+    });
+  };
+  const onButtonKeyDown = (event) => {
+    if (disabled) return;
+    const { key } = event;
+    if (!open) {
+      if (key === "ArrowDown" || key === "ArrowUp") {
+        event.preventDefault();
+        openMenu();
+      }
+      return;
+    }
+    switch (key) {
+      case "ArrowDown":
+        event.preventDefault();
+        moveActive(1);
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        moveActive(-1);
+        break;
+      case "Home":
+        event.preventDefault();
+        setActiveIndex(options.length ? 0 : -1);
+        break;
+      case "End":
+        event.preventDefault();
+        setActiveIndex(options.length ? options.length - 1 : -1);
+        break;
+      case "Enter":
+      case " ":
+        event.preventDefault();
+        if (activeIndex >= 0) choose(activeIndex);
+        else setOpen(false);
+        break;
+      case "Escape":
+        event.preventDefault();
+        setOpen(false);
+        break;
+      case "Tab":
+        setOpen(false);
+        break;
+      default:
+        break;
+    }
+  };
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (event) => {
+      if (wrapRef.current && !wrapRef.current.contains(event.target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open ]);
+  useEffect(() => {
+    if (open && activeIndex >= 0) {
+      listRef.current
+        ?.querySelector(`[data-index="${activeIndex}"]`)
+        ?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [open, activeIndex]);
+
+  return (
+    <div
+      className="pick-select"
+      data-testid={testId}
+      data-value={dataValue ?? (current || "")}
+      ref={wrapRef}
+    >
+      <button
+        ref={buttonRef}
+        type="button"
+        disabled={disabled}
+        data-testid={testId ? `${testId}-button` : undefined}
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className="pick-select-button focus-ring"
+        onClick={() => (open ? closeMenu() : openMenu())}
+        onKeyDown={onButtonKeyDown}
+      >
+        <span className="pick-select-label">{buttonLabel}</span>
+        <ChevronDown
+          aria-hidden="true"
+          className={`h-4 w-4 shrink-0 ${open ? "rotate-180" : ""}`}
+        />
+      </button>
+      {open && (
+        <div
+          className="pick-select-menu"
+          role="listbox"
+          aria-label={ariaLabel}
+          data-testid={testId ? `${testId}-menu` : undefined}
+          ref={listRef}
+        >
+          {options.map((option, index) => {
+            const picked = index === found;
+            return (
+              <button
+                key={option.value || "auto"}
+                type="button"
+                role="option"
+                aria-selected={picked}
+                data-index={index}
+                data-value={option.value}
+                data-testid={testId ? `${testId}-${option.value || "auto"}` : undefined}
+                className={`pick-select-option ${picked ? "pick-select-option-picked" : ""} ${index === activeIndex ? "pick-select-option-active" : ""}`}
+                onMouseEnter={() => setActiveIndex(index)}
+                onClick={() => choose(index)}
+              >
+                <span className="pick-select-check" aria-hidden="true">
+                  {picked && <Check className="h-4 w-4" />}
+                </span>
+                <span>{option.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

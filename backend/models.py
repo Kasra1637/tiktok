@@ -30,6 +30,10 @@ def row_to_dict(row, columns: list) -> dict:
         # a JSON list of at most two lines on the project row, parsed
         # wherever the row is read like the plan fields above.
         "hook_alternates",
+        # The hook line's birth selection (migration step 27): the
+        # steering picks the standing line was written under, a JSON
+        # object on the project row, parsed wherever the row is read.
+        "hook_birth_picks",
         # Story projects (ADR 0228): the sticker plan is a JSON list on
         # the project row, parsed wherever the row is read.
         "sticker_plan",
@@ -688,8 +692,16 @@ class GenerateHookLineRequest(BaseModel):
 
     frame_seconds: an optional change to the length pick, validated
         against the same 4/5 set; the line is budgeted to the pick.
+
+    use_birth_selection: the regeneration icon's one job (Dec 11
+    2026) — write the fresh line under the selection the standing
+    line was born under (the row's hook_birth_picks stamp),
+    applied to the generation's working copy only; the row's
+    standing picks are never rewritten by it. Absent or false,
+    the generation reads the row's current picks, as always.
     """
     frame_seconds: Optional[int] = None
+    use_birth_selection: Optional[bool] = None
 
 
 class GenerateHookRequest(StudioGenerationRequest):

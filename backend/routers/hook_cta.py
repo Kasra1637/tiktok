@@ -224,6 +224,14 @@ async def generate_hook_cta_hook(
     only an untouched draft takes the hook call's own location. No
     script is written, ever: the middle segment is direction only —
     the closing beat the demo cuts away from.
+
+    The picks the generation consumes are stamped on the row in
+    the same write (the hook's birth selection, Dec 11 2026):
+    the page compares the stamp against its live picks to raise
+    its freshness Generate button, and a request carrying
+    use_birth_selection writes the fresh line under the stamped
+    selection — applied to the working copy only, never written
+    over the row's standing picks.
     """
     require_ai_configured()
     row = await _hook_cta_project_row(project_id, user_id)
@@ -248,6 +256,22 @@ async def generate_hook_cta_hook(
     # restatement never engage here. The stored value is not
     # rewritten — the submit forces handheld again for the render.
     hook_project["camera_setup"] = "handheld"
+    # The birth selection (Kasra's order, Dec 11 2026): the
+    # regeneration icon asks for a fresh line under the selection
+    # the standing line was born under. The row's stamp is applied
+    # to the working copy alone — the generation below reads the
+    # stamped picks while the row keeps the founder's current
+    # picks untouched, so the icon can never silently adopt a
+    # changed selection. With no stamp standing (a line written
+    # before the stamp existed) the flag changes nothing.
+    birth_stamp = ai_service.hook_birth_picks(row)
+    if payload.use_birth_selection and birth_stamp:
+        for field in ai_service.HOOK_BIRTH_PICK_FIELDS:
+            hook_project[field] = birth_stamp.get(field) or ""
+        for _tool, _value in ai_service.hook_birth_tools_payload(
+            birth_stamp
+        ).items():
+            hook_project[f"opening_tool_{_tool}"] = _value
     try:
         hook = await _log_model_call(
             "hook_line", "text", TEXT_MODEL,
@@ -291,7 +315,7 @@ async def generate_hook_cta_hook(
     # that yields nothing (a profile offering no locations at
     # all).
     _pick, location = ai_service.resolve_hook_location(
-        row, profile, model_location=(hook.get("location") or ""))
+        hook_project, profile, model_location=(hook.get("location") or ""))
     if not location:
         location = _crossed_location
     if not location:
@@ -303,7 +327,7 @@ async def generate_hook_cta_hook(
     # situation the hook was written on. The same resolver steered
     # the hook line itself inside generate_hook_line, so the scene
     # and the line can never name different moments.
-    moment = ai_service.hook_moment_pick(row, profile)
+    moment = ai_service.hook_moment_pick(hook_project, profile)
     strategy = {
         "hook_concept": hook.get("hook_line") or "",
         "hook_promise": "",
@@ -346,7 +370,7 @@ async def generate_hook_cta_hook(
     await _execute(
         "UPDATE studio_projects SET hook_line = ?, "
         "duration_seconds = ?, location = ?, strategy = ?, "
-        "hook_alternates = ?, "
+        "hook_alternates = ?, hook_birth_picks = ?, "
         "script_version = script_version + 1, updated_at = ? "
         "WHERE id = ? AND user_id = ?",
         (
@@ -359,6 +383,12 @@ async def generate_hook_cta_hook(
             # fewer survived — never carried over from the last
             # generation.
             json.dumps(hook.get("hook_alternates") or []),
+            # The new line's birth selection (Dec 11 2026): the
+            # picks this generation actually consumed — the working
+            # copy's, so a birth-selection regeneration re-stamps
+            # the selection it wrote under, and a current-picks
+            # generation stamps the founder's standing picks.
+            json.dumps(ai_service.hook_birth_stamp(hook_project)),
             now_iso(), project_id, user_id,
         ),
     )

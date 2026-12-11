@@ -15,58 +15,65 @@ async function mount(props = {}) {
   const q = (id) => container.querySelector(`[data-testid="${id}"]`);
   return {
     container, q, onChange,
+    open: async () => { await act(async () => { q("energy-button").click(); }); },
     unmount: async () => { await act(async () => root.unmount()); container.remove(); },
   };
 }
 
 describe("EnergyControl", () => {
-  test("offers exactly the three stops, in order", async () => {
+  test("offers exactly the three options, in order", async () => {
     // Kasra's order (Dec 9 2026): Steady, Lively, Bold — three
-    // stops, no fourth invented.
+    // options, no fourth invented. Since Dec 11 2026 (the
+    // unified selection design) they stand behind the one
+    // drop-down button, in the same order.
     const view = await mount();
-    const stops = [...view.container.querySelectorAll('[data-testid="energy-slider"] .pick-slider-stop')]
+    expect(view.q("energy-steady")).toBeNull();
+    await view.open();
+    const options = [...view.container.querySelectorAll('[data-testid="energy"] [role="option"]')]
       .map((b) => b.dataset.value);
-    expect(stops).toEqual(["steady", "lively", "bold"]);
+    expect(options).toEqual(["steady", "lively", "bold"]);
     await view.unmount();
   });
 
-  test("rests on Lively, the middle stop — the deliberate exception", async () => {
-    // The one pick that does not rest on its left stop: Lively's
-    // definition is the level Kasra's research points at, so an
-    // unset value stands on the middle stop with its name lit.
+  test("rests on Lively, the middle option — the deliberate exception", async () => {
+    // The one pick that does not rest on its left option:
+    // Lively's definition is the level Kasra's research points
+    // at, so an unset value stands on the middle option with
+    // its name on the button.
     const view = await mount();
-    const knob = view.q("energy-knob");
-    expect(knob).not.toBeNull();
-    expect(knob.getAttribute("aria-valuenow")).toBe("1");
-    expect(view.q("energy-value").textContent).toBe("Lively");
+    expect(view.q("energy-button").textContent).toContain("Lively");
+    expect(view.q("energy").dataset.value).toBe("lively");
+    await view.open();
+    expect(view.q("energy-lively").getAttribute("aria-selected")).toBe("true");
+    await view.unmount();
+  });
+
+  test("a stale value reads as Lively, never as a dead option", async () => {
+    const view = await mount({ value: "frantic" });
+    expect(view.q("energy-button").textContent).toContain("Lively");
     expect(view.q("energy").dataset.value).toBe("lively");
     await view.unmount();
   });
 
-  test("a stale value reads as Lively, never as a dead stop", async () => {
-    const view = await mount({ value: "frantic" });
-    expect(view.q("energy-knob").getAttribute("aria-valuenow")).toBe("1");
-    expect(view.q("energy-value").textContent).toBe("Lively");
-    await view.unmount();
-  });
-
-  test("a stored Bold stands on the right stop", async () => {
+  test("a stored Bold stands on the button", async () => {
     const view = await mount({ value: "bold" });
-    expect(view.q("energy-knob").getAttribute("aria-valuenow")).toBe("2");
-    expect(view.q("energy-value").textContent).toBe("Bold");
+    expect(view.q("energy-button").textContent).toContain("Bold");
+    expect(view.q("energy").dataset.value).toBe("bold");
     await view.unmount();
   });
 
-  test("picking a stop reports the choice", async () => {
+  test("picking an option reports the choice", async () => {
     const view = await mount();
+    await view.open();
     await act(async () => { view.q("energy-steady").click(); });
     expect(view.onChange).toHaveBeenCalledWith("steady");
+    await view.open();
     await act(async () => { view.q("energy-bold").click(); });
     expect(view.onChange).toHaveBeenCalledWith("bold");
     await view.unmount();
   });
 
-  test("Kasra's line lives in the hint beside the title, never standing under the slider", async () => {
+  test("Kasra's line lives in the hint beside the title, never standing under the pick", async () => {
     // Supersedes this test's first form (Dec 9 2026): the
     // line stood under the pick for its first hours, ordered
     // with the pick itself; the same day Kasra ordered it into

@@ -3281,3 +3281,42 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   gains one pin: the panel holds the five cover seats, the
   card's top stands above it in order, on the source and on
   one driven export's landed DOM.
+- Combined round (Dec 11 2026, Kasra's orders): the shared
+  spoken-line block gains the verb-fit law (the verb's pace
+  must fit the Moment/Result picks — a quiet Result may open
+  still and plain; racing is never the default reach) and the
+  both-ends settled-loss law (a completed-loss opening is
+  refused like the settled ending; the cost rides only as a
+  live "before it…" threat, her next step still carried) —
+  one block, so generation and the clearer-hook rewrite are
+  held alike; the strategy prompt ceiling moves measured to
+  63,350. The unified selection design (Kasra's approved
+  mock, same day) lands inside the Hook container and Place
+  and Wardrobe on both pages: every list pick is ONE
+  drop-down button showing only its current choice with a
+  chevron (PickSelect.jsx; its menus carry the full list —
+  the slider's standing-stop caps do not bind a menu),
+  columns stand between polished hairline dividers that
+  fade at both ends, and one shared info line under the row
+  — its space always reserved — names only the pick just
+  changed (PickRow). Opening Tools wear the closest
+  single-button face a multi-toggle allows: one button
+  showing the row's state, opening a toggle panel
+  (aria-pressed per tool, the lead link untouched); on
+  HookSnap the block stands immediately before the picks
+  row in the Hook card. Clothing for is the drop-down with
+  the rest pattern (the button reads "Not set" until picked;
+  nothing writes unset). PickSliders stand unchanged
+  outside these containers. The hook line's birth
+  selection (migration step 27, `hook_birth_picks`): the
+  HookSnap hook endpoint and the Create plan stamp the picks
+  they consumed; the regeneration icon writes under the
+  stamp (the endpoint's use_birth_selection applies it to
+  the working copy only), a freshness Generate button in
+  the accent face stands beside the line while live picks
+  differ from the stamp (Create's stands by the Review hook
+  line and fires the direct plan regeneration), the
+  clearer-hook rewrite steers from the stamp, and the
+  HookSnap stale note names the Generate button. Unstamped
+  lines keep the session-flag behaviour until their first
+  generation stamps them.

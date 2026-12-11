@@ -19,6 +19,11 @@ async function mount(props = {}) {
   const q = (id) => container.querySelector(`[data-testid="${id}"]`);
   return {
     container, q, onChange,
+    open: async (testId = "create-opening-tools") => {
+      await act(async () => {
+        q(`${testId}-button`).click();
+      });
+    },
     unmount: async () => { await act(async () => root.unmount()); container.remove(); },
   };
 }
@@ -27,20 +32,45 @@ describe("OpeningToolsControl", () => {
   test("the row is named Opening Tools and every toggle stands off by default", async () => {
     // Kasra's order (Dec 10 2026): one row named "Opening Tools"
     // in the hook area, every tool off until the founder turns
-    // it on.
+    // it on. The face is the unified selection design since
+    // Dec 11 2026: ONE button showing the row's state ("None
+    // on"), its toggle panel hidden until the button opens it,
+    // aria-pressed carrying each tool's state inside.
     const view = await mount({ testId: "create-opening-tools" });
     expect(view.container.textContent).toContain("Opening Tools");
+    const button = view.q("create-opening-tools-button");
+    expect(button).not.toBeNull();
+    expect(button.textContent).toContain("None on");
+    expect(view.q("create-opening-tools-belief")).toBeNull();
+    await view.open();
     for (const key of ["belief", "cost", "charges", "frame"]) {
       const toggle = view.q(`create-opening-tools-${key}`);
       expect(toggle).not.toBeNull();
-      expect(toggle.getAttribute("data-state")).toBe("unchecked");
-      expect(toggle.getAttribute("aria-checked")).toBe("false");
+      expect(toggle.tagName).toBe("BUTTON");
+      expect(toggle.getAttribute("aria-pressed")).toBe("false");
     }
+    await view.unmount();
+  });
+
+  test("a tool that stands on wears the picked face in the panel and names itself on the button", async () => {
+    const view = await mount({
+      testId: "create-opening-tools",
+      tools: { ...ALL_OFF, frame: true },
+    });
+    expect(view.q("create-opening-tools-button").textContent).toContain("First-frame match");
+    await view.open();
+    const on = view.q("create-opening-tools-frame");
+    expect(on.getAttribute("aria-pressed")).toBe("true");
+    expect(on.className).toContain("pick-select-option-picked");
+    const off = view.q("create-opening-tools-belief");
+    expect(off.getAttribute("aria-pressed")).toBe("false");
+    expect(off.className).not.toContain("pick-select-option-picked");
     await view.unmount();
   });
 
   test("each toggle is labelled plainly for its tip", async () => {
     const view = await mount({ testId: "create-opening-tools" });
+    await view.open();
     const text = view.container.textContent;
     expect(text).toContain("Belief-breaking hook");
     expect(text).toContain("Cost-first opening");
@@ -55,6 +85,7 @@ describe("OpeningToolsControl", () => {
     const view = await mount({
       testId: "hook-cta-opening-tools", showCharges: false,
     });
+    await view.open("hook-cta-opening-tools");
     expect(view.q("hook-cta-opening-tools-belief")).not.toBeNull();
     expect(view.q("hook-cta-opening-tools-cost")).not.toBeNull();
     expect(view.q("hook-cta-opening-tools-frame")).not.toBeNull();
@@ -62,14 +93,17 @@ describe("OpeningToolsControl", () => {
     await view.unmount();
   });
 
-  test("flipping a toggle reports the whole next set", async () => {
+  test("flipping a toggle reports the whole next set and names it on the info line", async () => {
     const view = await mount({ testId: "create-opening-tools" });
+    expect(view.q("create-opening-tools-info-line").textContent).toBe("");
+    await view.open();
     await act(async () => {
       view.q("create-opening-tools-frame").click();
     });
     expect(view.onChange).toHaveBeenCalledWith({
       belief: false, cost: false, charges: false, frame: true,
     });
+    expect(view.q("create-opening-tools-info-line").textContent).toBe("First-frame match on");
     await view.unmount();
   });
 

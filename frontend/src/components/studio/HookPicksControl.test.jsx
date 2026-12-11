@@ -263,64 +263,64 @@ describe("HookPicksControl", () => {
     await view.unmount();
   });
 
-  test("the slider form renders three sliders, Result first among them", async () => {
+  test("the row form renders three drop-downs, Result first among them", async () => {
     // Result (named Focus until Kasra renamed it, Nov 30 2026)
     // stands in the pick row as its first group (Kasra's
-    // order, Nov 27 2026) — three sliders on one line since the
-    // Tone removal (Nov 30 2026). Every knob
-    // rests on its first stop (Nov 28 2026): the mount's legacy
-    // values heal — focus to the first line,
-    // shape to Question, opening to Action — and each slider's
-    // one name line names that first pick.
+    // order, Nov 27 2026) — three picks on one line since the
+    // Tone removal (Nov 30 2026). Since Dec 11 2026 (the
+    // unified selection design) each is ONE drop-down button
+    // showing only its current choice. Every button rests on
+    // its first pick (Nov 28 2026): the mount's legacy values
+    // heal — focus to the first line, shape to Question,
+    // opening to Action — and each button names that pick.
     const onOpeningChange = jest.fn();
     const view = await mount({ picksAsSliders: true, opening: "auto", onOpeningChange });
     const firstNames = {
       focus: OUTCOMES[0], shape: "Question", opening: "Action",
     };
     for (const key of ["focus", "shape", "opening"]) {
-      expect(view.q(`hook-picks-${key}-slider`)).not.toBeNull();
-      const knob = view.q(`hook-picks-${key}-knob`);
-      expect(knob).not.toBeNull();
-      expect(knob.getAttribute("role")).toBe("slider");
-      expect(knob.getAttribute("aria-valuenow")).toBe("0");
-      expect(view.q(`hook-picks-${key}-value`).textContent).toBe(firstNames[key]);
+      const button = view.q(`hook-picks-${key}-button`);
+      expect(button).not.toBeNull();
+      expect(button.textContent).toContain(firstNames[key]);
+      expect(button.getAttribute("aria-expanded")).toBe("false");
     }
-    // No tone slider stands in the row (Nov 30 2026).
-    expect(view.q("hook-picks-tone-slider")).toBeNull();
+    // No tone pick stands in the row (Nov 30 2026).
     expect(view.q("hook-picks-tone")).toBeNull();
-    // The unified face (Nov 27 2026): no stop-names row stands
-    // under any slider — only the one pick-name line, asserted
-    // above for each of the three.
-    expect(view.q("hook-picks-opening-names")).toBeNull();
-    expect(view.container.querySelector(".pick-slider-name")).toBeNull();
-    // Tapping a stop reports the pick, like the pills do. A tap on the stop
-    // the knob already rests on changes nothing, so the tap lands on another.
+    // The shared info line stands reserved and empty until a
+    // pick changes (the design's text-on-selection rule).
+    const infoLine = view.q("hook-picks-info-line");
+    expect(infoLine).not.toBeNull();
+    expect(infoLine.textContent).toBe("");
+    // Picking from a menu reports the pick, like the pills do,
+    // and the shared line names the pick just changed.
+    await act(async () => { view.q("hook-picks-opening-button").click(); });
     await act(async () => { view.q("hook-picks-opening-feeling").click(); });
     expect(onOpeningChange).toHaveBeenCalledWith("feeling");
+    expect(infoLine.textContent).toBe("Feeling");
     await view.unmount();
   });
 
-  test("the slider form caps the Result stops at four standing (Nov 27 2026)", async () => {
-    // Kasra's 3–4 range rule: the Result slider's standing stops
-    // are the first four complete lines (the app's-choice stop
-    // that used to lead them was removed Nov 28 2026); a chosen
-    // line outside them takes the fourth seat. The option list
-    // itself (the pop-up form's menu) keeps every line —
-    // profileOutcomeLines' six-line cap above stands.
+  test("the row form's Result menu carries the full list — no standing-stop cap", async () => {
+    // The slider this form wore capped its standing stops at
+    // four (Kasra's 3–4 range rule, Nov 27 2026); a menu has
+    // no standing stops, so the drop-down that replaced it
+    // (Dec 11 2026) offers every line, like the pop-up form's
+    // menu always did — and a chosen line outside the old
+    // four simply stands on the button.
     const lines = ["Line one", "Line two", "Line three", "Line four", "Line five"];
-    const stopsOf = (view) =>
-      [...view.container.querySelectorAll('[data-testid="hook-picks-focus-slider"] .pick-slider-stop')]
+    const optionsOf = (view) =>
+      [...view.container.querySelectorAll('[data-testid="hook-picks-focus"] [role="option"]')]
         .map((b) => b.dataset.value);
     const plain = await mount({ picksAsSliders: true, focusOptions: lines, focus: "" });
-    expect(stopsOf(plain)).toEqual(["Line one", "Line two", "Line three", "Line four"]);
-    // Unpicked, the knob stands on the first line — the heal.
-    expect(plain.q("hook-picks-focus-knob").getAttribute("aria-valuenow")).toBe("0");
-    expect(plain.q("hook-picks-focus-value").textContent).toBe("Line one");
+    // Unpicked, the button stands on the first line — the heal.
+    expect(plain.q("hook-picks-focus-button").textContent).toContain("Line one");
+    await act(async () => { plain.q("hook-picks-focus-button").click(); });
+    expect(optionsOf(plain)).toEqual(lines);
     await plain.unmount();
     const chosen = await mount({ picksAsSliders: true, focusOptions: lines, focus: "Line five" });
-    expect(stopsOf(chosen)).toEqual(["Line one", "Line two", "Line three", "Line five"]);
-    expect(chosen.q("hook-picks-focus-knob").getAttribute("aria-valuenow")).toBe("3");
-    expect(chosen.q("hook-picks-focus-value").textContent).toBe("Line five");
+    expect(chosen.q("hook-picks-focus-button").textContent).toContain("Line five");
+    await act(async () => { chosen.q("hook-picks-focus-button").click(); });
+    expect(chosen.q("hook-picks-focus-Line five").getAttribute("aria-selected")).toBe("true");
     await chosen.unmount();
   });
 
@@ -339,7 +339,7 @@ describe("HookPicksControl", () => {
     expect(note).not.toBeNull();
     // The remedy is a fresh generate (ADR 0265); the clearer-hook suggestion
     // left this surface with ADR 0313 and the note must not name it.
-    expect(note.textContent).toContain("generate a new hook");
+    expect(note.textContent).toContain("the Generate button beside the line");
     expect(note.textContent).not.toContain("suggest a clearer hook");
     await view.unmount();
   });
