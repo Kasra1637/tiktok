@@ -3263,3 +3263,21 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   pin follows the card: it now proves the seat (same panel
   as the remake block, its next sibling) beside the standing
   four-tools / rests-off / leads-linked behaviour.
+- Export cover grouping (Dec 11 2026, Kasra's order,
+  approved from the exact before/after mock): the Export
+  ready card's insides regroup — the file line, the hook
+  readback and the download row stand above, unchanged and
+  in their standing order, and below them one inset panel
+  (`export-cover-panel`) holds the cover text position
+  stepper, the phone and every cover control together
+  (Cover frame, Cover text, Cover style), the controls
+  beside the phone inside the panel, so the shape and the
+  frame are judged in one look. Grouping and order only:
+  every word, label, control, testid and behaviour is the
+  standing one — the frame slider still drives the still
+  and the Download cover output byte-for-byte, the stepper
+  still moves the painted text in its safe band — and the
+  post kit below the panel is untouched. The smoke suite
+  gains one pin: the panel holds the five cover seats, the
+  card's top stands above it in order, on the source and on
+  one driven export's landed DOM.

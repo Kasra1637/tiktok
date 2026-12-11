@@ -32580,6 +32580,100 @@ async function runDemoCtaChecks() {
     }
   );
 
+  // The cover's one panel (Kasra's order, Dec 11 2026, approved
+  // from the exact mock): the Export ready card's top — the file
+  // line, the hook readback and the download row — stands above,
+  // unchanged and in its standing order, and below it one panel
+  // holds the position stepper, the phone and every cover
+  // control together (frame, text, style), the controls beside
+  // the phone inside the panel, so the cover and the frame are
+  // judged in one look. Grouping only: every seat is the
+  // standing one, and the kit below the panel is untouched.
+  // Pinned at the source and on the landed DOM of one drive.
+  await check(
+    "the Export ready cover controls stand in one panel with the phone, below the card's top (Dec 11 2026)",
+    async (ctx) => {
+      const src = fs.readFileSync(
+        path.join(__dirname, "..", "src", "demoCta", "DemoCtaEditor.jsx"),
+        "utf8"
+      );
+      const cardAt = src.indexOf('title="Export ready"');
+      if (cardAt === -1) throw new Error("no Export ready card in the editor");
+      const card = src.slice(cardAt);
+      if (src.split('data-testid="export-cover-panel"').length - 1 !== 1) {
+        throw new Error("the cover panel does not stand exactly once in the editor — one panel is the whole grouping");
+      }
+      const panelAt = card.indexOf('data-testid="export-cover-panel"');
+      if (panelAt === -1) throw new Error("no cover panel stands in the Export ready card");
+      const fileAt = card.indexOf("MP4 · 1080×1920 · 30 fps");
+      const signalAt = card.indexOf('data-testid="export-hook-signal"');
+      const downloadAt = card.indexOf('data-testid="download-cover"');
+      if (fileAt === -1 || signalAt === -1 || downloadAt === -1) {
+        throw new Error("the card's top lost a seat — the file line, the hook readback and the download row stand above the panel");
+      }
+      if (!(fileAt < signalAt && signalAt < downloadAt && downloadAt < panelAt)) {
+        throw new Error("the card's top does not stand above the cover panel in its standing order");
+      }
+      const kitAt = card.indexOf("<PostKitSection");
+      if (kitAt === -1 || kitAt < panelAt) {
+        throw new Error("the post kit no longer stands below the cover panel");
+      }
+      const panelSrc = card.slice(panelAt, kitAt);
+      for (const seat of [
+        'data-testid="export-cover-position"',
+        'testId="export-ready-phone"',
+        'data-testid="export-cover-frame"',
+        'data-testid="export-cover-text"',
+        'data-testid="export-cover-style"',
+      ]) {
+        if (!panelSrc.includes(seat)) {
+          throw new Error(`the cover panel does not hold ${seat} — the cover and its controls stand together or not at all`);
+        }
+      }
+      if (panelSrc.includes('data-testid="download-cover"') || panelSrc.includes('data-testid="export-hook-signal"')) {
+        throw new Error("a seat from the card's top stands inside the cover panel — the grouping moved the wrong blocks");
+      }
+      await driveCoverExport(
+        ctx,
+        {
+          id: "export-cover-panel-export",
+          post_kit: {
+            caption: "That unnamed feeling fading fast, do you chase it too?",
+            hashtags: ["#alexithymia", "#emotions", "#journaling", "#mentalhealth", "#selfawareness"],
+            cover_text: "Trying to sleep, thoughts racing",
+          },
+        },
+        async () => {
+          const container = ctx.container;
+          const panel = container.querySelector('[data-testid="export-cover-panel"]');
+          if (!panel) throw new Error("no cover panel stands in the exported card");
+          for (const seat of ["export-cover-position", "export-ready-phone", "export-cover-frame", "export-cover-text", "export-cover-style"]) {
+            if (!panel.querySelector(`[data-testid="${seat}"]`)) {
+              throw new Error(`the landed cover panel does not hold ${seat}`);
+            }
+          }
+          const downloadButton = container.querySelector('[data-testid="download-cover"]');
+          const signal = container.querySelector('[data-testid="export-hook-signal"]');
+          if (!downloadButton || !signal) throw new Error("the landed card's top lost a seat");
+          if (panel.contains(downloadButton) || panel.contains(signal)) {
+            throw new Error("the landed card's top stands inside the cover panel");
+          }
+          if (!(downloadButton.compareDocumentPosition(panel) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
+            throw new Error("the cover panel does not stand below the download row");
+          }
+          if (!(signal.compareDocumentPosition(panel) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
+            throw new Error("the cover panel does not stand below the hook readback");
+          }
+          const phone = panel.querySelector('[data-testid="export-ready-phone"]');
+          const frame = panel.querySelector('[data-testid="export-cover-frame"]');
+          if (!(phone.compareDocumentPosition(frame) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
+            throw new Error("the cover controls do not stand beside the phone inside the panel");
+          }
+        }
+      );
+    }
+  );
+
   // The caption box spans the Export ready container's full width
   // (Kasra's order, Dec 8 2026, with his photo of the live card):
   // the box stood in the right-hand column beside the video, so

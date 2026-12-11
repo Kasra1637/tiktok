@@ -4201,7 +4201,11 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
         the preview column keeps the preview, the transport and
         the trim timelines. Below the lg breakpoint the container
         stacks — the controls under the video, never squeezed
-        beside it — the page's standing responsive pattern. */}
+        beside it — the page's standing responsive pattern. The
+        card's inside order is superseded in part (Kasra's order,
+        Dec 11 2026): the meta line, the hook readback and the
+        download row stand above, and the phone and every cover
+        control stand together in one panel below them. */}
     {result && (
       /* A plain wrapper because SectionCard is a function component and
          cannot receive a ref, and this card is the scroll target for the
@@ -4209,50 +4213,118 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
       <div ref={resultCardRef} className="mt-6">
         <SectionCard title="Export ready" icon={Download}>
           <div className="space-y-5">
-            <div className="relative flex flex-col gap-5 lg:flex-row lg:items-start">
-              {/* Capped (Kasra's order, Nov 29 2026): at the column's
-                  full width this 9:16 player towered over the card.
-                  300px wide stands 533px tall — large enough to judge
-                  the export, small enough to sit in the container —
-                  and w-full under the cap lets it shrink with the
-                  container on tablet and phone. The cap is this
-                  player's alone; the preview stage above keeps its
-                  own size. The centering that order carried is
-                  superseded (Kasra's order, Dec 3 2026): the player
-                  stands at the container's left, the controls
-                  beside it. The row is the live cover overlay's
-                  anchor (Kasra's order, Dec 9 2026): the overlay
-                  stands over the player's own box at the row's
-                  left, so the player keeps its direct seat in the
-                  row and the cover rides it at either direction.
-                  The direct seat is superseded (Kasra's order,
-                  Dec 9 2026, the phone round): the player stands
-                  inside the landing header's phone — the shared
-                  PhoneMockup — at the row's left, and the live
-                  cover overlay stands in the same screen over the
-                  player's own box, so the screen is its anchor
-                  now. The player's own cap and the overlay's own
-                  seat values are untouched, and the controls
-                  still stand beside the phone. The player and
-                  its overlay are superseded in turn (Kasra's
-                  order, Dec 10 2026): the phone now holds the
-                  cover itself — the one still frame at the
-                  standing frame seat, with the cover text
-                  painted on it exactly as the finished cover
-                  looks — and no playing video stands in this
-                  card at all, because the full video already
-                  stands previewed in the editor above. The
-                  phone, its seat and the still's own cap are
-                  untouched; until the first still lands, the
-                  same box stands empty in its place. The cover
-                  text's position control stands beside it
-                  (Kasra's order, Dec 10 2026): a small up/down
-                  stepper TO THE LEFT of the phone — never the
-                  top right, never the right side — with a Reset
-                  position under it, moving the painted text in
-                  small steps inside its safe band; it stands as
-                  the row's own first seat, so the phone keeps
-                  its direct seat in the row. */}
+            {/* The card's top stands alone (Kasra's order,
+                Dec 11 2026, approved from the exact mock): the
+                file line, the hook readback and the download
+                row stand above the cover's panel, unchanged and
+                in their standing order. Below them one panel
+                holds the cover itself — the position stepper,
+                the phone and every cover control together — so
+                the frame, the words and the style are judged
+                against the still in one look. Grouping only:
+                every word, control and behaviour is the standing
+                one, and the kit below the panel is untouched. */}
+            <div className="space-y-5">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>MP4 · 1080×1920 · 30 fps • {(result.size / 1024 / 1024).toFixed(2)} MB</span>
+                {saved ? (
+                  <Badge variant="secondary"><Check className="mr-1 h-2.5 w-2.5" /> In History</Badge>
+                ) : saving ? (
+                  <span className="flex items-center gap-1">Saving…</span>
+                ) : null}
+              </div>
+              {/* One honest readback, not a verdict: the hook window is the
+                  one measurable on this card that decides the opening, so the
+                  founder leaves knowing what it carries. An aim, never a
+                  promise — the page cannot know what performs. */}
+              <p className="text-sm text-muted-foreground" data-testid="export-hook-signal">
+                {hookEnabled
+                  ? `Hook holds the first ${(duration > 0 ? Math.min(hookDuration, duration * 0.45) : hookDuration).toFixed(1)}s — aim the payoff inside 2s.`
+                  : "No hook text — the opening frame carries no on-screen line."}
+              </p>
+              {/* The two downloads stand side by side in this
+                  one row (Kasra's order, Dec 10 2026): the cover
+                  — the exact still shown in the phone — and the
+                  finished full video, the export the founder
+                  already previewed and approved above. The full
+                  video's seat here supersedes its Dec 9 2026
+                  removal, when the video was taken from History
+                  alone; the History seats still follow the row. */}
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  busy={coverBusy}
+                  disabled={coverBusy}
+                  onClick={downloadCover}
+                  data-testid="download-cover"
+                >
+                  <Download className="h-3.5 w-3.5" /> Download cover
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={downloadFullVideo}
+                  data-testid="download-full-video"
+                >
+                  <Download className="h-3.5 w-3.5" /> Download full video
+                </Button>
+                {saved ? (
+                  <Button variant="accent" size="sm" asChild>
+                    <Link to={`/history#generation-${saved.id}`}>View in History</Link>
+                  </Button>
+                ) : (
+                  <Button variant="secondary" size="sm" disabled={saving} busy={saving} onClick={() => result.blob && saveExport(result.blob, result.name)}>
+                    <RotateCcw className="h-3.5 w-3.5" /> {saving ? "Saving" : saveError ? "Retry save" : "Save to History"}
+                  </Button>
+                )}
+              </div>
+            </div>
+            <div className="inset-panel" data-testid="export-cover-panel">
+              <div className="relative flex flex-col gap-5 lg:flex-row lg:items-start">
+                {/* Capped (Kasra's order, Nov 29 2026): at the column's
+                    full width this 9:16 player towered over the card.
+                    300px wide stands 533px tall — large enough to judge
+                    the export, small enough to sit in the container —
+                    and w-full under the cap lets it shrink with the
+                    container on tablet and phone. The cap is this
+                    player's alone; the preview stage above keeps its
+                    own size. The centering that order carried is
+                    superseded (Kasra's order, Dec 3 2026): the player
+                    stands at the container's left, the controls
+                    beside it. The row is the live cover overlay's
+                    anchor (Kasra's order, Dec 9 2026): the overlay
+                    stands over the player's own box at the row's
+                    left, so the player keeps its direct seat in the
+                    row and the cover rides it at either direction.
+                    The direct seat is superseded (Kasra's order,
+                    Dec 9 2026, the phone round): the player stands
+                    inside the landing header's phone — the shared
+                    PhoneMockup — at the row's left, and the live
+                    cover overlay stands in the same screen over the
+                    player's own box, so the screen is its anchor
+                    now. The player's own cap and the overlay's own
+                    seat values are untouched, and the controls
+                    still stand beside the phone. The player and
+                    its overlay are superseded in turn (Kasra's
+                    order, Dec 10 2026): the phone now holds the
+                    cover itself — the one still frame at the
+                    standing frame seat, with the cover text
+                    painted on it exactly as the finished cover
+                    looks — and no playing video stands in this
+                    card at all, because the full video already
+                    stands previewed in the editor above. The
+                    phone, its seat and the still's own cap are
+                    untouched; until the first still lands, the
+                    same box stands empty in its place. The cover
+                    text's position control stands beside it
+                    (Kasra's order, Dec 10 2026): a small up/down
+                    stepper TO THE LEFT of the phone — never the
+                    top right, never the right side — with a Reset
+                    position under it, moving the painted text in
+                    small steps inside its safe band; it stands as
+                    the row's own first seat, so the phone keeps
+                    its direct seat in the row. */}
                 {coverText ? (
                   <div
                     data-testid="export-cover-position"
@@ -4294,177 +4366,124 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                     </button>
                   </div>
                 ) : null}
-              <PhoneMockup className="export-ready-phone shrink-0" testId="export-ready-phone">
-                {coverStill ? (
-                  <img
-                    src={coverStill.url}
-                    alt="The cover for this export — the frame the cover button delivers, with its cover text on it"
-                    data-testid="export-cover-still"
-                    className="block aspect-[9/16] w-full max-w-[300px] shrink-0 rounded-xl border border-[color:var(--hairline)] bg-black object-cover"
-                  />
-                ) : (
-                  <div
-                    data-testid="export-cover-still-pending"
-                    className="block aspect-[9/16] w-full max-w-[300px] shrink-0 rounded-xl border border-[color:var(--hairline)] bg-black"
-                  />
-                )}
-              </PhoneMockup>
-              <div className="min-w-0 flex-1 space-y-5">
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>MP4 · 1080×1920 · 30 fps • {(result.size / 1024 / 1024).toFixed(2)} MB</span>
-                  {saved ? (
-                    <Badge variant="secondary"><Check className="mr-1 h-2.5 w-2.5" /> In History</Badge>
-                  ) : saving ? (
-                    <span className="flex items-center gap-1">Saving…</span>
-                  ) : null}
-                </div>
-                {/* One honest readback, not a verdict: the hook window is the
-                    one measurable on this card that decides the opening, so the
-                    founder leaves knowing what it carries. An aim, never a
-                    promise — the page cannot know what performs. */}
-                <p className="text-sm text-muted-foreground" data-testid="export-hook-signal">
-                  {hookEnabled
-                    ? `Hook holds the first ${(duration > 0 ? Math.min(hookDuration, duration * 0.45) : hookDuration).toFixed(1)}s — aim the payoff inside 2s.`
-                    : "No hook text — the opening frame carries no on-screen line."}
-                </p>
-                {/* The two downloads stand side by side in this
-                    one row (Kasra's order, Dec 10 2026): the cover
-                    — the exact still shown in the phone — and the
-                    finished full video, the export the founder
-                    already previewed and approved above. The full
-                    video's seat here supersedes its Dec 9 2026
-                    removal, when the video was taken from History
-                    alone; the History seats still follow the row. */}
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    busy={coverBusy}
-                    disabled={coverBusy}
-                    onClick={downloadCover}
-                    data-testid="download-cover"
-                  >
-                    <Download className="h-3.5 w-3.5" /> Download cover
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={downloadFullVideo}
-                    data-testid="download-full-video"
-                  >
-                    <Download className="h-3.5 w-3.5" /> Download full video
-                  </Button>
-                  {saved ? (
-                    <Button variant="accent" size="sm" asChild>
-                      <Link to={`/history#generation-${saved.id}`}>View in History</Link>
-                    </Button>
+                <PhoneMockup className="export-ready-phone shrink-0" testId="export-ready-phone">
+                  {coverStill ? (
+                    <img
+                      src={coverStill.url}
+                      alt="The cover for this export — the frame the cover button delivers, with its cover text on it"
+                      data-testid="export-cover-still"
+                      className="block aspect-[9/16] w-full max-w-[300px] shrink-0 rounded-xl border border-[color:var(--hairline)] bg-black object-cover"
+                    />
                   ) : (
-                    <Button variant="secondary" size="sm" disabled={saving} busy={saving} onClick={() => result.blob && saveExport(result.blob, result.name)}>
-                      <RotateCcw className="h-3.5 w-3.5" /> {saving ? "Saving" : saveError ? "Retry save" : "Save to History"}
-                    </Button>
+                    <div
+                      data-testid="export-cover-still-pending"
+                      className="block aspect-[9/16] w-full max-w-[300px] shrink-0 rounded-xl border border-[color:var(--hairline)] bg-black"
+                    />
                   )}
-                </div>
-                {/* The frame seat (Kasra's order, Dec 10 2026):
-                    the cover's frame is the founder's to move —
-                    the slider walks the finished video, and the
-                    still in the phone and the cover download both
-                    follow the frame it lands on. It stands with
-                    the cover's own controls, in their style, under
-                    the download row it serves. */}
-                <div data-testid="export-cover-frame">
-                  <ControlSlider
-                    label="Cover frame"
-                    value={coverTime ?? 0}
-                    min={0}
-                    max={duration > 0 ? duration : 0}
-                    step={0.1}
-                    onChange={(v) => setCoverTime(v)}
-                    testId="export-cover-frame-slider"
-                    format={(v) => `${Number(v).toFixed(1)}s`}
-                  />
-                </div>
-                {/* The cover words stand in the card (Kasra's fault
-                    report, Nov 30 2026): the cover button paints the
-                    project's cover text, but the words themselves
-                    stood nowhere at this seat — he looked for them
-                    and could not find them. This line names what the
-                    button will paint, resolved exactly as the cover
-                    build resolves it (the coverText above: the kit's
-                    cover first, else the project's own). With none
-                    standing it says so plainly, because the cover
-                    then downloads as the plain sharp frame. Display
-                    only — the kit section below owns the copy. */}
-                <div data-testid="export-cover-text">
-                  <div className="eyebrow">Cover text</div>
-                  {coverText ? (
-                    <p key={coverText} className="generated-highlight text-base font-semibold">{coverText}</p>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">No cover text — the cover downloads as the plain frame.</p>
-                  )}
-                </div>
-                {/* The cover's own look (Kasra's order, Dec 1 2026):
-                    the same selection controls the text sections
-                    offer — the font tiles, the accent swatches, the
-                    size slider and its presets — standing with the
-                    cover text line. They write the cover's standing
-                    picks alone, and the video's own on-screen
-                    overlays never read them. Since Dec 9 2026 they
-                    also repaint the card's live cover overlay as
-                    they change — the cover drawn on the preview
-                    frame beside them, in this same look — so the
-                    download's face is judged before it is taken. */}
-                <div data-testid="export-cover-style" className="space-y-4">
-                  <div className="eyebrow">Cover style</div>
-                  <FontDisclosure
-                    testId="cover-fonts-disclosure"
-                    open={openDisclosure === "cover-font"}
-                    onToggle={() => toggleDisclosure("cover-font")}
-                    groupLabel="Cover font"
-                    currentLabel={(OVERLAY_FONTS.find((f) => f.id === coverFont) || {}).label}
-                  >
-                    <div className="grid grid-cols-3 gap-2">
-                      {OVERLAY_FONTS.map((f) => (
-                        <button
-                          key={f.id}
-                          type="button"
-                          data-testid={`cover-font-${f.id}`}
-                          onClick={() => setCoverFont(f.id)}
-                          aria-pressed={coverFont === f.id}
-                          className={`focus-ring flex items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${
-                            coverFont === f.id
-                              ? "border-[color:var(--indigo-35)] bg-[color:var(--indigo-6)]"
-                              : "border-[color:var(--hairline)] hover:border-[color:var(--hairline-strong)]"
-                          }`}
-                        >
-                          <span aria-hidden="true" style={{ fontFamily: f.stack }} className="text-sm">Aa</span>
-                          <span className="text-sm text-muted-foreground">{f.label}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </FontDisclosure>
-                  <AccentPicker testPrefix="cover-accent" accent={coverAccent} onAccentChange={setCoverAccent} />
-                  {coverAccentIssue && (
-                    <p data-testid="export-cover-accent-warning" className="text-xs text-muted-foreground">
-                      {coverAccentIssue}
-                    </p>
-                  )}
-                  <div className="space-y-2">
-                    <ControlSlider label="Text size" value={coverScale} min={RANGES.overlayScale.min} max={RANGES.overlayScale.max} step={RANGES.overlayScale.step} onChange={setCoverScale} testId="cover-size-slider" format={(v) => `${Math.round(v * 100)}%`} />
-                    <ScalePresets value={coverScale} onChange={setCoverScale} testPrefix="cover-size-preset" ariaLabel="Cover size presets" />
+                </PhoneMockup>
+                <div className="min-w-0 flex-1 space-y-5">
+                  {/* The frame seat (Kasra's order, Dec 10 2026):
+                      the cover's frame is the founder's to move —
+                      the slider walks the finished video, and the
+                      still in the phone and the cover download both
+                      follow the frame it lands on. It stands with
+                      the cover's own controls, in their style, under
+                      the download row it serves. */}
+                  <div data-testid="export-cover-frame">
+                    <ControlSlider
+                      label="Cover frame"
+                      value={coverTime ?? 0}
+                      min={0}
+                      max={duration > 0 ? duration : 0}
+                      step={0.1}
+                      onChange={(v) => setCoverTime(v)}
+                      testId="export-cover-frame-slider"
+                      format={(v) => `${Number(v).toFixed(1)}s`}
+                    />
                   </div>
+                  {/* The cover words stand in the card (Kasra's fault
+                      report, Nov 30 2026): the cover button paints the
+                      project's cover text, but the words themselves
+                      stood nowhere at this seat — he looked for them
+                      and could not find them. This line names what the
+                      button will paint, resolved exactly as the cover
+                      build resolves it (the coverText above: the kit's
+                      cover first, else the project's own). With none
+                      standing it says so plainly, because the cover
+                      then downloads as the plain sharp frame. Display
+                      only — the kit section below owns the copy. */}
+                  <div data-testid="export-cover-text">
+                    <div className="eyebrow">Cover text</div>
+                    {coverText ? (
+                      <p key={coverText} className="generated-highlight text-base font-semibold">{coverText}</p>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">No cover text — the cover downloads as the plain frame.</p>
+                    )}
+                  </div>
+                  {/* The cover's own look (Kasra's order, Dec 1 2026):
+                      the same selection controls the text sections
+                      offer — the font tiles, the accent swatches, the
+                      size slider and its presets — standing with the
+                      cover text line. They write the cover's standing
+                      picks alone, and the video's own on-screen
+                      overlays never read them. Since Dec 9 2026 they
+                      also repaint the card's live cover overlay as
+                      they change — the cover drawn on the preview
+                      frame beside them, in this same look — so the
+                      download's face is judged before it is taken. */}
+                  <div data-testid="export-cover-style" className="space-y-4">
+                    <div className="eyebrow">Cover style</div>
+                    <FontDisclosure
+                      testId="cover-fonts-disclosure"
+                      open={openDisclosure === "cover-font"}
+                      onToggle={() => toggleDisclosure("cover-font")}
+                      groupLabel="Cover font"
+                      currentLabel={(OVERLAY_FONTS.find((f) => f.id === coverFont) || {}).label}
+                    >
+                      <div className="grid grid-cols-3 gap-2">
+                        {OVERLAY_FONTS.map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            data-testid={`cover-font-${f.id}`}
+                            onClick={() => setCoverFont(f.id)}
+                            aria-pressed={coverFont === f.id}
+                            className={`focus-ring flex items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${
+                              coverFont === f.id
+                                ? "border-[color:var(--indigo-35)] bg-[color:var(--indigo-6)]"
+                                : "border-[color:var(--hairline)] hover:border-[color:var(--hairline-strong)]"
+                            }`}
+                          >
+                            <span aria-hidden="true" style={{ fontFamily: f.stack }} className="text-sm">Aa</span>
+                            <span className="text-sm text-muted-foreground">{f.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </FontDisclosure>
+                    <AccentPicker testPrefix="cover-accent" accent={coverAccent} onAccentChange={setCoverAccent} />
+                    {coverAccentIssue && (
+                      <p data-testid="export-cover-accent-warning" className="text-xs text-muted-foreground">
+                        {coverAccentIssue}
+                      </p>
+                    )}
+                    <div className="space-y-2">
+                      <ControlSlider label="Text size" value={coverScale} min={RANGES.overlayScale.min} max={RANGES.overlayScale.max} step={RANGES.overlayScale.step} onChange={setCoverScale} testId="cover-size-slider" format={(v) => `${Math.round(v * 100)}%`} />
+                      <ScalePresets value={coverScale} onChange={setCoverScale} testPrefix="cover-size-preset" ariaLabel="Cover size presets" />
+                    </div>
+                  </div>
+                  {coverError && (
+                    <Alert variant="destructive">
+                      <AlertTriangle className="h-4 w-4" />
+                      <AlertDescription>{coverError}</AlertDescription>
+                    </Alert>
+                  )}
+                  {saveError && (
+                    <Alert variant="destructive">
+                      <AlertTriangle className="h-4 w-4" />
+                      <AlertDescription>{saveError}<ExportFailureNote entry={latestExportError} /></AlertDescription>
+                    </Alert>
+                  )}
                 </div>
-                {coverError && (
-                  <Alert variant="destructive">
-                    <AlertTriangle className="h-4 w-4" />
-                    <AlertDescription>{coverError}</AlertDescription>
-                  </Alert>
-                )}
-                {saveError && (
-                  <Alert variant="destructive">
-                    <AlertTriangle className="h-4 w-4" />
-                    <AlertDescription>{saveError}<ExportFailureNote entry={latestExportError} /></AlertDescription>
-                  </Alert>
-                )}
               </div>
             </div>
             {/* Inherited kit from the save response; regenerate rewrites
