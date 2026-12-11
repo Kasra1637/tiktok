@@ -52,6 +52,53 @@ def _active_db_path(explicit: str = "") -> Path:
     return BACKEND_DIR / "storage" / "hookforge.db"
 
 
+def _turso_mode() -> bool:
+    return bool(os.environ.get("TURSO_DATABASE_URL", "").strip())
+
+
+def _warn_turso_replica(action: str) -> None:
+    """Turso mode's snapshot seat is the local embedded replica, and
+    the replica syncs only inside the app process (audit finding,
+    Dec 10 2026): a snapshot taken while the app is stopped can be
+    integrity-clean yet stale against the cloud primary, and a
+    restore lands on the replica file, not the primary. Say so out
+    loud instead of reporting unqualified success."""
+    print(
+        f"warning: Turso is configured, so this {action} works on the "
+        "local embedded replica beside the app, not the cloud primary. "
+        "The replica syncs only while the app process runs, so it can "
+        "lag the primary; for a cloud-side copy, also take a Turso dump.",
+        file=sys.stderr,
+    )
+
+
+def _warn_if_snapshot_older(snapshot: Path, target: Path) -> None:
+    """Compare the two files' ages before a restore (audit finding,
+    Dec 10 2026): restoring a snapshot older than the target's last
+    write discards everything written since, and the operator hears
+    that — with both ages named — before it happens, not after."""
+    if not target.is_file():
+        return
+    snap_mtime = snapshot.stat().st_mtime
+    target_mtime = target.stat().st_mtime
+    if snap_mtime >= target_mtime:
+        return
+    from datetime import datetime, timezone
+
+    def _when(ts):
+        return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+    hours = (target_mtime - snap_mtime) / 3600.0
+    print(
+        f"warning: the snapshot ({_when(snap_mtime)}) is older than the "
+        f"target's last write ({_when(target_mtime)}) by {hours:.1f}h — "
+        "restoring discards everything written to the target since the "
+        "snapshot was taken. A safety snapshot of the target's current "
+        "state is kept first.",
+        file=sys.stderr,
+    )
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot", action="store_true",
@@ -80,6 +127,8 @@ def main(argv=None) -> int:
         return 0
 
     if args.snapshot:
+        if _turso_mode():
+            _warn_turso_replica("snapshot")
         snapshot = db_backup.snapshot_database(db_path, backup_dir)
         print(f"snapshot of {db_path} written to {snapshot}")
         return 0
@@ -93,8 +142,13 @@ def main(argv=None) -> int:
                 file=sys.stderr,
             )
             return 2
-        db_backup.restore_database(Path(args.restore), db_path)
+        if _turso_mode():
+            _warn_turso_replica("restore")
+        _warn_if_snapshot_older(Path(args.restore), db_path)
+        safety = db_backup.restore_database(Path(args.restore), db_path)
         print(f"restored {args.restore} over {db_path}")
+        if safety is not None:
+            print(f"safety snapshot of the replaced state kept at {safety}")
         return 0
 
     parser.print_help()

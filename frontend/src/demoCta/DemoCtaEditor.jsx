@@ -815,6 +815,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     coverAccent, setCoverAccent,
     coverScale, setCoverScale,
     coverOffsetSteps, setCoverOffsetSteps,
+    ctaVariants, setCtaVariants, activeCtaVariant, setActiveCtaVariant,
     updateCtaHeadline, surpriseCtaVariant,
     customLookPresets,
     allLookPresets,
@@ -1638,6 +1639,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     hookEnabled, hookText, hookDuration, hookOffsetX, hookOffsetY,
     storyEnabled, storyText, storyTiming, storyOffsetY,
     ctaEnabled, ctaHeadline, ctaHandle, ctaDuration, ctaOffsetX, ctaOffsetY, ctaTimingMode,
+    ctaVariants, activeCtaVariant,
     overlayAccent, captionFont, ctaFont, captionAnim, ctaAnim, captionScale, ctaScale, textStyle,
     coverFont, coverAccent, coverScale, coverOffsetSteps,
     appendMode, appendBg, appendAnim, appendEnv, appendOverlays, transition, baseMuted, appendMuted,
@@ -1673,6 +1675,13 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
       storyEnabled: setStoryEnabled, storyText: setStoryText, storyTiming: setStoryTiming, storyOffsetY: setStoryOffsetY,
       ctaEnabled: setCtaEnabled, ctaHeadline: setCtaHeadline, ctaHandle: setCtaHandle, ctaDuration: setCtaDuration,
       ctaOffsetX: setCtaOffsetX, ctaOffsetY: setCtaOffsetY, ctaTimingMode: setCtaTimingMode,
+      // The variant pool and its active seat ride the snapshot too
+      // (audit finding, Dec 10 2026): updateCtaHeadline writes the
+      // headline through to the active variant, so a snapshot that
+      // carried only the headline undid the words on screen while
+      // the pool kept the undone text — "Surprise me" could cycle
+      // straight back to the exact headline just undone.
+      ctaVariants: setCtaVariants, activeCtaVariant: setActiveCtaVariant,
       overlayAccent: setOverlayAccent, captionFont: setCaptionFont, ctaFont: setCtaFont, captionAnim: setCaptionAnim, ctaAnim: setCtaAnim,
       captionScale: setCaptionScale, ctaScale: setCtaScale, textStyle: setTextStyle,
       coverFont: setCoverFont, coverAccent: setCoverAccent, coverScale: setCoverScale,
@@ -2557,6 +2566,17 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
       if (!dragCarriesFiles(event)) return;
       event.preventDefault();
       setAppendDragOver(true);
+      // The insertion seat belongs to the tile under the drag, and
+      // only to it (audit finding, Dec 10 2026): a drag that moves
+      // off the tiles onto the area around them — the add row, the
+      // list's own background — gives the seat back, so the drop
+      // appends at the end instead of landing at the last-hovered
+      // tile's seat. A tile's own dragOver sets the seat first (it
+      // stands nearer the target than these shared handlers), and
+      // the closest() check keeps that seat standing.
+      const overTile = event.target?.closest?.(
+        '[data-testid^="append-item-row-"], [data-testid^="append-image-row-"]');
+      if (!overTile) setAppendDropIndex(null);
     },
     onDragLeave: (event) => {
       if (event.currentTarget.contains(event.relatedTarget)) return;
@@ -2814,7 +2834,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           <SectionCard flush className="demo-cta-panel" data-testid="demo-cta-second-door">
             <div
               className={`row-pad flex flex-wrap items-center gap-2 rounded-xl ${appendDragOver ? "outline outline-2 outline-[color:var(--brand-indigo)]" : ""}`}
-              data-testid="append-drop-zone"
+              data-testid="append-door-drop-zone"
               {...appendDropHandlers}
             >
               <Button

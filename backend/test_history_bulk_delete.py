@@ -248,6 +248,44 @@ class TestBulkDeleteGenerations:
         assert response["failed"] == []
 
 
+class TestDeleteRemovesBackdropMedia:
+    def test_presenter_and_candidate_go_in_both_stores(self, api, monkeypatch):
+        # The audit's orphan finding (Dec 10 2026): single delete took
+        # the row, the R2 video and poster and the local mp4 and
+        # poster — but never the backdrop presenter's take or a
+        # standing adjust candidate, so every deleted backdrop render
+        # leaked both files in both stores forever.
+        gid = _insert_generation(api)
+        keep = _insert_generation(api)
+        local_files = []
+        for gen_id in (gid, keep):
+            for suffix in (".presenter.mp4", ".backdrop-candidate.mp4"):
+                path = api.pipeline.VIDEOS_DIR / f"{gen_id}{suffix}"
+                path.write_bytes(b"backdrop")
+                local_files.append((gen_id, path))
+        r2_calls = []
+        for name in ("delete_video", "delete_poster",
+                     "delete_presenter", "delete_candidate"):
+            monkeypatch.setattr(
+                api.storage_service, name,
+                lambda user_id, g, _name=name: r2_calls.append(
+                    (_name, user_id, g)) or True,
+            )
+
+        response = _run(api.delete_generation(gid, ANON))
+
+        assert response == {"deleted": gid}
+        for gen_id, path in local_files:
+            if gen_id == gid:
+                assert not path.exists(), f"backdrop file survived: {path}"
+            else:
+                assert path.exists(), f"a kept render lost a file: {path}"
+        assert sorted(r2_calls) == sorted([
+            ("delete_video", ANON, gid), ("delete_poster", ANON, gid),
+            ("delete_presenter", ANON, gid), ("delete_candidate", ANON, gid),
+        ])
+
+
 class TestSingleDeleteStands:
     def test_single_delete_still_deletes(self, api, monkeypatch):
         gid = _insert_generation(api)

@@ -1440,18 +1440,25 @@ class TestModelSelectionAtTheApiBoundary:
         assert "The person on camera is the person in the attached character reference" in (
             calls[0]["prompt"])
 
-    def test_no_ceiling_refusal_stands_between_the_builder_and_the_submit(self, api, monkeypatch):
+    def test_an_over_ceiling_assembly_is_refused_at_the_submit_seat(self, api, monkeypatch):
         """
         ADR 0327 deleted the ceiling guard. It used to 409 a prompt that
         still landed over its ceiling after fitting — latterly suggesting
         a switch to MiniMax H3 Max, the failure Kasra hit live at 4,108
-        characters against HeyGen's 4,090. The model is removed and the
-        refusal with it: the builder's fit (tightest tier included)
-        guarantees the assembly fits the real ceiling, so nothing here
-        refuses on length. This pins the absence: even with the recorded
-        ceiling squeezed below what the fixed instructions alone occupy
-        — a budget no fit could meet — the submit goes through with the
-        builder's tightest assembly instead of stopping the founder.
+        characters against HeyGen's 4,090. The model was removed and the
+        refusal with it, on the builder's fit guaranteeing the assembly
+        fits the real ceiling; this test used to pin that absence.
+
+        The Dec 10 2026 audit (finding 19) found the guarantee empirical,
+        not structural — hand-maintained floors, nothing at the submit
+        seat to catch a regression — and Kasra ordered it fixed. The seat
+        now carries a backstop, and this pin stands on the new contract:
+        the ADR 0327 fit refusal stays gone (every fitted assembly in
+        this suite submits untouched), but an assembly that lands over
+        the recorded ceiling is refused at the seat, before the provider
+        call and before any row is written. The squeezed ceiling below
+        is the defect case in miniature: a budget no fit could meet,
+        standing in for a builder regression no fixture saturates.
         """
         import video_providers as vp
         calls = _mock_submit(api, monkeypatch)
@@ -1461,18 +1468,19 @@ class TestModelSelectionAtTheApiBoundary:
         original = vp._CAPABILITY_NOTES["heygen-video-1"]["prompt_char_limit"]
         vp._CAPABILITY_NOTES["heygen-video-1"]["prompt_char_limit"] = 200
         try:
-            gen = _run(api.submit_project_generation(
-                project_id=project["id"], payload=StudioGenerationRequest(), user_id=ANON))
+            with pytest.raises(HTTPException) as err:
+                _run(api.submit_project_generation(
+                    project_id=project["id"], payload=StudioGenerationRequest(), user_id=ANON))
         finally:
             vp._CAPABILITY_NOTES["heygen-video-1"]["prompt_char_limit"] = original
 
-        assert gen["model"] == "heygen-video-1"
-        assert len(calls) == 1, "the submit was refused on prompt length"
-        # The prompt that went out is the builder's tightest assembly for
-        # the squeezed budget — far below the normal build, its direction
-        # wording trimmed by the tightest tier rather than the render
-        # being stopped.
-        assert len(calls[0]["prompt"]) < 4090
+        assert err.value.status_code == 502
+        # Nothing was spent and nothing was recorded.
+        assert calls == []
+        rows = _run(api._fetch_all(
+            "SELECT id FROM generations WHERE studio_project_id = ?",
+            (project["id"],)))
+        assert rows == []
 
     def test_heygen_trims_direction_and_keeps_the_script(self, api, monkeypatch):
         """

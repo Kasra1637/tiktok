@@ -649,6 +649,17 @@ class TestVoiceSubmit:
         project = _ready_hook(api, monkeypatch, "Four Stop Silent Submit")
         _run(api.update_studio_project(
             project["id"], UpdateStudioProjectRequest(voice_mode="silent"), ANON))
+        # This test's subject is the voice pick, not the prompt fit:
+        # the silent assembly for this fixture lands over the real
+        # 4,090 ceiling (the silent restatement's weight is a builder
+        # fit matter), and the submit seat's backstop (audit finding
+        # 19, Dec 10 2026) would refuse it before the row could be
+        # observed. The recorded ceiling is raised out of the way for
+        # this run; the backstop's own pins live in
+        # test_submit_prompt_backstop and test_generation_api.
+        import video_providers as vp
+        monkeypatch.setitem(
+            vp._CAPABILITY_NOTES["heygen-video-1"], "prompt_char_limit", 8000)
         calls = _mock_submit(api, monkeypatch)
         _silence_poster(api, monkeypatch)
         generation = _run(api.generate_hook_cta(

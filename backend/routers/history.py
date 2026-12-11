@@ -1538,10 +1538,14 @@ async def _delete_one_generation(generation_id: str, user_id: str) -> dict:
     the generations row goes with its video_assets and video_verdicts
     rows, the R2 video and poster objects go, and the local video and
     poster files go — file failures are best-effort and never fail the
-    delete. The studio project the render came from is untouched, and
-    the dated performance snapshots stay: they are a record that
-    outlives the row. A missing render, or one owned by someone else,
-    is the same 404 single delete raises."""
+    delete. The backdrop render's own media goes too, in both stores
+    (audit finding, Dec 10 2026): the retained presenter take and any
+    standing adjust candidate, local and R2 — they existed only for
+    this render, and leaving them orphaned leaked both files on every
+    backdrop delete. The studio project the render came from is
+    untouched, and the dated performance snapshots stay: they are a
+    record that outlives the row. A missing render, or one owned by
+    someone else, is the same 404 single delete raises."""
     row = await _fetch_one(
         "SELECT * FROM generations WHERE id = ? AND user_id = ?", (generation_id, user_id)
     )
@@ -1562,7 +1566,17 @@ async def _delete_one_generation(generation_id: str, user_id: str) -> dict:
         storage_service.delete_poster(user_id, generation_id)
     except Exception as e:
         logger.warning(f"R2 poster delete failed for generation {generation_id}: {e}")
+    try:
+        storage_service.delete_presenter(user_id, generation_id)
+    except Exception as e:
+        logger.warning(f"R2 presenter delete failed for generation {generation_id}: {e}")
+    try:
+        storage_service.delete_candidate(user_id, generation_id)
+    except Exception as e:
+        logger.warning(f"R2 candidate delete failed for generation {generation_id}: {e}")
     for local in (pipeline.VIDEOS_DIR / f"{generation_id}.mp4",
+                  pipeline.VIDEOS_DIR / f"{generation_id}.presenter.mp4",
+                  pipeline.VIDEOS_DIR / f"{generation_id}.backdrop-candidate.mp4",
                   posters.poster_path(generation_id)):
         try:
             if local.is_file():

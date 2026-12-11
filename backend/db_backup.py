@@ -62,7 +62,7 @@ def snapshot_database(source: Path, backup_dir: Path) -> Path:
     return target
 
 
-def restore_database(snapshot: Path, target: Path) -> None:
+def restore_database(snapshot: Path, target: Path, backup_dir: Path = None) -> Path:
     """
     Restore `snapshot` over `target` (created when missing).
 
@@ -70,6 +70,15 @@ def restore_database(snapshot: Path, target: Path) -> None:
     restored database is verified after. Run this with the app stopped:
     the backup API writes a consistent database, but a running app's open
     connections are not coordinated with the swap.
+
+    A restore replaces the target's standing state wholesale, and the
+    snapshot being restored is usually OLDER than that state — that is
+    what a rollback is. The replaced state is therefore never silently
+    discarded (audit finding, Dec 10 2026): when the target exists, its
+    standing state is snapshotted first, into `backup_dir` (default:
+    a `backups` directory beside the target), and that safety snapshot's
+    path is returned. A restore over a missing target has nothing to
+    preserve and returns None.
     """
     snapshot = Path(snapshot)
     if not snapshot.is_file():
@@ -78,6 +87,11 @@ def restore_database(snapshot: Path, target: Path) -> None:
         raise RuntimeError(f"snapshot failed its integrity check: {snapshot}")
     target = Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
+
+    safety = None
+    if target.is_file():
+        safety = snapshot_database(
+            target, Path(backup_dir) if backup_dir else target.parent / "backups")
 
     src = sqlite3.connect(f"file:{snapshot}?mode=ro", uri=True)
     try:
@@ -91,6 +105,7 @@ def restore_database(snapshot: Path, target: Path) -> None:
 
     if not _integrity_ok(target):
         raise RuntimeError(f"restored database failed its integrity check: {target}")
+    return safety
 
 
 def list_snapshots(backup_dir: Path) -> list:

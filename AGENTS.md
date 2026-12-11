@@ -3219,3 +3219,36 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   carries a warning in the Cover style block
   (`coverAccentContrastIssue`, read off the painter's own
   recipe) — flagged only, never blocked or changed.
+- Housekeeping fixes (Dec 10 2026, audit fix Bundle F, the
+  last of the 23): a database restore no longer silently
+  discards newer data — `restore_database` snapshots the
+  target's standing state first and returns that safety
+  snapshot, the CLI compares the snapshot's and target's ages
+  out loud before restoring, and in Turso mode the CLI warns
+  that its seat is the local embedded replica, which syncs
+  only inside the app process and can lag the primary. The
+  cover text's position steps are per-video state, not taste:
+  they seed from the standing centre only, their one home is
+  the editor's per-video draft snapshot, the taste write drops
+  any leaked value from its buckets, and nothing reads the
+  field from prefs. The submit seat carries a ceiling
+  backstop: an assembled prompt over the model's prompt limit
+  is refused before the provider call and before any row is
+  written (a builder-fit defect net; at/under the ceiling
+  passes untouched — the ADR 0327 fit refusal stays removed,
+  and its old absence pin in test_generation_api now stands
+  on the backstop). The backstop's first catch was real: the
+  silent-hook assembly can land over the ceiling at the
+  tightest tier (the silent restatement's weight outruns its
+  fit floor) — a builder fit matter for a later round; the
+  two silent voice tests raise the recorded ceiling out of
+  their way, since their subject is the voice pick.
+  CTA copy variants and their active seat ride the edit
+  snapshot and undo. The second clip's two drop seats carry
+  distinct testids (append-door-drop-zone for the slim row),
+  and the drop seat belongs to the hovered tile alone — a
+  drag over the area around the tiles appends at the end.
+  History delete removes the backdrop presenter take and any
+  adjust candidate in both stores. The curated-template sync
+  compares the outcome column, so an outcome-only library
+  edit reaches existing databases.

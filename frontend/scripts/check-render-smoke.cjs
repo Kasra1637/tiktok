@@ -28180,6 +28180,70 @@ async function runDemoCtaChecks() {
     }
   });
 
+  await check("undoing a CTA headline edit restores the variant pool too (Dec 10 2026)", async (ctx) => {
+    // Audit finding, Dec 10 2026: editing the CTA headline writes
+    // through to the active variant slot, but the edit snapshot
+    // carried only the headline — undo restored the words on screen
+    // while the pool kept the undone text, and "Surprise me" could
+    // cycle straight back to the exact headline just undone. The
+    // snapshot now carries the pool and its active seat, so the
+    // re-saved draft after an undo holds the pool whole.
+    const clip = installLoadedClipStubs({ width: 1080, height: 1920 });
+    const GEN = { id: "gen-cta-variants", brand_profile_id: "b1" };
+    global.__SMOKE_DRAFTS = new Map();
+    dom.window.localStorage.removeItem("hookforge.demoCta.overlayPrefs.v1");
+    const Editor = load("demoCta/DemoCtaEditor.jsx").DemoCtaEditor;
+    const POOL = [
+      "Try it free — link in bio",
+      "Start free in your browser — link in bio",
+      "Download free on the App Store",
+      "Start your first entry — link in bio",
+    ];
+    try {
+      await mount(Editor, { generation: GEN })(ctx);
+      const input = ctx.container.querySelector('[data-testid="demo-cta-file-input"]');
+      if (!input) throw new Error("no file input");
+      const file = new dom.window.File([new Uint8Array(16)], "clip.mp4", { type: "video/mp4" });
+      Object.defineProperty(input, "files", { value: [file], configurable: true });
+      await act(async () => {
+        input.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+      });
+      await clip.flush();
+      const probe = clip.createdVideos.find((v) => v.onloadedmetadata);
+      if (!probe) throw new Error("the uploaded clip was never probed");
+      await act(async () => {
+        probe.onloadedmetadata();
+      });
+      await clip.flush();
+      await clip.flush();
+      const cta = ctx.container.querySelector('[data-testid="cta-controls"] button');
+      await clickEl(ctx, cta, "open CTA");
+      const field = ctx.container.querySelector('[data-testid="cta-headline-input"]');
+      if (!field || field.value !== POOL[0]) throw new Error(`the CTA field does not open on the standing headline: ${field?.value}`);
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(field, "An undone headline");
+        field.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+      });
+      await clip.flush();
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="demo-cta-undo"]'), "undo the headline edit");
+      await clip.flush();
+      if (field.value !== POOL[0]) throw new Error(`undo restored ${JSON.stringify(field.value)}, not the standing headline`);
+      await act(async () => ctx.root.unmount());
+      const saved = global.__SMOKE_DRAFTS.get("anonymous:gen-cta-variants");
+      if (!saved) throw new Error("the session saved no draft");
+      if (saved.ctaHeadline !== POOL[0]) throw new Error(`the saved draft's headline is ${JSON.stringify(saved.ctaHeadline)}`);
+      if (!Array.isArray(saved.ctaVariants) || JSON.stringify(saved.ctaVariants) !== JSON.stringify(POOL)) {
+        throw new Error(`the saved draft's variant pool is not the standing pool: ${JSON.stringify(saved.ctaVariants)}`);
+      }
+      if (saved.activeCtaVariant !== 0) throw new Error(`the saved draft's active variant is ${saved.activeCtaVariant}, not 0`);
+    } finally {
+      await act(async () => ctx.root.unmount());
+      clip.restore();
+      delete global.__SMOKE_DRAFTS;
+      dom.window.localStorage.removeItem("hookforge.demoCta.overlayPrefs.v1");
+    }
+  });
+
   await check("Demo + CTA files each added clip and image into the Assets library once", async (ctx) => {
     // ADR 0274: adding a base clip, a second clip, or an image-sequence
     // still in the editor also stores that file once in the Assets
@@ -29633,6 +29697,20 @@ async function runDemoCtaChecks() {
     }
   });
 
+  await check("the second clip's drop zones carry distinct testids (Dec 10 2026)", async () => {
+    // Audit finding, Dec 10 2026: the slim add row and the in-use
+    // panel's add row both rendered data-testid="append-drop-zone",
+    // so a query for the drop zone could only ever resolve to one
+    // of them and the other seat was untestable. Each drop seat
+    // carries its own id now, and the shared testid stands once.
+    const editorSrc = fs.readFileSync(path.join(SRC, "demoCta", "DemoCtaEditor.jsx"), "utf8");
+    const shared = editorSrc.split('data-testid="append-drop-zone"').length - 1;
+    if (shared !== 1) throw new Error(`the editor renders append-drop-zone ${shared} times, not once`);
+    if (!editorSrc.includes('data-testid="append-door-drop-zone"')) {
+      throw new Error("the slim add row carries no drop-zone testid of its own");
+    }
+  });
+
   await check("a pre-sequence Demo + CTA draft migrates its second clip, and dropped files join the sequence in place", async (ctx) => {
     // Drafts saved before the sequence existed carry a lone appendMedia
     // clip and/or an appendImages still list with no kind on the entries:
@@ -29762,6 +29840,40 @@ async function runDemoCtaChecks() {
           if (afterDrop.length !== 4) throw new Error(`the drop left ${afterDrop.length} entries, not four: ${JSON.stringify(afterDrop)}`);
           if (!afterDrop[1].startsWith("Item 2") || !afterDrop[1].includes("dropped.mp4")) throw new Error(`the dropped clip did not land in the second seat: ${JSON.stringify(afterDrop)}`);
           if (!uploads.includes("screen_recording:dropped.mp4")) throw new Error(`the dropped file was not filed to the library: ${uploads.join(", ")}`);
+          // The seat is the hovered tile's alone (audit finding,
+          // Dec 10 2026): hover a tile, then move the drag onto the
+          // list's own background — the seat is given back, the hint
+          // stops naming the tile, and a drop there appends at the
+          // end instead of landing at the stale seat.
+          const dropFile2 = new dom.window.File([new Uint8Array(8)], "dropped-2.mp4", { type: "video/mp4" });
+          const dragEvent2 = (type) => {
+            const event = new dom.window.Event(type, { bubbles: true, cancelable: true });
+            Object.defineProperty(event, "dataTransfer", { value: { files: [dropFile2], types: ["Files"] } });
+            return event;
+          };
+          await act(async () => {
+            sequenceRows()[1].dispatchEvent(dragEvent2("dragover"));
+          });
+          await clip.flush();
+          const tileHint = ctx.container.querySelector('[data-testid="append-drop-hint"]');
+          if (!tileHint || !tileHint.textContent.includes("Item 2")) throw new Error(`the drag over the second tile named no seat: ${tileHint?.textContent}`);
+          await act(async () => {
+            ctx.container.querySelector('[data-testid="append-sequence-list"]').dispatchEvent(dragEvent2("dragover"));
+          });
+          await clip.flush();
+          const areaHint = ctx.container.querySelector('[data-testid="append-drop-hint"]');
+          if (!areaHint || areaHint.textContent.includes("Item 2") || !areaHint.textContent.includes("add to the second clip")) {
+            throw new Error(`the drag over the list background kept the tile's stale seat: ${areaHint?.textContent}`);
+          }
+          await act(async () => {
+            ctx.container.querySelector('[data-testid="append-sequence-list"]').dispatchEvent(dragEvent2("drop"));
+          });
+          await fireNewProbes();
+          await clip.flush();
+          const afterAreaDrop = rowLabels();
+          if (afterAreaDrop.length !== 5) throw new Error(`the background drop left ${afterAreaDrop.length} entries, not five: ${JSON.stringify(afterAreaDrop)}`);
+          if (!afterAreaDrop[4].startsWith("Item 5") || !afterAreaDrop[4].includes("dropped-2.mp4")) throw new Error(`the background drop did not append at the end: ${JSON.stringify(afterAreaDrop)}`);
+          if (!afterAreaDrop[1].includes("dropped.mp4")) throw new Error(`the background drop disturbed the earlier seat: ${JSON.stringify(afterAreaDrop)}`);
         }
       );
     } finally {
@@ -33234,8 +33346,10 @@ async function runDemoCtaChecks() {
   // always stays inside the frame's safe band, the preview and
   // the download paint the same position (the one painter, the
   // still keyed on the steps), and the chosen offset persists
-  // with the project on both standing paths, the remembered
-  // taste and the edit draft. The same drive also picks the
+  // with the project in its per-video edit draft — and ONLY
+  // there: the steps are one video's frame position, not brand
+  // taste, so the remembered taste must carry no trace of them
+  // (audit finding, Dec 10 2026). The same drive also picks the
   // dark accent from the seven-dot row (the standing five plus
   // amber and the near-black Kasra named, Dec 10 2026): the
   // download that follows paints in it. The painted centre is
@@ -33261,8 +33375,11 @@ async function runDemoCtaChecks() {
       if (!editorSrc.includes("coverAccent, coverScale, coverOffsetSteps") || !editorSrc.includes("coverOffsetSteps: setCoverOffsetSteps")) {
         throw new Error("the position steps do not ride the edit draft's snapshot and restore — the choice would not survive a reload");
       }
-      if (!tasteSrc.includes("coverOffsetSteps")) {
-        throw new Error("the position steps do not ride the remembered overlay taste — the cover's other picks persist there");
+      if (tasteSrc.includes("prefSteps") || tasteSrc.includes('"coverOffsetSteps", 0')) {
+        throw new Error("the position steps still seed from the remembered overlay taste — one video's position would land on the next video");
+      }
+      if (!tasteSrc.includes("delete next.global.coverOffsetSteps")) {
+        throw new Error("the taste write does not drop a leaked position value — an older build's leak would linger in the store");
       }
       const kitCopy = {
         caption: "That unnamed feeling fading fast, do you chase it too?",
@@ -33431,14 +33548,17 @@ async function runDemoCtaChecks() {
       if (!fillStyles.includes("#17181c")) {
         throw new Error(`the downloaded cover never painted in the dark accent (fillStyles set: ${fillStyles.join(" | ") || "none"})`);
       }
-      // The final offset (the down hammer's end) persists on
-      // both standing paths, at exactly the step count the two
-      // hammers prove the control stopped on.
+      // The final offset (the down hammer's end) persists in the
+      // per-video edit draft, at exactly the step count the two
+      // hammers prove the control stopped on — and the remembered
+      // taste carries no trace of it in any bucket, or the next
+      // video under this profile would open at this position.
       if (expectedFinalSteps === null || expectedFinalSteps <= 0) {
         throw new Error(`the drive never settled on a positive final offset (got ${expectedFinalSteps})`);
       }
-      if (!savedPrefs || savedPrefs.global?.coverOffsetSteps !== expectedFinalSteps) {
-        throw new Error(`the position offset did not persist in the overlay taste (saved: ${JSON.stringify(savedPrefs?.global || null)}, expected ${expectedFinalSteps})`);
+      const prefsBuckets = [savedPrefs?.global, ...Object.values(savedPrefs?.byProfile || {})];
+      if (!savedPrefs || prefsBuckets.some((b) => b && "coverOffsetSteps" in b)) {
+        throw new Error(`the position offset leaked into the overlay taste (saved: ${JSON.stringify(savedPrefs)})`);
       }
       if (!savedDraft || savedDraft.coverOffsetSteps !== expectedFinalSteps) {
         throw new Error(`the position offset did not persist in the edit draft (saved: ${JSON.stringify(savedDraft && { coverOffsetSteps: savedDraft.coverOffsetSteps })}, expected ${expectedFinalSteps})`);
@@ -33447,34 +33567,51 @@ async function runDemoCtaChecks() {
   );
 
   await check(
-    "a saved draft's cover text position restores on reload (Dec 10 2026)",
+    "a saved draft's cover text position restores on reload — from the draft alone (Dec 10 2026)",
     async (ctx) => {
-      // The restore half of the position's draft path: a stored
+      // The restore half of the position's per-video path: a stored
       // draft carries the offset back into the editor's state on
-      // load, through restoreEdit's setters, and the restored
-      // state is read back through the overlay taste it rewrites
-      // as it lands — the pattern the cover picks' restore check
-      // stands on.
+      // load, through restoreEdit's setters, and the session's
+      // re-save of the restored snapshot is the readback. The
+      // remembered taste is seeded with a DIFFERENT value on
+      // purpose (audit finding, Dec 10 2026): the steps no longer
+      // read the taste at all, so the restored state must land on
+      // the draft's -4, never on the taste's 6 — and the taste
+      // itself must come out of the load with no position value
+      // standing in it.
       const GEN = { id: "gen-cover-position-restore", brand_profile_id: "b1" };
       global.__SMOKE_DRAFTS = new Map([
         ["anonymous:gen-cover-position-restore", { coverOffsetSteps: -4 }],
       ]);
-      dom.window.localStorage.removeItem("hookforge.demoCta.overlayPrefs.v1");
+      dom.window.localStorage.setItem("hookforge.demoCta.overlayPrefs.v1", JSON.stringify({
+        global: { coverOffsetSteps: 6 },
+        byProfile: { b1: { coverOffsetSteps: 6 } },
+      }));
       const Editor = load("demoCta/DemoCtaEditor.jsx").DemoCtaEditor;
       try {
         await mount(Editor, { generation: GEN })(ctx);
-        let prefs = null;
-        const deadline = Date.now() + 5000;
+        let restored = null;
+        const deadline = Date.now() + 9000;
         while (Date.now() < deadline) {
           await act(async () => {});
           await new Promise((r) => setTimeout(r, 50));
-          try {
-            prefs = JSON.parse(dom.window.localStorage.getItem("hookforge.demoCta.overlayPrefs.v1") || "null");
-          } catch { prefs = null; }
-          if (prefs?.global?.coverOffsetSteps === -4) break;
+          const record = global.__SMOKE_DRAFTS.get("anonymous:gen-cover-position-restore");
+          // The seeded record is the bare edit; the session's
+          // re-save is the full snapshot, hookText and all.
+          if (record && "hookText" in record) { restored = record; break; }
         }
-        if (!prefs || prefs.global?.coverOffsetSteps !== -4) {
-          throw new Error(`the draft's cover text position did not restore (taste after load: ${JSON.stringify(prefs?.global || null)})`);
+        if (!restored) {
+          throw new Error("the restored edit was never re-saved — the draft restore did not land");
+        }
+        if (restored.coverOffsetSteps !== -4) {
+          throw new Error(`the draft's cover text position did not restore (re-saved snapshot carries ${restored.coverOffsetSteps}, expected -4)`);
+        }
+        let prefs = null;
+        try {
+          prefs = JSON.parse(dom.window.localStorage.getItem("hookforge.demoCta.overlayPrefs.v1") || "null");
+        } catch { prefs = null; }
+        if (!prefs || prefs.global?.coverOffsetSteps !== undefined || prefs.byProfile?.b1?.coverOffsetSteps !== undefined) {
+          throw new Error(`a position value still stands in the overlay taste after load (taste: ${JSON.stringify(prefs)})`);
         }
       } finally {
         await act(async () => ctx.root.unmount());

@@ -1921,15 +1921,29 @@ async def _submit_generation(
             energy=energy,
         )
 
-    # No ceiling guard stands here any more (ADR 0327). It used to refuse
-    # a prompt that still landed over its ceiling after fitting — latterly
-    # suggesting a switch to the roomier model — but that model is removed
-    # and the founder ruled the refusal itself out: the builder's fit,
-    # tightest tier included, guarantees the assembled prompt (the silent
-    # restatement included — the builders price it in their floors) fits
-    # HeyGen's 4,090, so there is nothing left to refuse. An over-limit
-    # assembly would be a builder defect, pinned by the builders'
-    # saturated-fixture tests.
+    # The ceiling refusal ADR 0327 removed does not return: it refused
+    # on fit and suggested a switch to a roomier model, that model is
+    # gone, and the builder's fit — tightest tier included, the silent
+    # restatement priced into its floors — guarantees the assembled
+    # prompt fits HeyGen's 4,090. What stands here instead is a
+    # backstop against a builder DEFECT (audit finding, Dec 10 2026):
+    # the guarantee above is empirical — hand-maintained floors over
+    # fixed text — so if a regression ever assembles over the ceiling,
+    # the submit refuses here, before the provider is called and
+    # before any row is written, instead of failing on a paid submit.
+    # A prompt at or under the ceiling passes untouched.
+    if prompt_ceiling and len(prompt) > prompt_ceiling:
+        logger.error(
+            "submit_generation request_id=%s assembled prompt of %d chars "
+            "over the %d ceiling — builder fit defect, refusing before "
+            "the provider call", rid, len(prompt), prompt_ceiling)
+        raise HTTPException(
+            status_code=502,
+            detail=_with_request_id(
+                "The video could not be submitted: the assembled prompt "
+                f"ran to {len(prompt)} characters, over the model's "
+                f"{prompt_ceiling} limit. Nothing was charged — try again, "
+                "and if it repeats, the prompt builder needs a fix."))
 
     # Stamp the strategy version whenever the project has one, not only when a
     # strategy was passed in, so the generation record says which strategy it

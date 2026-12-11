@@ -724,6 +724,7 @@ async def _apply_baseline_schema(conn, *, analysis_frame_path, normalize_analysi
     now = now_iso()
     for tpl in template_library.CURATED_TEMPLATES:
         desired_slots = json.dumps(tpl.get("content_slots") or {})
+        desired_outcome = tpl.get("outcome") or ""
         cursor = await conn.execute(
             """SELECT opening_structure, hook_seconds, middle_structure,
                       visual_style, camera_pacing, content_slots, default_duration,
@@ -740,6 +741,11 @@ async def _apply_baseline_schema(conn, *, analysis_frame_path, normalize_analysi
                     stored_slots = json.loads(stored_slots)
                 except (json.JSONDecodeError, TypeError):
                     stored_slots = None
+            # The outcome takes part in the comparison (audit
+            # finding, Dec 10 2026): it was selected and applied
+            # below, but never compared here, so an outcome-only
+            # library edit read as already current and the stored
+            # outcome stayed stale in every existing database.
             already_current = (
                 current[0] == tpl["opening_structure"]
                 and int(current[1] or 0) == int(tpl["hook_seconds"] or 3)
@@ -748,6 +754,7 @@ async def _apply_baseline_schema(conn, *, analysis_frame_path, normalize_analysi
                 and (current[4] or "") == tpl["camera_pacing"]
                 and stored_slots == (tpl.get("content_slots") or {})
                 and int(current[6] or 0) == int(tpl["default_duration"] or 10)
+                and (current[7] or "") == desired_outcome
             )
             if already_current:
                 continue
@@ -766,7 +773,6 @@ async def _apply_baseline_schema(conn, *, analysis_frame_path, normalize_analysi
                 now, tpl["name"].strip().lower(),
             ),
         )
-        desired_outcome = tpl.get("outcome") or ""
         stored_outcome = current[7] if current is not None else None
         if stored_outcome != desired_outcome:
             await conn.execute(

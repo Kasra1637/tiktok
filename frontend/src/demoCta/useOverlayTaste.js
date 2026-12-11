@@ -46,14 +46,6 @@ function prefScale(profileKey, field, fallback) {
   const value = Number(prefFor(profileKey, field, fallback));
   return Number.isFinite(value) ? value : fallback;
 }
-function prefSteps(profileKey, field, fallback) {
-  // A stored step count is a whole number in a sane span; anything
-  // else — a hand-edited store, an old shape — reads as unset, so
-  // the cover falls back to its standing centre.
-  const value = Number(prefFor(profileKey, field, fallback));
-  if (!Number.isFinite(value)) return fallback;
-  return Math.max(-50, Math.min(50, Math.trunc(value)));
-}
 function prefVariants(profileKey, field, fallbackList) {
   const value = prefFor(profileKey, field, null);
   // CTA presets remain user-editable and remembered independently of openings.
@@ -102,10 +94,17 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
   const [coverAccent, setCoverAccent] = useState(() => prefFor(overlayScope, "coverAccent", overlayAccent));
   const [coverScale, setCoverScale] = useState(() => prefScale(overlayScope, "coverScale", captionScale));
   // The cover text's position (Kasra's order, Dec 10 2026): the
-  // founder's up/down steps from the standing centre, remembered
-  // with the cover's other picks. Unset is zero — the standing
-  // centre — so an untouched project builds the identical cover.
-  const [coverOffsetSteps, setCoverOffsetSteps] = useState(() => prefSteps(overlayScope, "coverOffsetSteps", 0));
+  // founder's up/down steps from the standing centre. Unlike the
+  // cover's other picks this is NOT taste — a step count belongs to
+  // one video's frame, not to a brand profile (audit finding,
+  // Dec 10 2026): seeding it from the shared prefs landed one
+  // video's position on every other video under the profile, and
+  // on any standalone session through the global bucket. It starts
+  // at zero — the standing centre — and its only remembered home
+  // is the editor's per-video draft snapshot, which restores it
+  // through restoreEdit like every other edit. An untouched project
+  // builds the identical cover.
+  const [coverOffsetSteps, setCoverOffsetSteps] = useState(0);
   const [ctaVariants, setCtaVariants] = useState(() => prefVariants(overlayScope, "ctaVariants", CTA_COPY_VARIANTS));
   const [activeCtaVariant, setActiveCtaVariant] = useState(0);
   const [customLookPresets, setCustomLookPresets] = useState(() => prefLookPresets(overlayScope));
@@ -139,7 +138,6 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
         coverFont,
         coverAccent,
         coverScale,
-        coverOffsetSteps,
         ctaVariants,
         lookPresets: customLookPresets,
       };
@@ -148,11 +146,19 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
         global: { ...(all.global || {}), ...prefs },
         byProfile: { ...(all.byProfile || {}), [overlayScope]: { ...((all.byProfile || {})[overlayScope] || {}), ...prefs } },
       };
+      // The cover position steps are per-video state, never taste
+      // (see their declaration): a value an older build leaked into
+      // this store is dropped from the buckets this write owns, so
+      // it cannot seed another video. Other profiles' buckets are
+      // not this session's to rewrite; a value left there is inert
+      // now that nothing reads the field from prefs.
+      delete next.global.coverOffsetSteps;
+      if (next.byProfile[overlayScope]) delete next.byProfile[overlayScope].coverOffsetSteps;
       window.localStorage.setItem(OVERLAY_PREFS_KEY, JSON.stringify(next));
     } catch {
       // Nothing to do: persistence is a convenience, not the feature.
     }
-  }, [overlayAccent, captionFont, ctaFont, captionAnim, ctaAnim, captionScale, ctaScale, textStyle, coverFont, coverAccent, coverScale, coverOffsetSteps, ctaVariants, customLookPresets, overlayScope]);
+  }, [overlayAccent, captionFont, ctaFont, captionAnim, ctaAnim, captionScale, ctaScale, textStyle, coverFont, coverAccent, coverScale, ctaVariants, customLookPresets, overlayScope]);
 
   const surpriseCtaVariant = () => {
     if (ctaVariants.length === 0) return;
@@ -238,7 +244,7 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
     coverAccent, setCoverAccent,
     coverScale, setCoverScale,
     coverOffsetSteps, setCoverOffsetSteps,
-    ctaVariants, activeCtaVariant,
+    ctaVariants, setCtaVariants, activeCtaVariant, setActiveCtaVariant,
     updateCtaHeadline, surpriseCtaVariant,
     customLookPresets,
     allLookPresets,
