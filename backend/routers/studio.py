@@ -495,10 +495,15 @@ def _public_project(row: dict, brand_name: str = "") -> dict:
     # The strategy carries the RESOLVED setup while the project carries
     # the pick (Nov 27 2026): currency compares resolved to resolved, so
     # an "auto" pick whose resolution matches the strategy's setup reads
-    # current instead of stale forever.
+    # current instead of stale forever. The project's side resolves the
+    # generation-effective setup (audit fix Bundle D): with the demo
+    # backdrop standing, generation runs fixed whatever the pick says,
+    # so a strategy built backdrop-off reads stale the moment the
+    # backdrop flips on — here, on read, not at the render click.
     out["strategy_is_current"] = out["strategy_is_current"] and (
         (out["strategy"].get("camera_setup") or "handheld")
-        == generation_planning.resolve_camera_setup(out["camera_setup"])
+        == generation_planning.resolve_camera_setup(
+            _generation_camera_setup(out))
     )
     # A strategy stamped with a different objective/template than the project
     # now carries is stale, but a strategy predating the stamp (an empty value
@@ -771,10 +776,37 @@ def _require_current_strategy(project: dict) -> dict:
     # Both sides zero means one predates the other. That is missing history, not
     # a mismatch, and the founder is not blocked for it -- matching
     # _public_project's own reading of the same two columns.
-    if (built_from and current and built_from != current) or (
-        (strategy.get("camera_setup") or "handheld")
-        != generation_planning.resolve_camera_setup(project.get("camera_setup"))
-    ):
+    if built_from and current and built_from != current:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "The plan changed after this strategy was built, so the strategy no "
+                "longer describes what you reviewed. Rebuild it on the Hook + Story "
+                "step, then generate."
+            ),
+        )
+    # The camera the strategy was built under (audit fix Bundle D):
+    # the stamp records the generation-effective setup, and this
+    # boundary accepts a strategy built for either that effective
+    # setup or the standing pick's own resolution. The two differ
+    # only while the demo backdrop stands — it forces fixed at
+    # generation and at submit alike — and a strategy built under
+    # either truthfully describes a camera the render chain will
+    # honour: the submit restamps its working copy to the
+    # effective setup, and the fixed guard inside the render
+    # still refuses directions written for a moving camera. A
+    # stamp matching neither — the pick changed after the build,
+    # or the backdrop that forced the stamped setup has gone —
+    # describes a camera nothing will run, and refuses here. The
+    # read-side currency (_public_project) is stricter: it judges
+    # the effective setup alone, so a backdrop flip marks the
+    # strategy stale on read, before any render attempt.
+    _strategy_camera = strategy.get("camera_setup") or "handheld"
+    _effective_camera = generation_planning.resolve_camera_setup(
+        _generation_camera_setup(project))
+    _pick_camera = generation_planning.resolve_camera_setup(
+        project.get("camera_setup"))
+    if _strategy_camera not in (_effective_camera, _pick_camera):
         raise HTTPException(
             status_code=409,
             detail=(
@@ -3148,8 +3180,13 @@ async def generate_project_strategy(
     # The stored strategy carries the RESOLVED setup, never the pick
     # itself (Nov 27 2026): an "auto" pick stamps the setup it resolved
     # to, so the render chain and the currency checks read one value.
+    # The value resolved is the generation-effective one (audit fix
+    # Bundle D): under a demo backdrop the strategy was just written
+    # for the forced fixed setup, so the stamp says fixed — stamping
+    # the raw pick recorded a camera the strategy was never built
+    # under, and the currency checks below believed it.
     strategy["camera_setup"] = generation_planning.resolve_camera_setup(
-        row.get("camera_setup"), angle=angle)
+        _generation_camera_setup(row), angle=angle)
 
     version = int(row.get("strategy_version") or 0) + 1
     now = now_iso()

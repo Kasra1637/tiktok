@@ -1427,6 +1427,10 @@ def starting_shot(camera_setup="handheld", silent: bool = False) -> str:
 # Detect explicit conflicting directions, not spoken dialogue. Refuse instead
 # of stripping whole fields: a mixed direction may also carry reviewed scene,
 # wardrobe or performance details that must not be silently thrown away.
+# The approach family matches the prompt-side fixed rule's full reach
+# (audit fix Bundle D): the lean is forbidden outright, not only when it
+# names the camera — so bend/move toward the camera and a standing
+# lean-in match beside walk/step/lean toward it.
 _FIXED_CAMERA_CONFLICT = re.compile(
     r"\b(?:hand[ -]?held|selfie|arm['’]?s[ -]+length|close[ -]?(?:up|framing)|"
     r"(?:chest|waist|shoulders?)[ -]up|full[ -]body|head[ -]to[ -]toe|"
@@ -1434,8 +1438,9 @@ _FIXED_CAMERA_CONFLICT = re.compile(
     r"(?:camera|lens)\s+(?:(?:slowly|gently|smoothly)\s+)?"
     r"(?:mov\w*|sway\w*|track\w*|tilt\w*|pan\w*)|"
     r"(?:push|pull|dolly)[ -]?(?:in|out|back)|"
-    r"(?:walk\w*|step\w*|lean\w*)\s+(?:\w+\s+){0,3}"
+    r"(?:walk\w*|step\w*|lean\w*|bend\w*|mov\w*)\s+(?:\w+\s+){0,3}"
     r"(?:towards?|closer to)\s+(?:the\s+)?(?:camera|lens)|"
+    r"lean\w*\s+(?:in|into)\b|"
     r"(?:hold\w*|grip\w*)\s+(?:the\s+)?(?:recording\s+)?(?:phone|camera)"
     r"\s+(?:in\s+(?:her|his|their)\s+hands?|to\s+(?:film|record)))\b",
     re.IGNORECASE,
@@ -1447,12 +1452,15 @@ def require_camera_setup_directions(strategy: dict) -> None:
 
     Camera-specific scene fields are checked too, even though the lock omits
     them, so a strategy cannot claim it was reviewed for two different setups.
-    Scripts are deliberately excluded: talking about a selfie is not filming one.
+    Scripts are deliberately excluded: talking about a selfie is not filming
+    one — and hook_dialogue is spoken words the same way (audit fix
+    Bundle D): a hook line that merely mentions leaning toward a camera
+    is speech, not a direction, so it is not scanned here.
     """
     if (strategy or {}).get("camera_setup") != "fixed":
         return
     directions = {key: strategy.get(key) for key in (
-        "strategy_summary", "hook_concept", "hook_action", "hook_dialogue",
+        "strategy_summary", "hook_concept", "hook_action",
     )}
     for section in ("scene", "performance", "camera_beat"):
         values = strategy.get(section)

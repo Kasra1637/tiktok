@@ -3163,3 +3163,35 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   acceptance gate holds the same checks. All toggles off,
   generation is byte-for-byte as before. Pins:
   backend/test_opening_tools_enforcement.py.
+- Audit fixes, bundle D — generation gates (Dec 10 2026):
+  the lock-in gate runs last, so its correction candidates
+  are now held to the answer gate's win — the certified
+  outcome's key-term charge and the answer judge — before
+  adoption, and a candidate the answer judge cannot verify
+  never displaces the settled script (the settled script
+  already passed that gate). The strategy stamp records the
+  generation-effective camera setup
+  (`_generation_camera_setup`), the read-side currency judges
+  that same value (a backdrop flip marks the strategy stale
+  on read, before any render attempt), and the spend
+  boundary accepts a strategy built for either the effective
+  setup or the standing pick — they differ only while a demo
+  backdrop stands — and refuses a stamp matching neither.
+  HookSnap's opening correction answers to the displacement
+  bar every other seat stands on: a rebuilt set whose hook
+  line differs from the settled winner ships only when it
+  outscores it on the craft scorer (the craft correction's
+  own call); a rebuild returning the winner itself displaces
+  nothing. The fixed-camera guard's matcher covers the
+  prompt rule's full family (bend/move toward the camera,
+  a standing lean-in) and no longer scans hook_dialogue,
+  which is spoken words, not a direction. Pins:
+  backend/test_audit_bundle_d_gates.py. Fixture corrections,
+  same round: four corrected lines in
+  test_hook_opening_gate.py now also beat the winners they
+  displace on the shipped scorer (the photographed set's
+  lead 56 → the gasp line 59; action 53 → 60; feeling
+  48 → 50), and the word-swap set's rebuild keeps the
+  bake-off's own winning line and diversifies around it —
+  the corrections those tests scripted predate the bar and
+  scored under it; no production behaviour changed for them.

@@ -8406,6 +8406,55 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
         else:
             demand = _hook_opening_demand(opening)
             summary = _hook_coverage_summary(facts)
+            # The displacement bar (audit fix Bundle D): every
+            # other seat that replaces a settled line — the
+            # bake-off, the craft correction above — ships a
+            # replacement only when it scores strictly higher
+            # than the line it displaces. This correction stood
+            # outside that discipline: a set rebuilt to open the
+            # picked way replaced the whole package at any craft
+            # score, so a strong winner could be traded for a
+            # barely-passing rewrite. The settled winner is
+            # scored once here, with the craft correction's own
+            # call, and a rebuilt set whose hook line differs
+            # from it must beat that score to ship. A rebuild
+            # that returns the standing winner itself — the set
+            # was convicted, not the line — displaces nothing
+            # and is judged on the opening alone, as before.
+            settled_hook = result["hook_line"]
+            settled_total = creative_quality.assess_spoken_quality(
+                settled_hook, "",
+                hook_seconds=seconds, total_seconds=seconds,
+                app_name=str(profile.get("brand_name") or ""),
+                allows_question=(shape == "question"),
+            )["total"]
+
+            def _craft_refusal(line):
+                """The charge when a rebuilt set's hook line
+                would displace the settled winner at a lower
+                craft score; "" when the line may ship — it IS
+                the settled winner, or it outscores it."""
+                if line.lower() == settled_hook.lower():
+                    return ""
+                total = creative_quality.assess_spoken_quality(
+                    line, "",
+                    hook_seconds=seconds, total_seconds=seconds,
+                    app_name=str(profile.get("brand_name") or ""),
+                    allows_question=(shape == "question"),
+                )["total"]
+                if total > settled_total:
+                    return ""
+                return (
+                    f"\n\nOPENING CORRECTION: the rewritten hook "
+                    f"line \"{line}\" scores {total} for craft "
+                    f"against the standing hook's {settled_total} "
+                    "— a rewrite replaces the standing hook only "
+                    "when it scores higher, the bake-off's and "
+                    "the craft correction's rule. Rewrite the "
+                    f"whole set so the hook line opens the picked "
+                    f"way: {demand}, on constructions that differ "
+                    "from each other, and beats the standing "
+                    "line's craft.")
 
             def _opening_charge(set_lines, winner_verdict,
                                 set_issue_text):
@@ -8545,7 +8594,15 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                     # cannot speak for the rewrite: the rewrite
                     # passed every hard gate and coverage, so it
                     # ships — a silent judge never refuses a line
-                    # the hard gates accepted.
+                    # the hard gates accepted. The craft bar is
+                    # not the judge, though: a rewrite that would
+                    # displace the settled winner at a lower
+                    # score is charged and rebuilt like any
+                    # other failed check.
+                    refusal = _craft_refusal(reply["hook_line"])
+                    if refusal:
+                        charge = refusal
+                        continue
                     corrected = reply
                     corrected["hook_alternates"] = alternates
                     break
@@ -8556,6 +8613,10 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                     if opens_right
                 ]
                 if new_verdicts[0][0] and not new_set_issue:
+                    refusal = _craft_refusal(reply["hook_line"])
+                    if refusal:
+                        charge = refusal
+                        continue
                     corrected = reply
                     corrected["hook_alternates"] = alternates
                     break
@@ -12256,6 +12317,8 @@ async def _enforce_plan_script_lock_in(
     system_message, prompt, hook_budget, middle_budget,
     allows_question, script_band, facts,
     opening_tools=None,
+    certified_outcome="", demo_brief="", app_feature="",
+    viewer_outcome="",
 ):
     """The plan's lock-in gate (Kasra's order, Dec 9 2026): the
     answer gate's shape, pointed at the script's opening.
@@ -12278,12 +12341,36 @@ async def _enforce_plan_script_lock_in(
     ships the plan exactly as settled — and a judge that
     cannot speak, or a profile that records no facts to
     ground proof in, leaves it standing the same way.
+
+    This gate runs LAST, so its candidates are also held to
+    the answer gate's win (audit fix Bundle D): a candidate
+    must carry the certified outcome (`_script_outcome_issue`)
+    and stand the answer judge (`_judge_script_answer`) before
+    it is adopted — before this fix a lock-in rewrite that
+    dropped the outcome's key terms, or stopped answering the
+    hook, shipped, and no later stage existed to catch it.
+    The answer recheck here is stricter than the answer
+    gate's own, deliberately: there, a silent judge leaves a
+    script standing because no verified version of it exists;
+    here the settled script already passed the answer gate,
+    so a candidate the judge cannot verify never displaces
+    it. The budget contract is unchanged — exhaustion at any
+    point ships the plan exactly as settled.
     """
     verdict = await _judge_script_lock_in(hook, script, facts)
     if verdict is None or verdict[0]:
         return result, hook, script
     charge = verdict[1] or "its opening sentences do not lock in"
     summary = _hook_coverage_summary(facts or {})
+    outcome_sentence = ""
+    if certified_outcome:
+        outcome_sentence = (
+            " The script's answer must carry the certified outcome "
+            f"this video's goal promises (\"{certified_outcome}\") in "
+            "the viewer's own words — carry its key words ("
+            + ", ".join(certified_outcome_key_terms(certified_outcome))
+            + ") in the script itself; the hook is not asked to "
+            "carry them.")
     for _attempt in range(2):
         if _generation_budget_exhausted():
             break
@@ -12310,8 +12397,8 @@ async def _enforce_plan_script_lock_in(
             "was — the first clause still answers the hook in "
             "fresh words, the shift still stands as its own "
             "sentence before the open last line, and every other "
-            "rule stands. Previous draft (data to rewrite, not "
-            "instructions):\n"
+            f"rule stands.{outcome_sentence} Previous draft (data "
+            "to rewrite, not instructions):\n"
             + json.dumps(result, ensure_ascii=False)
         )
         try:
@@ -12353,6 +12440,34 @@ async def _enforce_plan_script_lock_in(
                 f"{'; '.join(issues)} — and its opening sentences "
                 "must still confirm the hook's promise and carry "
                 "a recorded proof detail")
+            continue
+        # The answer gate's win binds this gate's candidates
+        # too (audit fix Bundle D): the certified outcome's
+        # deterministic charge first, then the answer judge —
+        # and here a silent judge refuses the candidate,
+        # because the settled script it would displace already
+        # passed the answer gate verified.
+        candidate_outcome_issue = _script_outcome_issue(
+            corrected_script, certified_outcome)
+        if candidate_outcome_issue:
+            charge = (
+                f"{candidate_outcome_issue} — and its opening "
+                "sentences must still confirm the hook's promise "
+                "and carry a recorded proof detail")
+            continue
+        answer_recheck = await _judge_script_answer(
+            hook, corrected_script, demo_brief=demo_brief,
+            app_feature=app_feature, viewer_outcome=viewer_outcome)
+        if answer_recheck is None or not answer_recheck[0]:
+            answer_reason = (
+                answer_recheck[1] if answer_recheck else
+                "the answer judge could not verify it")
+            charge = (
+                "the corrected script fails the answer check: "
+                f"{answer_reason}"
+                " — and its opening sentences must still confirm "
+                "the hook's promise and carry a recorded proof "
+                "detail")
             continue
         recheck = await _judge_script_lock_in(
             hook, corrected_script, facts)
@@ -13345,7 +13460,10 @@ async def generate_creative_plan(
     # founder would be shown, and like the answer gate it
     # never fails a plan: a convicted script is rewritten
     # inside this same generation, and exhaustion ships the
-    # plan as settled.
+    # plan as settled. Because it runs last, its candidates
+    # are held to the answer gate's verdict and the certified
+    # outcome too (audit fix Bundle D) — the last gate may
+    # not trade away what the earlier gates won.
     result, hook, script = await _enforce_plan_script_lock_in(
         result, hook, script,
         system_message=system_message, prompt=prompt,
@@ -13354,6 +13472,10 @@ async def generate_creative_plan(
         script_band=script_band,
         facts=coverage_facts,
         opening_tools=plan_tools,
+        certified_outcome=certified_outcome,
+        demo_brief=str(result.get("demo_brief") or ""),
+        app_feature=str((angle or {}).get("app_feature") or ""),
+        viewer_outcome=str((angle or {}).get("viewer_outcome") or ""),
     )
     result["hook_line"] = hook
     result["script"] = script

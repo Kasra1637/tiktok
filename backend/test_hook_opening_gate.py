@@ -101,10 +101,14 @@ for _line in PHOTO_SET:
     assert len(_line) <= 60 and _line.endswith("?")
 
 # The corrected set the loop must land: every line starts from
-# inside a reaction (a caught breath, a flinch, a wince), the
+# inside a reaction (a gasp, a flinch, a wince), the
 # constructions differ, the object (my thought) and the race
 # (before it loops) hold, and every standing gate still passes.
-FIXED_1 = "Breath caught, am I chasing my thought before it loops?"
+# Since audit fix Bundle D the winner must also outscore the
+# convicted lead on the shipped craft scorer — the lead below
+# scores 56, the gasp line 59 — because a rewrite may only
+# displace a settled winner by beating it, the bake-off's rule.
+FIXED_1 = "Why do I gasp each night as my thought starts to loop?"
 FIXED_2 = "Why do I flinch each time my thought starts to loop?"
 FIXED_3 = "A wince, then — can I hold my thought before it loops?"
 FIXED_SET = [FIXED_1, FIXED_2, FIXED_3]
@@ -120,13 +124,16 @@ PHOTO_SET_ISSUE = (
     "and the verb swapped")
 
 # The action case: a sensation-first line under an Action pick,
-# and the motion-first line its correction must land.
+# and the motion-first line its correction must land. Bundle D's
+# craft bar applies here too: the convicted line scores 53 on
+# the shipped scorer, the chase line 60.
 ACTION_BAD = "Tight chest at dawn, I'm holding my words before they fade."
-ACTION_FIXED = "I'm racing to name this feeling before it slips away."
+ACTION_FIXED = "I'm chasing the words again this morning, still losing them."
 # The feeling case: a reaction-first line under a Feeling pick,
-# and the sensation-first line its correction must land.
+# and the sensation-first line its correction must land (the
+# convicted line scores 48, the tight-chest line 50).
 FEELING_BAD = "I flinch at dawn, still chasing the words for this feeling."
-FEELING_FIXED = "Tight chest at dawn, I'm racing to name this feeling."
+FEELING_FIXED = "A tight chest wakes me, and my words stall before dawn."
 for _line in (ACTION_BAD, ACTION_FIXED, FEELING_BAD, FEELING_FIXED):
     assert len(_line) <= 60
 
@@ -374,14 +381,20 @@ class TestSetConstruction:
             "Hook coverage check": _coverage_judge(),
             "Hook opening check": _opening_judge(
                 skeleton=SWAP_SET, set_issue=SWAP_ISSUE),
+            # The rebuild keeps the bake-off's own winning line
+            # (SWAP_2, the set's highest craft score) and
+            # diversifies around it: since audit fix Bundle D a
+            # rebuild may not displace the winner with a
+            # lower-scoring line, so the set is rebuilt around
+            # the winner rather than over it.
             "Hook line opening correction": _set_reply(
-                SWAP_1, [SWAP_FIXED_2, SWAP_FIXED_3]),
+                SWAP_2, [SWAP_FIXED_2, SWAP_FIXED_3]),
         })
         out = _run(ai_service.generate_hook_line(
             _project(hook_shape="question", hook_opening="feeling"),
             PROFILE))
         shipped = [out["hook_line"], *out["hook_alternates"]]
-        assert set(shipped) == {SWAP_1, SWAP_FIXED_2, SWAP_FIXED_3}
+        assert set(shipped) == {SWAP_2, SWAP_FIXED_2, SWAP_FIXED_3}
         # The object and the race hold on every line, and only the
         # kept line still wears the shared skeleton.
         assert all("words" in line for line in shipped)
