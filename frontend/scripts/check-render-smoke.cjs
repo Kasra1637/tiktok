@@ -2217,15 +2217,18 @@ async function main() {
     }
   });
 
-  await check("the Opening Tools row stands beside Create's Shape pick — four tools, all off, the leads linked (Dec 10 2026)", async (ctx) => {
+  await check("the Opening Tools row stands in Create's Script panel under Remake the script — four tools, all off, the leads linked (Dec 10 2026)", async (ctx) => {
     // Kasra's order (Dec 10 2026): the same row stands on Create
-    // beside the Shape pick in the plan area, with all four
-    // tools — Charged middle beats included, because Create's
-    // plan writes the script middle the tool charges. Every
-    // tool rests off, a flip saves through the project update
-    // like every other pick, and the belief/cost link holds
-    // here too: turning Cost-first opening on saves the belief
-    // tool cleared in the same flow.
+    // in the Script panel, directly under the Remake the script
+    // button, with all four tools — Charged middle beats
+    // included, because Create's plan writes the script middle
+    // the tool charges. Every tool rests off, a flip saves
+    // through the project update like every other pick, and the
+    // belief/cost link holds here too: turning Cost-first
+    // opening on saves the belief tool cleared in the same flow.
+    // The seat is placement only: the row moved here from the
+    // top of the step, beside the Shape pick — its words,
+    // switches and steering are unchanged.
     global.__SMOKE_PARAMS = "?project=p1";
     let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld" };
     try {
@@ -2249,6 +2252,19 @@ async function main() {
         if (!tools) throw new Error("the Opening Tools row did not render on Create");
         if (!tools.textContent.includes("Opening Tools")) {
           throw new Error("the row is not named Opening Tools");
+        }
+        // The seat itself (Kasra's order, Dec 10 2026): the row
+        // stands in the Script panel — the same parent as the
+        // Remake the script block — and directly under it, the
+        // block's next sibling. At the old seat (the top of the
+        // step, beside the Shape pick) both facts fail.
+        const rewrite = ctx.container.querySelector('[data-testid="script-rewrite"]');
+        if (!rewrite) throw new Error("the Remake the script block did not render on Create");
+        if (tools.parentElement !== rewrite.parentElement) {
+          throw new Error("the Opening Tools row does not stand in the Script panel");
+        }
+        if (rewrite.nextElementSibling !== tools) {
+          throw new Error("the Opening Tools row does not stand directly under Remake the script");
         }
         for (const [key, label] of [
           ["belief", "Belief-breaking hook"],

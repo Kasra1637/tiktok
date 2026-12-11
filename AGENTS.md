@@ -3252,3 +3252,14 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   adjust candidate in both stores. The curated-template sync
   compares the outcome column, so an outcome-only library
   edit reaches existing databases.
+- Opening Tools placement (Dec 10 2026, Kasra's order,
+  approved from the exact before/after mock): on Create's
+  Review & submit step the Opening Tools card leaves the top
+  of the step, beside the Shape pick, and stands in the
+  Script panel directly under the Remake the script button.
+  Placement only — the card's words, switches, draft wiring
+  and what the tools steer are unchanged, HookSnap's seat is
+  untouched, and nothing else on the step moves. The smoke
+  pin follows the card: it now proves the seat (same panel
+  as the remake block, its next sibling) beside the standing
+  four-tools / rests-off / leads-linked behaviour.

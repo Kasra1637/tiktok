@@ -3495,20 +3495,6 @@ export default function CreateVideo() {
             testId="plan-shape"
           />
         </div>
-        {/* The Opening Tools (Kasra's order, Dec 10 2026)
-            stand beside the Shape pick on the plan tab — all
-            four tools on this page, Charged middle beats
-            included, because Create's plan writes the script
-            middle the tool charges. Every tool rests off; a
-            flip rides the same draft save as the picks. */}
-        <div className={effectiveReviewTab === "plan" ? "" : "hidden"}>
-          <OpeningToolsControl
-            testId="create-opening-tools"
-            tools={openingTools}
-            onChange={applyOpeningTools}
-            disabled={busy}
-          />
-        </div>
         {!project?.script_version && planFailed && !busy ? (
           /* A plan attempt ran and failed. The page-level error above says why;
              this offers the retry. Manual and enabled: nothing fires on its
@@ -3825,6 +3811,22 @@ export default function CreateVideo() {
                 hookLine={editValue("hook_line", "")}
                 script={editValue("script", "")}
                 onChange={(next) => dispatchDraft({ type: "edit-field", field: "script", value: next })}
+                disabled={busy}
+              />
+              {/* The Opening Tools (Kasra's order, Dec 10 2026)
+                  stand in the Script panel directly under the
+                  remake button — all four tools on this page,
+                  Charged middle beats included, because Create's
+                  plan writes the script middle the tool charges.
+                  Every tool rests off; a flip rides the same
+                  draft save as the picks. Placement only: the
+                  card moved here from the top of the step, beside
+                  the Shape pick — its words, switches and what
+                  it steers are unchanged. */}
+              <OpeningToolsControl
+                testId="create-opening-tools"
+                tools={openingTools}
+                onChange={applyOpeningTools}
                 disabled={busy}
               />
             </div>
