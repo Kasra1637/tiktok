@@ -1559,6 +1559,52 @@ async def _migration_0025_project_opening_tools(conn):
     await conn.commit()
 
 
+async def _migration_0026_generation_frozen_words(conn):
+    """The generation row's own frozen words (Dec 10 2026, audit
+    findings 2, 3 and 4): a render froze its post kit, location,
+    wardrobe and camera onto its row, but never its hook line or
+    script — so the verdict bundle, the History cards (and their
+    search) and the post-kit materials all read the words from the
+    LIVE project, and a re-plan between render and read quietly
+    rewrote what an old render was judged, shown and captioned by.
+    The row now carries the render's own record: the spoken words
+    (hook line and script), the call to action, and the plan context
+    the three readers consume (objective, audience, demo brief,
+    voice and sound directions, the angle it rendered under, the
+    resolved Moment pick, and the project's kind and surface).
+    Written at submit from the render's own plan copy; readers
+    never join the project for words again. Nullable with no
+    default: a row carries a word only once a render has frozen
+    it. Rows rendered before this step are backfilled from their
+    project's current values — the best record that exists for
+    them — so their History cards keep the words they show today;
+    the backfill fills NULLs only, so a retried step (a crash
+    between the step and its record) can never clobber a record
+    a submit already froze. Added only when missing, so a
+    database that already has them passes through untouched."""
+    cursor = await conn.execute("PRAGMA table_info(generations)")
+    cols = {row[1] for row in await cursor.fetchall()}
+    frozen_columns = (
+        "hook_line", "script", "cta", "objective", "audience",
+        "demo_brief", "voice_direction", "sound_direction",
+        "content_angle_id", "hook_moment", "kind", "surface",
+    )
+    for column in frozen_columns:
+        if column not in cols:
+            await conn.execute(
+                f"ALTER TABLE generations ADD COLUMN {column} TEXT"
+            )
+    await conn.commit()
+    for column in frozen_columns:
+        await conn.execute(
+            f"UPDATE generations SET {column} = "
+            f"(SELECT p.{column} FROM studio_projects p "
+            f"WHERE p.id = generations.studio_project_id) "
+            f"WHERE {column} IS NULL AND studio_project_id IS NOT NULL"
+        )
+    await conn.commit()
+
+
 MIGRATION_STEPS = (
     (2, "jobs queue for post-render persistence", _migration_0002_jobs),
     (3, "whole-video verdicts with frozen bundles", _migration_0003_video_verdicts),
@@ -1584,6 +1630,7 @@ MIGRATION_STEPS = (
     (23, "project wardrobe wearer", _migration_0023_project_wardrobe_wearer),
     (24, "project energy", _migration_0024_project_energy),
     (25, "project opening tools", _migration_0025_project_opening_tools),
+    (26, "generation frozen words", _migration_0026_generation_frozen_words),
 )
 
 

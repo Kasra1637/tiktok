@@ -128,6 +128,14 @@ def _rated_render(api, user_id=ANON, **generation_fields):
         duration=18,
         segment_role="hook_story",
         post_kit=json.dumps(POST_KIT),
+        # The render's own words, frozen on its row at submit
+        # (migration step 26): the verdict bundle is built from
+        # this record, not from the project as it stands later.
+        hook_line="Stop writing empty pages",
+        script="One short prompt, and the page is moving again.",
+        objective="demonstrate_feature",
+        voice_direction="Warm, unhurried",
+        sound_direction="Lo-fi bed",
         **generation_fields,
     )
     return generation_id, project_id
@@ -151,7 +159,7 @@ class TestVerdictStore:
         stored = _stored_bundle(api, generation_id)
         assert stored["verdict"] == "up"
         bundle = stored["bundle"]
-        # The spoken words, from the render's project.
+        # The spoken words, from the render's own frozen record.
         assert bundle["hook_line"] == "Stop writing empty pages"
         assert bundle["script"] == "One short prompt, and the page is moving again."
         # The post copy, from the generation's own frozen post kit.

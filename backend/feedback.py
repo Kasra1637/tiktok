@@ -1244,12 +1244,13 @@ def build_verdict_bundle(generation: dict, project: dict | None, *,
     """
     Freeze everything that went out with one render, at verdict time.
 
-    The words come from the render's project — the codebase's established
-    source for a render's material (the post-kit reader reads the same
-    fields) — the caption and hashtags from the generation's own frozen
-    post kit, and the visual and audio identity from the generation row
-    itself. Every value is copied into the snapshot: later edits to the
-    project or a regenerated post kit must not rewrite what was judged.
+    The words come from the render's own frozen record — the fields
+    the caller hands in from the generation row (migration step 26;
+    the post-kit reader reads the same record) — the caption and
+    hashtags from the generation's own frozen post kit, and the
+    visual and audio identity from the generation row itself. Every
+    value is copied into the snapshot: later edits to the project or
+    a regenerated post kit must not rewrite what was judged.
     A field the render genuinely does not have is stored as None rather
     than invented. There is no goal_id anywhere in the schema — the
     project's objective IS the goal — so no goal_id key exists here.

@@ -74,6 +74,20 @@ async def _schedule_post_kit(
     await _maybe_write_post_kit(generation_id, user_id)
 
 
+# The render's own record, frozen on its generations row at submit
+# (migration step 26): the fields the kit generator grounds in. The
+# kit's materials are served entirely from this record — never from
+# the live project — so copy written for a render, at completion or
+# on a later regenerate, is grounded in the words that render went
+# out with, not in whatever the project says by then.
+_FROZEN_MATERIAL_COLUMNS = (
+    "hook_line", "script", "cta", "objective", "audience",
+    "demo_brief", "kind", "surface", "hook_moment",
+)
+
+_FROZEN_MATERIAL_SELECT = ", ".join(_FROZEN_MATERIAL_COLUMNS)
+
+
 async def _load_post_kit_materials(generation_row: dict, user_id: str):
     """The render material a post kit is grounded in, or (None, None).
 
@@ -85,13 +99,12 @@ async def _load_post_kit_materials(generation_row: dict, user_id: str):
     project = None
     if generation_row.get("studio_project_id"):
         # surface and hook_moment ride along so the kit generator can
-        # build a HookSnap kit's cover from the project's Moment pick
+        # build a HookSnap kit's cover from the render's Moment pick
         # (Kasra's order, Nov 30 2026); the render's own words and
         # plan fields above are the grounding, unchanged.
-        project = await _fetch_one(
-            "SELECT hook_line, script, cta, objective, audience, demo_brief, kind, surface, hook_moment FROM studio_projects WHERE id = ? AND user_id = ?",
-            (generation_row["studio_project_id"], user_id),
-        )
+        project = {
+            key: generation_row.get(key) for key in _FROZEN_MATERIAL_COLUMNS
+        }
     profile = None
     if generation_row.get("brand_profile_id"):
         profile = await _fetch_one(
@@ -110,7 +123,7 @@ async def _maybe_write_post_kit(generation_id: str, user_id: str) -> Optional[di
     """
     _require_configured()
     current = await _fetch_one(
-        "SELECT post_kit, studio_project_id, brand_profile_id FROM generations WHERE id = ?",
+        f"SELECT post_kit, studio_project_id, brand_profile_id, {_FROZEN_MATERIAL_SELECT} FROM generations WHERE id = ?",
         (generation_id,),
     )
     if not current:
@@ -161,7 +174,7 @@ async def regenerate_post_kit(
     """
     _require_configured()
     row = await _fetch_one(
-        "SELECT post_kit, studio_project_id, brand_profile_id, status FROM generations WHERE id = ? AND user_id = ?",
+        f"SELECT post_kit, studio_project_id, brand_profile_id, status, {_FROZEN_MATERIAL_SELECT} FROM generations WHERE id = ? AND user_id = ?",
         (generation_id, user_id),
     )
     if not row:

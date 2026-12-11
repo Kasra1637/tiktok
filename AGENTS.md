@@ -3123,3 +3123,19 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   sequence-shape change; a mixed sequence's partial removal
   with the playhead parked in the removed entry, its rebuild
   held pending).
+- Audit fixes, bundle B — frozen words (Dec 10 2026): a render's
+  own words are frozen on its generations row at submit
+  (migration step 26): hook line and script (the repaired plan
+  words the render speaks), cta, objective, audience, demo
+  brief, voice and sound directions, content_angle_id, the
+  resolved hook_moment, kind and surface. The verdict bundle,
+  the History cards (and the client search over their fields)
+  and the post-kit materials are served entirely from that
+  record — a re-plan can no longer rewrite an old render's
+  judged words, headline, Plan context or regenerated copy.
+  Pre-step rows are backfilled from their projects at the step
+  (NULLs only, so a retried step never clobbers a frozen
+  record); Demo + CTA export rows inherit the parent render's
+  record with its post kit. The serializer pops the frozen
+  record from generation payloads; the detail read restores
+  the joined project demo_brief it has always carried.

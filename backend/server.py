@@ -1216,6 +1216,17 @@ def _public_generation(row: dict) -> dict:
     # generation fields and do not belong in the payload.
     for _joined_key in ("hook_line", "script", "hook_seconds", "duration_seconds", "brand_name"):
         out.pop(_joined_key, None)
+    # The row's own frozen record (migration step 26) rides the row for
+    # its three readers — the verdict bundle, the History cards and the
+    # post-kit materials — and is not a payload field either: the list,
+    # detail and poll payloads stay exactly the shape they were. (The
+    # detail read's demo_brief is the one exception: it is the joined
+    # project note the Demo + CTA editor opens on, and get_generation
+    # restores it onto the payload explicitly.)
+    for _frozen_key in ("cta", "objective", "audience", "demo_brief",
+                        "voice_direction", "sound_direction",
+                        "content_angle_id", "hook_moment", "kind", "surface"):
+        out.pop(_frozen_key, None)
     out["tiktok_url"] = (row.get("tiktok_url") or "").strip() or None
     views = row.get("tiktok_views")
     out["tiktok_views"] = int(views) if views is not None else None
@@ -2029,13 +2040,30 @@ async def _submit_generation(
     # words store no report rather than a zero score.
     frozen_quality_report = None
 
+    # The render's own words and plan context, frozen onto the row
+    # (Dec 10 2026, migration step 26): the spoken words are the
+    # repaired plan words this render actually speaks — the same
+    # words the frozen craft score below is scored over — and the
+    # context is the plan copy as it stands at this submit. The
+    # verdict bundle, the History cards and the post-kit materials
+    # read this record, never the live project, so a later re-plan
+    # cannot rewrite what an earlier render went out with. The
+    # Moment freezes RESOLVED on the hook surface, the way the
+    # render's scene took it; elsewhere the stored pick stands.
+    frozen_hook_moment = (
+        ai_service.hook_moment_pick(project, profile)
+        if (project.get("surface") or "") == "hook_cta"
+        else project.get("hook_moment")
+    )
+
     insert_generation = """INSERT INTO generations
            (id, studio_project_id, brand_profile_id, template_id, template_version,
             script_version, model, model_id, requested_duration, duration, status,
             segment_role, segment_index, strategy_version, continuity, trim_to_seconds,
             attempt, prompt_used, adjustments, retryable, approved,
-            requested_at, created_at, updated_at, user_id, idempotency_key, camera_setup, location, wardrobe, final_beat, quality_report, voice_mode, backdrop_mode, backdrop_demo_asset_id, backdrop_presenter_size, backdrop_presenter_position, backdrop_demo_fit)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"""
+            requested_at, created_at, updated_at, user_id, idempotency_key, camera_setup, location, wardrobe, final_beat, quality_report, voice_mode, backdrop_mode, backdrop_demo_asset_id, backdrop_presenter_size, backdrop_presenter_position, backdrop_demo_fit,
+            hook_line, script, cta, objective, audience, demo_brief, voice_direction, sound_direction, content_angle_id, hook_moment, kind, surface)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"""
     generation_values = (generation_id, project["id"], project.get("brand_profile_id"),
          project.get("template_id"), project.get("template_version"),
          project.get("script_version"), model_key, cap["id"],
@@ -2050,7 +2078,19 @@ async def _submit_generation(
          resolved_voice_mode,
          backdrop_mode, backdrop_demo_asset_id or None,
          backdrop_presenter_size, backdrop_presenter_position,
-         backdrop_demo_fit)
+         backdrop_demo_fit,
+         render_plan.get("hook_line") or None,
+         render_plan.get("script") or None,
+         project.get("cta") or None,
+         project.get("objective") or None,
+         project.get("audience") or None,
+         project.get("demo_brief") or None,
+         project.get("voice_direction") or None,
+         project.get("sound_direction") or None,
+         content_angle_id or None,
+         frozen_hook_moment or None,
+         project.get("kind") or None,
+         project.get("surface") or None)
     try:
         if backdrop_scope:
             # Pair this write with the library DELETE guard. If the clip was
@@ -2351,7 +2391,10 @@ async def _store_demo_cta_result(
         parent = await _fetch_one(
             "SELECT id, studio_project_id, brand_profile_id, template_id, template_version, "
             "script_version, duration, model, model_id, segment_role, segment_index, "
-            "strategy_version, post_kit, quality_report, location FROM generations WHERE id = ? AND user_id = ?",
+            "strategy_version, post_kit, quality_report, location, wardrobe, "
+            "hook_line, script, cta, objective, audience, demo_brief, voice_direction, "
+            "sound_direction, content_angle_id, hook_moment, kind, surface "
+            "FROM generations WHERE id = ? AND user_id = ?",
             (generation_id, user_id),
         )
         if not parent:
@@ -2400,9 +2443,11 @@ async def _store_demo_cta_result(
             script_version, model, model_id, requested_duration, duration, status,
             segment_role, segment_index, strategy_version, attempt,
             prompt_used, retryable, approved, post_kit, quality_report,
-            requested_at, completed_at, created_at, updated_at, user_id, video_url, r2_url, location, wardrobe)
+            requested_at, completed_at, created_at, updated_at, user_id, video_url, r2_url, location, wardrobe,
+            hook_line, script, cta, objective, audience, demo_brief, voice_direction, sound_direction, content_angle_id, hook_moment, kind, surface)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed',
-                   ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                   ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             result_id,
             parent.get("studio_project_id") if parent else None,
@@ -2441,6 +2486,22 @@ async def _store_demo_cta_result(
             r2_url,
             parent.get("location") if parent else None,
             parent.get("wardrobe") if parent else None,
+            # The parent render's frozen record (migration step 26)
+            # rides along, like its post kit above: the export IS
+            # that render's footage, so its History card, verdict
+            # bundle and post kit ground in the same words.
+            parent.get("hook_line") if parent else None,
+            parent.get("script") if parent else None,
+            parent.get("cta") if parent else None,
+            parent.get("objective") if parent else None,
+            parent.get("audience") if parent else None,
+            parent.get("demo_brief") if parent else None,
+            parent.get("voice_direction") if parent else None,
+            parent.get("sound_direction") if parent else None,
+            parent.get("content_angle_id") if parent else None,
+            parent.get("hook_moment") if parent else None,
+            parent.get("kind") if parent else None,
+            parent.get("surface") if parent else None,
         ),
     )
 

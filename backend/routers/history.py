@@ -311,6 +311,12 @@ async def get_generation(generation_id: str, user_id: str = Depends(get_current_
         raise HTTPException(status_code=404, detail="Generation not found")
     await _stamp_backdrop_adjust(row, user_id)
     detail = _public_generation_detail(row)
+    # The serializer pops the row's frozen record (migration step 26);
+    # the joined demo_brief above is the project's current note — the
+    # one payload field the editor takes from this read — so it is
+    # restored explicitly. (The join lists the project's column after
+    # g.*, so the value here is the project's, exactly as before.)
+    detail["demo_brief"] = row.get("demo_brief")
     detail["performance_snapshot"] = await _latest_performance_snapshot(generation_id)
     verdicts = await _video_verdicts([generation_id], user_id)
     detail["video_verdict"] = (verdicts.get(generation_id) or {}).get("verdict")
@@ -1354,7 +1360,10 @@ async def set_generation_video_verdict(
     The verdict judges the video exactly as it went out (ADR 0124), so
     setting one freezes a bundle of that render — its spoken words, post
     caption and hashtags, opening visual and audio identity — copied from
-    the generation and its project at this moment. Later edits or a
+    the generation's own frozen record (migration step 26): the words
+    and directions the render went out with, never the project's current
+    ones, so a re-plan between render and verdict cannot put the new
+    take's words into the old take's bundle. Later edits or a
     regenerated post kit never rewrite a stored bundle: what was judged
     stays what was judged. One current verdict per video per user:
     setting replaces, and a null verdict clears.
@@ -1373,9 +1382,14 @@ async def set_generation_video_verdict(
     project = None
     angle_kind = ""
     if row.get("studio_project_id"):
-        project = await _fetch_one(
-            "SELECT * FROM studio_projects WHERE id = ?", (row["studio_project_id"],))
-        if project and project.get("content_angle_id"):
+        # The bundle's project-shaped fields, served entirely from the
+        # render's frozen record on its own row.
+        project = {
+            key: row.get(key)
+            for key in ("hook_line", "script", "voice_direction",
+                        "sound_direction", "content_angle_id", "objective")
+        }
+        if project.get("content_angle_id"):
             angle = await _fetch_one(
                 "SELECT kind FROM content_angles WHERE id = ?",
                 (project["content_angle_id"],))
@@ -1437,7 +1451,7 @@ async def generation_history(
                    g.r2_url, g.error, g.retryable, g.created_at, g.completed_at,
                    g.post_kit, g.story_kit, g.tiktok_url, g.tiktok_views, g.tiktok_views_at, g.location,
                    g.wardrobe, g.quality_report,
-                   b.brand_name, p.objective, p.hook_line, p.demo_brief, p.audience,
+                   b.brand_name, g.objective, g.hook_line, g.demo_brief, g.audience,
                    p.strategy_version, p.kind AS project_kind,
                    p.surface AS project_surface, ca.kind AS angle_kind
             FROM generations g
@@ -1466,12 +1480,14 @@ async def generation_history(
         entry["playback_url"] = _playback_url(row)
         entry["poster_url"] = _poster_url(row)
         # The plan's Goal in plain language (Kasra's order, Nov 30
-        # 2026): the project's stored objective — the goal picked for
-        # the plan — read through the library's own outcome sentence
-        # for it, the same sentence the goal picker shows under the
-        # goal's name. Nothing is invented here: an objective outside
-        # the vocabulary, or none stored, carries no goal and the
-        # card's Goal line simply does not stand.
+        # 2026): the objective the render went out with — frozen on
+        # its own row at submit (migration step 26), like the hook,
+        # brief and audience beside it, so a re-plan never rewrites
+        # an old card — read through the library's own outcome
+        # sentence for it, the same sentence the goal picker shows
+        # under the goal's name. Nothing is invented here: an
+        # objective outside the vocabulary, or none stored, carries
+        # no goal and the card's Goal line simply does not stand.
         entry["goal"] = ai_service.OBJECTIVE_OUTCOMES.get(
             ai_service.normalize_objective(entry.get("objective"))) or None
         entry["post_kit"] = _parse_post_kit(entry.get("post_kit"))

@@ -79,10 +79,14 @@ def _insert_render(api, objective, with_project=True):
             (project_id, ANON, objective),
         ))
     generation_id = str(uuid.uuid4())
+    # The render's objective rides its own row, frozen at submit
+    # (migration step 26): the card's Goal line reads the render's
+    # record, not the live project.
     _run(api._execute(
         "INSERT INTO generations (id, user_id, studio_project_id, status,"
-        " created_at, updated_at) VALUES (?, ?, ?, 'completed', ?, ?)",
-        (generation_id, ANON, project_id, now, now),
+        " objective, created_at, updated_at)"
+        " VALUES (?, ?, ?, 'completed', ?, ?, ?)",
+        (generation_id, ANON, project_id, objective, now, now),
     ))
     return generation_id
 
