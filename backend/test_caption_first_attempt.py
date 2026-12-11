@@ -193,18 +193,23 @@ def test_first_attempt_prompt_carries_the_full_render_material(monkeypatch):
 def test_completion_and_regenerate_hand_the_generator_identical_materials(
     monkeypatch,
 ):
-    project_row = dict(PROJECT)
     profile_row = dict(PROFILE)
+    # The generation row carries the render's own frozen record
+    # (migration step 26), stamped at submit from the project's
+    # words: both kit paths ground in that record, never in the
+    # live project, so the stub row carries it the way submit
+    # writes it.
     generation_row = {
         "post_kit": None,
         "studio_project_id": "project-1",
         "brand_profile_id": "profile-1",
         "status": "completed",
+        **{key: PROJECT.get(key) for key in (
+            "hook_line", "script", "cta", "objective", "audience",
+            "demo_brief", "kind", "surface", "hook_moment")},
     }
 
     async def fake_fetch_one(sql, params=()):
-        if "FROM studio_projects" in sql:
-            return project_row
         if "FROM brand_profiles" in sql:
             return profile_row
         if "FROM generations" in sql:

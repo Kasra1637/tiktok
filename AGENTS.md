@@ -3139,3 +3139,9 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   record with its post kit. The serializer pops the frozen
   record from generation payloads; the detail read restores
   the joined project demo_brief it has always carried.
+  Fixture correction, same round: three older tests stubbed
+  or seeded the kit loader's old live-project seam (the
+  identical-materials stub, the loader SQL pin, the legacy
+  story seed) — their rows now carry the frozen record the
+  way submit and the backfill write it; no production code
+  changed for them.

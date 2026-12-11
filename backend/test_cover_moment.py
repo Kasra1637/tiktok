@@ -176,22 +176,25 @@ def test_an_approved_cover_wins_and_the_moment_stands_down(monkeypatch):
 
 
 def test_the_kit_loader_hands_over_surface_and_moment(monkeypatch):
-    seen_sql = []
-
     async def fake_fetch_one(sql, params=()):
-        seen_sql.append(sql)
-        if "FROM studio_projects" in sql:
-            return dict(HOOK_PROJECT)
         raise AssertionError(f"unexpected query: {sql}")
 
     monkeypatch.setattr(post_kit_router, "_fetch_one", fake_fetch_one)
     monkeypatch.setattr(post_kit_router, "_require_configured", lambda: None)
-    generation_row = {"studio_project_id": "project-1", "brand_profile_id": None}
+    # The loader serves the materials from the render's own frozen
+    # record (migration step 26): the surface and the resolved
+    # Moment pick ride the generation row itself, and no project
+    # read stands behind them — the fake above refuses every query
+    # (this row carries no profile either, so none is fetched).
+    generation_row = {
+        "studio_project_id": "project-1",
+        "brand_profile_id": None,
+        **{key: HOOK_PROJECT.get(key) for key in (
+            "hook_line", "script", "cta", "objective", "audience",
+            "demo_brief", "kind", "surface", "hook_moment")},
+    }
     project, profile = asyncio.run(
         post_kit_router._load_post_kit_materials(generation_row, "user-1")
     )
-    studio_sql = next(s for s in seen_sql if "FROM studio_projects" in s)
-    assert "surface" in studio_sql
-    assert "hook_moment" in studio_sql
     assert project["surface"] == "hook_cta"
     assert project["hook_moment"] == MOMENT

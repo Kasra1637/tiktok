@@ -107,10 +107,15 @@ class TestLegacyStoryDataSurvives:
         _run(api._execute(
             """INSERT INTO generations
                (id, user_id, studio_project_id, brand_profile_id, status,
-                story_kit, created_at)
-               VALUES (?, ?, ?, ?, 'completed', ?, '2026-11-20T00:00:00Z')""",
+                story_kit, kind, created_at)
+               VALUES (?, ?, ?, ?, 'completed', ?, ?, '2026-11-20T00:00:00Z')""",
             (generation_id, ANON, project["id"], profile["id"],
-             json.dumps(LEGACY_KIT))))
+             json.dumps(LEGACY_KIT),
+             # The render's frozen record (migration step 26): a
+             # legacy row carries the kind the backfill stamps from
+             # its project, which is what the post-kit refusal
+             # reads — never the live project.
+             project["kind"])))
         return project, generation_id
 
     def test_history_still_serves_the_legacy_story_kit(self, api):
