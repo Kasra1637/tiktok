@@ -3195,3 +3195,27 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   bake-off's own winning line and diversifies around it —
   the corrections those tests scripted predate the bar and
   scored under it; no production behaviour changed for them.
+- Picture fixes (Dec 10 2026, audit fix Bundle E): the
+  backdrop presenter layer keeps its source's aspect —
+  `_presenter_layer` fits inside `presenter_box`'s seat
+  (height-led exactly as the seat resolved, width-led only
+  when the seat's own width was capped by the canvas), so a
+  wide return composites undistorted and a vertical source
+  composites byte-for-byte as before; pins:
+  backend/test_backdrop_aspect.py. The cover seek has to
+  land: `seekTo` waits a slow seek out across retries and
+  reports a seek that never lands, the pick scores only
+  landed candidates and refuses when none land, and the
+  named-frame build refuses instead of painting a stale
+  frame — the refusal rides the card's standing cover error.
+  One measurement truth for the cover text: `wrap` breaks a
+  word wider than the measure (the estimator mirrors it),
+  the bounds report widths uncapped, the cover paints and
+  measures under one line cap (`COVER_MAX_LINES`), and an
+  over-tall block's centre clamps to the safe band's middle,
+  never the raw 0.7. One standing wrap pin corrected with
+  the fix: at scale 2 THOUGHTS measures over-wide in the
+  estimator and now breaks. The near-black cover accent
+  carries a warning in the Cover style block
+  (`coverAccentContrastIssue`, read off the painter's own
+  recipe) — flagged only, never blocked or changed.

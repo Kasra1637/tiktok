@@ -97,6 +97,16 @@ export function coverOffsetYForCentre(bounds, canvasHeight, centreRatio = 0.7) {
 // that crowds them — and past the ends the painted centre simply
 // stops moving.
 export const COVER_CENTRE_RATIO = 0.7;
+
+// The most lines a cover text may stand in (Bundle E, audit
+// finding 15). At the largest size pick a line stands 152 px
+// of the 1920 frame, so eight lines (1216 px) always fit the
+// safe band the position steps travel (1728 px) with room to
+// move — the cap is what guarantees the clamped offset below
+// can always seat the block inside the band. The painter and
+// the bounds both read the cap, so the shown still, the
+// download, and the position control all describe one block.
+export const COVER_MAX_LINES = 8;
 export const COVER_POSITION_STEP = 0.02;
 export const COVER_SAFE_MARGIN = 0.05;
 
@@ -138,7 +148,15 @@ export function coverOffsetYForSteps(bounds, canvasHeight, steps) {
   const lo = COVER_SAFE_MARGIN + half;
   const hi = 1 - COVER_SAFE_MARGIN - half;
   const wanted = coverCentreRatioForSteps(steps);
-  const centreRatio = lo <= hi ? Math.min(hi, Math.max(lo, wanted)) : COVER_CENTRE_RATIO;
+  // A block too tall for the band (lo past hi) has no travel:
+  // its centre clamps to the band's own middle — the seat
+  // nearest the standing centre the band can hold — never the
+  // raw standing centre, which seated the block low and spilled
+  // it past the band's bottom edge (Bundle E, audit finding
+  // 15). With the cover's line cap the painted block always
+  // fits the band, so this guards any bound that still arrives
+  // too tall.
+  const centreRatio = lo <= hi ? Math.min(hi, Math.max(lo, wanted)) : (lo + hi) / 2;
   return coverOffsetYForCentre(bounds, canvasHeight, centreRatio);
 }
 
@@ -162,14 +180,45 @@ function waitForEvent(target, event, timeoutMs) {
   });
 }
 
-async function seekTo(video, time, timeoutMs) {
-  try {
-    video.currentTime = time;
-  } catch {
-    return;
-  }
-  await waitForEvent(video, "seeked", timeoutMs);
+// The one signal that a seek has landed: the "seeked" event.
+// Between waits, a seek that landed in the gap — its event fired
+// while no wait stood — still reads as landed: no seek in
+// flight, data at hand, and the element's clock on the named
+// time. Anything else is a frame the video merely sits on.
+function seekLanded(video, time) {
+  if (!video || video.seeking) return false;
+  if (Number(video.readyState) < 2) return false;
+  const now = Number(video.currentTime);
+  return Number.isFinite(now) && Math.abs(now - time) < 0.001;
 }
+
+// Walk one seek to its landing (Bundle E, audit finding 11).
+// The wait each caller passes (300 ms standing) is one attempt's
+// patience, not the seek's budget: a slow seek — a large export,
+// a cold cache, a slow device — is waited out across retries,
+// re-aimed at the same time. A seek that never lands returns
+// false, and the caller refuses: the pick never scores, and the
+// paint never shows, a frame the slider did not name. This used
+// to discard the wait's result and proceed on whatever frame
+// the video happened to sit on.
+const SEEK_ATTEMPTS = 3;
+
+async function seekTo(video, time, timeoutMs) {
+  for (let attempt = 0; attempt < SEEK_ATTEMPTS; attempt += 1) {
+    if (attempt > 0 && seekLanded(video, time)) return true;
+    try {
+      video.currentTime = time;
+    } catch {
+      return false;
+    }
+    if (await waitForEvent(video, "seeked", timeoutMs)) return true;
+    if (seekLanded(video, time)) return true;
+  }
+  return false;
+}
+
+const COVER_FRAME_UNREADABLE =
+  "The cover frame could not be read from the finished video. Try again.";
 
 function canvasToBlob(canvas) {
   const viaDataUrl = () => {
@@ -254,7 +303,14 @@ export async function pickCoverFrameTime({
     let bestTime = times[0];
     let bestScore = -1;
     for (const t of times) {
-      await seekTo(video, t, seekTimeoutMs);
+      // A candidate whose seek never lands is not scored: its
+      // frame would be the previous candidate's, read as this
+      // one's — the silent mis-pick finding 11 names. When no
+      // candidate lands at all the pick refuses, and the card's
+      // standing fallback (the first frame, itself then held to
+      // the same landing rule by the build) takes the seat.
+      const landed = await seekTo(video, t, seekTimeoutMs);
+      if (!landed) continue;
       let score = 0;
       try {
         sctx.drawImage(video, 0, 0, SAMPLE_WIDTH, SAMPLE_HEIGHT);
@@ -268,6 +324,7 @@ export async function pickCoverFrameTime({
         bestTime = t;
       }
     }
+    if (bestScore < 0) throw new Error(COVER_FRAME_UNREADABLE);
     return { time: bestTime, duration };
   } finally {
     retireCoverVideo(video);
@@ -290,7 +347,11 @@ export async function buildCoverFrameBlob({
   const video = loadCoverVideo(src);
   try {
     await coverVideoDuration(video, 0, metadataTimeoutMs);
-    await seekTo(video, Math.max(0, Number(time) || 0), seekTimeoutMs);
+    // The named frame or nothing: a build whose seek never
+    // lands refuses, so the shown still and the download can
+    // never be a different frame than the seat names.
+    const landed = await seekTo(video, Math.max(0, Number(time) || 0), seekTimeoutMs);
+    if (!landed) throw new Error(COVER_FRAME_UNREADABLE);
     const canvas = document.createElement("canvas");
     canvas.width = COVER_WIDTH;
     canvas.height = COVER_HEIGHT;

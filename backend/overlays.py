@@ -307,16 +307,57 @@ def _presenter_layer(box: tuple, position: str, src_w: int, src_h: int,
     CHARACTER_FIT_INSET inside the frame's left and right edges.
     Her bottom stays anchored — the bottom is her ground, not
     an edge she can be sliced on.
+
+    The layer keeps the source's own aspect throughout (Bundle
+    E, audit finding 10): every scale above only ever shrinks
+    the one fit scale, and the clamps below can no longer pull
+    the layer's width and height apart — the seat is a ceiling
+    the layer fits inside, never a mould it is resized into.
     """
     box_w, box_h, box_x, box_y = box
-    if not extent or not src_w or not src_h:
+    if not src_w or not src_h:
         return box_w, box_h, box_x, box_y
+    # One scale for both axes (Bundle E, audit finding 10): the
+    # fit starts at the SMALLER of the seat's height-led and
+    # width-led scales, so the layer always keeps the source's
+    # own aspect and the seat is a ceiling, not a mould. The
+    # seat's width follows the source's aspect only until the
+    # canvas's width caps it, so for a wide source the height-led
+    # scale alone overflowed the seat and the layer was clamped
+    # into the seat's shape — a 1920x1080 return resized into
+    # 1080x960, squashed. For a vertical source the cap never
+    # binds and the two scales agree, so the fit is the seat
+    # itself, exactly as it has always been.
+    fit_scale = min(box_h / float(src_h), box_w / float(src_w))
+    if not extent:
+        # The frame-led fit, in the seat's own pixel arithmetic:
+        # height-led exactly as presenter_box resolved it, and
+        # only when that width overflows the seat — the wide
+        # source whose seat the canvas's width capped — the
+        # width leads instead and the height follows the source's
+        # aspect. A source whose seat never hit the cap gets the
+        # seat itself back, byte for byte.
+        layer_h = box_h
+        layer_w = int(round(box_h * src_w / float(src_h)))
+        if layer_w > box_w:
+            layer_w = box_w
+            layer_h = int(round(box_w * src_h / float(src_w)))
+        layer_w = max(2, layer_w)
+        layer_h = max(2, layer_h)
+        if position == "bottom_left":
+            x = box_x
+        else:
+            x = box_x + box_w - layer_w
+        y = box_y + box_h - layer_h
+        x = max(0, min(x, CANVAS_WIDTH - layer_w))
+        y = max(0, min(y, CANVAS_HEIGHT - layer_h))
+        return layer_w, layer_h, x, y
     ex0, ey0, ex1, ey1 = extent
     ex0 = max(0, min(int(ex0), src_w - 1))
     ey0 = max(0, min(int(ey0), src_h - 1))
     ex1 = max(ex0 + 1, min(int(ex1), src_w))
     ey1 = max(ey0 + 1, min(int(ey1), src_h))
-    scale = box_h / float(src_h)
+    scale = fit_scale
     if position == "bottom_left":
         reach_w = float(ex1)
     else:

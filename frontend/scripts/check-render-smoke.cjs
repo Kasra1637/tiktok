@@ -27982,6 +27982,39 @@ async function runDemoCtaChecks() {
       if (Object.getOwnPropertyDescriptor(this, "paused")?.writable) this.paused = true;
       this.dispatchEvent(new dom.window.Event("pause"));
     };
+    // The cover seek model (Bundle E, audit finding 11): jsdom's
+    // media elements never fire "seeked", so the cover pick and
+    // the named-frame build used to run out their 300 ms waits
+    // and proceed on faith. A created video that is seeked while
+    // DETACHED — the cover code's throwaway elements, which are
+    // never mounted — now models a real seek: the clock stores
+    // the named time, the element reads as seeking with data at
+    // hand, and "seeked" lands on the next tick. A mounted
+    // player is untouched (its sets delegate to jsdom's own
+    // clock, and the checks that drive it dispatch "seeked" by
+    // hand, as they always have). holdSeeks() keeps every
+    // detached seek in flight — seeking reads true, no event —
+    // until releaseSeeks() lands them all, the slow-seek world
+    // the finding is about.
+    const nativeTimeDesc = Object.getOwnPropertyDescriptor(dom.window.HTMLMediaElement.prototype, "currentTime");
+    const nativeSeekingDesc = Object.getOwnPropertyDescriptor(dom.window.HTMLMediaElement.prototype, "seeking");
+    let seeksHeld = false;
+    const seekStates = new Map();
+    const scheduleSeeked = (el, st) => {
+      if (st.timer) return;
+      st.timer = setTimeout(() => {
+        st.timer = null;
+        st.seeking = false;
+        el.dispatchEvent(new dom.window.Event("seeked"));
+      }, 0);
+    };
+    const holdSeeks = () => { seeksHeld = true; };
+    const releaseSeeks = () => {
+      seeksHeld = false;
+      for (const [el, st] of seekStates) {
+        if (st.modelled && st.seeking) scheduleSeeked(el, st);
+      }
+    };
     dom.window.document.createElement = (tag, opts) => {
       const el = origCreateElement(tag, opts);
       if (tag === "video") {
@@ -27989,6 +28022,37 @@ async function runDemoCtaChecks() {
           videoWidth: { value: width, configurable: true },
           videoHeight: { value: height, configurable: true },
           duration: { value: 8, configurable: true },
+        });
+        const seekState = { modelled: false, value: 0, seeking: false, timer: null };
+        seekStates.set(el, seekState);
+        Object.defineProperties(el, {
+          currentTime: {
+            configurable: true,
+            get() {
+              if (seekState.modelled) return seekState.value;
+              return nativeTimeDesc && nativeTimeDesc.get ? nativeTimeDesc.get.call(el) : 0;
+            },
+            set(v) {
+              if (el.isConnected) {
+                if (nativeTimeDesc && nativeTimeDesc.set) nativeTimeDesc.set.call(el, v);
+                return;
+              }
+              if (!seekState.modelled) {
+                seekState.modelled = true;
+                Object.defineProperty(el, "readyState", { value: 4, configurable: true });
+              }
+              seekState.value = Number(v) || 0;
+              seekState.seeking = true;
+              if (!seeksHeld) scheduleSeeked(el, seekState);
+            },
+          },
+          seeking: {
+            configurable: true,
+            get() {
+              if (seekState.modelled) return seekState.seeking;
+              return nativeSeekingDesc && nativeSeekingDesc.get ? nativeSeekingDesc.get.call(el) : false;
+            },
+          },
         });
         createdVideos.push(el);
       }
@@ -28045,7 +28109,7 @@ async function runDemoCtaChecks() {
         }
       );
     };
-    return { flush, restore, loadClip, createdVideos };
+    return { flush, restore, loadClip, createdVideos, holdSeeks, releaseSeeks };
   }
 
   await check("Demo + CTA resumes pinned drafts and undo/redo restores editing choices", async (ctx) => {
@@ -33498,6 +33562,138 @@ async function runDemoCtaChecks() {
           await new Promise((r) => setTimeout(r, 1500));
           if (!phone.querySelector('[data-testid="export-cover-still"]')) {
             throw new Error("the cover still did not stand after the frame move");
+          }
+        }
+      );
+    }
+  );
+
+  // The cover seek has to land (Bundle E, audit finding 11):
+  // with every detached seek held in flight, a moved frame seat
+  // must refuse loudly — the card's error names the unreadable
+  // frame and no cover paint happens — instead of painting
+  // whatever frame the video happened to sit on. Releasing the
+  // seeks lands the rebuild: the paint resumes and the error
+  // clears, and the drive's own Download cover then delivers.
+  await check(
+    "a cover seek that never lands refuses loudly and paints nothing, and the build recovers when the seek lands (Bundle E, finding 11)",
+    async (ctx) => {
+      const kitCopy = {
+        caption: "That unnamed feeling fading fast, do you chase it too?",
+        hashtags: ["#alexithymia", "#emotions", "#journaling", "#mentalhealth", "#selfawareness"],
+        cover_text: "Trying to sleep, thoughts racing",
+      };
+      const { downloads } = await driveStyledCoverExport(
+        ctx,
+        { id: "cover-seek-export", post_kit: kitCopy },
+        async (inspectCtx, clip, { fills }) => {
+          const container = inspectCtx.container;
+          const phone = container.querySelector('[data-testid="export-ready-phone"]');
+          if (!phone) throw new Error("no Export phone stands in the exported state");
+          const coverPaints = () => fills.filter((t) => t.includes("TRYING TO SLEEP, THOUGHTS RACING")).length;
+          let still = null;
+          const stillDeadline = Date.now() + 12000;
+          while (!still && Date.now() < stillDeadline) {
+            still = phone.querySelector('[data-testid="export-cover-still"]');
+            if (!still) await new Promise((r) => setTimeout(r, 100));
+          }
+          if (!still) throw new Error("the cover still never stood with the seeks landing");
+          const paintsBeforeHold = coverPaints();
+          if (paintsBeforeHold < 1) throw new Error("the standing still was never painted with the cover text");
+          clip.holdSeeks();
+          try {
+            const sliderSeat = container.querySelector('[data-testid="export-cover-frame-slider"]');
+            const thumb = sliderSeat && sliderSeat.querySelector('[role="slider"]');
+            if (!thumb) throw new Error("the cover frame control carries no slider");
+            await act(async () => thumb.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+            await act(async () => thumb.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+            await clickEl(inspectCtx, container.querySelector('[data-testid="download-cover"]'), "download the cover with the seek held");
+            // The refusal: three seek attempts at the standing
+            // wait each, then the card's error. Poll past them.
+            let errorText = "";
+            const errDeadline = Date.now() + 8000;
+            while (Date.now() < errDeadline) {
+              const alert = [...container.querySelectorAll('[role="alert"]')]
+                .map((a) => a.textContent || "")
+                .find((t) => t.includes("could not be read"));
+              if (alert) { errorText = alert; break; }
+              await new Promise((r) => setTimeout(r, 100));
+              await clip.flush();
+            }
+            if (!errorText) {
+              throw new Error("no cover error stood while the seek was held — the build painted on faith or hung in silence");
+            }
+            if (coverPaints() !== paintsBeforeHold) {
+              throw new Error("a cover was painted while its seek never landed — a stale frame stood in for the named one");
+            }
+          } finally {
+            clip.releaseSeeks();
+          }
+          // The recovery: move the seat back and the rebuild
+          // lands — a fresh cover paint, and the error clears.
+          const sliderSeat = container.querySelector('[data-testid="export-cover-frame-slider"]');
+          const thumb = sliderSeat && sliderSeat.querySelector('[role="slider"]');
+          await act(async () => thumb.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
+          await act(async () => thumb.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
+          const recDeadline = Date.now() + 8000;
+          let recovered = false;
+          while (Date.now() < recDeadline) {
+            const errorStands = [...container.querySelectorAll('[role="alert"]')]
+              .some((a) => (a.textContent || "").includes("could not be read"));
+            if (!errorStands && coverPaints() > paintsBeforeHold) { recovered = true; break; }
+            await new Promise((r) => setTimeout(r, 100));
+            await clip.flush();
+          }
+          if (!recovered) throw new Error("the cover build never recovered once the seeks landed again");
+        }
+      );
+      if (!downloads.some((d) => d.endsWith("-cover.png"))) {
+        throw new Error(`no cover download arrived after the recovery (downloads seen: ${downloads.join(", ") || "none"})`);
+      }
+    }
+  );
+
+  // The near-black cover accent warning (Bundle E, audit
+  // finding 20): the note stands in the Cover style block only
+  // while the picked accent and the standing style together
+  // seat the cover words unreadably — the dark swatch under the
+  // signature style — and leaves with a readable pick. The pick
+  // itself is never blocked: the dark swatch takes its seat
+  // like any other.
+  await check(
+    "the near-black cover accent carries its warning in the Cover style block, and no readable accent does (Bundle E, finding 20)",
+    async (ctx) => {
+      const kitCopy = {
+        caption: "That unnamed feeling fading fast, do you chase it too?",
+        hashtags: ["#alexithymia", "#emotions", "#journaling", "#mentalhealth", "#selfawareness"],
+        cover_text: "Trying to sleep, thoughts racing",
+      };
+      await driveStyledCoverExport(
+        ctx,
+        { id: "cover-accent-warning-export", post_kit: kitCopy },
+        async (inspectCtx, clip) => {
+          const container = inspectCtx.container;
+          const style = container.querySelector('[data-testid="export-cover-style"]');
+          if (!style) throw new Error("no cover style controls stand in the Export ready card");
+          if (style.querySelector('[data-testid="export-cover-accent-warning"]')) {
+            throw new Error("the accent warning stands under the standing accent, which reads fine");
+          }
+          const dark = style.querySelector('[data-testid="cover-accent-17181c"]');
+          if (!dark) throw new Error("the near-black accent swatch is not offered");
+          await clickEl(inspectCtx, dark, "pick the near-black cover accent");
+          await clip.flush();
+          if (dark.getAttribute("aria-pressed") !== "true") {
+            throw new Error("the near-black accent pick did not take — the guard must flag the pick, never block it");
+          }
+          const warning = style.querySelector('[data-testid="export-cover-accent-warning"]');
+          if (!warning) throw new Error("no warning stood for the near-black accent in the signature style");
+          if (!/too dark/.test(warning.textContent || "")) {
+            throw new Error(`the accent warning reads wrong: ${warning.textContent || ""}`);
+          }
+          await clickEl(inspectCtx, style.querySelector('[data-testid="cover-accent-c8ff2e"]'), "pick a readable cover accent");
+          await clip.flush();
+          if (style.querySelector('[data-testid="export-cover-accent-warning"]')) {
+            throw new Error("the accent warning outlived the readable pick");
           }
         }
       );

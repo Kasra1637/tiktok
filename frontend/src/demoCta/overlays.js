@@ -144,20 +144,73 @@ function easeOutCubic(t) {
   return 1 - Math.pow(1 - t, 3);
 }
 
-function wrap(ctx, text, maxWidth) {
+/**
+ * Break one word into the widest chunks that fit the measure.
+ * A word that fits stands whole, so ordinary text wraps exactly
+ * as it always has; only a word wider than the measure itself
+ * is broken, and nothing of it is lost — the chunks rejoin to
+ * the word exactly.
+ */
+function breakWordToFit(measure, word, maxWidth) {
+  if (measure(word) <= maxWidth) return [word];
+  const chunks = [];
+  let rest = word;
+  while (rest && measure(rest) > maxWidth) {
+    let fit = 1;
+    let lo = 1;
+    let hi = rest.length;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (measure(rest.slice(0, mid)) <= maxWidth) {
+        fit = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    chunks.push(rest.slice(0, fit));
+    rest = rest.slice(fit);
+  }
+  if (rest) chunks.push(rest);
+  return chunks;
+}
+
+function wrap(ctx, text, maxWidth, maxLines = 0) {
+  const measure = (s) => ctx.measureText(s).width;
   const words = String(text || "").split(/\s+/).filter(Boolean);
   const lines = [];
   let line = "";
+  // One measurement truth (Bundle E, audit finding 15): a word
+  // wider than the measure used to stand as its own line anyway
+  // — the painter measured it uncapped and painted its pill off
+  // both frame edges, while the bounds capped their width at
+  // the wrap width and reported that the block fits. The word
+  // is broken inside the wrap now, so every line the painter
+  // paints is a line the bounds measured, at a width both
+  // agree on.
+  const startLine = (word) => {
+    const chunks = breakWordToFit(measure, word, maxWidth);
+    for (let i = 0; i < chunks.length - 1; i += 1) lines.push(chunks[i]);
+    return chunks[chunks.length - 1] || "";
+  };
   for (const word of words) {
     const next = line ? `${line} ${word}` : word;
-    if (ctx.measureText(next).width > maxWidth && line) {
+    if (measure(next) > maxWidth && line) {
       lines.push(line);
-      line = word;
+      line = startLine(word);
+    } else if (!line) {
+      line = startLine(word);
     } else {
       line = next;
     }
   }
   if (line) lines.push(line);
+  // The line cap (the cover's seat passes it): the block the
+  // painter paints and the block the bounds report are the
+  // first maxLines lines — the words past the cap stand in
+  // neither, and the shown cover still is the download, so the
+  // founder sees the capped block before taking it.
+  if (maxLines > 0 && lines.length > maxLines) return lines.slice(0, maxLines);
   return lines;
 }
 
@@ -173,6 +226,51 @@ function wrap(ctx, text, maxWidth) {
  * base shadow blur in font-size units; the motion's glow01 lifts it.
  * underline: draw the accent bar under the hook's last line.
  */
+function relativeLuminance(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ""));
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  const channel = (v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
+}
+
+function contrastRatio(hexA, hexB) {
+  const la = relativeLuminance(hexA);
+  const lb = relativeLuminance(hexB);
+  if (la === null || lb === null) return null;
+  const hi = Math.max(la, lb);
+  const lo = Math.min(la, lb);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/**
+ * The cover accent's readability guard (Bundle E, audit finding
+ * 20): the near-black swatch reads as no colour at all in the
+ * styles that seat the words on a pill — near-black words on
+ * the signature style's near-black pill, and the highlight
+ * style's near-black words on the near-black pill the accent
+ * itself becomes. Returns the warning note for a pairing whose
+ * words cannot be read, null for every pairing that can. The
+ * check reads the painter's own recipe (textStylePaint with
+ * the cover's call, accent as its own signature text), so it
+ * can never drift from what paints. The signature pill is
+ * translucent; it is read as its own colour, the darkest
+ * ground the pairing can sit on. Glow seats no pill — the
+ * words ride the frame itself — so it never warns here. The
+ * guard only ever flags: the pick is never blocked or changed.
+ */
+export function coverAccentContrastIssue(accent, textStyle) {
+  const paint = textStylePaint(textStyle, accent, accent);
+  if (!paint.pill) return null;
+  const pillHex = paint.pill.startsWith("#") ? paint.pill : "#09090c";
+  const ratio = contrastRatio(paint.text, pillHex);
+  if (ratio === null || ratio >= 2) return null;
+  return "This accent is too dark for this style — the cover words would be hard to read.";
+}
+
 export function textStylePaint(style, accent, signatureText) {
   switch (String(style || "signature")) {
     case "highlight":
@@ -209,7 +307,7 @@ function pill(ctx, x, y, w, h, r) {
  * (text plus underline), not just the underline, so the line is never stuck
  * on one color. The pill behind the text stays dark.
  */
-export function drawHookOverlay(ctx, cw, ch, time, { text, duration, accent, offsetX = 0, offsetY = 0, font = HOOK_FONT, anim = "punch", scale = 1, textStyle = "signature" }) {
+export function drawHookOverlay(ctx, cw, ch, time, { text, duration, accent, offsetX = 0, offsetY = 0, font = HOOK_FONT, anim = "punch", scale = 1, textStyle = "signature", maxLines = 0 }) {
   if (!String(text || "").trim() || time > duration) return;
 
   const m = overlayIntro(anim, time, duration, 0.32, 0.28);
@@ -223,7 +321,7 @@ export function drawHookOverlay(ctx, cw, ch, time, { text, duration, accent, off
 
   // Layout from the full wrap so later lines do not shift the block as a
   // typewriter reveal fills in; only revealed text is painted, in place.
-  const fullLines = wrap(ctx, String(text).toUpperCase(), maxWidth);
+  const fullLines = wrap(ctx, String(text).toUpperCase(), maxWidth, maxLines);
   const shown = revealLines(fullLines, m.reveal01);
   const lineH = fontSize * 1.0;
   const padX = fontSize * 0.3;
@@ -437,28 +535,44 @@ function getMeasureCtx() {
   return null;
 }
 
-function estimateLines(text, maxWidth, fontSize) {
+function estimateLines(text, maxWidth, fontSize, maxLines = 0) {
   const words = String(text || "").split(/\s+/).filter(Boolean);
   if (!words.length) return { lines: [], maxLineWidth: 0 };
   const charW = fontSize * 0.56;
+  const measure = (s) => s.length * charW;
   const lines = [];
   let line = "";
+  // The estimator walks the wrap's own rule (Bundle E, finding
+  // 15): an over-wide word breaks the same way, and the widest
+  // line is reported as measured — never capped at the wrap
+  // width, which is what let the bounds claim a block fits
+  // while the painter painted it off the frame's edges.
+  const startLine = (word) => {
+    const chunks = breakWordToFit(measure, word, maxWidth);
+    for (let i = 0; i < chunks.length - 1; i += 1) lines.push(chunks[i]);
+    return chunks[chunks.length - 1] || "";
+  };
   for (const word of words) {
     const next = line ? `${line} ${word}` : word;
-    if (next.length * charW > maxWidth && line) {
+    if (measure(next) > maxWidth && line) {
       lines.push(line);
-      line = word;
+      line = startLine(word);
+    } else if (!line) {
+      line = startLine(word);
     } else {
       line = next;
     }
   }
   if (line) lines.push(line);
-  const maxLineWidth = Math.min(maxWidth, Math.max(...lines.map((l) => l.length * charW)));
-  return { lines, maxLineWidth };
+  const capped = maxLines > 0 && lines.length > maxLines
+    ? lines.slice(0, maxLines)
+    : lines;
+  const maxLineWidth = Math.max(...capped.map((l) => measure(l)));
+  return { lines: capped, maxLineWidth };
 }
 
 /** Returns bounding box (in canvas coords) for the hook text overlay. */
-export function getHookBounds(cw, ch, text, offsetX, offsetY, font = HOOK_FONT, scale = 1) {
+export function getHookBounds(cw, ch, text, offsetX, offsetY, font = HOOK_FONT, scale = 1, maxLines = 0) {
   if (!String(text || "").trim()) return null;
   const fontSize = Math.round(cw * 0.108 * scale);
   const maxWidth = cw * (1 - SAFE_X * 2 - 0.02);
@@ -467,10 +581,15 @@ export function getHookBounds(cw, ch, text, offsetX, offsetY, font = HOOK_FONT, 
   let maxLineW;
   if (ctx) {
     ctx.font = `${fontSize}px ${font}`;
-    lines = wrap(ctx, String(text).toUpperCase(), maxWidth);
-    maxLineW = Math.min(maxWidth, Math.max(...lines.map((l) => ctx.measureText(l).width)));
+    lines = wrap(ctx, String(text).toUpperCase(), maxWidth, maxLines);
+    // The width as measured, uncapped (Bundle E, finding 15):
+    // the wrap breaks any word wider than the measure, so the
+    // widest line is a width the painter will also read — the
+    // cap that stood here reported the wrap width instead and
+    // hid the painter's overflow from every bounds consumer.
+    maxLineW = Math.max(...lines.map((l) => ctx.measureText(l).width));
   } else {
-    const est = estimateLines(String(text).toUpperCase(), maxWidth, fontSize);
+    const est = estimateLines(String(text).toUpperCase(), maxWidth, fontSize, maxLines);
     lines = est.lines;
     maxLineW = est.maxLineWidth;
   }
@@ -492,16 +611,16 @@ export function getHookBounds(cw, ch, text, offsetX, offsetY, font = HOOK_FONT, 
  * the finished video, so the preview's wrap is the cover build's
  * own wrap and the two can never drift apart.
  */
-export function getHookLines(cw, text, font = HOOK_FONT, scale = 1) {
+export function getHookLines(cw, text, font = HOOK_FONT, scale = 1, maxLines = 0) {
   if (!String(text || "").trim()) return [];
   const fontSize = Math.round(cw * 0.108 * scale);
   const maxWidth = cw * (1 - SAFE_X * 2 - 0.02);
   const ctx = getMeasureCtx();
   if (ctx) {
     ctx.font = `${fontSize}px ${font}`;
-    return wrap(ctx, String(text).toUpperCase(), maxWidth);
+    return wrap(ctx, String(text).toUpperCase(), maxWidth, maxLines);
   }
-  return estimateLines(String(text).toUpperCase(), maxWidth, fontSize).lines;
+  return estimateLines(String(text).toUpperCase(), maxWidth, fontSize, maxLines).lines;
 }
 
 /** Returns bounding box (in canvas coords) for the end card overlay. */

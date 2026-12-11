@@ -76,8 +76,8 @@ import {
   resolveCtaWindow,
   resolveStoryWindow,
 } from "./constants";
-import { checkOverlaySafety, drawEndCard, drawHookOverlay, drawStoryOverlay, getEndCardBounds, getHookBounds } from "./overlays";
-import { COVER_HEIGHT, COVER_WIDTH, buildCoverBlob, buildCoverFrameBlob, buildCoverFilename, clampCoverSteps, coverOffsetYForSteps, coverStepsRange, pickCoverFrameTime } from "./coverImage";
+import { checkOverlaySafety, coverAccentContrastIssue, drawEndCard, drawHookOverlay, drawStoryOverlay, getEndCardBounds, getHookBounds } from "./overlays";
+import { COVER_HEIGHT, COVER_MAX_LINES, COVER_WIDTH, buildCoverBlob, buildCoverFrameBlob, buildCoverFilename, clampCoverSteps, coverOffsetYForSteps, coverStepsRange, pickCoverFrameTime } from "./coverImage";
 import { useOverlayTaste } from "./useOverlayTaste";
 import { fitVideoToScreen } from "./fit";
 import { preloadHandViewImages } from "./handView";
@@ -2335,7 +2335,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   // cannot drift apart.
   const paintCoverText = coverText
     ? (ctx, cw, ch) => {
-        const bounds = getHookBounds(cw, ch, coverText, 0, 0, fontStack(coverFont), coverScale);
+        const bounds = getHookBounds(cw, ch, coverText, 0, 0, fontStack(coverFont), coverScale, COVER_MAX_LINES);
         drawHookOverlay(ctx, cw, ch, 2, {
           text: coverText,
           duration: 10,
@@ -2346,6 +2346,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           anim: "punch",
           scale: coverScale,
           textStyle,
+          maxLines: COVER_MAX_LINES,
         });
       }
     : null;
@@ -2354,8 +2355,13 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   // the seats can rest at the ends and each press can clamp
   // against the block as it will actually paint.
   const coverBounds = coverText
-    ? getHookBounds(COVER_WIDTH, COVER_HEIGHT, coverText, 0, 0, fontStack(coverFont), coverScale)
+    ? getHookBounds(COVER_WIDTH, COVER_HEIGHT, coverText, 0, 0, fontStack(coverFont), coverScale, COVER_MAX_LINES)
     : null;
+  // The near-black accent guard (Bundle E, audit finding 20):
+  // the note stands only while the picked accent and the text
+  // style together would seat the cover words unreadably; the
+  // pick itself is never blocked or changed.
+  const coverAccentIssue = coverAccentContrastIssue(coverAccent, textStyle);
   const coverPositionRange = coverStepsRange(coverBounds, COVER_HEIGHT);
   const coverStillKey = result?.url
     ? JSON.stringify([result.url, coverTime, coverText, coverFont, coverAccent, coverScale, textStyle, coverOffsetSteps])
@@ -4417,6 +4423,11 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                     </div>
                   </FontDisclosure>
                   <AccentPicker testPrefix="cover-accent" accent={coverAccent} onAccentChange={setCoverAccent} />
+                  {coverAccentIssue && (
+                    <p data-testid="export-cover-accent-warning" className="text-xs text-muted-foreground">
+                      {coverAccentIssue}
+                    </p>
+                  )}
                   <div className="space-y-2">
                     <ControlSlider label="Text size" value={coverScale} min={RANGES.overlayScale.min} max={RANGES.overlayScale.max} step={RANGES.overlayScale.step} onChange={setCoverScale} testId="cover-size-slider" format={(v) => `${Math.round(v * 100)}%`} />
                     <ScalePresets value={coverScale} onChange={setCoverScale} testPrefix="cover-size-preset" ariaLabel="Cover size presets" />
