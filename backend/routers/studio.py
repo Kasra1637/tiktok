@@ -2383,9 +2383,16 @@ async def suggest_line_rewrite(
                 detail="The rest of the script already fills its seconds — shorten it first, then rewrite this line.",
             )
     # The hook role on a Hook + CTA row answers to the founder's
-    # steering picks too (ADR 0247); every other role and surface
-    # passes none.
-    steering = _hook_cta_steering(row) if role == "hook" else {}
+    # steering picks too (ADR 0247). The Opening Tools ride every
+    # role now (audit fix Bundle C, Dec 10 2026): the whole-script
+    # remake and the middle-line rewrites are steered AND held to
+    # the toggled checks, not just the hook — the tools are the
+    # project's standing picks, read the same way the generate
+    # seats read them.
+    steering = (
+        _hook_cta_steering(row) if role == "hook" else {
+            "opening_tools": ai_service.opening_tools_payload(row),
+        })
     # The script role remakes a script, so it carries the app's
     # recent-script lessons like every script generation (Kasra's
     # order, Dec 1 2026); the line roles are not script

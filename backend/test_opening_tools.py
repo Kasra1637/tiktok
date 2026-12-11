@@ -486,7 +486,11 @@ class TestTheRewriteKeepsTheTools:
 
         async def fake_chat_json(system_message, prompt, context, **kw):
             captured["prompt"] = prompt
-            return {"hook_line": "I keep losing the words I need."}
+            # The reply carries the belief lead and the cost stakes
+            # (audit fix Bundle C): the rewrite now holds a reply to
+            # the toggled checks, so the steering tests' reply must
+            # keep the lead it was steered to keep.
+            return {"hook_line": "You don't need the perfect word, and waiting costs me the feeling."}
 
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
         _run(ai_service.rewrite_hook_line(

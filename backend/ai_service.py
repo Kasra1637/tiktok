@@ -6265,6 +6265,215 @@ def _opening_tool_steering_lines(tools, shape: str = "",
     return lines
 
 
+# ---------------------------------------------------------------
+# The Opening Tools' enforcement (audit fix Bundle C, Dec 10
+# 2026 — findings 6, 8 and 9).
+#
+# The steering lines above were the tools' whole force: a
+# candidate that ignored the toggled lead but scored one craft
+# point higher won the bake-off and shipped, and toggle 4's
+# charges had no post-hoc check anywhere. The checks below are
+# the tools' teeth — DETERMINISTIC, in the hard gates' own
+# spirit (the shape pick's question mark, the band's arithmetic),
+# never a new model judge, so the generation call budgets
+# (24/48) do not grow. Each returns the charge a correction
+# names, or nothing; every seat that selects or adopts words
+# consults them, so a candidate failing a toggled check never
+# displaces one that passes it, and the loops that can repair a
+# failing candidate get their bounded chance with the charge
+# named. With every tool off both checks return nothing, and
+# every flow they touch behaves exactly as it always has.
+
+# A belief-break names the thing everyone "knows" and refuses
+# it: the refusal is the observable shape — a belief phrase or
+# a plain negation standing in the line's first clause.
+_BELIEF_LEAD_PHRASES = (
+    "everyone thinks", "people think", "you think",
+    "we all think", "the myth", "a myth", "not true",
+    "isn't true", "is not true", "wrong about", "they tell you",
+    "told you", "supposed to", "you don't need",
+    "you do not need", "don't need", "doesn't need",
+    "not the problem", "the problem isn't", "the problem is not",
+    "not about", "isn't about", "is not about", "stop believing",
+    "stop telling yourself",
+)
+_BELIEF_NEGATION_RE = re.compile(r"(?i)\b(not|never|no one|nobody|nothing)\b|\w+n't\b")
+
+# The cost of waiting, in the words a line carries it: the same
+# lexicon reads the cost-first lead (first clause) and toggle
+# 4's stakes (the problem and the body), because the stakes ARE
+# the cost — what the trying costs her while it stays unsolved.
+_COST_MARKERS = (
+    "cost", "costs", "costing", "price of", "every day",
+    "each day", "another day", "one more day", "day after day",
+    "daily", "drains", "draining", "steals", "stealing",
+    "stolen", "losing", "lost", "waste", "wasted", "wasting",
+    "piles up", "piling up", "keeps taking", "putting it off",
+    "put off", "postpone", "delay", "waiting", "while i wait",
+    "gets worse", "getting worse", "worse every",
+)
+
+# The shift's contrast: the before set against the after — a
+# pivot word or the felt change itself easing, lifting, landing.
+_CONTRAST_MARKERS = (
+    "but now", "instead", "anymore", "used to", "now i",
+    "now the", "turns", "turned", "eases", "eased", "loosens",
+    "loosened", "lifts", "lifted", "softens", "softened",
+    "settles", "settled", "steadier", "calmer", "clearer",
+    "lighter", "quieter", "slows", "slowed",
+)
+
+# Proof is one concrete detail inside the doing: a digit, or a
+# counted thing — the number is the observable shape of a
+# detail a viewer could check.
+_PROOF_DETAIL_RE = re.compile(
+    r"\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|"
+    r"eleven|twelve)\s+(?:seconds?|minutes?|words?|names?|taps?|"
+    r"breaths?|times|days|beats)\b",
+    re.IGNORECASE,
+)
+
+_BELIEF_LEAD_ISSUE = (
+    "the founder turned on the belief-breaking opening, but "
+    "the hook's first clause challenges no belief — it must "
+    "open by refusing the thing everyone 'knows' about this "
+    "problem, in her own words")
+_COST_LEAD_ISSUE = (
+    "the founder turned on the cost-first opening, but the "
+    "hook's first clause names no cost of waiting — it must "
+    "lead with what the problem costs her while it stays "
+    "unsolved, never a result")
+_COST_STAKES_ISSUE = (
+    "the founder turned on the cost-first opening behind the "
+    "belief lead, but the line carries no cost of waiting as "
+    "its stakes — name what the problem costs her while it "
+    "stays unsolved, never a result")
+_PROOF_ISSUE = (
+    "the founder turned on charged middle beats, but the "
+    "script's doing carries no proof — land one concrete "
+    "detail (a count, a time, a thing done) inside the action")
+_STAKES_ISSUE = (
+    "the founder turned on charged middle beats, but the "
+    "script's problem and insight carry no stakes — name what "
+    "the trying costs her at the problem and again in the body")
+_CONTRAST_ISSUE = (
+    "the founder turned on charged middle beats, but the "
+    "script's shift carries no contrast — set the before "
+    "against the after in her own words")
+
+
+def _first_clause(line: str) -> str:
+    """A hook line's first clause: the words up to its first
+    comma, semicolon or dash — the seat the toggled lead owns.
+    A line with no break is its own first clause."""
+    text = str(line or "").strip()
+    cut = len(text)
+    for separator in (",", ";", "—", "–"):
+        index = text.find(separator)
+        if index != -1:
+            cut = min(cut, index)
+    return text[:cut]
+
+
+def _belief_lead_hit(text: str) -> bool:
+    return bool(
+        _spoken_marker_hit(text, _BELIEF_LEAD_PHRASES)
+        or _BELIEF_NEGATION_RE.search(str(text or "")))
+
+
+def _proof_detail_hit(text: str) -> bool:
+    return bool(_PROOF_DETAIL_RE.search(str(text or "")))
+
+
+def _contrast_hit(text: str) -> bool:
+    return bool(_spoken_marker_hit(text, _CONTRAST_MARKERS))
+
+
+def _opening_lead_issues(hook, tools, shape: str = "") -> list:
+    """The toggled lead's deterministic charge, or none.
+
+    `tools` is a resolved Opening Tools dict (see
+    `resolve_opening_tools`) and `shape` the surface's Shape
+    pick, read under the steering lines' own precedence: the
+    belief leads unless a Question pick stands (the tool
+    yields to it, exactly as its steer does); the cost leads
+    when no belief lead stands, and rides as the line's stakes
+    when one does. The lead is read off the first clause —
+    the seat the steers give it — and the stakes off the
+    whole line. Frame and charges are not line-lead checks
+    and never charge here.
+    """
+    tools = tools or {}
+    line = str(hook or "").strip()
+    if not line:
+        return []
+    issues = []
+    belief_active = bool(tools.get("belief")) and shape != "question"
+    clause = _first_clause(line)
+    if belief_active and not _belief_lead_hit(clause):
+        issues.append(_BELIEF_LEAD_ISSUE)
+    if tools.get("cost"):
+        if belief_active:
+            if not _spoken_marker_hit(line, _COST_MARKERS):
+                issues.append(_COST_STAKES_ISSUE)
+        elif not _spoken_marker_hit(clause, _COST_MARKERS):
+            issues.append(_COST_LEAD_ISSUE)
+    return issues
+
+
+def _script_charges_issues(script, tools) -> list:
+    """Toggle 4's deterministic charges, dealt by sentence role.
+
+    The script's sentences are read in their standing arc —
+    problem first, the shift second from last, the open wonder
+    last, the doing and the insight between them. PROOF must
+    ride a body sentence (the doing), STAKES must ride the
+    problem sentence and a body sentence (the insight), and
+    CONTRAST must ride the shift sentence. A script too short
+    to deal the charges is charged with the ones it cannot
+    carry, so its correction writes the fuller arc the prompt
+    already asks for. Charges off, no charge ever stands.
+    """
+    tools = tools or {}
+    if not tools.get("charges"):
+        return []
+    sentences = _split_sentences(str(script or ""))
+    body = sentences[1:-2] if len(sentences) > 3 else []
+    issues = []
+    stakes_dealt = (
+        bool(sentences)
+        and bool(_spoken_marker_hit(sentences[0], _COST_MARKERS))
+        and any(_spoken_marker_hit(s, _COST_MARKERS) for s in body))
+    if not stakes_dealt:
+        issues.append(_STAKES_ISSUE)
+    if not any(_proof_detail_hit(s) for s in body):
+        issues.append(_PROOF_ISSUE)
+    if len(sentences) < 2 or not _contrast_hit(sentences[-2]):
+        issues.append(_CONTRAST_ISSUE)
+    return issues
+
+
+def _line_charge_classes(text: str) -> set:
+    """The toggle-4 charges one line itself carries, by the
+    same markers `_script_charges_issues` reads — the middle
+    rewrite's measure of the charge a line was dealt."""
+    classes = set()
+    if _spoken_marker_hit(text, _COST_MARKERS):
+        classes.add("stakes")
+    if _proof_detail_hit(text):
+        classes.add("proof")
+    if _contrast_hit(text):
+        classes.add("contrast")
+    return classes
+
+
+_CHARGE_CLASS_WORDS = {
+    "stakes": "the stakes — what the trying costs her",
+    "proof": "the proof — one concrete detail inside the doing",
+    "contrast": "the contrast — the before set against the after",
+}
+
+
 def _hook_shape_pick(project: dict) -> str:
     """The project's shape pick, normalized: a value outside the
     standing set — the removed "auto" included — reads as the
@@ -7792,6 +8001,19 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                 "genuinely different line into the same pain")
         return issues
 
+    def _tool_issues(hook: str) -> list:
+        """The standing Opening Tools' lead charges for one line
+        (audit fix Bundle C, Dec 10 2026): the toggled lead read
+        off the line deterministically, beside the hard gates
+        above, at every seat on this page that selects or
+        corrects a line — the bake-off's filter and correction,
+        the craft correction's acceptance, and the coverage and
+        opening corrections. The draft loop's own list is
+        untouched: the draft is the incumbent the selection
+        seats judge against, never a candidate they refuse.
+        Empty while no lead tool stands."""
+        return _opening_lead_issues(hook, hook_tools, shape)
+
     correction = ""
     last_failure = ""
     draft = None
@@ -7915,6 +8137,9 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
         promise_rule="",
         issues_fn=_line_issues,
         scoring_script="",
+        hook_issues_fn=(
+            _tool_issues
+            if (hook_tools["belief"] or hook_tools["cost"]) else None),
     )
     result = dict(draft)
     if hook != draft["hook_line"]:
@@ -7958,6 +8183,13 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                 logger.warning(
                     "Hook craft correction produced hard issues; "
                     "keeping the winning hook.")
+            elif _tool_issues(retry["hook_line"]):
+                # The toggled lead binds the correction too (audit
+                # fix Bundle C): a retry that trades the lead away
+                # for craft points never displaces the winner.
+                logger.warning(
+                    "Hook craft correction dropped the standing "
+                    "Opening Tool's lead; keeping the winning hook.")
             else:
                 retry_craft = creative_quality.assess_spoken_quality(
                     retry["hook_line"], "",
@@ -8070,7 +8302,14 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                     if not reply["hook_line"]:
                         issues.append("the hook line is missing")
                     else:
-                        issues = _line_issues(reply["hook_line"])
+                        # The toggled lead binds the coverage
+                        # correction's candidates too (audit fix
+                        # Bundle C): a rewrite that buys coverage
+                        # by trading the lead away is charged and
+                        # rewritten like any other failed check.
+                        issues = (
+                            _line_issues(reply["hook_line"])
+                            + _tool_issues(reply["hook_line"]))
                     if issues:
                         last_failure = "; ".join(issues)
                         charge = (
@@ -8228,7 +8467,14 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                 if not reply["hook_line"]:
                     issues = ["the hook line is missing"]
                 else:
-                    issues = _line_issues(reply["hook_line"])
+                    # The toggled lead binds the opening
+                    # correction's set too (audit fix Bundle C):
+                    # a rebuilt set that opens the picked way but
+                    # drops the founder's lead is charged and
+                    # rebuilt like any other failed check.
+                    issues = (
+                        _line_issues(reply["hook_line"])
+                        + _tool_issues(reply["hook_line"]))
                 if issues:
                     charge = (
                         f"\n\nCorrection: your previous reply "
@@ -8254,7 +8500,8 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                         r"\s+", " ", str(item or "")).strip().strip('"“”')
                     line = character_policy.neutralize(line)
                     if (not line or line.lower() in seen
-                            or _line_issues(line)):
+                            or _line_issues(line)
+                            or _tool_issues(line)):
                         continue
                     seen.add(line.lower())
                     alternates.append(line)
@@ -10228,6 +10475,25 @@ async def rewrite_hook_line(profile: dict, angle: Optional[dict], hook_line: str
                 + ". Finish the thought in one complete sentence."
             )
             continue
+        # The toggled lead is an acceptance rule here too (audit
+        # fix Bundle C, Dec 10 2026): the steering sentences above
+        # ask the clearer line to keep its lead, and this check is
+        # what keeps the promise — a rewrite that loses the
+        # belief or cost lead is charged by name and corrected
+        # inside the same bounded loop, and refused if it never
+        # lands, so the founder is never handed a clearer line
+        # that quietly dropped the tool they turned on.
+        lead_issues = _opening_lead_issues(line, rewrite_tools, shape)
+        if lead_issues:
+            refusal = (
+                "The rewrite kept losing the opening the founder "
+                "picked; try again, or edit the line yourself.")
+            prompt += (
+                "\n\nCORRECTION: that rewrite drops the standing "
+                "opening: " + "; ".join(lead_issues)
+                + ". Keep the lead and say the same thing clearer."
+            )
+            continue
         return line
     raise RewriteRefusal(refusal)
 
@@ -10289,6 +10555,7 @@ async def rewrite_spoken_line(
             hook_line=hook_line, objective=objective, max_chars=max_chars,
             min_chars=min_chars,
             recent_scripts=recent_scripts,
+            opening_tools=opening_tools,
             **({"demo_brief": demo_brief} if demo_brief else {}),
         )
     original = str(line or "").strip()
@@ -10315,6 +10582,42 @@ async def rewrite_spoken_line(
             " Keep roughly its length — its seconds are already spoken for "
             "by the rest of the script."
         )
+    # The charge this line itself was dealt (audit fix Bundle C,
+    # Dec 10 2026): while charged middle beats stand, a line
+    # carries the charge its sentence's role dealt it — the
+    # problem line the stakes, the shift line the contrast, and
+    # any line the charge it already carries in its own words.
+    # The clearer line must keep that charge, so it is named in
+    # the prompt here and checked in the loop below; a line the
+    # deal never touched carries nothing to keep.
+    required_charges = set()
+    if resolve_opening_tools(opening_tools).get("charges"):
+        required_charges = _line_charge_classes(original)
+        sentences = [
+            " ".join(s.split())
+            for s in _split_sentences(str(script or ""))]
+        normalized = " ".join(original.split())
+        if normalized in sentences:
+            index = sentences.index(normalized)
+            if index == 0:
+                required_charges.add("stakes")
+            elif len(sentences) >= 3 and index == len(sentences) - 2:
+                required_charges.add("contrast")
+
+    def _charge_names(classes) -> str:
+        return " and ".join(
+            _CHARGE_CLASS_WORDS[name]
+            for name in ("stakes", "proof", "contrast")
+            if name in classes)
+
+    charge_steering = ""
+    if required_charges:
+        charge_steering = (
+            " The founder turned on charged middle beats (an "
+            "Opening Tool): this line carries the script's "
+            f"charge — {_charge_names(required_charges)} — so "
+            "the clearer line keeps that same charge, dealt the "
+            "same way.")
     prompt = (
         f"VERIFIED APP FACTS:\n{facts or '- (none recorded)'}\n\n"
         f"{_angle_goal_block(angle, objective)}\n\n"
@@ -10329,7 +10632,7 @@ async def rewrite_spoken_line(
         "either. One spoken sentence, a statement — never a question. Keep "
         "it to the line's one idea, and cut softeners like 'I keep thinking' "
         "instead of carrying them into the clearer line."
-        f"{budget} Never name the app. No quotation marks. "
+        f"{budget}{charge_steering} Never name the app. No quotation marks. "
         'Return JSON: {"line": "..."}'
     )
     refusal = "The rewrite came back unchanged; try again, or edit the line yourself."
@@ -10390,6 +10693,24 @@ async def rewrite_spoken_line(
                 + ". Finish the thought in one complete sentence."
             )
             continue
+        # The line's dealt charge is an acceptance rule too
+        # (audit fix Bundle C): a clearer line that drops the
+        # charge its sentence carries for the whole script is
+        # charged by name and corrected inside the same bounded
+        # loop, and refused if it never lands.
+        if required_charges:
+            missing = required_charges - _line_charge_classes(candidate)
+            if missing:
+                refusal = (
+                    "The rewrite kept dropping this line's charge; "
+                    "try again, or edit the line yourself.")
+                prompt += (
+                    "\n\nCORRECTION: that rewrite dropped this "
+                    f"line's charge — {_charge_names(missing)}. "
+                    "The line carries that charge for the whole "
+                    "script; keep it and say the same thing clearer."
+                )
+                continue
         return candidate
     raise RewriteRefusal(refusal)
 
@@ -10405,6 +10726,7 @@ async def rewrite_whole_script(
     min_chars: int = 0,
     recent_scripts=None,
     demo_brief="",
+    opening_tools=None,
 ) -> str:
     """A clearer version of the whole script at once — the whole-script remake.
 
@@ -10441,6 +10763,16 @@ async def rewrite_whole_script(
     over the ceiling — gets one correction; a reply still failing after
     it raises RewriteRefusal with the reason, so the founder never sees
     a fake improvement.
+
+    The Opening Tools arrive as `opening_tools` (audit fix Bundle
+    C, Dec 10 2026): while charged middle beats stand, the remake
+    is steered to keep the script's charges dealt by sentence
+    role and is held to `_script_charges_issues` as an acceptance
+    rule — a remake that drops the charges is charged by name
+    and corrected inside the same bounded loop. No tool standing,
+    the remake behaves exactly as it always has. (The lead tools
+    steer the hook, which the remake never touches, so they add
+    nothing here.)
     """
     original = str(script or "").strip()
     if not original:
@@ -10476,6 +10808,20 @@ async def rewrite_whole_script(
         budget = (
             " Keep roughly its length — its seconds are already set."
         )
+    # The charges steer (audit fix Bundle C): the deal stated in
+    # the plan steering line's own terms, so the remake is told
+    # what the plan was told — and the loop below holds it to
+    # the same deterministic check.
+    remake_tools = resolve_opening_tools(opening_tools)
+    charges_steering = ""
+    if remake_tools.get("charges"):
+        charges_steering = (
+            " The founder turned on charged middle beats (an "
+            "Opening Tool): the remake keeps the script's charges "
+            "dealt by sentence role — PROOF on the action, STAKES "
+            "on the problem and the insight, CONTRAST on the "
+            "shift — inside the same story; no sentence is added "
+            "for a charge.")
     prompt = (
         f"VERIFIED APP FACTS:\n{facts or '- (none recorded)'}\n\n"
         f"{_angle_goal_block(angle, objective)}\n\n"
@@ -10503,7 +10849,7 @@ async def rewrite_whole_script(
         "never a vague stand-in payoff. The ending keeps its two-sentence "
         "structure: the shift in its own sentence, second from last, and "
         "the last sentence carrying only the open wonder."
-        f"{budget} Never name the app. No quotation marks. "
+        f"{budget}{charges_steering} Never name the app. No quotation marks. "
         'Return JSON: {"line": "..."}'
     )
     refusal = "The remake came back unchanged; try again, or edit the script yourself."
@@ -10578,6 +10924,24 @@ async def rewrite_whole_script(
                 "\n\nCORRECTION: that remake is not finished: "
                 + "; ".join(gate_issues)
                 + ". Finish every sentence and return the whole script."
+            )
+            continue
+        # The charges are an acceptance rule too (audit fix
+        # Bundle C): a remake that drops the dealt charges is
+        # charged by name and corrected inside the same bounded
+        # loop, before the shift judge is spent on it.
+        charges_issues = _script_charges_issues(candidate, remake_tools)
+        if charges_issues:
+            refusal = (
+                "The remake kept dropping the script's charges; "
+                "try again, or edit the script yourself.")
+            prompt += (
+                "\n\nCORRECTION: that remake drops the script's "
+                "charges: " + "; ".join(charges_issues)
+                + ". Deal the charges by sentence role — proof "
+                "on the action, stakes on the problem and the "
+                "insight, contrast on the shift — and return "
+                "the whole script."
             )
             continue
         # The shift gate (Kasra's order, Dec 1 2026): a remake is a
@@ -10863,6 +11227,7 @@ async def _hook_bake_off(
     cover_text: str = "",
     issues_fn=None,
     scoring_script: Optional[str] = None,
+    hook_issues_fn=None,
 ) -> tuple:
     """Three alternative hooks for an accepted story; the strongest ships.
 
@@ -10907,14 +11272,29 @@ async def _hook_bake_off(
     the page passes "" because its story is the founder's demo, and
     a hook there is scored as the standalone line it is. The plan
     passes neither, and its behavior is unchanged.
+
+    A third seam carries the Opening Tools' lead check (audit
+    fix Bundle C, Dec 10 2026): `hook_issues_fn`, when passed,
+    adds its charges to every candidate's issues — and to the
+    one bounded correction's acceptance — so a candidate that
+    misses the founder's toggled lead is filtered like any
+    gate-broken line, however high it would score: it can never
+    displace a line that carries the lead, and the correction
+    it earns names the lead's charge beside the form charges.
+    Neither caller passes it while the lead tools are off, so
+    an untouched bake-off filters exactly as it always has.
     """
     def _issues(candidate: str) -> list:
         if issues_fn is not None:
-            return issues_fn(candidate)
-        return _generated_spoken_issues(
-            candidate, script, hook_budget, middle_budget,
-            allows_question=allows_question,
-        )
+            issues = issues_fn(candidate)
+        else:
+            issues = _generated_spoken_issues(
+                candidate, script, hook_budget, middle_budget,
+                allows_question=allows_question,
+            )
+        if hook_issues_fn is not None:
+            issues = list(issues) + list(hook_issues_fn(candidate))
+        return issues
 
     def _score(candidate: str) -> dict:
         # Every candidate opens the same clip, so every candidate is
@@ -11065,7 +11445,7 @@ async def _hook_bake_off(
 
 
 def _plan_hook_line_issues(hook, *, hook_budget, allows_question,
-                           hook_shape=""):
+                           hook_shape="", opening_tools=None):
     """The plan hook's own hard gates, mirrored from HookSnap's
     `_line_issues` (Kasra's parity order, Dec 2 2026).
 
@@ -11087,6 +11467,15 @@ def _plan_hook_line_issues(hook, *, hook_budget, allows_question,
     plan has always answered to: its form governed by
     `allows_question` alone, which the caller derives from the
     pick first when one stands.
+
+    `opening_tools`, when a caller passes it, adds the toggled
+    lead's deterministic charge (audit fix Bundle C, Dec 10
+    2026): the guards' candidate checks pass it, so a correction
+    that trades the founder's lead away for coverage or form is
+    refused like any other failed check. Callers that judge the
+    settled hook itself leave it off and read the lead charge
+    separately, so the hook-line gate can stand down over the
+    enhancement alone (see `_enforce_plan_hook_line_gates`).
     """
     issues = []
     if not hook:
@@ -11116,13 +11505,16 @@ def _plan_hook_line_issues(hook, *, hook_budget, allows_question,
             "the founder picked a command hook, but the line "
             "reports in the first person — dare the viewer "
             "instead: an imperative, verb first, aimed at her")
+    if opening_tools is not None:
+        issues.extend(_opening_lead_issues(
+            hook, resolve_opening_tools(opening_tools), hook_shape))
     return issues
 
 
 def _plan_guard_candidate_issues(
     hook, script, *,
     hook_budget, middle_budget, allows_question,
-    script_band,
+    script_band, opening_tools=None,
 ):
     """The hard gates a plan guard's correction candidate must
     clear: the pair gates the editorial loop enforces
@@ -11133,11 +11525,20 @@ def _plan_guard_candidate_issues(
     at the answer gate alone, in that gate's stand-down shape,
     so no correction candidate in a raising loop can ever be
     refused over the outcome's words.
+
+    `opening_tools`, when a guard passes it, adds toggle 4's
+    charges to the candidate's bill (audit fix Bundle C, Dec 10
+    2026): a correction that fixes its own gate by stripping
+    the script's dealt charges is refused like any other failed
+    check, so no later gate can trade the charges away.
     """
     issues = _generated_spoken_issues(
         hook, script, hook_budget, middle_budget,
         allows_question=allows_question,
     )
+    if opening_tools is not None:
+        issues.extend(_script_charges_issues(
+            script, resolve_opening_tools(opening_tools)))
     if script_band and len(script) <= middle_budget:
         band_issue = script_band_issue(script, script_band)
         if band_issue:
@@ -11203,7 +11604,7 @@ def _adopt_plan_correction(corrected, old_hook, hook, script):
 async def _enforce_plan_hook_line_gates(
     result, hook, script, *,
     system_message, prompt, hook_budget, middle_budget,
-    allows_question, script_band, hook_shape="",
+    allows_question, script_band, hook_shape="", opening_tools=None,
 ):
     """The plan hook's own gate (Kasra's parity order, Dec 2 2026):
     HookSnap's hook answers to a hook-only hard gate — the line
@@ -11226,10 +11627,23 @@ async def _enforce_plan_hook_line_gates(
     exception (Dec 9 2026): when it stops this loop, the settled
     plan ships as it stands, logged. It runs before the coverage gate
     and the shift gate, which judge the words this gate settles.
+
+    The toggled lead joins this gate's bill (audit fix Bundle C,
+    Dec 10 2026): the settled hook is read against
+    `_opening_lead_issues` beside its own gates, and its
+    corrections are held to the lead — and to toggle 4's
+    charges, through the guard candidate check — like any other
+    charge. One stand-down is the enhancement's own: when the
+    settled hook's ONLY failures are the lead, exhaustion ships
+    the settled plan logged rather than refusing a plan over an
+    add-only toggle; the standing charges keep their raise.
     """
-    issues = _plan_hook_line_issues(
+    base_issues = _plan_hook_line_issues(
         hook, hook_budget=hook_budget, allows_question=allows_question,
         hook_shape=hook_shape)
+    lead_issues = _opening_lead_issues(
+        hook, resolve_opening_tools(opening_tools), hook_shape)
+    issues = base_issues + lead_issues
     if not issues:
         return result, hook, script
     last_failure = "; ".join(issues)
@@ -11273,12 +11687,14 @@ async def _enforce_plan_hook_line_gates(
         corrected_hook, corrected_script = _read_plan_spoken(corrected)
         candidate_issues = _plan_hook_line_issues(
             corrected_hook, hook_budget=hook_budget,
-            allows_question=allows_question, hook_shape=hook_shape)
+            allows_question=allows_question, hook_shape=hook_shape,
+            opening_tools=opening_tools)
         candidate_issues += _plan_guard_candidate_issues(
             corrected_hook, corrected_script,
             hook_budget=hook_budget, middle_budget=middle_budget,
             allows_question=allows_question,
             script_band=script_band,
+            opening_tools=opening_tools,
         )
         if candidate_issues:
             last_failure = "; ".join(candidate_issues)
@@ -11296,6 +11712,16 @@ async def _enforce_plan_hook_line_gates(
             "Plan hook-line gate stopped by the generation budget; "
             "shipping the settled plan (%s).", last_failure)
         return result, hook, script
+    if lead_issues and not base_issues:
+        # The settled hook's only failures were the toggled lead
+        # (audit fix Bundle C): the enhancement got its bounded
+        # repair loop, and a plan is never refused over an
+        # add-only toggle — the settled plan ships, logged.
+        logger.warning(
+            "Plan hook-line gate could not land the standing "
+            "Opening Tool's lead inside its bounded attempts; "
+            "shipping the settled plan (%s).", last_failure)
+        return result, hook, script
     raise RuntimeError(
         "Creative plan could not write a hook line that passes "
         f"the hook's own checks ({last_failure}). Please "
@@ -11309,6 +11735,7 @@ async def _enforce_plan_hook_coverage(
     hook_budget, middle_budget, allows_question,
     script_band, hook_shape="",
     angle_problem="",
+    opening_tools=None,
 ):
     """The plan hook's coverage gate (Kasra's parity order,
     Dec 2 2026): the same judgment HookSnap's hook answers to
@@ -11497,12 +11924,14 @@ async def _enforce_plan_hook_coverage(
         corrected_hook, corrected_script = _read_plan_spoken(corrected)
         candidate_issues = _plan_hook_line_issues(
             corrected_hook, hook_budget=hook_budget,
-            allows_question=allows_question, hook_shape=hook_shape)
+            allows_question=allows_question, hook_shape=hook_shape,
+            opening_tools=opening_tools)
         candidate_issues += _plan_guard_candidate_issues(
             corrected_hook, corrected_script,
             hook_budget=hook_budget, middle_budget=middle_budget,
             allows_question=allows_question,
             script_band=script_band,
+            opening_tools=opening_tools,
         )
         if candidate_issues:
             last_failure = "; ".join(candidate_issues)
@@ -11547,7 +11976,7 @@ async def _enforce_plan_hook_coverage(
 async def _enforce_plan_script_shift(
     result, hook, script, *,
     system_message, prompt, hook_budget, middle_budget,
-    allows_question, script_band,
+    allows_question, script_band, opening_tools=None,
 ):
     """The plan's shift gate (Kasra's order, Dec 1 2026): the
     coverage gate's shape, pointed at the script's ending.
@@ -11617,6 +12046,11 @@ async def _enforce_plan_script_shift(
             hook, corrected_script, hook_budget, middle_budget,
             allows_question=allows_question,
         )
+        # Toggle 4's charges bind the shift gate's candidates
+        # too (audit fix Bundle C): a shift fix that strips the
+        # dealt charges is refused like any other failed check.
+        issues.extend(_script_charges_issues(
+            corrected_script, resolve_opening_tools(opening_tools)))
         if script_band and len(corrected_script) <= middle_budget:
             band_issue = script_band_issue(corrected_script, script_band)
             if band_issue:
@@ -11653,6 +12087,7 @@ async def _enforce_plan_script_answer(
     system_message, prompt, hook_budget, middle_budget,
     allows_question, certified_outcome, script_band,
     demo_brief="", app_feature="", viewer_outcome="",
+    opening_tools=None,
 ):
     """The plan's answer gate (Kasra's orders, Dec 5 and
     Dec 6 2026): the shift gate's shape, pointed at the whole
@@ -11767,6 +12202,12 @@ async def _enforce_plan_script_answer(
             hook, corrected_script, hook_budget, middle_budget,
             allows_question=allows_question,
         )
+        # Toggle 4's charges bind the answer gate's candidates
+        # too (audit fix Bundle C): an answer fix that strips
+        # the dealt charges is refused like any other failed
+        # check, so this gate cannot trade the charges away.
+        issues.extend(_script_charges_issues(
+            corrected_script, resolve_opening_tools(opening_tools)))
         if script_band and len(corrected_script) <= middle_budget:
             band_issue = script_band_issue(corrected_script, script_band)
             if band_issue:
@@ -11814,6 +12255,7 @@ async def _enforce_plan_script_lock_in(
     result, hook, script, *,
     system_message, prompt, hook_budget, middle_budget,
     allows_question, script_band, facts,
+    opening_tools=None,
 ):
     """The plan's lock-in gate (Kasra's order, Dec 9 2026): the
     answer gate's shape, pointed at the script's opening.
@@ -11895,6 +12337,12 @@ async def _enforce_plan_script_lock_in(
             hook, corrected_script, hook_budget, middle_budget,
             allows_question=allows_question,
         )
+        # Toggle 4's charges bind the lock-in gate's candidates
+        # too (audit fix Bundle C): a lock-in fix that strips
+        # the dealt charges is refused like any other failed
+        # check, so this gate cannot trade the charges away.
+        issues.extend(_script_charges_issues(
+            corrected_script, resolve_opening_tools(opening_tools)))
         if script_band and len(corrected_script) <= middle_budget:
             band_issue = script_band_issue(corrected_script, script_band)
             if band_issue:
@@ -12652,6 +13100,16 @@ async def generate_creative_plan(
         f"{' — ' + _bakeoff_goal_job if _bakeoff_goal_job else ''}\n"
     )
     draft_hook = hook
+    # The toggled lead's filter for the bake-off (audit fix
+    # Bundle C): passed only while a lead tool stands, so a
+    # candidate missing the founder's belief or cost lead is
+    # out before scoring, however it would score — and an
+    # untouched plan's bake-off filters exactly as it always has.
+    plan_lead_issues_fn = None
+    if plan_tools["belief"] or plan_tools["cost"]:
+        plan_lead_issues_fn = (
+            lambda line: _opening_lead_issues(
+                line, plan_tools, plan_shape))
     # The plan keeps its winner only — the runner-ups are HookSnap's
     # (Kasra's Nov 29 2026 order); the plan's behavior is unchanged.
     hook, craft, _plan_alternates = await _hook_bake_off(
@@ -12679,6 +13137,7 @@ async def generate_creative_plan(
         hook_form_block=_hook_form + plan_steering,
         promise_rule=promise_rule,
         cover_text=str(result.get("cover_text") or ""),
+        hook_issues_fn=plan_lead_issues_fn,
     )
     if hook != draft_hook:
         result["hook_line"] = hook
@@ -12691,16 +13150,36 @@ async def generate_creative_plan(
     # retry, then keep whichever hard-valid draft scores higher. A failed,
     # invalid or weaker retry never refuses a plan the founder can already
     # review.
-    if craft["total"] < CRAFT_RETRY_BELOW:
+    # Toggle 4's charges are a second trigger for this seat (audit
+    # fix Bundle C, Dec 10 2026): a hard-valid draft whose script
+    # carries none of its dealt charges gets the same one targeted
+    # correction, with the missing charges named in it — and the
+    # retry is held to the charges below like any other gate, so
+    # the correction can never trade them away either.
+    charges_issues = _script_charges_issues(script, plan_tools)
+    if craft["total"] < CRAFT_RETRY_BELOW or charges_issues:
         first_total = craft["total"]
         logger.info(
             "Creative plan craft score %s/100 (%s); trying one targeted correction.",
             first_total, craft["grade"],
         )
+        retry_prompt = prompt + _craft_retry_block(result, craft)
+        if charges_issues:
+            retry_prompt += (
+                "\n\nCHARGES CORRECTION: the draft is complete and "
+                "fits, but its script drops the charges the "
+                "founder's charged-beats tool deals by sentence "
+                "role: " + "; ".join(charges_issues) + ". Rewrite "
+                "the script so the charges stand dealt — proof on "
+                "the action, stakes on the problem and the "
+                "insight, contrast on the shift — inside the same "
+                "story and the same budgets; no sentence is added "
+                "for a charge."
+            )
         try:
             retry_result = await _chat_json(
                 system_message=system_message,
-                prompt=prompt + _craft_retry_block(result, craft),
+                prompt=retry_prompt,
                 context="Creative plan craft correction",
                 max_tokens=PLAN_MAX_TOKENS,
                 timeout=120,
@@ -12724,6 +13203,11 @@ async def generate_creative_plan(
                     retry_hook, retry_script, hook_budget, middle_budget,
                     allows_question=allows_question,
                 )
+                # The charges bind the correction too (audit fix
+                # Bundle C): a retry that drops the dealt charges
+                # is no correction, however it scores.
+                retry_issues.extend(_script_charges_issues(
+                    retry_script, plan_tools))
                 # The band binds the correction too (ADR 0255): a retry
                 # outside it may not replace a draft the loop accepted
                 # inside it, however it scores.
@@ -12746,7 +13230,15 @@ async def generate_creative_plan(
                         allows_question=allows_question,
                         cover_text=str(retry_result.get("cover_text") or ""),
                     )
-                    if retry_craft["total"] > craft["total"]:
+                    # The displacement rule, plus the charges' own
+                    # (audit fix Bundle C): a retry that repairs
+                    # the charges may displace the chargeless
+                    # draft at a level score — a candidate failing
+                    # a toggled check never displaces one that
+                    # passes it, and the converse holds at par.
+                    if retry_craft["total"] > craft["total"] or (
+                            charges_issues
+                            and retry_craft["total"] >= craft["total"]):
                         result, hook, script, craft = (
                             retry_result, retry_hook, retry_script, retry_craft
                         )
@@ -12778,6 +13270,11 @@ async def generate_creative_plan(
         allows_question=allows_question,
         script_band=script_band,
         hook_shape=plan_shape,
+        # The standing tools ride every guard below (audit fix
+        # Bundle C): the lead at this gate and the coverage
+        # gate's candidates, the charges at every script gate's
+        # candidates — so no guard's fix can trade them away.
+        opening_tools=plan_tools,
     )
     result, hook, script = await _enforce_plan_hook_coverage(
         result, hook, script,
@@ -12792,6 +13289,7 @@ async def generate_creative_plan(
         # carries at this seat — handed to the judgment as the one
         # subject the hook must name.
         angle_problem=picked_moment,
+        opening_tools=plan_tools,
     )
     # THE SHIFT GATE (Kasra's order, Dec 1 2026): the settled words
     # are judged on the ending's structure — the shift as its own
@@ -12806,6 +13304,7 @@ async def generate_creative_plan(
         hook_budget=hook_budget, middle_budget=middle_budget,
         allows_question=allows_question,
         script_band=script_band,
+        opening_tools=plan_tools,
     )
     # THE ANSWER GATE (Kasra's orders, Dec 5 and Dec 6 2026):
     # the settled script is judged on its opening — the first
@@ -12834,6 +13333,7 @@ async def generate_creative_plan(
         demo_brief=str(result.get("demo_brief") or ""),
         app_feature=str((angle or {}).get("app_feature") or ""),
         viewer_outcome=str((angle or {}).get("viewer_outcome") or ""),
+        opening_tools=plan_tools,
     )
     # THE LOCK-IN GATE (Kasra's order, Dec 9 2026): the settled
     # script is judged on its opening sentences — the lock-in
@@ -12853,6 +13353,7 @@ async def generate_creative_plan(
         allows_question=allows_question,
         script_band=script_band,
         facts=coverage_facts,
+        opening_tools=plan_tools,
     )
     result["hook_line"] = hook
     result["script"] = script
@@ -13340,7 +13841,11 @@ async def generate_video_strategy(
     # tools only the frame match steers here — it folds into
     # the visual beat below, with the cost-first frame
     # restriction riding it. The line itself was written (and
-    # steered) at the plan.
+    # steered) at the plan. On the plan-less path the strategy
+    # writes its own words instead, so belief, cost and the
+    # charges ride the shared plan steering block in the prompt
+    # below and the acceptance gate holds them to the same
+    # toggled checks (audit fix Bundle C, Dec 10 2026).
     strategy_tools = resolve_opening_tools(opening_tools)
 
     def _list(name):
@@ -13595,6 +14100,12 @@ async def generate_video_strategy(
         f"{_energy_rules_block(energy)}\n"
         f"{_visual_beat_rules_block(camera_setup, frame_match=strategy_tools['frame'], cost_first=strategy_tools['cost'])}\n"
         f"{_hook_form}\n"
+        # The plan steering block rides the plan-less path only
+        # (audit fix Bundle C): with no approved plan the strategy
+        # writes its own hook and section scripts, so it is
+        # steered with the plan's own words; an approved plan
+        # keeps sole authority and the prompt stands unchanged.
+        f"{_plan_steering_block('', strategy_tools) if not approved_plan else ''}"
         "Return ONLY a JSON object with this exact schema:\n"
         "{\n"
         '  "strategy_summary": "2-3 sentences on the strategy for THIS app and why it fits THIS audience",\n'
@@ -14041,6 +14552,26 @@ async def generate_video_strategy(
                 "Video strategy spoken words exceed their ceilings: "
                 + "; ".join(_spoken_over)
                 + ". Regenerate the strategy; no over-length draft was saved."
+            )
+        # The toggled checks bind the plan-less path too (audit
+        # fix Bundle C): the strategy wrote its own hook line and
+        # middle script, so they answer to the same deterministic
+        # lead and charges checks the plan seats enforce — a
+        # strategy that drops the founder's standing lead or its
+        # dealt charges fails loudly here, like the ceilings
+        # above, rather than shipping words the tools never
+        # reached. The strategy's hook carries no Shape pick of
+        # its own, so the lead check reads it shape-free.
+        _tool_issues = _opening_lead_issues(
+            str(strategy.get("hook_line") or ""), strategy_tools)
+        if len(_sections) > 1 and isinstance(_sections[1], dict):
+            _tool_issues += _script_charges_issues(
+                str(_sections[1].get("script") or ""), strategy_tools)
+        if _tool_issues:
+            raise RuntimeError(
+                "Video strategy missed the founder's standing "
+                "Opening Tools: " + "; ".join(_tool_issues)
+                + ". Regenerate the strategy; no draft was saved."
             )
     # The Fixed-camera check runs here, at the writing, with one
     # automatic repair (ADR 0317) — the endpoint stores what this

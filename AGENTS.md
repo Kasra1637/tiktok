@@ -3145,3 +3145,21 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   story seed) — their rows now carry the frozen record the
   way submit and the backfill write it; no production code
   changed for them.
+- Opening Tools enforcement (Dec 10 2026, audit fix Bundle C):
+  the four toggles now hold deterministic teeth at the
+  selection seats — `_opening_lead_issues` /
+  `_script_charges_issues` in ai_service.py, lexical checks in
+  the hard gates' spirit, no new model judge, call budgets
+  unchanged. The lead filters both bake-offs and the plan
+  hook-line gate (which stands down logged when the settled
+  hook's only failures are the lead — a plan is never refused
+  over an add-only toggle); the charges trigger and bind the
+  plan craft correction and every plan guard's candidates.
+  Every rewrite seat carries the tools (studio hands them to
+  all roles): the hook rewrite and the whole-script remake
+  hold their lead/charges as acceptance rules, and a middle
+  line keeps the charge its sentence was dealt. The plan-less
+  strategy prompt carries the plan steering block and its
+  acceptance gate holds the same checks. All toggles off,
+  generation is byte-for-byte as before. Pins:
+  backend/test_opening_tools_enforcement.py.
