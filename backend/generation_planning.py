@@ -393,6 +393,21 @@ CONDENSED_PROMPT_FLOOR = 2905
 FIXED_FULL_PROMPT_FLOOR = 4569
 FIXED_CONDENSED_PROMPT_FLOOR = 2880
 
+# The tightest tier's floors (Dec 11 2026, the prompt refit),
+# measured the same way, on the same empty assemblies, at the
+# tier's own forms. The tier is the fit's last resort — the walk
+# that exists so a budget under the condensed floor still lands —
+# and it fitted blind: no constant named its fixed text, so its
+# step inherited the scale the condensed walk had bottomed out at
+# and its one measured quantity was the prompt it returned. A
+# saturated silent hook build bottomed out there at 4,285 against
+# the 4,090 ceiling and the submit seat's backstop refused it,
+# uncharged and correct — the fit, not the guard, was the fault.
+# With these measured, the tier's walk computes its step from the
+# room its own fixed text leaves, like every other tier's.
+TIGHTEST_PROMPT_FLOOR = 2382
+FIXED_TIGHTEST_PROMPT_FLOOR = 2426
+
 # The same measurement for the OTHER builder, taken at the same duration (10s)
 # so the two are comparable, and identical at 8s and 15s: this builder's fixed
 # text has no duration-dependent beat layout, so the measured value holds
@@ -414,6 +429,17 @@ FIXED_CONDENSED_PROMPT_FLOOR = 2880
 # opening sentence states the half-second snap and the sharpest instant.
 # Measured: this floor rose 123 (2835 -> 2958), then fell 7 to 2951 (ADR 0256).
 SINGLE_PASS_PROMPT_FLOOR = 3244
+
+# The single-pass builder's tightest floor (Dec 11 2026, the prompt
+# refit), measured the same way on its own empty assembly at the
+# tier's forms: its ENERGY section gives way there, so no level's
+# text stands in the measurement. Its silent restatement is only
+# partly the shared sections — its own labels and framing swaps
+# ride along — so its swap is measured on its own assembly too
+# rather than borrowed from the shared extra: the tightest silent
+# assembly runs 360 over its talking twin.
+SINGLE_PASS_TIGHTEST_PROMPT_FLOOR = 2886
+_SINGLE_PASS_TIGHTEST_SILENT_EXTRA = 360
 
 # The app's own name, in the prompt, clipped.
 #
@@ -442,7 +468,8 @@ APP_NAME_PROMPT_CHARS = 60
 NATURAL_VARIABLE_SPACE = 2790
 
 
-def _hook_floor_extra(condensed: bool, with_moment: bool = False) -> int:
+def _hook_floor_extra(condensed: bool, with_moment: bool = False,
+                      tightest: bool = False) -> int:
     """The hook surface's own fixed passages, in the form the budget
     selects: the physical opening (ADR 0250), the real scene (ADR
     0250), the scene motion (ADR 0352), the moving element
@@ -469,6 +496,21 @@ def _hook_floor_extra(condensed: bool, with_moment: bool = False) -> int:
     construction, frozen at generation."""
     moment_full = len(_HOOK_MOMENT) if with_moment else 0
     moment_condensed = len(_CONDENSED_HOOK_MOMENT) if with_moment else 0
+    if tightest:
+        # The tightest tier (Dec 11 2026, the prompt refit): the
+        # wardrobe and moment statements carry tightest forms of
+        # their own and price at those; the other four passages
+        # carry none — the assembler stands them at their condensed
+        # lengths at this tier too, so the condensed price is the
+        # tier's truth for them.
+        return (
+            len(_CONDENSED_HOOK_PHYSICAL_OPENING)
+            + len(_CONDENSED_HOOK_REAL_SCENE)
+            + len(_CONDENSED_HOOK_SCENE_MOTION)
+            + len(_CONDENSED_HOOK_MOVING_ELEMENT)
+            + len(_TIGHTEST_HOOK_WARDROBE)
+            + (len(_TIGHTEST_HOOK_MOMENT) if with_moment else 0)
+        )
     if condensed:
         return (
             len(_CONDENSED_HOOK_PHYSICAL_OPENING)
@@ -488,28 +530,110 @@ def _hook_floor_extra(condensed: bool, with_moment: bool = False) -> int:
     )
 
 
-def _silent_floor_extra(condensed: bool) -> int:
-    """The silent performance section's net length over the talking
-    section it replaces, in the form the budget selects (Nov 28 2026;
-    the swap accounting is Dec 1 2026's).
+def _silent_floor_extra(condensed: bool, tightest: bool = False) -> int:
+    """The silent restatement's net length over the talking text it
+    replaces, priced whole, in the form the budget selects (Nov 28
+    2026; the swap accounting is Dec 1 2026's; priced whole Dec 11
+    2026, the prompt refit).
 
     The measured floor constants are taken on a talking assembly, so
     they already carry the talking performance block (Dec 1 2026). A
-    silent build SWAPS that block for its own: the extra is the
-    difference, not the whole section — yet it is fixed text in
-    exactly the floor's sense: it does not scale, and the fit
-    correction divides the variable text by the room the floor
-    leaves. Uncounted, the correction would divide by room this text
-    already spent, and the 4,090 fit guarantee (ADR 0327) would rest
-    on the retry loop alone. The passages silence swaps elsewhere —
-    the opening's voice clause, the audio rule, the spoken labels —
-    are near-equal trades, absorbed by the measured correction like
-    the other fixed swaps in the ledger above. The sections resolve
-    here, at call time, because they are defined below this function
-    in the module."""
+    silent build SWAPS that block for its own — and swaps three more
+    passages besides: the opening (its voice clause restated as the
+    closed mouth, the mouth leaving the channel list), and the audio
+    rule (the voice-only rule restated as the silence itself). Each
+    swap's extra is the difference, not the whole section — yet each
+    is fixed text in exactly the floor's sense: it does not scale,
+    and the fit correction divides the variable text by the room the
+    floor leaves.
+
+    This extra used to price the performance swap alone, on the
+    reading that the other swaps were near-equal trades. Measured,
+    they are not: at the tightest tier the restatement's true weight
+    over the talking build is the performance's +248, the opening's
+    +19 and the audio rule's −18 — and the tier had no floor of its
+    own at all, so its walk fitted blind and a saturated silent hook
+    build bottomed out over the 4,090 ceiling (4,285 measured; the
+    founder's live refusal read 4,382 with a wardrobe statement the
+    fixture lacked). The passages resolve here, at call time,
+    because they are defined below this function in the module."""
+    if tightest:
+        return (
+            len(_TIGHTEST_SILENT_PERFORMANCE)
+            - len(_TIGHTEST_TALKING_PERFORMANCE)
+            + len(_TIGHTEST_OPENING_SILENT) - len(_TIGHTEST_OPENING)
+            + len(_TIGHTEST_SILENT_AUDIO) - len(_TIGHTEST_AUDIO)
+        )
     if condensed:
-        return len(_CONDENSED_SILENT_PERFORMANCE) - len(_CONDENSED_TALKING_PERFORMANCE)
-    return len(_SILENT_PERFORMANCE) - len(_TALKING_PERFORMANCE)
+        return (
+            len(_CONDENSED_SILENT_PERFORMANCE)
+            - len(_CONDENSED_TALKING_PERFORMANCE)
+            + len(_CONDENSED_OPENING_SILENT)
+            - len(_CONDENSED_OPENING)
+            + len(_SILENT_AUDIO) - len(_TALKING_AUDIO)
+        )
+    return (
+        len(_SILENT_PERFORMANCE) - len(_TALKING_PERFORMANCE)
+        + len(_OPENING_INTERRUPT_SILENT) - len(_OPENING_INTERRUPT)
+        + len(_SILENT_AUDIO) - len(_TALKING_AUDIO)
+    )
+
+
+def _silent_label_camera_extra(strategy, condensed: bool,
+                               tightest: bool = False,
+                               hook_surface: bool = False) -> int:
+    """The silent restatement's remaining seats, priced where they
+    stand (Dec 11 2026, the prompt refit).
+
+    The hook line's label: a silent build labels its line with the
+    performance restated ("the moment being lived, acted silently,
+    never spoken or mouthed") where a talking build labels it
+    delivered-on-camera — a fixed +38 at the full and condensed
+    tiers, and a fixed saving at the tightest tier, whose silent
+    label is the short form. It stands only on a build whose
+    strategy carries a hook line, so it prices only there.
+
+    The hook surface's camera move: its silent form restates the
+    delivery (the talking move gains the acting clause) at the full
+    and condensed tiers; at the tightest tier the two forms are one
+    text and price zero. It stands only on the hook surface, the
+    one surface whose camera move restates with silence.
+
+    The hook surface's selfie final beat, at the tightest tier: its
+    silent form states the beat's own bans alone, the whole-clip
+    guard being the performance's to state on a silent build — a
+    fixed saving against the talking form, priced here so the
+    tier's floor is the tier's truth in both directions."""
+    extra = 0
+    if str((strategy or {}).get("hook_line") or "").strip():
+        if tightest:
+            extra += (
+                len(_HOOK_LINE_LABEL_SILENT_TIGHTEST)
+                - len(_HOOK_LINE_LABEL_TALKING)
+            )
+        else:
+            extra += len(_HOOK_LINE_LABEL_SILENT) - len(_HOOK_LINE_LABEL_TALKING)
+    if hook_surface:
+        if tightest:
+            silent_move = _TIGHTEST_HOOK_SELFIE_CAMERA_MOVE_SILENT
+            talking_move = _TIGHTEST_HOOK_SELFIE_CAMERA_MOVE
+        elif condensed:
+            silent_move = _CONDENSED_HOOK_SELFIE_CAMERA_MOVE_SILENT
+            talking_move = _CONDENSED_HOOK_SELFIE_CAMERA_MOVE
+        else:
+            silent_move = _HOOK_SELFIE_CAMERA_MOVE_SILENT
+            talking_move = _HOOK_SELFIE_CAMERA_MOVE
+        extra += (
+            len(silent_move.format(gesture=""))
+            - len(talking_move.format(gesture=""))
+        )
+        if tightest and str(
+                (strategy or {}).get("camera_setup") or "handheld") != "fixed":
+            extra += (
+                len(_TIGHTEST_SELFIE_FINAL_BEAT_SILENT.format(ending=""))
+                - len(_TIGHTEST_SELFIE_FINAL_BEAT.format(ending=""))
+            )
+    return extra
 
 
 def _resolve_prompt_energy(energy) -> str:
@@ -520,7 +644,8 @@ def _resolve_prompt_energy(energy) -> str:
     return level if level in ("steady", "lively", "bold") else "lively"
 
 
-def _energy_floor_extra(energy, condensed: bool) -> int:
+def _energy_floor_extra(energy, condensed: bool,
+                        tightest: bool = False) -> int:
     """The ENERGY section's net length over the default level's
     section, in the form the budget selects (Kasra's order,
     Dec 9 2026; the _silent_floor_extra pattern).
@@ -532,11 +657,17 @@ def _energy_floor_extra(energy, condensed: bool) -> int:
     be negative (a shorter section hands room back). Uncounted,
     the correction would divide by room the section already
     spent, and the 4,090 fit guarantee would rest on the retry
-    loop alone. The tightest tier rides the condensed form's
-    price: the section gives way there, so the price
-    over-counts — the safe direction. The
+    loop alone. At the tightest tier the section gives way
+    whole — no level's text stands there — and the tightest
+    floor constants are measured on an assembly carrying none,
+    so the tier's price is zero for every level (Dec 11 2026,
+    the prompt refit; the condensed price this replaces
+    over-counted, the safe direction, but the tier now has a
+    floor of its own to be exact against). The
     sections resolve here, at call time, because they are
     defined below this function in the module."""
+    if tightest:
+        return 0
     level = _resolve_prompt_energy(energy)
     if condensed:
         return (
@@ -546,7 +677,8 @@ def _energy_floor_extra(energy, condensed: bool) -> int:
     return len(_ENERGY_PERFORMANCE[level]) - len(_ENERGY_PERFORMANCE["lively"])
 
 
-def _backdrop_floor_extra(strategy, condensed: bool) -> int:
+def _backdrop_floor_extra(strategy, condensed: bool,
+                          tightest: bool = False) -> int:
     """The magenta backdrop statement's net length over the WHERE
     label it replaces, in the form the budget selects (Dec 2 2026,
     Kasra's order; the _silent_floor_extra pattern).
@@ -567,11 +699,15 @@ def _backdrop_floor_extra(strategy, condensed: bool) -> int:
     this build adds — the tier's template plus the scene's wardrobe
     name it formats, measured with the assembler's own absolute
     clip. With no wardrobe on the scene the statement does not
-    stand and prices nothing. The tightest tier rides the
-    condensed form's price, like the magenta statement's: its own
-    forms are shorter, so the price over-counts — the safe
-    direction."""
-    if condensed:
+    stand and prices nothing. The tightest tier prices its own
+    forms (Dec 11 2026, the prompt refit): the tier has a floor
+    of its own now, measured on its own assembly, so its extras
+    are exact there rather than the condensed over-count this
+    function used to ride."""
+    if tightest:
+        extra = len(_TIGHTEST_MAGENTA_BACKDROP) - len(_WHERE_LABEL)
+        form = _TIGHTEST_BACKDROP_WARDROBE_CONTINUITY
+    elif condensed:
         extra = len(_CONDENSED_MAGENTA_BACKDROP) - len(_WHERE_LABEL)
         form = _CONDENSED_BACKDROP_WARDROBE_CONTINUITY
     else:
@@ -588,7 +724,8 @@ def _backdrop_floor_extra(strategy, condensed: bool) -> int:
 def _prompt_floors(strategy, condensed: bool, hook_surface: bool = False,
                    silent: bool = False, hook_extra: int = 0,
                    backdrop_demo: bool = False,
-                   energy: str = "lively") -> int:
+                   energy: str = "lively",
+                   tightest: bool = False) -> int:
     """The measured fixed-text floor for this render's camera (ADR 0255).
 
     `hook_extra` is the hook build's own variable-length fixed text,
@@ -597,22 +734,46 @@ def _prompt_floors(strategy, condensed: bool, hook_surface: bool = False,
     measured constants already carry, plus the selected place's name
     beyond the scenery template's slot. It defaults to zero, so a
     caller that builds no hook framing measures exactly as before.
+
+    `tightest` prices the tightest tier (Dec 11 2026, the prompt
+    refit): the tier's own measured constants, and every extra at
+    the form that tier assembles. The tier used to have no floor at
+    all — its walk inherited the bottomed-out scale and fitted
+    blind, which is how a saturated silent hook build crossed the
+    4,090 ceiling at the tier built to guarantee it could not.
     """
-    if str((strategy or {}).get("camera_setup") or "handheld") == "fixed":
+    fixed = str((strategy or {}).get("camera_setup") or "handheld") == "fixed"
+    if tightest:
+        floor = FIXED_TIGHTEST_PROMPT_FLOOR if fixed else TIGHTEST_PROMPT_FLOOR
+    elif fixed:
         floor = FIXED_CONDENSED_PROMPT_FLOOR if condensed else FIXED_FULL_PROMPT_FLOOR
     else:
         floor = CONDENSED_PROMPT_FLOOR if condensed else FULL_PROMPT_FLOOR
     if hook_surface:
         scene = (strategy or {}).get("scene") or {}
         with_moment = bool(str(scene.get("moment") or "").strip())
-        floor += _hook_floor_extra(condensed, with_moment) + hook_extra
+        floor += _hook_floor_extra(
+            condensed, with_moment, tightest=tightest) + hook_extra
     if silent:
-        floor += _silent_floor_extra(condensed)
+        floor += _silent_floor_extra(condensed, tightest=tightest)
+        floor += _silent_label_camera_extra(
+            strategy, condensed, tightest=tightest,
+            hook_surface=hook_surface)
+        if hook_surface and condensed and not tightest:
+            # A condensed hook build stands the TIGHTEST opening
+            # text (the assembler's own selection, Nov 29 2026):
+            # the silent extra above priced the condensed opening
+            # swap, so the difference to the tightest swap is the
+            # hook surface's own adjustment.
+            floor += (
+                (len(_TIGHTEST_OPENING_SILENT) - len(_TIGHTEST_OPENING))
+                - (len(_CONDENSED_OPENING_SILENT) - len(_CONDENSED_OPENING))
+            )
     if backdrop_demo:
-        floor += _backdrop_floor_extra(strategy, condensed)
+        floor += _backdrop_floor_extra(strategy, condensed, tightest=tightest)
     # The ENERGY section (Dec 9 2026): Lively is priced into the
     # measured constants; another level's swap is priced here.
-    floor += _energy_floor_extra(energy, condensed)
+    floor += _energy_floor_extra(energy, condensed, tightest=tightest)
     return floor
 
 
@@ -782,6 +943,14 @@ _TIGHTEST_AUDIO = (
     "Audio: the presenter's voice only. No music, no sound effects."
 )
 
+# The talking audio rule's full form, named (Dec 11 2026, the
+# prompt refit) so the fit floor can price the silent audio rule's
+# weight against it: both assemblers append this line verbatim.
+_TALKING_AUDIO = (
+    "The only audio is the presenter's spoken voice. No background music, "
+    "no songs, no ambient music, no sound effects — voice only."
+)
+
 # The silent performer's direction (Nov 28 2026, Kasra's report; the
 # wording ADR 0246 wrote for the submit path's tail append, moved into
 # the builders and restated to stand mid-prompt): when the founder
@@ -822,15 +991,25 @@ _CONDENSED_SILENT_PERFORMANCE = (
     "hold no phone."
 )
 
+# The tightest form states the no-phone rule once, in one clause
+# (Dec 11 2026, the prompt refit): the earlier form's third clause
+# restated the first two (the hands and the camera-is-the-phone
+# reason, which the selfie final beat's guard and the framing
+# carry in the same prompt), so the rule stands here as the verb
+# list, the visibility clause and the selfie reason — Kasra's own
+# terms, the ones the silent pins hold — with the doubled hands /
+# camera restatement given back. Every performance rule above it
+# survives whole. This tier is the fit's last resort: a build that
+# reaches it would otherwise return over its ceiling and be
+# refused at the submit seat, so the restatement's weight is what
+# this form gives back.
 _TIGHTEST_SILENT_PERFORMANCE = (
-    "SILENT PERFORMANCE: no voice, no lip movement — the presenter "
-    "does not speak or mouth the words; mouth stays closed and "
-    "still. The "
-    "words are the moment lived, acted via gesture and "
-    "expression; every beat in silence; the presenter never "
-    "picks up, holds, raises or films with a phone, whole clip: no "
-    "phone is ever visible; hands hold no phone — already a "
-    "selfie, the camera is the phone recording it."
+    "SILENT PERFORMANCE: no lip movement — the presenter does not "
+    "speak or mouth the words; mouth stays closed and still. The "
+    "words are the moment being lived, acted via gesture and "
+    "expression; every beat in silence. No phone, whole clip: she "
+    "never picks up, holds, raises or films with a phone; none is "
+    "visible; hands hold none — the take is already a selfie."
 )
 
 # The talking performer's direction (Dec 1 2026, Kasra's report): the
@@ -872,6 +1051,24 @@ _TIGHTEST_TALKING_PERFORMANCE = (
     "aloud on camera, voice from frame one, lips moving with the "
     "words — never acted silently."
 )
+
+# The hook line's labels (the assembler, both builders' seat in
+# _assemble_prompt). The silent label restates the performance —
+# the moment being lived, acted silently, never spoken or mouthed —
+# because at the tiers it was written for, the label was the line's
+# only framing. Named here so the fit floor can price the silent
+# label's weight over the talking one (Dec 11 2026, the prompt
+# refit): it is fixed text of every silent build that carries a
+# hook line, and no floor counted it. At the tightest tier the
+# silent label gives way to the short form: the performance block
+# stands directly above the line there and carries the framing
+# whole, the same stated-once doctrine as that tier's other forms.
+_HOOK_LINE_LABEL_SILENT = (
+    "The hook line — the moment being lived, acted silently, "
+    "never spoken or mouthed: "
+)
+_HOOK_LINE_LABEL_TALKING = "The spoken hook line, delivered on camera: "
+_HOOK_LINE_LABEL_SILENT_TIGHTEST = "The hook line: "
 
 # The Energy level's own statement (Kasra's order, Dec 9 2026),
 # standing immediately after the performance block in both
@@ -1163,9 +1360,16 @@ _TIGHTEST_OPENING = (
 # the voice clause restated — the mouth is closed from the first frame
 # and the performance is physical, so the mouth also leaves the
 # channel list (a closed mouth is not a channel; the face carries it).
+# Dec 11 2026 (the prompt refit): the mouth clause itself gives way
+# at this tier — the silent performance block heads the closed-mouth
+# rule in the same prompt ("mouth stays closed and still"), the
+# talking form's own voice clause already gives way here for the
+# same reason (Dec 1 2026, above), and the channel list still
+# excludes the mouth. The clause stands in the full and condensed
+# silent openings, which every build that fits earlier carries.
 _TIGHTEST_OPENING_SILENT = (
-    "Pattern interrupt: first frame already moving, mouth closed — no "
-    "speech; 1-2s: clearly visible movement, gesture or position change "
+    "Pattern interrupt: first frame already moving; "
+    "1-2s: clearly visible movement, gesture or position change "
     "— no neutral pose, fade, greeting. One beat enacts this story's "
     "central action at its sharpest instant via this video's channel "
     "(hand, face, body, camera) — snap inside the first half-second; "
@@ -1589,14 +1793,19 @@ _TIGHTEST_HOOK_SELFIE_CAMERA_MOVE = (
     "ramp. Actor gesture{gesture}."
 )
 
+# The silent form is the talking form at this tier (Dec 11 2026,
+# the prompt refit): its one difference was the delivery restated
+# as acting (", as she acts it out") — the silent performance block
+# states the acting in the same prompt, ahead of the words it
+# governs, so the move's own sentence carries the move alone. The
+# full and condensed silent forms keep the restatement, as they
+# keep every other.
 _TIGHTEST_HOOK_SELFIE_CAMERA_MOVE_SILENT = (
     "Open at the distance above (waist up, the place visible around "
-    "her), sharp from the first frame, as she acts it out. At most "
-    "one slight, soft "
+    "her), sharp from the first frame. At most one slight, soft "
     "move closer, ending at a comfortable distance — never tight, "
     "never face-filling. No pull-back, no zoom ramp, no focus "
-    "ramp. Actor "
-    "gesture{gesture}."
+    "ramp. Actor gesture{gesture}."
 )
 
 _CONDENSED_SELFIE_CAMERA_MOVE = (
@@ -1728,6 +1937,24 @@ _TIGHTEST_SELFIE_FINAL_BEAT = (
     "whole clip; never reach toward, pick up, hold, raise or show one; hands hold "
     "no phone, no second free hand): "
     "{ending} No words; sharp, opening energy; no fade, no passive smile hold; face central."
+)
+
+# The tightest form's silent variant (Dec 11 2026, the prompt
+# refit): on a silent build the guard's whole-clip statement is
+# the performance's own, stated ahead of the words in the same
+# prompt — the no-phone rule, the visibility ban, the empty hands,
+# the selfie reason — so the beat keeps only what is the beat's:
+# its own ban set (never reach toward, pick up, hold, raise or
+# show a phone in the ending), the second-free-hand point, and
+# the ending's manner. "No words" gives way with the rest: the
+# performance holds every beat in silence. The talking form
+# above stands whole — on a talking build the guard is the
+# rule's only whole-clip carrier, and the spillover pin holds
+# it at every tier.
+_TIGHTEST_SELFIE_FINAL_BEAT_SILENT = (
+    "Final 1-2s (selfie: never reach toward, pick up, hold, raise "
+    "or show a phone; no second free hand): "
+    "{ending} Sharp, opening energy; no fade, no passive smile hold; face central."
 )
 
 
@@ -2280,8 +2507,19 @@ def build_single_pass_prompt(
     # The tightest tier, as on the segment builder (ADR 0327): still over
     # at FINAL_SCALE means the fixed text itself gives up its remaining
     # redundant phrasing and the walk measures once more — never a refusal.
+    # Its step is sized from this builder's own tightest floor (Dec 11
+    # 2026, the prompt refit), as on the segment builder: the tier's
+    # forms are shorter, so the bottomed-out scale is not its measure.
     if len(prompt) > budget:
-        step = final_scale
+        tight_fixed = SINGLE_PASS_TIGHTEST_PROMPT_FLOOR + (
+            _SINGLE_PASS_TIGHTEST_SILENT_EXTRA if silent else 0
+        )
+        tight_variable = max(1, len(prompt) - tight_fixed)
+        tight_room = budget - tight_fixed
+        step = (
+            min(1.0, tight_room / tight_variable * 0.95)
+            if tight_room > 0 else final_scale
+        )
         for _ in range(FINAL_FIT_MAX_STEPS):
             tight_scale = max(FINAL_SCALE, step)
             t_scale = _PROMPT_SCALE.set(tight_scale)
@@ -2543,8 +2781,7 @@ def _assemble_single_pass_prompt(
         if silent else
         _TIGHTEST_AUDIO
         if _PROMPT_TIGHTEST.get() else
-        "The only audio is the presenter's spoken voice. No background music, "
-        "no songs, no ambient music, no sound effects — voice only."
+        _TALKING_AUDIO
     )
     # No call to action is appended, deliberately. The plan no longer carries a
     # `cta` field and the strategy no longer carries `cta_strategy`; the founder
@@ -3437,11 +3674,47 @@ def build_segment_prompt(
     # roomier model. That model is gone and the refusal with it (Kasra's
     # order): the tightest tier engages instead — the fixed direction text
     # gives up its remaining redundant phrasing (see _PROMPT_TIGHTEST) —
-    # and the same measured walk runs once more against the shorter text,
-    # starting from the scale the walk bottomed out at. The spoken words
-    # do not move at this tier either.
+    # and the same measured walk runs once more against the shorter text.
+    # The spoken words do not move at this tier either.
+    #
+    # The walk's step is sized from the tier's own floor (Dec 11 2026,
+    # the prompt refit). It used to start from the scale the condensed
+    # walk bottomed out at — FINAL_SCALE, always, since reaching this
+    # tier means that walk failed — because no constant named the
+    # tier's fixed text and there was nothing else to size from. The
+    # tier's forms are shorter than the condensed ones, so a scale
+    # that could not fit there can fit here; starting at the bottom
+    # regardless threw that room away, and a build whose fixed text
+    # alone crossed the budget at this tier (the silent hook build:
+    # its restatement priced at one passage of five, the tier itself
+    # unpriced) came back over its ceiling for the submit backstop to
+    # refuse. ADR 0255's never-step-up rule governs the walk above,
+    # whose forms are the loop's own; this tier's forms are new text,
+    # and its floor is measured, so its step is computed like every
+    # other tier's — from the room its own fixed text leaves — and
+    # the walk still measures every assembly it makes. A budget at
+    # or under the tier's floor leaves no room: the step falls back
+    # to the bottomed-out scale, exactly as before.
     if budget and len(prompt) > budget:
-        step = final_scale
+        hook_extra_tight = hook_extra
+        if hook_framing:
+            hook_extra_tight = (
+                len(hook_starting_shot(hook_angle, condensed, tightest=True))
+                - len(SELFIE_STARTING_SHOT)
+                + len(_TIGHTEST_TWO_ARMS_RULE) + 2
+                + 2 * max(0, min(len(hook_place), 160) - len("{location}"))
+                + max(0, min(len(hook_wardrobe), 100) - len("{wardrobe}"))
+                + max(0, min(len(hook_moment), 200) - len("{moment}"))
+            )
+        tight_fixed = _prompt_floors(
+            strategy, condensed, hook_surface, silent, hook_extra_tight,
+            backdrop_demo=backdrop_demo, energy=energy, tightest=True)
+        tight_variable = max(1, len(prompt) - tight_fixed)
+        tight_room = budget - tight_fixed
+        step = (
+            min(1.0, tight_room / tight_variable * 0.95)
+            if tight_room > 0 else final_scale
+        )
         for _ in range(FINAL_FIT_MAX_STEPS):
             tight_scale = max(FINAL_SCALE, step)
             token = _PROMPT_SCALE.set(tight_scale)
@@ -3671,10 +3944,11 @@ def _assemble_prompt(
         sections.append(f"What the opening must DO: {hook_concept}")
     if hook_line:
         sections.append(
-            f"The hook line — the moment being lived, acted silently, never spoken "
-            f"or mouthed: \"{hook_line}\""
+            f"{_HOOK_LINE_LABEL_SILENT_TIGHTEST}\"{hook_line}\""
+            if silent and _PROMPT_TIGHTEST.get() else
+            f"{_HOOK_LINE_LABEL_SILENT}\"{hook_line}\""
             if silent else
-            f"The spoken hook line, delivered on camera: \"{hook_line}\""
+            f"{_HOOK_LINE_LABEL_TALKING}\"{hook_line}\""
         )
     # The top-level hook action is the full score (280-char budget); the hook
     # section's copy is dropped when verbatim identical so the score is stated
@@ -4008,7 +4282,7 @@ def _assemble_prompt(
         ending = " ".join(str(strategy.get("final_beat") or "").split()).strip()
         if not ending:
             ending = final_beat.DEFAULT_ENDING
-        template = _TIGHTEST_SELFIE_FINAL_BEAT if _PROMPT_TIGHTEST.get() and condensed and str(plan.get("surface") or "") == "hook_cta" else _CONDENSED_SELFIE_FINAL_BEAT if condensed else _SELFIE_FINAL_BEAT
+        template = _TIGHTEST_SELFIE_FINAL_BEAT_SILENT if silent and _PROMPT_TIGHTEST.get() and condensed and str(plan.get("surface") or "") == "hook_cta" else _TIGHTEST_SELFIE_FINAL_BEAT if _PROMPT_TIGHTEST.get() and condensed and str(plan.get("surface") or "") == "hook_cta" else _CONDENSED_SELFIE_FINAL_BEAT if condensed else _SELFIE_FINAL_BEAT
         sections.append(template.format(ending=ending))
 
     # No standalone no-text line here: _UI_RENDERING_WARNING below already
@@ -4025,8 +4299,7 @@ def _assemble_prompt(
         if silent else
         _TIGHTEST_AUDIO
         if _PROMPT_TIGHTEST.get() else
-        "The only audio is the presenter's spoken voice. No background music, "
-        "no songs, no ambient music, no sound effects — voice only."
+        _TALKING_AUDIO
     )
     # The condensed handoff block above already carries this prohibition, merged
     # so the same rule is not stated twice on a budget that cannot afford it.

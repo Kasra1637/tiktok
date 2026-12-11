@@ -3320,3 +3320,30 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   HookSnap stale note names the Generate button. Unstamped
   lines keep the session-flag behaviour until their first
   generation stamps them.
+- Prompt refit — the silent restatement is priced whole, and
+  the tightest tier has floors of its own (Dec 11 2026,
+  Kasra's order, after his live 4,382 refusal at the submit
+  seat): `_silent_floor_extra` prices the performance, opening
+  and audio swaps at the form the budget selects, and
+  `_silent_label_camera_extra` prices the hook line's label,
+  the hook camera move and the tightest final beat where they
+  stand — the old floor priced one passage of five and the
+  tightest tier none at all, so its walk fitted blind and a
+  saturated silent hook build bottomed out over the 4,090
+  ceiling. `TIGHTEST_PROMPT_FLOOR` /
+  `FIXED_TIGHTEST_PROMPT_FLOOR` (and the single-pass pair,
+  `SINGLE_PASS_TIGHTEST_PROMPT_FLOOR` with its own measured
+  silent swap) are measured like the other pairs and pinned
+  by remeasurement in test_prompt_refit.py; both builders'
+  tightest walks size their step from the tier's own floor.
+  At that tier only, the silent seats state their rules once:
+  the performance's no-phone rule in one clause (Kasra's verb
+  list and the selfie reason stand), the opening without the
+  mouth clause the performance heads, the short hook-line
+  label, the camera move without the acting restatement, and
+  the selfie final beat carrying its own bans alone. Full and
+  condensed prompts are unchanged, hook generation is
+  untouched, and the submit backstop stands as the guard.
+  The two API voice tests no longer raise the recorded
+  ceiling to 8,000: their silent fixtures fit the real one
+  now, and the tests stand as that proof.
