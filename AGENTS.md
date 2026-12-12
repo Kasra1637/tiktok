@@ -3368,3 +3368,30 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   head stands at the left above the whole select row in
   both the Opening text and End Card sections, and the
   cells' label-height top padding is gone.
+- Second prompt refit (Dec 11 2026, Kasra's live 4,416
+  refusal): the first refit's floors were measured on builds
+  with no assets, an empty brief and no must-not list, so
+  whole seats stood unpriced — the person anchor, the
+  must-not section, the sacred words' labels, the WHERE
+  place carrier. The tightest walk now measures each
+  build's own seat extra from its bottomed-out assembly and
+  tops the tier's floor up with it (`_measured_seat_extra`,
+  both builders); standing walks keep their analytic
+  floors. The fattest seats carry tightest forms of their
+  own (header, handoff, openings, role headings, the
+  script/micro/block/template labels, the silent
+  performance and audio lines, the must-not prose, the
+  wardrobe, the moment line, the person anchor, a short
+  scene-motion line, the WHERE label "WHERE — one place:";
+  the tightest camera move's sharpness clause alone gives
+  way to the framing's own sharpness statement standing
+  directly above it). The story screen text and the final
+  beat's ending are bounded at their source (200 / 120),
+  and the place and moment clips are bounded at the
+  assembler (120 / 150 — past the bound the field holds
+  prose, not one dealt line). Floors re-measured: segment
+  1975 / fixed 2004, single-pass 2886, silent extra 284.
+  Pins: `test_prompt_fit_seats.py`; three
+  backdrop-continuity goldens (create_2400, hook_6800,
+  hook_4090) re-based seat by seat against the pre-change
+  tree, the other three unchanged.

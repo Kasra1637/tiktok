@@ -405,8 +405,21 @@ FIXED_CONDENSED_PROMPT_FLOOR = 2880
 # uncharged and correct — the fit, not the guard, was the fault.
 # With these measured, the tier's walk computes its step from the
 # room its own fixed text leaves, like every other tier's.
-TIGHTEST_PROMPT_FLOOR = 2382
-FIXED_TIGHTEST_PROMPT_FLOOR = 2426
+#
+# The second refit (Dec 11 2026, later the same day) re-measured
+# both after the tier gained its own header and section-heading
+# forms and its identity close shrank to the content that stands
+# nowhere else: handheld fell 407 (2382 -> 1975), fixed fell 422
+# (2426 -> 2004 — its header carried the longer phone-ending
+# clause). The single-pass silent extra fell with the shared
+# silent forms (360 -> 284). The same round closed the accounting hole the first
+# refit's fixtures could not see — the seats an empty build never
+# carries (the person anchor, the must-not list, the labels and
+# sacred words) — by measuring each build's seat extra from its
+# own bottomed-out assembly (see _measured_seat_extra), and gave
+# the fattest of those seats tightest forms of their own.
+TIGHTEST_PROMPT_FLOOR = 1975
+FIXED_TIGHTEST_PROMPT_FLOOR = 2004
 
 # The same measurement for the OTHER builder, taken at the same duration (10s)
 # so the two are comparable, and identical at 8s and 15s: this builder's fixed
@@ -439,7 +452,7 @@ SINGLE_PASS_PROMPT_FLOOR = 3244
 # rather than borrowed from the shared extra: the tightest silent
 # assembly runs 360 over its talking twin.
 SINGLE_PASS_TIGHTEST_PROMPT_FLOOR = 2886
-_SINGLE_PASS_TIGHTEST_SILENT_EXTRA = 360
+_SINGLE_PASS_TIGHTEST_SILENT_EXTRA = 284
 
 # The app's own name, in the prompt, clipped.
 #
@@ -502,12 +515,14 @@ def _hook_floor_extra(condensed: bool, with_moment: bool = False,
         # their own and price at those; the other four passages
         # carry none — the assembler stands them at their condensed
         # lengths at this tier too, so the condensed price is the
-        # tier's truth for them.
+        # tier's truth for them. The real-scene and moving-element
+        # statements gained tightest forms of their own in the
+        # second refit (later the same day), and price at those.
         return (
-            len(_CONDENSED_HOOK_PHYSICAL_OPENING)
-            + len(_CONDENSED_HOOK_REAL_SCENE)
-            + len(_CONDENSED_HOOK_SCENE_MOTION)
-            + len(_CONDENSED_HOOK_MOVING_ELEMENT)
+            len(_TIGHTEST_HOOK_PHYSICAL_OPENING)
+            + len(_TIGHTEST_HOOK_REAL_SCENE)
+            + len(_TIGHTEST_HOOK_SCENE_MOTION)
+            + len(_TIGHTEST_HOOK_MOVING_ELEMENT)
             + len(_TIGHTEST_HOOK_WARDROBE)
             + (len(_TIGHTEST_HOOK_MOMENT) if with_moment else 0)
         )
@@ -609,7 +624,7 @@ def _silent_label_camera_extra(strategy, condensed: bool,
         if tightest:
             extra += (
                 len(_HOOK_LINE_LABEL_SILENT_TIGHTEST)
-                - len(_HOOK_LINE_LABEL_TALKING)
+                - len(_HOOK_LINE_LABEL_TALKING_TIGHTEST)
             )
         else:
             extra += len(_HOOK_LINE_LABEL_SILENT) - len(_HOOK_LINE_LABEL_TALKING)
@@ -725,7 +740,8 @@ def _prompt_floors(strategy, condensed: bool, hook_surface: bool = False,
                    silent: bool = False, hook_extra: int = 0,
                    backdrop_demo: bool = False,
                    energy: str = "lively",
-                   tightest: bool = False) -> int:
+                   tightest: bool = False,
+                   seat_extra: int = 0) -> int:
     """The measured fixed-text floor for this render's camera (ADR 0255).
 
     `hook_extra` is the hook build's own variable-length fixed text,
@@ -774,7 +790,52 @@ def _prompt_floors(strategy, condensed: bool, hook_surface: bool = False,
     # The ENERGY section (Dec 9 2026): Lively is priced into the
     # measured constants; another level's swap is priced here.
     floor += _energy_floor_extra(energy, condensed, tightest=tightest)
+    # The measured seat extra (Dec 11 2026, the second refit): the
+    # excess of this build's own bottomed-out assembly over the
+    # analytic floor above, measured by the wrapper and handed in
+    # — see _measured_seat_extra. Zero for a caller that does not
+    # measure, so every standing measurement reads as before.
+    floor += seat_extra
     return floor
+
+
+def _measured_seat_extra(assemble, floor: int) -> int:
+    """The seat mass a build carries over its tier's analytic
+    floor, measured rather than estimated (Dec 11 2026, the
+    second refit).
+
+    The floor constants are measured on an empty build, and each
+    round since has priced the seats that build lacks one at a
+    time — the silent restatement, the hook passages, the
+    backdrop statement, the energy swap. Kasra's live 4,416
+    refusal was the seats nobody had priced yet, standing
+    together in one ordinary build: the person anchor (every
+    live render carries the presenter photo; the refit's
+    fixtures carried no assets), the profile's must-not list
+    (absolute clips, weighed nowhere), the WHERE line and the
+    place name's carriers, the labels around the sacred words,
+    the sacred words themselves, the hook camera move's base
+    form against the shared move the constants carry. Each is
+    fixed or unscalable text in exactly the floor's sense, and
+    together they outweighed the tightest tier's whole margin:
+    the tier's walk sized its step from a floor hundreds of
+    characters under the build's true unscalable mass, bottomed
+    out, and handed the over-ceiling assembly to the submit
+    backstop — which refused it, uncharged and correct.
+
+    Rather than price the seats one by one — the method that
+    missed them — the wrapper assembles the build once at the
+    fit's bottom (FINAL_SCALE, protection withdrawn, the tier's
+    own forms, the generation's own rolled framing) and takes
+    the excess over the analytic floor as the build's seat
+    extra. The assembly is the accounting: a seat added tomorrow
+    is priced the day it lands, because it stands in the measured
+    assembly, and a seat that gives way at the tier is credited
+    the same way. The extra never goes negative — a build whose
+    analytic floor over-counts (an empty hook build prices
+    passages that do not stand) keeps the higher floor, the
+    safe direction."""
+    return max(0, len(assemble()) - int(floor))
 
 
 def _budget_scale(prompt_budget, condensed: bool, floor=None) -> float:
@@ -934,9 +995,8 @@ _CONDENSED_HANDOFF = (
 # the audio rule loses its doubled negatives. Engaged only when the fit
 # walk has bottomed out over budget.
 _TIGHTEST_HANDOFF = (
-    "Founder adds demo/close later. Do NOT film the app in use or render any "
-    "interface, price, rating, logo or text. Use locked Location/light/props "
-    "from verified facts; never invent claims."
+    "Do NOT film the app in use or render any "
+    "interface, price, rating, logo or text. Never invent claims."
 )
 
 _TIGHTEST_AUDIO = (
@@ -1004,12 +1064,12 @@ _CONDENSED_SILENT_PERFORMANCE = (
 # refused at the submit seat, so the restatement's weight is what
 # this form gives back.
 _TIGHTEST_SILENT_PERFORMANCE = (
-    "SILENT PERFORMANCE: no lip movement — the presenter does not "
+    "SILENT PERFORMANCE: no lip movement — she does not "
     "speak or mouth the words; mouth stays closed and still. The "
-    "words are the moment being lived, acted via gesture and "
-    "expression; every beat in silence. No phone, whole clip: she "
+    "words are the moment being lived, acted. No phone, whole "
+    "clip: she "
     "never picks up, holds, raises or films with a phone; none is "
-    "visible; hands hold none — the take is already a selfie."
+    "visible; hands empty — the take is already a selfie."
 )
 
 # The talking performer's direction (Dec 1 2026, Kasra's report): the
@@ -1069,6 +1129,11 @@ _HOOK_LINE_LABEL_SILENT = (
 )
 _HOOK_LINE_LABEL_TALKING = "The spoken hook line, delivered on camera: "
 _HOOK_LINE_LABEL_SILENT_TIGHTEST = "The hook line: "
+# The talking label's tightest form (Dec 11 2026, the second
+# refit): the same short form — at that tier the talking
+# performance block stands ahead of the line and carries the
+# delivery framing whole.
+_HOOK_LINE_LABEL_TALKING_TIGHTEST = "The hook line: "
 
 # The Energy level's own statement (Kasra's order, Dec 9 2026),
 # standing immediately after the performance block in both
@@ -1221,9 +1286,9 @@ _CONDENSED_TWO_ARMS_RULE = (
 
 _TIGHTEST_TWO_ARMS_RULE = (
     "TWO ARMS ONLY: exactly two arms, two hands. At most one hand "
-    "to her head, face or hair — no second that side. The other "
-    "arm is the camera arm, low and out of frame. No extra hands "
-    "or arms anywhere."
+    "to her head, face or hair. The other "
+    "arm is the camera arm, low, out of frame. No extra hands "
+    "or arms."
 )
 
 # The demo backdrop statement (Dec 2 2026, Kasra's order): a Create
@@ -1331,7 +1396,7 @@ _SILENT_AUDIO = (
 )
 
 _TIGHTEST_SILENT_AUDIO = (
-    "Audio: none — the clip is completely silent."
+    "Audio: none — completely silent."
 )
 
 # The tightest opening: ADR 0187/0223's rule whole — mid-motion, the
@@ -1339,7 +1404,11 @@ _TIGHTEST_SILENT_AUDIO = (
 # the first frame, escalation, no resting pose — with the two clauses
 # the rest of the prompt already carries ("follow the score" is what
 # the sections are; the question is the hook's job, stated in its
-# heading) trimmed out.
+# heading) trimmed out. The second refit (Dec 11 2026) also gives
+# up the grounding sentence at this tier: the concept, action and
+# dialogue sections standing directly below ARE this video's own
+# situation, verbatim, so the beats' ground is in the prompt even
+# where the sentence is not.
 # Dec 1 2026: the speaking form's own voice clause ("voice already
 # speaking") gives way at this tier — the talking performance block
 # heads that exact rule ("voice from the first frame") in the same
@@ -1349,11 +1418,11 @@ _TIGHTEST_SILENT_AUDIO = (
 _TIGHTEST_OPENING = (
     "Pattern interrupt: first frame already moving; "
     "1-2s: clearly visible movement, gesture or position change — no neutral "
-    "pose, fade, greeting. One beat enacts this story's central action at its "
+    "pose or greeting. One beat enacts this story's central action at its "
     "sharpest instant via this video's channel (hand, face, mouth, body, "
     "camera) — snap inside the first half-second; then escalate via face, "
-    "gaze, hands, posture; no resting pose, hand on the chest, or slow "
-    "settle. Ground beats in this video's own situation."
+    "gaze, hands, posture; no resting pose or slow "
+    "settle."
 )
 
 # The tightest opening's silent form (Nov 28 2026): the same rule with
@@ -1370,12 +1439,11 @@ _TIGHTEST_OPENING = (
 _TIGHTEST_OPENING_SILENT = (
     "Pattern interrupt: first frame already moving; "
     "1-2s: clearly visible movement, gesture or position change "
-    "— no neutral pose, fade, greeting. One beat enacts this story's "
+    "— no neutral pose or greeting. One beat enacts this story's "
     "central action at its sharpest instant via this video's channel "
     "(hand, face, body, camera) — snap inside the first half-second; "
-    "then escalate via face, gaze, hands, posture; no resting pose, "
-    "hand on the chest, or slow settle. Ground beats in this video's "
-    "own situation."
+    "then escalate via face, gaze, hands, posture; no resting pose "
+    "or slow settle."
 )
 
 # The tightest phone handoff (fixed camera): every constraint of the
@@ -1396,6 +1464,18 @@ _CONDENSED_IDENTITY_CLOSE = (
     "Vertical 9:16 throughout: no black frame or title card. Same person, "
     "face/hair exactly as the reference photograph, in the one outfit specified, "
     "same place, under the same light."
+)
+
+# The close's tightest form (Dec 11 2026, the second refit):
+# only what stands nowhere else at this tier — the vertical and
+# the black-frame / title-card ban. The lock's other half (the
+# same person, face and hair as the photograph, the one outfit,
+# the same place and light) is carried at this tier by the
+# person anchor, the scene lock and the wardrobe statement
+# standing in the same prompt; the close restating it was room
+# the saturated builds' unpriced seats needed.
+_TIGHTEST_IDENTITY_CLOSE = (
+    "Vertical 9:16 throughout; no black frame or title card."
 )
 
 # The model owns perspective and performance; processing alone owns zoom.
@@ -1479,6 +1559,33 @@ _HOOK_OPENING_ANGLE_PHRASES = {
     "straight-on": "she opens facing the lens straight-on",
 }
 
+# The angle phrases' tightest forms (Dec 11 2026, the second
+# refit): the same five openings in the tier's compressed
+# wording. The angle is the build's largest variable fixed seat
+# (the rolled phrases ran 105-117 characters, a 46-character
+# spread across the roll), and it was priced against the shared
+# shot while the tier's constant carries the tight framing —
+# the compression also narrows the spread the fit must absorb.
+_HOOK_OPENING_ANGLE_PHRASES_TIGHTEST = {
+    "three-quarter left": (
+        "she opens three-quarter to her left, face partly away, "
+        "then turns to the camera"
+    ),
+    "three-quarter right": (
+        "she opens three-quarter to her right, face partly away, "
+        "then turns to the camera"
+    ),
+    "chin turned, eyes back": (
+        "she opens with her chin turned to one side, eyes looking "
+        "back into the lens, then turns to face the camera"
+    ),
+    "just looked up": (
+        "she opens head down, as if she has only just looked up "
+        "at the camera"
+    ),
+    "straight-on": "she opens facing the lens straight-on",
+}
+
 
 def pick_hook_opening_angle() -> str:
     """One generation's opening angle, rolled fresh at build time.
@@ -1533,11 +1640,16 @@ def hook_starting_shot(angle: str, condensed: bool = False,
         # rule stands whole — the render fix's pins hold it at
         # this tier. The room is part of what lets the talking
         # block and the two-arms rule stand at this tier.
+        # The angle phrase and the frame clause take their own
+        # tightest forms in the second refit (Dec 11 2026).
+        phrase = _HOOK_OPENING_ANGLE_PHRASES_TIGHTEST.get(angle) or (
+            _HOOK_OPENING_ANGLE_PHRASES_TIGHTEST["straight-on"])
         return (
-            "HANDHELD SELFIE: held at arm's length — about a metre "
+            "HANDHELD SELFIE: arm's length — about a metre "
             "and a half away, eye-level. "
             f"The opening: {phrase}. "
-            + frame +
+            "Frame waist up; full head and all her hair in frame, "
+            "clear headroom above the hair. "
             "Sharp and in focus from the very first frame — no "
             "soft or blurry opening, no focus ramp."
         )
@@ -1785,9 +1897,17 @@ _CONDENSED_HOOK_SELFIE_CAMERA_MOVE_SILENT = (
 # straight into the lens") — and the crop ban gives way, carried
 # by the framing's frame sentence in the same prompt ("full head
 # and all her hair in frame", "never crop the head or hair").
+# The distance clause stands at this tier too (the second
+# refit tried giving it way and the start-wide pins refused:
+# it is the move's own statement of the wide opening, not a
+# restatement of the framing). The sharpness clause alone
+# gives way: the framing section standing directly above
+# states it whole at this tier ("Sharp and in focus from the
+# very first frame — no soft or blurry opening, no focus
+# ramp"), in the same prompt.
 _TIGHTEST_HOOK_SELFIE_CAMERA_MOVE = (
     "Open at the distance above (waist up, the place visible around "
-    "her), sharp from the first frame. At most one slight, soft "
+    "her). At most one slight, soft "
     "move closer, ending at a comfortable distance — never tight, "
     "never face-filling. No pull-back, no zoom ramp, no focus "
     "ramp. Actor gesture{gesture}."
@@ -1802,10 +1922,10 @@ _TIGHTEST_HOOK_SELFIE_CAMERA_MOVE = (
 # keep every other.
 _TIGHTEST_HOOK_SELFIE_CAMERA_MOVE_SILENT = (
     "Open at the distance above (waist up, the place visible around "
-    "her), sharp from the first frame. At most one slight, soft "
+    "her). At most one slight, soft "
     "move closer, ending at a comfortable distance — never tight, "
-    "never face-filling. No pull-back, no zoom ramp, no focus "
-    "ramp. Actor gesture{gesture}."
+    "never face-filling. No pull-back, no zoom or focus ramp. "
+    "Actor gesture{gesture}."
 )
 
 _CONDENSED_SELFIE_CAMERA_MOVE = (
@@ -1936,7 +2056,7 @@ _TIGHTEST_SELFIE_FINAL_BEAT = (
     "this — never an object in frame, no phone visible for the "
     "whole clip; never reach toward, pick up, hold, raise or show one; hands hold "
     "no phone, no second free hand): "
-    "{ending} No words; sharp, opening energy; no fade, no passive smile hold; face central."
+    "{ending} No words; sharp, opening energy; no fade."
 )
 
 # The tightest form's silent variant (Dec 11 2026, the prompt
@@ -1954,7 +2074,7 @@ _TIGHTEST_SELFIE_FINAL_BEAT = (
 _TIGHTEST_SELFIE_FINAL_BEAT_SILENT = (
     "Final 1-2s (selfie: never reach toward, pick up, hold, raise "
     "or show a phone; no second free hand): "
-    "{ending} Sharp, opening energy; no fade, no passive smile hold; face central."
+    "{ending} Sharp, opening energy; no fade."
 )
 
 
@@ -2133,6 +2253,16 @@ _CONDENSED_HOOK_PHYSICAL_OPENING = (
     "mid-gesture in frame one. A face-only change does not open this hook."
 )
 
+# The statement's tightest form (Dec 11 2026, the second refit):
+# the same rule — the physical gesture, mid-gesture in frame one,
+# a face-only change refused — without the waist-up restatement
+# the framing section carries in the same prompt.
+_TIGHTEST_HOOK_PHYSICAL_OPENING = (
+    "This hook opens on its physical gesture, hands and body "
+    "mid-gesture in frame one; a face-only change does not "
+    "open this hook."
+)
+
 # The scenery statement names the place itself (Kasra's order, Nov 29
 # 2026, strengthening ADR 0250): not "the location above" but the exact
 # place the founder selected, rendered as its own real setting — its
@@ -2162,6 +2292,22 @@ _CONDENSED_HOOK_REAL_SCENE = (
     "is a failed render."
 )
 
+# The statement's tightest form (Dec 11 2026, the second refit):
+# the place is not named again — the WHERE line standing
+# directly above names it whole, in the same words, so this form
+# carries the rule the name serves: that exact place as its own
+# real setting, its features in frame, the two failures named.
+# Kasra's order that the scenery statement name the place itself
+# stands at every tier a render ordinarily reaches; at the fit's
+# last resort the name stands once, in the line above, rather
+# than twice in adjacent sections.
+_TIGHTEST_HOOK_REAL_SCENE = (
+    "{location} — that exact place — is a real setting, its "
+    "real features and furnishings in frame; never a "
+    "different place. A plain or white backdrop is a failed "
+    "render."
+)
+
 # ADR 0352: a present scene can still be a frozen one. The real-scene
 # rule above asks for surfaces, objects and light; nothing in it asks
 # the scene to MOVE, so a compliant render could hold a still-photo
@@ -2182,6 +2328,16 @@ _HOOK_SCENE_MOTION = (
 _CONDENSED_HOOK_SCENE_MOTION = (
     "The scene stays alive behind the presenter — subtle, secondary; "
     "a frozen room is a failed render."
+)
+
+# The statement's tightest form (Dec 11 2026, the second
+# refit): the frozen-room rule stands at every tier — it is
+# the rule, not a restatement — in the tier's shortest
+# wording; the manner (subtle, secondary, behind the
+# presenter) is the moving element's own "subtle" in the
+# same prompt.
+_TIGHTEST_HOOK_SCENE_MOTION = (
+    "The scene stays alive; a frozen room is a failed render."
 )
 
 # The scene's life rides on ONE element of the place itself (Kasra's
@@ -2221,6 +2377,21 @@ _CONDENSED_HOOK_MOVING_ELEMENT = (
     "{location} that would move here moves gently for the whole "
     "take; part of the place itself, never a held object, never a "
     "phone, camera or device; one only, subtle."
+)
+
+# The statement's tightest form (Dec 11 2026, the second refit):
+# the place is not named a third time — the WHERE line and the
+# real-scene statement directly above name it whole, and the
+# scene lock carries it again — so this form states the motion
+# and its fences alone: one element of the place itself, gentle,
+# never a held object or a device. The device exclusion (Kasra's
+# bug report, Nov 30 2026) stands whole; what gives is the name
+# the same prompt has already stated twice.
+_TIGHTEST_HOOK_MOVING_ELEMENT = (
+    "One moving element, the place's own: the one thing of "
+    "{location} that would move here moves gently for the "
+    "whole take; never a held object, never a phone, camera "
+    "or device; one only, subtle."
 )
 
 # The wardrobe, stated as a hard requirement (Kasra's bug report,
@@ -2289,8 +2460,8 @@ _CONDENSED_HOOK_MOMENT = (
 # The tightest tier's form: the same requirement at its shortest —
 # the situation verbatim, this moment only.
 _TIGHTEST_HOOK_MOMENT = (
-    "The moment is exact: she is living {moment}. "
-    "Never a different moment."
+    "The moment is exact: she is living {moment}; "
+    "never a different moment."
 )
 
 # The App Profile's must_not_show list, turned into a prompt section.
@@ -2320,6 +2491,18 @@ def must_not_show_section(profile: dict) -> str:
     # Held whole on every attempt: a refit that clips a prohibition to a stub
     # sends noise, not a rule, while the founder believes the render was told.
     listed = "; ".join(_clip(part, 30, absolute=True) for part in items[:8])
+    if _PROMPT_TIGHTEST.get():
+        # The section's tightest form (Dec 11 2026, the second
+        # refit): the items stand whole and absolute, exactly as
+        # at every other tier — what gives is the prose around
+        # them, which restated the recording and the ban at full
+        # length. The section was priced in no floor: a profile
+        # carrying the full eight items adds over 400 characters
+        # no fit computation had ever weighed.
+        return (
+            "MUST NOT APPEAR: "
+            f"{listed}. Never depict or imply them."
+        )
     return (
         "MUST NOT APPEAR — recorded on this app's profile as things a promo must never "
         f"contradict or show: {listed}. Do not depict any of them, do not imply them, and "
@@ -2423,6 +2606,9 @@ def build_single_pass_prompt(
         budget = float(RENDER_PROMPT_LIMIT)
 
     condensed = budget < CONDENSE_BELOW
+    # A plan saved before the identity rule was enforced still carries its old
+    # words; the prompt is the last place that matters (ADR 0089).
+    plan = _neutral_plan(plan)
     # A silent build's floor counts the silent performance section, the
     # swap over the talking section (Nov 28 2026; swap accounting
     # Dec 1 2026); a talking build's floor is the
@@ -2430,14 +2616,46 @@ def build_single_pass_prompt(
     prompt_floor = SINGLE_PASS_PROMPT_FLOOR + (
         _silent_floor_extra(condensed) if silent else 0
     ) + _energy_single_pass_floor_extra(energy)
+
+    def _residue_sp(tightest_flag):
+        """This build assembled at the fit's bottom under the
+        named tier's forms — the measured seat extra's raw
+        material, as on the segment builder (Dec 11 2026, the
+        second refit). This builder's unpriced seats are the
+        person anchor and the profile's must-not list, which its
+        empty-plan floor measurement never carried."""
+        tokens = [
+            _PROMPT_SCALE.set(FINAL_SCALE),
+            _PROMPT_CONDENSED.set(condensed),
+            _PROMPT_PROTECT.set(False),
+            _PROMPT_SCRIPT_SACRED.set(bool(script_sacred)),
+            _PROMPT_SILENT.set(bool(silent)),
+            _PROMPT_ENERGY.set(energy),
+            _PROMPT_TIGHTEST.set(tightest_flag),
+        ]
+        try:
+            return _assemble_single_pass_prompt(
+                plan, profile, template, duration, segment, is_extension)
+        finally:
+            for var, tok in zip(
+                    (_PROMPT_SCALE, _PROMPT_CONDENSED, _PROMPT_PROTECT,
+                     _PROMPT_SCRIPT_SACRED, _PROMPT_SILENT, _PROMPT_ENERGY,
+                     _PROMPT_TIGHTEST), tokens):
+                var.reset(tok)
+
+    # The seat extra is NOT priced here (Dec 11 2026, the second
+    # refit): it belongs to the tightest walk below, where the
+    # fit guarantee is made. Priced into this standing walk, the
+    # measured floor shrank the opening scale of ordinary builds
+    # at generous budgets and the first fitting assembly came
+    # back with its lock and brief clipped to stubs — the
+    # guarantee was never this walk's to make; it only has to
+    # converge, and the tightest walk catches what it cannot.
     # The same arithmetic as _budget_scale, against this builder's own floor.
     scale = max(
         MIN_SCALE,
         min(1.0, (budget - prompt_floor) / float(NATURAL_VARIABLE_SPACE)),
     )
-    # A plan saved before the identity rule was enforced still carries its old
-    # words; the prompt is the last place that matters (ADR 0089).
-    plan = _neutral_plan(plan)
 
     prompt = ""
     for attempt in range(MAX_FIT_ATTEMPTS):
@@ -2514,6 +2732,11 @@ def build_single_pass_prompt(
         tight_fixed = SINGLE_PASS_TIGHTEST_PROMPT_FLOOR + (
             _SINGLE_PASS_TIGHTEST_SILENT_EXTRA if silent else 0
         )
+        # The tier's seat extra, measured against the tier's own
+        # floor exactly as the standing tier's was (Dec 11 2026,
+        # the second refit).
+        tight_fixed += _measured_seat_extra(
+            lambda: _residue_sp(True), tight_fixed)
         tight_variable = max(1, len(prompt) - tight_fixed)
         tight_room = budget - tight_fixed
         step = (
@@ -2961,6 +3184,24 @@ def person_anchor_notes(assets: list) -> str:
         if str(asset.get("kind") or "").strip().lower() != "character_reference":
             continue
         label = _clip(asset.get("name") or asset.get("label") or "the attached character reference", 60)
+        if _PROMPT_TIGHTEST.get():
+            # The anchor's tightest form (Dec 11 2026, the second
+            # refit): every live render carries the photo, so this
+            # section stands in every saturated build — and it was
+            # priced in no floor, the largest single seat the first
+            # refit's fixtures (which carried no assets) never
+            # weighed. The form keeps the seat's whole rule — the
+            # image is the only authority on the person, face, hair
+            # and skin, nothing added or restyled, the place and
+            # the clothing are the scene's — in the tier's own
+            # compressed wording; the delivery clause gives way to
+            # the performance block standing in the same prompt.
+            return (
+                "The person on camera is the person in the attached character reference "
+                f"({label}): same face, same skin, same age and same hair; nothing "
+                "added, removed, restyled or blended. The image alone is the authority "
+                "on the person, not the place; the scene sets clothing."
+            )
         if _PROMPT_CONDENSED.get() and _PROMPT_SCRIPT_SACRED.get():
             return (
                 "The person on camera is the person in the attached character reference "
@@ -3298,7 +3539,13 @@ def story_brief_section(strategy) -> str:
         return ""
     seconds = int(brief.get("frame_seconds") or 0) or 10
     type_name = str(brief.get("story_type_name") or "Story").strip() or "Story"
-    screen_text = str(brief.get("screen_text") or "").strip()
+    # Bounded at its seat (Dec 11 2026, the second refit): the
+    # screen text was the one value in either assembler formatted
+    # in with no clip at all, so a pathological stored brief could
+    # carry text no fit computation could ever take back. Two
+    # hundred characters is far beyond any sticker line the frame
+    # exists to carry.
+    screen_text = _brief_field(brief.get("screen_text"), 200)
     lines = [
         "STORY FRAME:",
         f"- This render is a single story frame of {seconds} seconds "
@@ -3516,7 +3763,7 @@ def build_segment_prompt(
             (plan or {}).get("location")
             or (plan or {}).get("visual_direction") or ""
         ).split()).strip()
-        hook_extra += 2 * max(0, min(len(hook_place), 160) - len("{location}"))
+        hook_extra += 2 * max(0, min(len(hook_place), 120) - len("{location}"))
         # The exact-wardrobe statement formats the scene's wardrobe
         # into its own slot the same way (Nov 30 2026): the name's
         # length beyond the template's slot is this build's fixed
@@ -3532,7 +3779,43 @@ def build_segment_prompt(
         hook_moment = " ".join(str(
             ((strategy or {}).get("scene") or {}).get("moment") or ""
         ).split()).strip()
-        hook_extra += max(0, min(len(hook_moment), 200) - len("{moment}"))
+        hook_extra += max(0, min(len(hook_moment), 150) - len("{moment}"))
+
+    def _residue(condensed_flag, tightest_flag, framing):
+        """This build assembled at the fit's bottom, under the
+        named tier's forms — the measured seat extra's raw
+        material (Dec 11 2026, the second refit). The context is
+        the walks' own bottom state: FINAL_SCALE, protection
+        withdrawn, the caller's sacred flag and this build's
+        resolved mode, level and framing."""
+        tokens = [
+            _PROMPT_SCALE.set(FINAL_SCALE),
+            _PROMPT_CONDENSED.set(condensed_flag),
+            _PROMPT_PROTECT.set(False),
+            _PROMPT_SCRIPT_SACRED.set(bool(script_sacred)),
+            _PROMPT_SILENT.set(bool(silent)),
+            _PROMPT_ENERGY.set(energy),
+            _PROMPT_TIGHTEST.set(tightest_flag),
+            _PROMPT_HOOK_FRAMING.set(framing),
+        ]
+        try:
+            return _assemble_prompt(
+                strategy, profile, template, duration, assets, plan)
+        finally:
+            for var, tok in zip(
+                    (_PROMPT_SCALE, _PROMPT_CONDENSED, _PROMPT_PROTECT,
+                     _PROMPT_SCRIPT_SACRED, _PROMPT_SILENT, _PROMPT_ENERGY,
+                     _PROMPT_TIGHTEST, _PROMPT_HOOK_FRAMING), tokens):
+                var.reset(tok)
+
+    # No seat extra at this tier (Dec 11 2026, the second
+    # refit): the measured extra belongs to the tightest walk
+    # below, where the fit guarantee is made. Priced here, it
+    # shrank the opening scale of ordinary builds at generous
+    # budgets and the first fitting assembly came back with its
+    # lock and brief clipped to stubs — this walk only has to
+    # converge as it always did; the tightest walk, its floor
+    # honestly priced, catches what it cannot.
     scale = _budget_scale(budget, condensed, _prompt_floors(strategy, condensed, hook_surface, silent, hook_extra, backdrop_demo=backdrop_demo, energy=energy))
 
     # Protected values hold their full budget, so the scale is no longer a
@@ -3697,18 +3980,43 @@ def build_segment_prompt(
     # to the bottomed-out scale, exactly as before.
     if budget and len(prompt) > budget:
         hook_extra_tight = hook_extra
+        tight_framing = (
+            hook_starting_shot(hook_angle, condensed, tightest=True)
+            if hook_framing else hook_framing)
         if hook_framing:
             hook_extra_tight = (
-                len(hook_starting_shot(hook_angle, condensed, tightest=True))
-                - len(SELFIE_STARTING_SHOT)
+                len(tight_framing)
+                # The tier's own seat baseline (Dec 11 2026, the
+                # second refit): the tightest constant was measured
+                # on an assembly whose framing seat carries
+                # _TIGHTEST_SELFIE_FRAMING, not the full shared
+                # shot — the first refit subtracted the shared
+                # shot's length here, under-pricing every hook
+                # build's framing by the difference (184) before
+                # the walk began.
+                - len(_TIGHTEST_SELFIE_FRAMING)
                 + len(_TIGHTEST_TWO_ARMS_RULE) + 2
-                + 2 * max(0, min(len(hook_place), 160) - len("{location}"))
+                # Two place slots at this tier, as at every
+                # tier: the real-scene and moving-element
+                # statements each format the name in — their
+                # clauses name the place at every tier. The
+                # WHERE line's third carrier is priced by the
+                # measured seat extra (the second refit).
+                + 2 * max(0, min(len(hook_place), 120) - len("{location}"))
                 + max(0, min(len(hook_wardrobe), 100) - len("{wardrobe}"))
-                + max(0, min(len(hook_moment), 200) - len("{moment}"))
+                + max(0, min(len(hook_moment), 150) - len("{moment}"))
             )
+        # The tier's seat extra, measured against the tier's
+        # analytic floor exactly as the standing tier's was.
+        seat_extra_tight = _measured_seat_extra(
+            lambda: _residue(condensed, True, tight_framing),
+            _prompt_floors(strategy, condensed, hook_surface, silent,
+                           hook_extra_tight, backdrop_demo=backdrop_demo,
+                           energy=energy, tightest=True))
         tight_fixed = _prompt_floors(
             strategy, condensed, hook_surface, silent, hook_extra_tight,
-            backdrop_demo=backdrop_demo, energy=energy, tightest=True)
+            backdrop_demo=backdrop_demo, energy=energy, tightest=True,
+            seat_extra=seat_extra_tight)
         tight_variable = max(1, len(prompt) - tight_fixed)
         tight_room = budget - tight_fixed
         step = (
@@ -3724,9 +4032,7 @@ def build_segment_prompt(
             token5 = _PROMPT_TIGHTEST.set(True)
             token6 = _PROMPT_SILENT.set(bool(silent))
             token_energy = _PROMPT_ENERGY.set(energy)
-            token_hf = _PROMPT_HOOK_FRAMING.set(
-                hook_starting_shot(hook_angle, condensed, tightest=True)
-                if hook_framing else hook_framing)
+            token_hf = _PROMPT_HOOK_FRAMING.set(tight_framing)
             try:
                 prompt = _assemble_prompt(
                     strategy, profile, template, duration, assets, plan)
@@ -3826,6 +4132,20 @@ def _assemble_prompt(
                 "install or try anything."
             )
         )
+    elif _PROMPT_TIGHTEST.get():
+        # The header's tightest form (Dec 11 2026, the second
+        # refit): the ending clause gives way — the closing each
+        # names is carried at this tier by the seat that performs
+        # it (the final beat, the phone handoff, the desktop
+        # closing) standing in the same prompt — while the
+        # no-ask rule, which stands nowhere else at this tier,
+        # stays. What remains is the piece's shape and that rule.
+        sections.append(
+            f"Create ONE continuous {seconds}-second vertical (9:16) video for the "
+            f"app {app_name}; do not ask the viewer to download or "
+            "install anything."
+        )
+        sections.append(_TIGHTEST_HANDOFF)
     else:
         sections.append(
             f"Create ONE continuous {seconds}-second vertical (9:16) promotional video for the "
@@ -3875,6 +4195,7 @@ def _assemble_prompt(
     # prompt is byte-for-byte what it was.
     if str(plan.get("surface") or "") == "hook_cta":
         sections.append(
+            _TIGHTEST_HOOK_PHYSICAL_OPENING if _PROMPT_TIGHTEST.get() else
             _CONDENSED_HOOK_PHYSICAL_OPENING if condensed else _HOOK_PHYSICAL_OPENING
         )
 
@@ -3941,30 +4262,49 @@ def _assemble_prompt(
     _hook_dialogue_raw = " ".join(str(strategy.get("hook_dialogue") or "").split()).strip()
     _hook_action_top_raw = " ".join(str(strategy.get("hook_action") or "").split()).strip()
     if hook_concept:
-        sections.append(f"What the opening must DO: {hook_concept}")
+        # The micro-labels' tightest forms (Dec 11 2026, the
+        # second refit): the four labelled values above the WHERE
+        # line carry labels the empty-build floors never weighed;
+        # at this tier each label states its seat alone.
+        sections.append(
+            f"The opening must DO: {hook_concept}"
+            if _PROMPT_TIGHTEST.get() else
+            f"What the opening must DO: {hook_concept}")
     if hook_line:
         sections.append(
             f"{_HOOK_LINE_LABEL_SILENT_TIGHTEST}\"{hook_line}\""
             if silent and _PROMPT_TIGHTEST.get() else
             f"{_HOOK_LINE_LABEL_SILENT}\"{hook_line}\""
             if silent else
+            f"{_HOOK_LINE_LABEL_TALKING_TIGHTEST}\"{hook_line}\""
+            if _PROMPT_TIGHTEST.get() else
             f"{_HOOK_LINE_LABEL_TALKING}\"{hook_line}\""
         )
     # The top-level hook action is the full score (280-char budget); the hook
     # section's copy is dropped when verbatim identical so the score is stated
     # once, whole. With no hook section the top-level line is the only carrier.
     if hook_action:
-        sections.append(f"What the person physically does in the opening: {hook_action}")
+        sections.append(
+            f"Opening action: {hook_action}"
+            if _PROMPT_TIGHTEST.get() else
+            f"What the person physically does in the opening: {hook_action}")
     if hook_dialogue and _hook_dialogue_raw not in (
         _hook_line_raw, _hook_script_raw,
     ):
         sections.append(
+            f"Delivery: {hook_dialogue}"
+            if silent and _PROMPT_TIGHTEST.get() else
             f"Delivery, as silent acting: {hook_dialogue}"
             if silent else
+            f"Delivery: {hook_dialogue}"
+            if _PROMPT_TIGHTEST.get() else
             f"Dialogue and delivery: {hook_dialogue}"
         )
     if promise:
-        sections.append(f"What the hook promises: {promise}")
+        sections.append(
+            f"It promises: {promise}"
+            if _PROMPT_TIGHTEST.get() else
+            f"What the hook promises: {promise}")
 
     # The Location, named once. It is the plan's own Location — the single
     # source of truth for where and when the video happens (ADR 0090) — and
@@ -3978,8 +4318,15 @@ def _assemble_prompt(
     # a different place — the scenery statement below formats this same
     # value, so the name the WHERE line states is the name that renders
     # (Kasra's order, Nov 29 2026: the exact selected place, always).
+    # The bound itself is 120 (Dec 11 2026, the second refit): a
+    # place is one dealt line — the longest real picks run near
+    # 80 — and the name rides three carriers in a hook prompt, so
+    # the old 160 bound let prose stored in the field add ~270
+    # unpriced characters across them at the tightest tier. A
+    # value past the bound is prose, not a place; it clips on a
+    # word boundary like every other bounded field.
     location = _clip(
-        plan.get("location") or plan.get("visual_direction"), 160,
+        plan.get("location") or plan.get("visual_direction"), 120,
         absolute=True
     )
     # The demo backdrop (Dec 2 2026, Kasra's order): the magenta
@@ -4027,7 +4374,7 @@ def _assemble_prompt(
         # below carries the one-place rule in full, so the label's own
         # restatement is the redundancy that gives.
         sections.append(
-            f"WHERE — one place, one time, whole take: {location}"
+            f"WHERE — one place: {location}"
             if _PROMPT_TIGHTEST.get() else
             "WHERE THIS HAPPENS — one place, one time, for the whole take, and "
             f"every visual detail happens here: {location}"
@@ -4042,7 +4389,8 @@ def _assemble_prompt(
         # or a different place.
         if str(plan.get("surface") or "") == "hook_cta":
             sections.append(
-                (_CONDENSED_HOOK_REAL_SCENE if condensed else _HOOK_REAL_SCENE)
+                (_TIGHTEST_HOOK_REAL_SCENE if _PROMPT_TIGHTEST.get() else
+                 _CONDENSED_HOOK_REAL_SCENE if condensed else _HOOK_REAL_SCENE)
                 .format(location=location)
             )
             # And the scene must move, not merely be present (ADR
@@ -4050,6 +4398,7 @@ def _assemble_prompt(
             # for the whole take, stated beside the presence rule it
             # extends, on this surface only.
             sections.append(
+                _TIGHTEST_HOOK_SCENE_MOTION if _PROMPT_TIGHTEST.get() else
                 _CONDENSED_HOOK_SCENE_MOTION if condensed else _HOOK_SCENE_MOTION
             )
             # And that motion rides on ONE element of the place
@@ -4058,7 +4407,8 @@ def _assemble_prompt(
             # own, in gentle motion for the whole take — the model
             # picks it from the place, the founder selects nothing.
             sections.append(
-                (_CONDENSED_HOOK_MOVING_ELEMENT if condensed
+                (_TIGHTEST_HOOK_MOVING_ELEMENT if _PROMPT_TIGHTEST.get() else
+                 _CONDENSED_HOOK_MOVING_ELEMENT if condensed
                  else _HOOK_MOVING_ELEMENT).format(location=location)
             )
 
@@ -4098,10 +4448,13 @@ def _assemble_prompt(
     # strategy scene's moment, which the submit rebind keeps equal
     # to the founder's current pick; it is clipped absolute, like
     # the wardrobe, because a squeezed stub of a situation is a
-    # different situation.
+    # different situation. The bound is 150 (Dec 11 2026, the
+    # second refit): a moment is one dealt line — a full sentence
+    # runs near 100 — and past that the field holds prose, which
+    # clips on a word boundary like every other bounded field.
     if hook_surface:
         scene_moment = _clip(
-            (strategy.get("scene") or {}).get("moment"), 200,
+            (strategy.get("scene") or {}).get("moment"), 150,
             absolute=True)
         if scene_moment:
             if condensed and _PROMPT_TIGHTEST.get():
@@ -4172,15 +4525,40 @@ def _assemble_prompt(
             action = ""
         if role == "hook" and script and _hook_line_raw and _hook_line_raw == _hook_script_raw:
             script = ""
-        block = [f"{label} — {budget}s, and its job is to {purpose}:"]
+        if _PROMPT_TIGHTEST.get():
+            # The headings' and labels' tightest forms (Dec 11
+            # 2026, the second refit): the purpose clause shortens
+            # to the purpose itself, and the script's label states
+            # the delivery alone — on a silent build the acting
+            # restatement is the performance block's, standing
+            # ahead of the words in the same prompt. The words
+            # themselves are sacred and stand whole; only the
+            # furniture around them gives. The middle's purpose
+            # shortens furthest: its end boundary is the final
+            # beat's own statement, standing in the same prompt.
+            tight_purpose = (
+                "develop the hook" if role == "middle" else purpose)
+            block = [f"{label} — {budget}s: {tight_purpose}."]
+        else:
+            block = [f"{label} — {budget}s, and its job is to {purpose}:"]
         if goal:
-            block.append(f"  what it must achieve: {goal}")
+            block.append(
+                f"  must achieve: {goal}"
+                if _PROMPT_TIGHTEST.get() else
+                f"  what it must achieve: {goal}")
         if action:
-            block.append(f"  what happens on camera: {action}")
+            block.append(
+                f"  on camera: {action}"
+                if _PROMPT_TIGHTEST.get() else
+                f"  what happens on camera: {action}")
         if script:
             block.append(
+                f"  lived silently: \"{script}\""
+                if silent and _PROMPT_TIGHTEST.get() else
                 f"  lived silently, acted — never spoken or mouthed: \"{script}\""
                 if silent else
+                f"  spoken: \"{script}\""
+                if _PROMPT_TIGHTEST.get() else
                 f"  spoken, performed naturally: \"{script}\""
             )
         if not (goal or action or script):
@@ -4209,9 +4587,15 @@ def _assemble_prompt(
         return not angle_scene.conflict_reason(str(text or ""), _locked)
 
     if tpl.get("opening_structure") and _fits_scene(tpl["opening_structure"]):
-        sections.append(f"Hook mechanism to honour: {_clip(tpl['opening_structure'], 80)}")
+        sections.append(
+            f"Hook mechanism: {_clip(tpl['opening_structure'], 80)}"
+            if _PROMPT_TIGHTEST.get() else
+            f"Hook mechanism to honour: {_clip(tpl['opening_structure'], 80)}")
     if tpl.get("middle_structure") and _fits_scene(tpl["middle_structure"]):
-        sections.append(f"Middle structure to honour: {_clip(tpl['middle_structure'], 80)}")
+        sections.append(
+            f"Middle structure: {_clip(tpl['middle_structure'], 80)}"
+            if _PROMPT_TIGHTEST.get() else
+            f"Middle structure to honour: {_clip(tpl['middle_structure'], 80)}")
     # Template visual_style and camera_pacing are deliberately not emitted:
     # visual_style duplicates the locked scene's style line, and curated pacing
     # values ("hard cut", "slow push") directly contradict the fixed one-take
@@ -4279,7 +4663,12 @@ def _assemble_prompt(
                 _CONDENSED_PHONE_HANDOFF_FRAMING if condensed else _PHONE_HANDOFF_FRAMING
             )
     else:
-        ending = " ".join(str(strategy.get("final_beat") or "").split()).strip()
+        # Bounded at its seat (Dec 11 2026, the second refit):
+        # the ending was formatted into its template with no clip
+        # at all. The curated endings top out under a hundred
+        # characters, so the bound changes no real build — it
+        # closes the one unclipped door a stored strategy had.
+        ending = _brief_field(strategy.get("final_beat"), 120)
         if not ending:
             ending = final_beat.DEFAULT_ENDING
         template = _TIGHTEST_SELFIE_FINAL_BEAT_SILENT if silent and _PROMPT_TIGHTEST.get() and condensed and str(plan.get("surface") or "") == "hook_cta" else _TIGHTEST_SELFIE_FINAL_BEAT if _PROMPT_TIGHTEST.get() and condensed and str(plan.get("surface") or "") == "hook_cta" else _CONDENSED_SELFIE_FINAL_BEAT if condensed else _SELFIE_FINAL_BEAT
@@ -4333,7 +4722,9 @@ def _assemble_prompt(
         # The seconds are already stated in the opening sentence and in both
         # section headings, so the close states them once and carries only the
         # identity lock, which appears nowhere else.
-        sections.append(_CONDENSED_IDENTITY_CLOSE)
+        sections.append(
+            _TIGHTEST_IDENTITY_CLOSE if _PROMPT_TIGHTEST.get()
+            else _CONDENSED_IDENTITY_CLOSE)
     else:
         # Vertical + identity lock only: the one-take / no-cut / no-black-frame
         # / no-title-card rule is already stated in the opening sentence, so

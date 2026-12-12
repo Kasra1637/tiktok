@@ -178,13 +178,27 @@ class TestContinuityLockStands:
 # The diff against the pre-refit tree was verified seat by seat:
 # no seat moved, no wording changed; only the clipping depth did.
 # Every other golden stands as it was.
+#
+# create_2400, hook_6800 and hook_4090 re-based Dec 11 2026
+# (the second refit): the tightest tier gained its own forms
+# for the seats that used to restate rules (header, handoff,
+# role headings, micro-labels, the scenery statements, the
+# identity close), so the two tightest-tier builds wear the
+# new forms; hook_6800 returns from the measured walk, whose
+# framing seat has always been the tightest form — that form
+# now has its own text, and the shorter fixed mass leaves the
+# variable text fuller clips at the same budget. The diffs
+# were verified seat by seat against the pre-round tree: no
+# seat moved or vanished; the wording that changed is the
+# tier's own forms, and the rest is clipping depth. The other
+# three goldens stand as they were.
 PLACE_GOLDENS = {
     "create_6800": "366a9e5392e1aa6c14d6d456e764d1101a299d09ade27e0e82e6aa26a050705a",
     "create_4090": "00cbc1afb4d46c5379527d495d48c6e67c0c47194142ba148bbdc3bc16c9370e",
-    "create_2400": "a2d4bd1e26439572ceb756e7d9b34ed3e774199d8051dc12a8217e86b286d3a8",
+    "create_2400": "8c99c6a7a30f4d486f3894d17dc1c7d21ad8f61b1f80bb7d6577781ff63983dc",
     "create_fixed_4090": "a82d5b83abe45aa6e26e38c49c2b5532b5782522138c7ba4ef8ab630099c4125",
-    "hook_6800": "c311ccb680e42a46562ce0dcd0d78916935c97abe8f2e8aa4dda11180f55d4b0",
-    "hook_4090": "f97585040ece2a4e6fff4c78e8b428fc2fe6893923af3873c6e59fea6934297f",
+    "hook_6800": "bb7bf22fee7ff975c78544b5c4f480cec943e348b6df828f345d13ef5f428908",
+    "hook_4090": "39b9b2a3a8b1903d66ba072331c6a147d7acca4b1e765f6e78e78ca5d7d77863",
 }
 
 
