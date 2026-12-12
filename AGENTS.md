@@ -3395,3 +3395,19 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   backdrop-continuity goldens (create_2400, hook_6800,
   hook_4090) re-based seat by seat against the pre-change
   tree, the other three unchanged.
+- Corrective retry at the refusing seats (Dec 11 2026,
+  Kasra's order): a generation seat that checks the writer's
+  reply hands the exact refusal reason back and rewrites
+  inside the same call — two corrective rounds (three
+  writes), the rewrite seats' bound, inside the standing
+  call budgets, which do not grow. The plan-less strategy
+  acceptance (spoken ceilings, Opening Tools lead/charges),
+  the post kit (hashtag gate, model-cover formula, missing /
+  over-limit / linked description) and the caption preview
+  (missing / over-limit / linked description) now correct
+  before they refuse; every check is exactly as strict, in
+  the standing order, and the standing errors raise only
+  when the corrections fail. The seats that already
+  self-corrected (hook draft and coverage loops, the three
+  rewrites, the cover suggestion, the plan gates, the
+  outcome layer, direction refresh) are unchanged.

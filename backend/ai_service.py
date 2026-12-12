@@ -8930,72 +8930,110 @@ async def generate_post_kit(project: dict, profile: dict) -> dict:
         "mass-tagged and cannot route this clip. No guaranteed outcomes. No "
         "promotional or founder voice. Return ONLY valid JSON."
     )
-    parsed = await _chat_json(
-        system_message=system_message,
-        prompt=prompt,
-        context="Post kit",
-        max_tokens=POST_KIT_MAX_TOKENS,
-        timeout=90,
-        json_schema=POST_KIT_JSON_SCHEMA,
-    )
-    if not isinstance(parsed, dict):
-        raise RuntimeError("Post kit response was not an object.")
+    # The post kit correction (Kasra's order, Dec 11 2026):
+    # the checks below used to refuse the whole generation on
+    # the first failing reply -- the writer never heard why.
+    # Now the exact refusal reason is handed back and the kit
+    # is rewritten inside this same call, two corrective rounds
+    # (three writes) inside the standing plan call budget, the
+    # rewrite seats' bound. Every check is exactly as strict,
+    # in the standing order: a kit still failing after the
+    # corrections raises the first standing error, and nothing
+    # failing ever ships.
+    charge = ""
+    attempts_made = 0
+    failure: RuntimeError | None = None
+    for _attempt in range(3):
+        try:
+            parsed = await _chat_json(
+                system_message=system_message,
+                prompt=prompt + charge,
+                context="Post kit",
+                max_tokens=POST_KIT_MAX_TOKENS,
+                timeout=90,
+                json_schema=POST_KIT_JSON_SCHEMA,
+            )
+        except GenerationBudgetExhausted:
+            # The hook draft loop's standing budget law: with
+            # no completed attempt there is nothing settled to
+            # fall back on, so the stop itself surfaces; with
+            # one, the standing failure below is the answer.
+            if attempts_made == 0:
+                raise
+            break
+        attempts_made += 1
+        issues: list[str] = []
+        if not isinstance(parsed, dict):
+            issues.append("Post kit response was not an object.")
+        else:
 
-    # The schema guarantees a string; anything else fails loudly below
-    # instead of being coerced into copy.
-    caption = str(parsed.get("caption") or "").strip()
-    # Research first, then select (ADR 0139): the model's pool is cleaned
-    # leniently, each candidate's post count is looked up best-effort, and
-    # exactly five are selected by size. Any research outage — no source,
-    # no counts, too few researched tags — falls back to the pool's first
-    # five on wording alone, and the strict gate below still applies, so
-    # a short pool fails loudly exactly as it did before research existed.
-    pool = _post_kit_candidate_pool(parsed.get("hashtags"))
-    counts = await hashtag_volume.lookup_hashtag_counts(pool)
-    selected = hashtag_volume.select_hashtags_by_volume(pool, counts)
-    hashtags = normalize_post_kit_hashtags(
-        selected if selected is not None
-        else pool[:hashtag_volume.HASHTAG_TARGET_COUNT]
-    )
-    # The founder's approved cover wins (ADR 0145): the plan drafted one
-    # with the hook and script, Review showed it scored, and the founder
-    # may have edited or regenerated it — the kit ships those exact
-    # words rather than a second, unseen draft of the same line. The
-    # model's cover is used only when the project carries none. (The
-    # value itself was read before the prompt, above.)
-    if approved_cover:
-        # Verbatim means verbatim (ADR 0145): the founder's words ship
-        # whole — never sliced, never re-validated against the draft
-        # rules below, which govern model drafts only.
-        cover_text = approved_cover
-    else:
-        cover_text = str(parsed.get("cover_text") or "").strip()
-        if cover_text:
-            # The model's cover is a draft, and a draft is validated,
-            # never sliced (ADR 0232): a cover past the caps or cut
-            # mid-thought fails the kit loudly, naming the rules it
-            # broke, instead of shipping as its own first 100 chars.
-            cover_issues = _cover_text_issues(cover_text)
-            if cover_issues:
-                raise RuntimeError(
-                    "Post kit cover text failed the cover rules: "
-                    + "; ".join(cover_issues) + "."
+            # The schema guarantees a string; anything else fails loudly below
+            # instead of being coerced into copy.
+            caption = str(parsed.get("caption") or "").strip()
+            # Research first, then select (ADR 0139): the model's pool is cleaned
+            # leniently, each candidate's post count is looked up best-effort, and
+            # exactly five are selected by size. Any research outage — no source,
+            # no counts, too few researched tags — falls back to the pool's first
+            # five on wording alone, and the strict gate below still applies, so
+            # a short pool fails loudly exactly as it did before research existed.
+            pool = _post_kit_candidate_pool(parsed.get("hashtags"))
+            counts = await hashtag_volume.lookup_hashtag_counts(pool)
+            selected = hashtag_volume.select_hashtags_by_volume(pool, counts)
+            try:
+                hashtags = normalize_post_kit_hashtags(
+                    selected if selected is not None
+                    else pool[:hashtag_volume.HASHTAG_TARGET_COUNT]
                 )
-    if not caption or not cover_text:
-        raise RuntimeError("Post kit response was missing caption or cover text.")
-    if len(caption) > TIKTOK_DESCRIPTION_MAX_CHARS:
-        raise RuntimeError(
-            f"Post kit description must never exceed TikTok's "
-            f"{TIKTOK_DESCRIPTION_MAX_CHARS:,}-character posting limit, "
-            f"got {len(caption)}."
+            except RuntimeError as exc:
+                hashtags = []
+                issues.append(str(exc))
+            # The founder's approved cover wins (ADR 0145): the plan drafted one
+            # with the hook and script, Review showed it scored, and the founder
+            # may have edited or regenerated it — the kit ships those exact
+            # words rather than a second, unseen draft of the same line. The
+            # model's cover is used only when the project carries none. (The
+            # value itself was read before the prompt, above.)
+            if approved_cover:
+                # Verbatim means verbatim (ADR 0145): the founder's words ship
+                # whole — never sliced, never re-validated against the draft
+                # rules below, which govern model drafts only.
+                cover_text = approved_cover
+            else:
+                cover_text = str(parsed.get("cover_text") or "").strip()
+                if cover_text and not issues:
+                    # The model's cover is a draft, and a draft is validated,
+                    # never sliced (ADR 0232): a cover past the caps or cut
+                    # mid-thought fails the kit loudly, naming the rules it
+                    # broke, instead of shipping as its own first 100 chars.
+                    cover_issues = _cover_text_issues(cover_text)
+                    if cover_issues:
+                        issues.append(
+                            "Post kit cover text failed the cover rules: "
+                            + "; ".join(cover_issues) + "."
+                        )
+            if not issues and (not caption or not cover_text):
+                issues.append("Post kit response was missing caption or cover text.")
+            if not issues and len(caption) > TIKTOK_DESCRIPTION_MAX_CHARS:
+                issues.append(
+                    f"Post kit description must never exceed TikTok's "
+                    f"{TIKTOK_DESCRIPTION_MAX_CHARS:,}-character posting limit, "
+                    f"got {len(caption)}."
+                )
+            if not issues and _description_carries_link(caption):
+                issues.append(
+                    "Post kit description must carry no link — the product "
+                    "link lives in the profile's bio."
+                )
+        if not issues:
+            return {"caption": caption, "hashtags": hashtags, "cover_text": cover_text}
+        failure = RuntimeError(issues[0])
+        charge = (
+            "\n\nCORRECTION: your previous post kit failed "
+            "this check: " + issues[0] + " Rewrite the whole "
+            "post kit so every standing check passes."
         )
-    if _description_carries_link(caption):
-        raise RuntimeError(
-            "Post kit description must carry no link — the product "
-            "link lives in the profile's bio."
-        )
-
-    return {"caption": caption, "hashtags": hashtags, "cover_text": cover_text}
+    assert failure is not None
+    raise failure
 
 
 async def generate_caption_preview(project: dict, profile: dict) -> dict:
@@ -9016,8 +9054,11 @@ async def generate_caption_preview(project: dict, profile: dict) -> dict:
     limit; length is otherwise free and no closing question is
     forced. The description's instruction text is the kit's
     own, interpolated from the one shared spec (`_caption_spec`),
-    so the preview and the kit cannot drift apart. A reply outside the rules raises — the
-    preview never repairs a bad description into a plausible one.
+    so the preview and the kit cannot drift apart. A reply outside the rules is
+    handed back to the writer and rewritten inside the same tap
+    (the correction at the write below); the standing errors
+    raise only when the corrections fail, and the preview
+    itself never edits a bad description into a plausible one.
     Nothing is persisted here or by its caller: the frozen kit
     still replaces this preview when the render completes.
     """
@@ -9076,31 +9117,66 @@ async def generate_caption_preview(project: dict, profile: dict) -> dict:
         "No guaranteed outcomes. No promotional or founder voice. "
         "Return ONLY valid JSON."
     )
-    parsed = await _chat_json(
-        system_message=system_message,
-        prompt=prompt,
-        context="Caption preview",
-        max_tokens=CAPTION_PREVIEW_MAX_TOKENS,
-        timeout=90,
-        json_schema=CAPTION_PREVIEW_JSON_SCHEMA,
-    )
-    if not isinstance(parsed, dict):
-        raise RuntimeError("Caption preview response was not an object.")
-    caption = str(parsed.get("caption") or "").strip()
-    if not caption:
-        raise RuntimeError("Caption preview response was missing its caption.")
-    if len(caption) > TIKTOK_DESCRIPTION_MAX_CHARS:
-        raise RuntimeError(
-            f"Caption preview description must never exceed TikTok's "
-            f"{TIKTOK_DESCRIPTION_MAX_CHARS:,}-character posting limit, "
-            f"got {len(caption)}."
+    # The caption preview correction (Kasra's order,
+    # Dec 11 2026): the checks below used to refuse the whole
+    # preview on the first failing reply -- the writer never
+    # heard why. Now the exact refusal reason is handed back
+    # and the description is rewritten inside this same tap,
+    # two corrective rounds (three writes), the rewrite seats'
+    # bound. Every check is exactly as strict, in the standing
+    # order: a description still failing after the corrections
+    # raises the first standing error, and the preview itself
+    # still never edits a bad description into a plausible one.
+    charge = ""
+    attempts_made = 0
+    failure: RuntimeError | None = None
+    for _attempt in range(3):
+        try:
+            parsed = await _chat_json(
+                system_message=system_message,
+                prompt=prompt + charge,
+                context="Caption preview",
+                max_tokens=CAPTION_PREVIEW_MAX_TOKENS,
+                timeout=90,
+                json_schema=CAPTION_PREVIEW_JSON_SCHEMA,
+            )
+        except GenerationBudgetExhausted:
+            # The hook draft loop's standing budget law: with
+            # no completed attempt there is nothing settled to
+            # fall back on, so the stop itself surfaces; with
+            # one, the standing failure below is the answer.
+            if attempts_made == 0:
+                raise
+            break
+        attempts_made += 1
+        issues: list[str] = []
+        if not isinstance(parsed, dict):
+            issues.append("Caption preview response was not an object.")
+        else:
+            caption = str(parsed.get("caption") or "").strip()
+            if not caption:
+                issues.append("Caption preview response was missing its caption.")
+            if not issues and len(caption) > TIKTOK_DESCRIPTION_MAX_CHARS:
+                issues.append(
+                    f"Caption preview description must never exceed TikTok's "
+                    f"{TIKTOK_DESCRIPTION_MAX_CHARS:,}-character posting limit, "
+                    f"got {len(caption)}."
+                )
+            if not issues and _description_carries_link(caption):
+                issues.append(
+                    "Caption preview description must carry no link — the "
+                    "product link lives in the profile's bio."
+                )
+        if not issues:
+            return {"caption": caption}
+        failure = RuntimeError(issues[0])
+        charge = (
+            "\n\nCORRECTION: your previous description failed "
+            "this check: " + issues[0] + " Rewrite the whole "
+            "description so every standing check passes."
         )
-    if _description_carries_link(caption):
-        raise RuntimeError(
-            "Caption preview description must carry no link — the "
-            "product link lives in the profile's bio."
-        )
-    return {"caption": caption}
+    assert failure is not None
+    raise failure
 
 
 # How many tailored structures each approved profile gets, per objective.
@@ -14690,124 +14766,152 @@ async def generate_video_strategy(
     # retry before the cut-off is named. Still inside the provider
     # output ceiling of the models this service can be pointed at (the
     # shipped model's output ceiling is far above the base used here).
-    # No wording gate: the strategy is accepted as written. Missing fields
-    # still fail loudly; wording never fails a draft.
-    raw = await _chat_json(
-        system_message=system_message,
-        prompt=prompt,
-        context="Video strategy",
-        max_tokens=STRATEGY_MAX_TOKENS,
-        attempts=3,
-        json_schema=STRATEGY_JSON_SCHEMA,
-        reasoning_effort=PLAN_CHAIN_REASONING_EFFORT,
-    )
-    if isinstance(raw.get("strategy"), dict):
-        raw = raw["strategy"]
+    # Missing fields still fail loudly. The plan-less wording
+    # checks further down correct before they refuse (see the
+    # acceptance-correction comment at the write).
+    # The plan-less acceptance correction (Kasra's order,
+    # Dec 11 2026): the checks below used to refuse the whole
+    # generation on the first failing reply -- the writer never
+    # heard why. Now the exact refusal reasons are handed back
+    # and the strategy is rewritten inside this same generation,
+    # two corrective rounds (three writes) inside the standing
+    # plan call budget, the rewrite seats' bound. The checks
+    # themselves are exactly as strict: a reply still failing
+    # after the corrections raises the standing errors below,
+    # and no failing strategy is ever saved. The approved-plan
+    # path runs the loop once and breaks out untouched -- its
+    # words were already held at the plan.
+    charge = ""
+    for _attempt in range(3):
+        raw = await _chat_json(
+            system_message=system_message,
+            prompt=prompt + charge,
+            context="Video strategy",
+            max_tokens=STRATEGY_MAX_TOKENS,
+            attempts=3,
+            json_schema=STRATEGY_JSON_SCHEMA,
+            reasoning_effort=PLAN_CHAIN_REASONING_EFFORT,
+        )
+        if isinstance(raw.get("strategy"), dict):
+            raw = raw["strategy"]
 
-    missing = REQUIRED_STRATEGY_KEYS - set(raw.keys())
-    if missing:
-        logger.error(
-            f"Video strategy missing fields {missing}. Keys returned: {sorted(raw.keys())}"
-        )
-        raise RuntimeError(f"Video strategy missing required fields: {missing}")
+        missing = REQUIRED_STRATEGY_KEYS - set(raw.keys())
+        if missing:
+            logger.error(
+                f"Video strategy missing fields {missing}. Keys returned: {sorted(raw.keys())}"
+            )
+            raise RuntimeError(f"Video strategy missing required fields: {missing}")
 
-    strategy = normalize_strategy({**raw, "camera_setup": camera_setup})
-    _gen_repairs = []
-    if approved_plan and approved_plan.get("location"):
-        # The founder's Location is the place; any lighting or time of day it
-        # still carries moves into the strategy's lighting rather than being
-        # restated as part of the place (ADR 0092).
-        place, moved = scene_consistency.split_location(approved_plan["location"])
-        place, _objects = scene_consistency.strip_location_objects(place)
-        if _objects:
-            _gen_repairs.append("Location")
-        place = scene_consistency.repair_location_fragment(
-            place, str(strategy.get("hook_promise") or "")
-            + " " + str(strategy.get("hook_concept") or "")
-        )
-        strategy["scene"]["location"] = _clean_strategy_text(place, 300)
-        if moved:
-            strategy["scene"]["lighting"] = _clean_strategy_text(
-                "; ".join(
-                    part for part in (strategy["scene"].get("lighting"), moved) if part
-                ),
-                300,
+        strategy = normalize_strategy({**raw, "camera_setup": camera_setup})
+        _gen_repairs = []
+        if approved_plan and approved_plan.get("location"):
+            # The founder's Location is the place; any lighting or time of day it
+            # still carries moves into the strategy's lighting rather than being
+            # restated as part of the place (ADR 0092).
+            place, moved = scene_consistency.split_location(approved_plan["location"])
+            place, _objects = scene_consistency.strip_location_objects(place)
+            if _objects:
+                _gen_repairs.append("Location")
+            place = scene_consistency.repair_location_fragment(
+                place, str(strategy.get("hook_promise") or "")
+                + " " + str(strategy.get("hook_concept") or "")
             )
-    # The plan's default look is the render's look (ADR 0108): a camera move
-    # it names ("a slow push in during the middle") is carried into Framing
-    # and Movement here so the plan and the strategy cannot disagree, and the
-    # setup wording is re-applied after the location overwrite above.
-    if approved_plan:
-        _gen_repairs.extend(scene_consistency.camera_setup_wording(strategy))
-        _gen_repairs.extend(scene_consistency.carry_camera_movement(strategy, approved_plan))
-    if _gen_repairs:
-        logger.info(
-            "Video strategy scene repaired before save: %s",
-            ", ".join(dict.fromkeys(_gen_repairs)),
-        )
-    strategy["duration_seconds"] = int(total_duration or 0)
-    strategy["hook_seconds"] = int(hook_seconds or 0)
-    strategy["objective"] = normalize_objective(objective)
-    strategy["template_id"] = str(template.get("id") or "")
-    strategy["template_name"] = str(template.get("name") or "")
-    strategy["template_version"] = int(template.get("version") or 1)
-    strategy["content_angle_id"] = str((angle or {}).get("id") or "")
-    strategy["brand_profile_id"] = str(profile.get("id") or "")
-    # The spoken-length gate (ADR 0255): with no approved plan, this
-    # strategy's own section scripts are the words a render speaks — the
-    # endpoint binds a plan's words over them only when a plan exists.
-    # The prompt above states the ceilings; until now nothing enforced
-    # them, so an over-long middle shipped exactly as written and was met
-    # downstream at the render instead. Length is arithmetic, not
-    # wording, so it fails loudly here like a missing field: the founder
-    # retries rather than paying for a render whose words its seconds
-    # cannot hold.
-    if not approved_plan:
-        _spoken_over = []
-        _hook_words = str(strategy.get("hook_line") or "")
-        if len(_hook_words) > _strategy_hook_budget:
-            _spoken_over.append(
-                f"hook line has {len(_hook_words)} characters, over its "
-                f"{_strategy_hook_budget} ceiling"
+            strategy["scene"]["location"] = _clean_strategy_text(place, 300)
+            if moved:
+                strategy["scene"]["lighting"] = _clean_strategy_text(
+                    "; ".join(
+                        part for part in (strategy["scene"].get("lighting"), moved) if part
+                    ),
+                    300,
+                )
+        # The plan's default look is the render's look (ADR 0108): a camera move
+        # it names ("a slow push in during the middle") is carried into Framing
+        # and Movement here so the plan and the strategy cannot disagree, and the
+        # setup wording is re-applied after the location overwrite above.
+        if approved_plan:
+            _gen_repairs.extend(scene_consistency.camera_setup_wording(strategy))
+            _gen_repairs.extend(scene_consistency.carry_camera_movement(strategy, approved_plan))
+        if _gen_repairs:
+            logger.info(
+                "Video strategy scene repaired before save: %s",
+                ", ".join(dict.fromkeys(_gen_repairs)),
             )
-        _sections = strategy.get("segments") or []
-        for _index, _budget, _name in (
-            (0, _strategy_hook_budget, "hook script"),
-            (1, _strategy_middle_budget, "middle script"),
-        ):
-            if len(_sections) > _index and isinstance(_sections[_index], dict):
-                _words = str(_sections[_index].get("script") or "")
-                if len(_words) > _budget:
-                    _spoken_over.append(
-                        f"{_name} has {len(_words)} characters, over its "
-                        f"{_budget} ceiling"
+        strategy["duration_seconds"] = int(total_duration or 0)
+        strategy["hook_seconds"] = int(hook_seconds or 0)
+        strategy["objective"] = normalize_objective(objective)
+        strategy["template_id"] = str(template.get("id") or "")
+        strategy["template_name"] = str(template.get("name") or "")
+        strategy["template_version"] = int(template.get("version") or 1)
+        strategy["content_angle_id"] = str((angle or {}).get("id") or "")
+        strategy["brand_profile_id"] = str(profile.get("id") or "")
+        # The spoken-length gate (ADR 0255): with no approved plan, this
+        # strategy's own section scripts are the words a render speaks — the
+        # endpoint binds a plan's words over them only when a plan exists.
+        # The prompt above states the ceilings; until now nothing enforced
+        # them, so an over-long middle shipped exactly as written and was met
+        # downstream at the render instead. Length is arithmetic, not
+        # wording, so it fails loudly here like a missing field once the
+        # acceptance correction above has had its rounds — never as a
+        # render whose words its seconds cannot hold.
+        if not approved_plan:
+            _spoken_over = []
+            _hook_words = str(strategy.get("hook_line") or "")
+            if len(_hook_words) > _strategy_hook_budget:
+                _spoken_over.append(
+                    f"hook line has {len(_hook_words)} characters, over its "
+                    f"{_strategy_hook_budget} ceiling"
+                )
+            _sections = strategy.get("segments") or []
+            for _index, _budget, _name in (
+                (0, _strategy_hook_budget, "hook script"),
+                (1, _strategy_middle_budget, "middle script"),
+            ):
+                if len(_sections) > _index and isinstance(_sections[_index], dict):
+                    _words = str(_sections[_index].get("script") or "")
+                    if len(_words) > _budget:
+                        _spoken_over.append(
+                            f"{_name} has {len(_words)} characters, over its "
+                            f"{_budget} ceiling"
+                        )
+            # The toggled checks bind the plan-less path too (audit
+            # fix Bundle C): the strategy wrote its own hook line and
+            # middle script, so they answer to the same deterministic
+            # lead and charges checks the plan seats enforce — a
+            # strategy that drops the founder's standing lead or its
+            # dealt charges fails loudly here, like the ceilings
+            # above, rather than shipping words the tools never
+            # reached. The strategy's hook carries no Shape pick of
+            # its own, so the lead check reads it shape-free.
+            _tool_issues = _opening_lead_issues(
+                str(strategy.get("hook_line") or ""), strategy_tools)
+            if len(_sections) > 1 and isinstance(_sections[1], dict):
+                _tool_issues += _script_charges_issues(
+                    str(_sections[1].get("script") or ""), strategy_tools)
+            _acceptance_issues = _spoken_over + _tool_issues
+            if not _acceptance_issues:
+                break
+            if _attempt == 2:
+                if _spoken_over:
+                    raise RuntimeError(
+                        "Video strategy spoken words exceed their ceilings: "
+                        + "; ".join(_spoken_over)
+                        + ". Regenerate the strategy; no over-length draft was saved."
                     )
-        if _spoken_over:
-            raise RuntimeError(
-                "Video strategy spoken words exceed their ceilings: "
-                + "; ".join(_spoken_over)
-                + ". Regenerate the strategy; no over-length draft was saved."
+                raise RuntimeError(
+                    "Video strategy missed the founder's standing "
+                    "Opening Tools: " + "; ".join(_tool_issues)
+                    + ". Regenerate the strategy; no draft was saved."
+                )
+            charge = (
+                "\n\nCORRECTION: your previous strategy failed these "
+                "checks: " + "; ".join(_acceptance_issues) + ". Rewrite "
+                "the whole strategy so every check passes -- the spoken "
+                "words inside their ceilings, and, while the founder's "
+                "Opening Tools stand, the hook line carrying the standing "
+                "lead and the middle script its dealt charges."
             )
-        # The toggled checks bind the plan-less path too (audit
-        # fix Bundle C): the strategy wrote its own hook line and
-        # middle script, so they answer to the same deterministic
-        # lead and charges checks the plan seats enforce — a
-        # strategy that drops the founder's standing lead or its
-        # dealt charges fails loudly here, like the ceilings
-        # above, rather than shipping words the tools never
-        # reached. The strategy's hook carries no Shape pick of
-        # its own, so the lead check reads it shape-free.
-        _tool_issues = _opening_lead_issues(
-            str(strategy.get("hook_line") or ""), strategy_tools)
-        if len(_sections) > 1 and isinstance(_sections[1], dict):
-            _tool_issues += _script_charges_issues(
-                str(_sections[1].get("script") or ""), strategy_tools)
-        if _tool_issues:
-            raise RuntimeError(
-                "Video strategy missed the founder's standing "
-                "Opening Tools: " + "; ".join(_tool_issues)
-                + ". Regenerate the strategy; no draft was saved."
-            )
+            continue
+        break
     # The Fixed-camera check runs here, at the writing, with one
     # automatic repair (ADR 0317) — the endpoint stores what this
     # returns, and its later steps (spoken-word binding, the camera
