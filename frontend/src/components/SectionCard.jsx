@@ -194,7 +194,9 @@ export function useUnlockReveal(collapsed, revealOnAppear = false) {
  * before (mounted, unchanged, simply not shown); once the
  * section has unlocked in the flow of work, its shown body
  * rides the grow wrapper — the `.section-reveal` grid whose
- * inner cell clips the expansion — and the revealing state
+ * inner cell clips the expansion while the reveal plays, and
+ * clips nothing at rest, so the pick menus inside open whole
+ * (Dec 11 2026) — and the revealing state
  * plays the grow + rise once per unlock. A body whose section
  * never unlocked in flow renders bare. `innerClassName` lets a
  * host whose open body was several root children (the presenter

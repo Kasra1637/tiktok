@@ -3513,14 +3513,32 @@ export default function CreateVideo() {
             could never store a deliberate Question pick — and
             plan generation reads the raw stored value. Every
             deliberate pick therefore writes through the project
-            update, Question included. */}
+            update, Question included.
+            The Opening Tools stand beside it in the same pick
+            row (Kasra's order, Dec 11 2026, from his live
+            screenshots — the two containers unified): Create's
+            hook picks area is this seat, so the tools leave the
+            Script panel and take the row's second column, all
+            four of them, in the row form — a flip names itself
+            in the row's shared info line. The pair spelling
+            carries the row: two equal columns, the polished
+            divider, the shared line under it. */}
         <div className={effectiveReviewTab === "plan" ? "" : "hidden"}>
-          <HookShapeSelect
-            shape={editValue("hook_shape", "question")}
-            onShapeChange={applyHookShape}
-            disabled={busy}
-            testId="plan-shape"
-          />
+          <PickRow rowClassName="section-pair" infoTestId="review-hook-picks-info-line">
+            <HookShapeSelect
+              shape={editValue("hook_shape", "question")}
+              onShapeChange={applyHookShape}
+              disabled={busy}
+              testId="plan-shape"
+            />
+            <OpeningToolsControl
+              inRow
+              testId="create-opening-tools"
+              tools={openingTools}
+              onChange={applyOpeningTools}
+              disabled={busy}
+            />
+          </PickRow>
         </div>
         {!project?.script_version && planFailed && !busy ? (
           /* A plan attempt ran and failed. The page-level error above says why;
@@ -3859,22 +3877,15 @@ export default function CreateVideo() {
                 onChange={(next) => dispatchDraft({ type: "edit-field", field: "script", value: next })}
                 disabled={busy}
               />
-              {/* The Opening Tools (Kasra's order, Dec 10 2026)
-                  stand in the Script panel directly under the
-                  remake button — all four tools on this page,
-                  Charged middle beats included, because Create's
-                  plan writes the script middle the tool charges.
-                  Every tool rests off; a flip rides the same
-                  draft save as the picks. Placement only: the
-                  card moved here from the top of the step, beside
-                  the Shape pick — its words, switches and what
-                  it steers are unchanged. */}
-              <OpeningToolsControl
-                testId="create-opening-tools"
-                tools={openingTools}
-                onChange={applyOpeningTools}
-                disabled={busy}
-              />
+              {/* The Opening Tools stood in this panel under
+                  the remake button until Dec 11 2026, when
+                  Kasra's unification order moved them into the
+                  plan tab's hook picks row beside the Shape
+                  pick (above) — all four tools, Charged middle
+                  beats included, because Create's plan writes
+                  the script middle the tool charges. Their
+                  words, toggles and steering are unchanged;
+                  only the seat moved. */}
             </div>
             {/* The cover text, beside the spoken pair it is scored with
                 (ADR 0145): previewed as it will sit on the opening

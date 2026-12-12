@@ -3411,3 +3411,22 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   self-corrected (hook draft and coverage loops, the three
   rewrites, the cover suggestion, the plan gates, the
   outcome layer, direction refresh) are unchanged.
+- Hook layout round (Dec 11 2026, Kasra's orders, from his
+  live screenshots): the Opening Tools leave their own
+  full-width row and stand as a column of the hook picks
+  row itself — HookSnap's row is Result, Shape, Opening,
+  Opening Tools on the quad spelling; Create's tools leave
+  the Script panel for the plan tab's picks row beside
+  Shape (the pair spelling). The tools gain a row form
+  (`inRow`): the head wears the one fixed head height, a
+  flip names itself in the row's shared info line, the
+  link note stands in the column; the standalone form is
+  untouched, and `nextOpeningTools` is untouched. The
+  reveal clip fix rides along: `.section-reveal-inner`
+  clips only while the wrapper reveals — at rest its
+  permanent clip cut every pick menu opening near a
+  revealed card's foot (Kasra's Opening menu showed only
+  Action; Feeling and Reaction stood past the cell's
+  bottom edge). Pins re-set to the new seats and counts
+  in the render smoke; Jest pins the row form and the
+  Opening menu's whole standing set.

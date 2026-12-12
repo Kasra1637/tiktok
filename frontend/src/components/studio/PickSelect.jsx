@@ -55,9 +55,11 @@ import { Check, ChevronDown } from "lucide-react";
  * PickRow is the row shell: it carries the columns, the
  * dividers (through its CSS) and the shared info line, and
  * hands the announce seat to every pick inside it through
- * context. A pick outside a PickRow announces nowhere — the
- * standalone seats (the Opening Tools block) keep their own
- * line in the same treatment.
+ * context. A pick outside a PickRow announces nowhere. The
+ * Opening Tools stand inside the hook picks rows since
+ * Dec 11 2026 (Kasra's layout order) and announce through
+ * the row like the picks beside them; their standalone form
+ * keeps its own line in the same treatment.
  */
 export const PickInfoContext = createContext(null);
 

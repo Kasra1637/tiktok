@@ -1159,32 +1159,26 @@ export default function HookCta() {
                     always five seconds, so there is nothing to choose
                     and no 4/5 buttons to show. The server pins the
                     length the same way. */}
-                {/* The Opening Tools (Kasra's order, Dec 10
-                    2026) stand immediately BEFORE the picks row
-                    in this card (Dec 11 2026): the seat Kasra
-                    named — left of Shape — has no literal form
-                    here, because Shape stands as a slider inside
-                    the picks control's own trio row, so the
-                    tools row takes the nearest seat the card
-                    offers, ahead of the picks it stands beside.
-                    Three of the four tools stand here — Charged
-                    middle beats has no seat on this page,
-                    because HookSnap has no script middle to
-                    charge. Every tool rests off; a flip rides
-                    the same draft autosave as the picks. */}
-                <OpeningToolsControl
-                  testId="hook-cta-opening-tools"
-                  showCharges={false}
-                  tools={openingTools}
-                  onChange={changeOpeningTools}
-                />
                 {/* The steering picks (ADR 0247) stand above the
                     generate action they steer: the focus,
                     shape and opening the hook is written with, each
                     standing on its first pick (the App's choice
                     stop was removed Nov 28 2026). On this page
                     the shape and opening stand as drag
-                    sliders (Kasra's order, Nov 27 2026). */}
+                    sliders (Kasra's order, Nov 27 2026).
+                    The Opening Tools (Kasra's order, Dec 10
+                    2026) stand as the picks row's fourth column
+                    (Kasra's order, Dec 11 2026, from his live
+                    screenshots — the tools' own full-width row
+                    above the picks is gone, so this card's row
+                    reads as one even row of four, unified with
+                    Place and Wardrobe's row): the control is
+                    handed into the picks control below. Three of
+                    the four tools stand here — Charged middle
+                    beats has no seat on this page, because
+                    HookSnap has no script middle to charge.
+                    Every tool rests off; a flip rides the same
+                    draft autosave as the picks. */}
                 <HookPicksControl
                   focusOptions={focusOptions}
                   focus={editValue("hook_focus", "")}
@@ -1197,6 +1191,15 @@ export default function HookCta() {
                   onShapeChange={(value) => changePick("hook_shape", value, { omitDefault: true, fallback: "question" })}
                   opening={editValue("hook_opening", "action")}
                   onOpeningChange={(value) => changePick("hook_opening", value, { omitDefault: true, fallback: "action" })}
+                  openingTools={(
+                    <OpeningToolsControl
+                      inRow
+                      testId="hook-cta-opening-tools"
+                      showCharges={false}
+                      tools={openingTools}
+                      onChange={changeOpeningTools}
+                    />
+                  )}
                   picksAsSliders
                   hasHook={hasHook}
                   focusStale={focusMenuStale}

@@ -322,6 +322,46 @@ describe("HookPicksControl", () => {
     await chosen.unmount();
   });
 
+  test("the Opening menu lists its whole standing set — Action, Feeling, Reaction", async () => {
+    // Kasra's live report (Dec 11 2026): the Opening menu
+    // showed only Action as selectable, its other options
+    // never appearing. The menu the control renders carries
+    // the whole closed set, three inside the universal cap —
+    // pinned here at the DOM the founder's click opens. (The
+    // live fault was the reveal wrapper's clip cutting the
+    // open menu at the card's foot; its stylesheet pin stands
+    // in the render smoke.)
+    const view = await mount({ picksAsSliders: true });
+    await act(async () => { view.q("hook-picks-opening-button").click(); });
+    const options = [...view.container.querySelectorAll('[data-testid="hook-picks-opening"] [role="option"]')]
+      .map((b) => b.dataset.value);
+    expect(options).toEqual(["action", "feeling", "reaction"]);
+    await view.unmount();
+  });
+
+  test("the Opening Tools handed in stand as the row's fourth column on the quad spelling", async () => {
+    // Kasra's order (Dec 11 2026, from his live screenshots):
+    // the tools join the picks row — Result, Shape, Opening,
+    // Opening Tools on one even row, the quad spelling —
+    // instead of standing alone above it. Without a tools
+    // node the row keeps the trio spelling and its three
+    // columns, exactly as before.
+    const tools = <div data-testid="tools-seat">Opening Tools</div>;
+    const withTools = await mount({ picksAsSliders: true, openingTools: tools });
+    const quadRow = withTools.container.querySelector(".pick-row");
+    expect(quadRow.className).toContain("section-trio");
+    expect(quadRow.className).toContain("section-quad");
+    expect(quadRow.children.length).toBe(4);
+    expect(quadRow.children[3].getAttribute("data-testid")).toBe("tools-seat");
+    await withTools.unmount();
+    const plain = await mount({ picksAsSliders: true });
+    const trioRow = plain.container.querySelector(".pick-row");
+    expect(trioRow.className).toContain("section-trio");
+    expect(trioRow.className).not.toContain("section-quad");
+    expect(trioRow.children.length).toBe(3);
+    await plain.unmount();
+  });
+
   test("a saved focus the profile no longer carries reads as the first standing line", async () => {
     // The heal (Nov 28 2026): the dropped line's seat is taken by
     // the first line the profile still carries — the pick the

@@ -2223,18 +2223,22 @@ async function main() {
     }
   });
 
-  await check("the Opening Tools row stands in Create's Script panel under Remake the script — four tools, all off, the leads linked (Dec 10 2026)", async (ctx) => {
+  await check("the Opening Tools stand in Create's hook picks row beside the Shape pick — four tools, all off, the leads linked (Dec 10 2026; the seat Dec 11 2026)", async (ctx) => {
     // Kasra's order (Dec 10 2026): the same row stands on Create
-    // in the Script panel, directly under the Remake the script
-    // button, with all four tools — Charged middle beats
-    // included, because Create's plan writes the script middle
-    // the tool charges. Every tool rests off, a flip saves
-    // through the project update like every other pick, and the
-    // belief/cost link holds here too: turning Cost-first
-    // opening on saves the belief tool cleared in the same flow.
-    // The seat is placement only: the row moved here from the
-    // top of the step, beside the Shape pick — its words,
-    // switches and steering are unchanged.
+    // with all four tools — Charged middle beats included,
+    // because Create's plan writes the script middle the tool
+    // charges. Every tool rests off, a flip saves through the
+    // project update like every other pick, and the belief/cost
+    // link holds here too: turning Cost-first opening on saves
+    // the belief tool cleared in the same flow.
+    // The seat (Kasra's order, Dec 11 2026, from his live
+    // screenshots — the two containers unified): Create's hook
+    // picks area is the plan tab's top seat, so the tools stand
+    // in that pick row as its second column beside the Shape
+    // pick — the pair spelling, one shared info line under the
+    // row. The Script panel seat under Remake the script
+    // (earlier the same day) is vacated; the words, toggles and
+    // steering are unchanged.
     global.__SMOKE_PARAMS = "?project=p1";
     let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld" };
     try {
@@ -2259,18 +2263,25 @@ async function main() {
         if (!tools.textContent.includes("Opening Tools")) {
           throw new Error("the row is not named Opening Tools");
         }
-        // The seat itself (Kasra's order, Dec 10 2026): the row
-        // stands in the Script panel — the same parent as the
-        // Remake the script block — and directly under it, the
-        // block's next sibling. At the old seat (the top of the
-        // step, beside the Shape pick) both facts fail.
+        // The seat itself (Kasra's order, Dec 11 2026): the
+        // tools stand in the plan tab's hook picks row — the
+        // pair-spelled .pick-row whose first column is the
+        // Shape pick — as the row's second column, and no
+        // longer anywhere in the Script panel.
+        const pickRow = tools.closest(".pick-row");
+        if (!pickRow || !pickRow.className.includes("section-pair")) {
+          throw new Error("the Opening Tools do not stand in Create's hook picks row");
+        }
+        if (pickRow.children.length !== 2 || pickRow.children[1] !== tools) {
+          throw new Error("the Opening Tools are not the picks row's second column");
+        }
+        if (!pickRow.children[0].querySelector('[data-testid="plan-shape"]')) {
+          throw new Error("the Shape pick does not stand in the row beside the Opening Tools");
+        }
         const rewrite = ctx.container.querySelector('[data-testid="script-rewrite"]');
         if (!rewrite) throw new Error("the Remake the script block did not render on Create");
-        if (tools.parentElement !== rewrite.parentElement) {
-          throw new Error("the Opening Tools row does not stand in the Script panel");
-        }
-        if (rewrite.nextElementSibling !== tools) {
-          throw new Error("the Opening Tools row does not stand directly under Remake the script");
+        if (rewrite.parentElement.contains(tools)) {
+          throw new Error("the Opening Tools still stand in the Script panel");
         }
         // The unified selection design (Dec 11 2026): the tools
         // stand behind the row's one button — "None on" while
@@ -2373,7 +2384,7 @@ async function main() {
         if (fresh()) {
           throw new Error("the freshness Generate stands while the picks match the plan's birth selection");
         }
-        // Flip a tool on in the Script panel: the button
+        // Flip a tool on in the hook picks row: the button
         // stands, and nothing has generated.
         const tools = ctx.container.querySelector('[data-testid="create-opening-tools"]');
         if (!tools) throw new Error("the Opening Tools row did not render on Create");
@@ -20596,9 +20607,11 @@ async function runHookCtaChecks() {
           }
         }
         // Focus stands INSIDE the pick row now, its first group —
-        // Kasra's order, later Nov 27 2026: the row carries three
+        // Kasra's order, later Nov 27 2026: the row carried three
         // groups on one line (Focus, Shape, Opening) since the
-        // Tone removal (Nov 30 2026) took the fourth group out.
+        // Tone removal (Nov 30 2026) took the fourth group out,
+        // until the Opening Tools joined it as the fourth area
+        // (Kasra's order, Dec 11 2026, from his live screenshots).
         // (ADR 0366 stood Tone
         // and Shape in a pair with Focus full-width above them; the
         // slider round and then this order supersede that on this
@@ -20609,7 +20622,7 @@ async function runHookCtaChecks() {
           throw new Error("the Focus pick does not stand inside the pick row — Kasra moved it onto the row");
         }
         const cells = [...trio.children];
-        if (cells.length !== 3) throw new Error("the picks row does not hold three areas");
+        if (cells.length !== 4) throw new Error("the picks row does not hold four areas");
         if (!cells[0].querySelector('[data-testid^="hook-picks-focus"]')) {
           throw new Error("the row's first area is not Focus");
         }
@@ -20621,6 +20634,9 @@ async function runHookCtaChecks() {
         }
         if (!cells[2].querySelector('[data-testid^="hook-picks-opening"]')) {
           throw new Error("the row's third area is not Opening");
+        }
+        if (cells[3].getAttribute("data-testid") !== "hook-cta-opening-tools") {
+          throw new Error("the row's fourth area is not the Opening Tools");
         }
         // The Result group's header wears the one face, and its
         // pick is the unified slider (Nov 27 2026) — no pop-up
@@ -20887,7 +20903,7 @@ async function runHookCtaChecks() {
     }
   });
 
-  await check("HookSnap's Opening Tools row stands before the hook picks as one button opening its toggle panel — three tools, all off, the leads linked (Dec 10 2026; the face and seat Dec 11 2026)", async (ctx) => {
+  await check("HookSnap's Opening Tools stand in the hook picks row as its fourth column — one button opening its toggle panel, three tools, all off, the leads linked (Dec 10 2026; the face Dec 11 2026; the seat Dec 11 2026)", async (ctx) => {
     // Kasra's order (Dec 10 2026): one row named "Opening Tools"
     // in the hook area holding the add-only tools, every one off
     // by default. HookSnap carries three — Charged middle beats
@@ -20896,14 +20912,14 @@ async function runHookCtaChecks() {
     // linked: both lead the hook, so turning one on turns the
     // other off, and the note saying why stands while a lead is
     // on.
-    // Dec 11 2026 (the combined round): the row wears the app's
-    // pick-row face — one row of toggle pills, aria-pressed
-    // carrying the state, the picked pill lit — and stands
-    // immediately BEFORE the picks row in the same card: the
-    // seat Kasra named (left of Shape) has no literal form
-    // here, because Shape stands as a slider inside the picks
-    // control's own trio row, so the tools row takes the
-    // nearest seat the card offers.
+    // The seat (Kasra's order, Dec 11 2026, from his live
+    // screenshots): the tools stand INSIDE the picks row as its
+    // fourth column — Result, Shape, Opening, Opening Tools on
+    // one even row (the quad spelling), unified with Place and
+    // Wardrobe's row. The tools' own full-width row above the
+    // picks (the combined round's seat, earlier the same day)
+    // is gone, and a flip names itself in the row's shared
+    // info line, not a line of the tools' own.
     const row = hookRow({ id: "hook-cta-1", hook_line: HOOK });
     await inHookCta(
       ctx,
@@ -20919,13 +20935,29 @@ async function runHookCtaChecks() {
         if (!tools.textContent.includes("Opening Tools")) {
           throw new Error("the row is not named Opening Tools");
         }
-        // The seat: the tools row is the picks control's
-        // previous sibling inside the card's pick body (the
-        // picks control's own root carries no testid; its
-        // Shape slider names it).
-        const picksRoot = tools.nextElementSibling;
-        if (!picksRoot || !picksRoot.querySelector('[data-testid="hook-picks-shape"]')) {
-          throw new Error("the Opening Tools row does not stand immediately before the hook picks");
+        // The seat: the tools are the picks row's fourth
+        // column — the row is the card's .pick-row on the quad
+        // spelling, its first three columns the Result, Shape
+        // and Opening picks, its fourth the tools themselves.
+        const pickRow = tools.closest(".pick-row");
+        if (!pickRow || !pickRow.className.includes("section-quad")) {
+          throw new Error("the Opening Tools do not stand in the hook picks row on the quad spelling");
+        }
+        if (pickRow.children.length !== 4 || pickRow.children[3] !== tools) {
+          throw new Error("the Opening Tools are not the picks row's fourth column");
+        }
+        // The first three columns are the picks: the Result
+        // column names itself by its head's hint (its menu
+        // stands only while the profile carries lines), the
+        // Shape and Opening columns by their drop-downs.
+        if (!pickRow.children[0].querySelector('[data-testid="hook-picks-focus-info"]')) {
+          throw new Error("the Result pick does not stand in the row beside the Opening Tools");
+        }
+        if (!pickRow.children[1].querySelector('[data-testid="hook-picks-shape"]')) {
+          throw new Error("the Shape pick does not stand in the row beside the Opening Tools");
+        }
+        if (!pickRow.children[2].querySelector('[data-testid="hook-picks-opening"]')) {
+          throw new Error("the Opening pick does not stand in the row beside the Opening Tools");
         }
         // The unified selection design (Dec 11 2026): ONE button
         // showing the row's state — "None on" while all rest
@@ -20969,8 +21001,11 @@ async function runHookCtaChecks() {
         if (!toolsButton.textContent.includes("Belief-breaking hook")) {
           throw new Error("the button does not name the one tool standing on");
         }
-        if (tools.querySelector('[data-testid="hook-cta-opening-tools-info-line"]')?.textContent !== "Belief-breaking hook on") {
-          throw new Error("the shared info line does not name the tool just turned on");
+        if (tools.querySelector('[data-testid="hook-cta-opening-tools-info-line"]')) {
+          throw new Error("the tools carry their own info line inside the picks row");
+        }
+        if (ctx.container.querySelector('[data-testid="hook-picks-info-line"]')?.textContent !== "Belief-breaking hook on") {
+          throw new Error("the row's shared info line does not name the tool just turned on");
         }
         if (!tools.querySelector('[data-testid="hook-cta-opening-tools-link-note"]')) {
           throw new Error("the link note does not stand while a lead tool is on");
@@ -21302,13 +21337,15 @@ async function runHookCtaChecks() {
         }
         // Every head in the row wears the one fixed height, so
         // the five buttons share one baseline (Dec 11 2026 fix
-        // round) — and The Hook row's three heads wear it too.
+        // round) — and The Hook row's four heads wear it too
+        // (the Opening Tools' head joined the row later the
+        // same day, Kasra's layout order).
         if (card.querySelectorAll(".pick-head").length !== 5) {
           throw new Error("the direction row's five heads do not all stand at the one fixed height");
         }
         const hookCard = doc.querySelector('[data-testid="hook-cta-hook-card"]');
-        if (!hookCard || hookCard.querySelectorAll(".pick-head").length !== 3) {
-          throw new Error("The Hook row's three heads (Shape, Opening, Result) do not all stand at the one fixed height");
+        if (!hookCard || hookCard.querySelectorAll(".pick-head").length !== 4) {
+          throw new Error("The Hook row's four heads (Result, Shape, Opening, Opening Tools) do not all stand at the one fixed height");
         }
       }
     );
@@ -24607,6 +24644,25 @@ async function runHookCtaChecks() {
     const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
     if (!/\.section-reveal\s*\{\s*display:\s*grid;\s*grid-template-rows:\s*1fr/.test(css)) {
       throw new Error("index.css carries no .section-reveal grow wrapper (grid at 1fr at rest)");
+    }
+    // The inner cell's clip serves the grow alone (Dec 11 2026,
+    // Kasra's live report): at rest the cell clips nothing, so
+    // a pick menu opening inside a revealed body — the Hook
+    // card's Opening menu at the card's foot — opens whole
+    // instead of losing every option past the cell's bottom
+    // edge; while the reveal plays, the revealing rule clips
+    // the expansion as before.
+    const innerAt = css.indexOf(".section-reveal-inner {");
+    if (innerAt < 0) throw new Error("index.css carries no .section-reveal-inner rule");
+    const innerRule = css.slice(innerAt, css.indexOf("}", innerAt));
+    if (innerRule.includes("overflow")) {
+      throw new Error("the reveal's inner cell still clips at rest — the pick menus inside it lose their lower options");
+    }
+    const clipAt = css.indexOf(".section-reveal-revealing > .section-reveal-inner {");
+    if (clipAt < 0) throw new Error("index.css carries no revealing-only clip for the reveal's inner cell");
+    const clipRule = css.slice(clipAt, css.indexOf("}", clipAt));
+    if (!clipRule.includes("overflow: hidden")) {
+      throw new Error("the reveal's inner cell does not clip while the grow plays");
     }
     if (!/@keyframes section-reveal-grow\s*\{\s*from\s*\{\s*grid-template-rows:\s*0fr/.test(css)) {
       throw new Error("the section-reveal-grow keyframe (0fr to 1fr) is not defined");

@@ -419,6 +419,7 @@ export default function HookPicksControl({
   onShapeChange,
   opening = "action",
   onOpeningChange,
+  openingTools = null,
   picksAsSliders = false,
   stale = false,
   disabled = false,
@@ -642,7 +643,13 @@ export default function HookPicksControl({
         // changed. The Focus menu carries the standing set —
         // three lines at a time under Kasra's universal three
         // cap (Dec 11 2026), the pop-up form's set exactly.
-        <PickRow rowClassName="section-trio" infoTestId={`${testId}-info-line`}>
+        // Later the same day (Kasra's order, from his live
+        // screenshots): the Opening Tools join this row as its
+        // fourth column — the host hands the control in as
+        // `openingTools` — so The Hook's row reads as one even
+        // row of four, the same unified feel as Place and
+        // Wardrobe's row, and the row takes the quad spelling.
+        <PickRow rowClassName={openingTools ? "section-trio section-quad" : "section-trio"} infoTestId={`${testId}-info-line`}>
           <div className="space-y-2">
             {focusHeader}
             {focusRows.length > 0 && (
@@ -678,6 +685,8 @@ export default function HookPicksControl({
               ariaLabel="Hook opening"
             />
           </div>
+
+          {openingTools}
         </PickRow>
       ) : (
         <div className="section-pair">

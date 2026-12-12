@@ -1473,8 +1473,20 @@ h1,
     grid-template-rows: 1fr;
 }
 .section-reveal-inner {
-    overflow: hidden;
     min-height: 0;
+}
+/* The inner cell's clip serves the grow alone (Dec 11 2026,
+   Kasra's live report): while the wrapper reveals, the cell
+   clips the expansion, as it always has. At rest the clip
+   stood forever — and cut the pick menus that open inside
+   the revealed bodies: a menu opening near a card's foot
+   (the Hook card's Opening menu, whose row stands last in
+   its body) lost every option past the cell's bottom edge,
+   so only the first option could be picked. The clip now
+   stands only while the revealing class stands; at rest the
+   cell clips nothing and every menu inside it opens whole. */
+.section-reveal-revealing > .section-reveal-inner {
+    overflow: hidden;
 }
 @keyframes section-reveal-grow {
     from { grid-template-rows: 0fr; }
@@ -3501,7 +3513,8 @@ h1,
     position: relative;
 }
 @media (max-width: 1023.98px) {
-    .pick-row.section-trio > * + * {
+    .pick-row.section-trio > * + *,
+    .pick-row.section-pair > * + * {
         border-top: none;
     }
     .pick-row > * + *::before {
@@ -3515,7 +3528,8 @@ h1,
     }
 }
 @media (min-width: 1024px) {
-    .pick-row.section-trio > * + * {
+    .pick-row.section-trio > * + *,
+    .pick-row.section-pair > * + * {
         border-left: none;
     }
     .pick-row > * + *::before {
@@ -3535,8 +3549,16 @@ h1,
        row the contents stretch to the cell instead, so every
        button fills exactly its own column and a long name
        ellipsizes inside it. The trio's other rows keep the
-       start alignment untouched. */
+       start alignment untouched. The pair spelling (Create's
+       hook picks row — Shape beside the Opening Tools, Dec 11
+       2026) takes the same containment and the same polished
+       divider the blocks above state: a pick row's own line
+       replaces the pair's plain hairline, so the two-column
+       row reads exactly like the trio's rows. */
     .pick-row.section-trio > * {
+        align-items: stretch;
+    }
+    .pick-row.section-pair > * {
         align-items: stretch;
     }
 }

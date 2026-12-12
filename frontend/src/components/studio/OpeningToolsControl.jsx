@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Wrench } from "lucide-react";
 import { GroupLabel } from "../SectionCard";
 import { PickInfoHint } from "./HookPicksControl";
+import { usePickAnnounce } from "./PickSelect";
 
 /**
  * The Opening Tools (Kasra's order, Dec 10 2026): one row in
@@ -46,6 +47,20 @@ import { PickInfoHint } from "./HookPicksControl";
  * The control is presentational like its neighbours: the
  * page owns the stored values and the writes, which ride the
  * project's own draft save, one field per changed tool.
+ *
+ * The row form (Kasra's order, Dec 11 2026, from his live
+ * screenshots): the tools no longer stand alone above the
+ * picks — with `inRow` the control stands as one column of
+ * the hook picks row itself (HookSnap's row of Result,
+ * Shape, Opening and Opening Tools; Create's row of Shape
+ * and Opening Tools), so the two containers read as one
+ * unified design. The head wears the row's one fixed head
+ * height, a flip names itself in the row's shared info line
+ * through the pick context instead of the control's own
+ * line (which the standalone form keeps), and the link note
+ * stands in the column under the button, exactly as visible
+ * as it stood under the old block. The button, the panel,
+ * the tools and the link are otherwise untouched.
  */
 export const OPENING_TOOL_OPTIONS = [
   { key: "belief", label: "Belief-breaking hook" },
@@ -80,7 +95,9 @@ export default function OpeningToolsControl({
   showCharges = true,
   disabled = false,
   testId = "opening-tools",
+  inRow = false,
 }) {
+  const announce = usePickAnnounce();
   const current = {
     belief: false, cost: false, charges: false, frame: false,
     ...(tools || {}),
@@ -118,11 +135,16 @@ export default function OpeningToolsControl({
   const flip = (option) => {
     const on = !current[option.key];
     onChange?.(nextOpeningTools(current, option.key, on));
-    setInfo(`${option.label} ${on ? "on" : "off"}`);
+    const text = `${option.label} ${on ? "on" : "off"}`;
+    // In the row the flip names itself in the row's shared
+    // info line, like every pick beside it; standing alone
+    // the control keeps its own line in the same treatment.
+    if (inRow) announce?.(text);
+    else setInfo(text);
   };
   return (
     <div className="space-y-2" data-testid={testId}>
-      <div className="flex items-center gap-1.5">
+      <div className={`flex items-center gap-1.5${inRow ? " pick-head" : ""}`}>
         <GroupLabel icon={Wrench}>Opening Tools</GroupLabel>
         <PickInfoHint label="Opening Tools" text={TOOLS_INFO} testId={`${testId}-info`} />
       </div>
@@ -173,9 +195,11 @@ export default function OpeningToolsControl({
           </div>
         )}
       </div>
-      <p className="pick-row-info" data-testid={`${testId}-info-line`} aria-live="polite">
-        {info}
-      </p>
+      {!inRow && (
+        <p className="pick-row-info" data-testid={`${testId}-info-line`} aria-live="polite">
+          {info}
+        </p>
+      )}
       {aLeadStands ? (
         <p
           className="text-xs text-muted-foreground"

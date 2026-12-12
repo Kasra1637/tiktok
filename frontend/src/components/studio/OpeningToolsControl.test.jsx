@@ -1,6 +1,7 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import OpeningToolsControl, { nextOpeningTools } from "./OpeningToolsControl";
+import { PickRow } from "./PickSelect";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -119,6 +120,70 @@ describe("OpeningToolsControl", () => {
     expect(note).not.toBeNull();
     expect(note.textContent).toContain("only one can be on at a time");
     await on.unmount();
+  });
+
+  test("the row form announces through the row's shared line and keeps no line of its own", async () => {
+    // Kasra's order (Dec 11 2026, from his live screenshots):
+    // the tools stand as a column of the hook picks row, so a
+    // flip names itself in the row's one shared info line —
+    // the pick context's seat — exactly like the picks beside
+    // it; the control's own info line stands only in its
+    // standalone form. The head wears the row's one fixed
+    // head height, and the link note still stands in the
+    // column while a lead is on.
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const onChange = jest.fn();
+    await act(async () => {
+      root.render(
+        <PickRow infoTestId="row-info-line">
+          <OpeningToolsControl
+            inRow
+            testId="hook-cta-opening-tools"
+            showCharges={false}
+            tools={ALL_OFF}
+            onChange={onChange}
+          />
+        </PickRow>
+      );
+    });
+    const q = (id) => container.querySelector(`[data-testid="${id}"]`);
+    expect(q("hook-cta-opening-tools-info-line")).toBeNull();
+    const head = q("hook-cta-opening-tools").firstElementChild;
+    expect(head.className).toContain("pick-head");
+    await act(async () => { q("hook-cta-opening-tools-button").click(); });
+    await act(async () => { q("hook-cta-opening-tools-belief").click(); });
+    expect(onChange).toHaveBeenCalledWith({
+      belief: true, cost: false, charges: false, frame: false,
+    });
+    expect(q("row-info-line").textContent).toBe("Belief-breaking hook on");
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  test("the row form's link note stands in the column while a lead is on", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <PickRow infoTestId="row-info-line">
+          <OpeningToolsControl
+            inRow
+            testId="hook-cta-opening-tools"
+            showCharges={false}
+            tools={{ ...ALL_OFF, belief: true }}
+            onChange={() => {}}
+          />
+        </PickRow>
+      );
+    });
+    const note = container.querySelector('[data-testid="hook-cta-opening-tools-link-note"]');
+    expect(note).not.toBeNull();
+    expect(note.textContent).toContain("only one can be on at a time");
+    await act(async () => root.unmount());
+    container.remove();
   });
 });
 
