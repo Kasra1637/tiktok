@@ -18279,6 +18279,10 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
   await runDashboardChecks();
 
   console.log("");
+  console.log("Checking the Create chooser...");
+  await runCreateChooserChecks();
+
+  console.log("");
   console.log("Checking the Stories page shell...");
   await runStoriesRemovalChecks();
   await runHookCtaChecks();
@@ -19249,10 +19253,12 @@ async function runSidebarNavChecks() {
       }
       // Analytics is last on purpose: it reads results the pages above it produced,
       // so leading with it would open on an empty ledger during setup.
+      // The third seat is Create's route, which since Dec 12 2026 is the
+      // chooser at /choose — the wizard keeps /create behind its card.
       const expected = [
         "/dashboard",
         "/brand",
-        "/create",
+        "/choose",
         "/hook-cta",
         "/history",
         "/assets",
@@ -19376,12 +19382,15 @@ async function runSidebarNavChecks() {
       if (src.includes('aria-haspopup="menu"') || src.includes('role="menu"')) {
         throw new Error("the sidebar still carries a menu opened by a menu toggle");
       }
-      // The entry itself is the classic-flow link, one word now.
-      if (!/to: "\/create", label: "Create", icon: Clapperboard, testId: "create-nav-link"/.test(src)) {
+      // The entry itself is the chooser link, one word now. Since
+      // Dec 12 2026 it opens the Create chooser at /choose; the
+      // wizard keeps /create, so every existing deep link into the
+      // wizard stands where it was.
+      if (!/to: "\/choose", label: "Create", icon: Clapperboard, testId: "create-nav-link"/.test(src)) {
         throw new Error(
           "the Create link changed its label, route, icon or testId. " +
-            "create-nav-link is referenced by convention and /create by " +
-            "every existing deep link."
+            "create-nav-link is referenced by convention and /choose is " +
+            "the chooser route the entry opens (Dec 12 2026)."
         );
       }
       if (src.includes("step=finish")) {
@@ -19403,6 +19412,154 @@ async function runSidebarNavChecks() {
  * the page level; the precedence itself is unit-tested as a pure
  * function in lib/dashboardNextAction.test.js.
  */
+/**
+ * The Create chooser (Kasra's order, Dec 12 2026): the sidebar's Create
+ * entry opens /choose first — two equal cards, Quick Hook (the HookSnap
+ * flow under its card name) and Full Video (the wizard) — and each card
+ * routes onward to the flow it names. The wizard keeps /create, so the
+ * deep links these checks leave alone keep landing on it.
+ */
+async function runCreateChooserChecks() {
+  await check("the Create chooser route exists beside the wizard's own route", async () => {
+    const src = fs.readFileSync(path.join(SRC, "App.js"), "utf8");
+    if (!/lazy\(\(\)\s*=>\s*import\("\.\/pages\/CreateChooser"\)\)/.test(src)) {
+      throw new Error("the Create chooser page is not lazy-loaded like the other app pages");
+    }
+    const chooseLine = src.split("\n").find((l) => l.includes('path="/choose"'));
+    if (!chooseLine) throw new Error("App.js has no /choose route");
+    if (!chooseLine.includes("fallback={<ChooserLoading />}")) {
+      throw new Error("the /choose route does not fall back to ChooserLoading");
+    }
+    const createLine = src.split("\n").find((l) => l.includes('path="/create"'));
+    if (!createLine || !createLine.includes("<CreateVideo />")) {
+      throw new Error("the wizard no longer stands at /create — its deep links would move");
+    }
+  });
+
+  await check("the Create chooser offers Quick Hook and Full Video, each routing to its flow", async (ctx) => {
+    const CreateChooser = load("pages/CreateChooser.jsx").default;
+    await mount(CreateChooser, {})(ctx);
+    const header = ctx.container.querySelector('[data-testid="create-chooser-header"]');
+    if (!header) throw new Error("the chooser has no masthead");
+    if (!header.textContent.includes("Create") || !header.textContent.includes("Choose how you want to make your video.")) {
+      throw new Error(`the chooser masthead says "${header.textContent.trim()}"`);
+    }
+    const expectCard = (cardId, startId, title, subline, bullets, cta, href) => {
+      const card = ctx.container.querySelector(`[data-testid="${cardId}"]`);
+      if (!card) throw new Error(`the chooser has no ${title} card`);
+      if (!card.className.includes("surface")) {
+        throw new Error(`the ${title} card does not wear the standing .surface panel`);
+      }
+      if (!card.textContent.includes(title)) throw new Error(`the card does not name ${title}`);
+      if (!card.textContent.includes(subline)) {
+        throw new Error(`the ${title} card's subline is not "${subline}"`);
+      }
+      const lines = [...card.querySelectorAll("li")].map((li) => li.textContent.trim());
+      if (lines.join("|") !== bullets.join("|")) {
+        throw new Error(`the ${title} card's bullets are ${lines.join(" | ")}, expected ${bullets.join(" | ")}`);
+      }
+      const start = ctx.container.querySelector(`[data-testid="${startId}"]`);
+      if (!start) throw new Error(`the ${title} card has no start button`);
+      if (!start.textContent.includes(cta)) {
+        throw new Error(`the ${title} button says "${start.textContent.trim()}", expected "${cta}"`);
+      }
+      if (start.getAttribute("href") !== href) {
+        throw new Error(`the ${title} button points at ${start.getAttribute("href")}, expected ${href}`);
+      }
+    };
+    expectCard(
+      "create-chooser-quick-hook",
+      "create-chooser-quick-hook-start",
+      "Quick Hook",
+      "One idea in, a short hook video out.",
+      ["Hook and script written for you", "AI presenter, demo and cover included", "Ready in minutes, made for TikTok"],
+      "Start a quick hook",
+      "/hook-cta"
+    );
+    expectCard(
+      "create-chooser-full-video",
+      "create-chooser-full-video-start",
+      "Full Video",
+      "Build a longer video, scene by scene.",
+      ["Full script and scenes, planned by you", "Your own footage and voice options", "Made for longer, deeper videos"],
+      "Start a full video",
+      "/create"
+    );
+    const row = ctx.container.querySelector('[data-testid="create-chooser-cards"]');
+    if (!row || !row.className.includes("md:grid-cols-2")) {
+      throw new Error("the two cards do not stand in one row of two equal columns");
+    }
+    // The page stands in PageFrame's column like every other page and
+    // paints no background of its own: AppShell's .hero-wash is the
+    // background behind it, the same as behind every in-app page.
+    const framed = [...ctx.container.querySelectorAll("div")].some(
+      (d) => typeof d.className === "string" && d.className.includes("max-w-[1150px]")
+    );
+    if (!framed) throw new Error("the chooser does not stand in the page frame's column");
+    if (ctx.container.querySelector(".hero-wash")) {
+      throw new Error("the chooser paints its own page background instead of standing on the shell's");
+    }
+  });
+
+  await check("the Create chooser's fallback mirrors its two cards", async (ctx) => {
+    const { ChooserLoading } = load("components/PageSkeletons.jsx");
+    await mount(ChooserLoading, {})(ctx);
+    const root = ctx.container.querySelector('[data-testid="page-loading-choose"]');
+    if (!root) throw new Error("the chooser fallback does not stand");
+    if (!root.className.includes("max-w-[1150px]")) {
+      throw new Error("the chooser fallback does not stand in the page frame's column");
+    }
+    const grid = [...root.querySelectorAll("div")].find(
+      (d) => typeof d.className === "string" && d.className.includes("md:grid-cols-2")
+    );
+    if (!grid) throw new Error("the fallback has no two-card row");
+    const cards = grid.querySelectorAll(".surface");
+    if (cards.length !== 2) {
+      throw new Error(`the fallback's row holds ${cards.length} cards, not the page's two`);
+    }
+  });
+
+  await check("the sidebar's Create entry opens the chooser and stays lit inside the wizard", async (ctx) => {
+    const { Sidebar } = load("components/Sidebar.jsx");
+    const renderSidebar = () =>
+      React.createElement(
+        OnboardingProvider,
+        null,
+        React.createElement(Sidebar, { collapsed: false, onToggleCollapsed: () => {} })
+      );
+    const prevPath = global.__SMOKE_PATHNAME;
+    try {
+      global.__SMOKE_PATHNAME = "/choose";
+      await act(async () => {
+        ctx.root.render(renderSidebar());
+      });
+      await act(async () => {});
+      const link = ctx.container.querySelector('[data-testid="create-nav-link"]');
+      if (!link) throw new Error("the sidebar has no Create entry");
+      if (link.getAttribute("href") !== "/choose") {
+        throw new Error(`the sidebar's Create entry points at ${link.getAttribute("href")}, expected /choose`);
+      }
+      if (link.getAttribute("aria-current") !== "page") {
+        throw new Error("the Create entry is not lit on the chooser it opens");
+      }
+      // The wizard is the chooser's own child flow: the entry stays lit
+      // there too, so the founder is never inside Create with no lit
+      // destination in the frame.
+      global.__SMOKE_PATHNAME = "/create";
+      await act(async () => {
+        ctx.root.render(renderSidebar());
+      });
+      await act(async () => {});
+      const wizardLink = ctx.container.querySelector('[data-testid="create-nav-link"]');
+      if (!wizardLink || wizardLink.getAttribute("aria-current") !== "page") {
+        throw new Error("the Create entry is not lit inside the wizard at /create");
+      }
+    } finally {
+      global.__SMOKE_PATHNAME = prevPath;
+    }
+  });
+}
+
 async function runDashboardChecks() {
   const PROFILE = { id: "p1", brand_name: "Threadly", status: "approved" };
   const stub = (extra = {}) => ({

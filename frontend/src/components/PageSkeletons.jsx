@@ -95,6 +95,39 @@ export function HookCtaLoading() {
   );
 }
 
+export function ChooserLoading() {
+  return (
+    <Frame testId="page-loading-choose" label="Loading Create" className="space-y-6">
+      <HeaderMirror />
+      {/* The chooser's one row: two equal .surface cards, each with its
+          tile-and-title head, subline, three bullet lines and the
+          bottom-riding button bar. */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2" aria-hidden="true">
+        {[0, 1].map((i) => (
+          <div key={i} className="surface flex flex-col">
+            <div className="flex items-center gap-3">
+              <Skeleton className="h-10 w-10 rounded-xl" />
+              <Skeleton className="h-6 w-32" />
+            </div>
+            <Skeleton className="mt-3 h-4 w-2/3" />
+            <div className="mt-5 space-y-3">
+              {[0, 1, 2].map((j) => (
+                <div key={j} className="flex items-center gap-3">
+                  <Skeleton className="h-5 w-5 rounded-full" />
+                  <Skeleton className="h-4 w-1/2" />
+                </div>
+              ))}
+            </div>
+            <div className="mt-auto pt-6">
+              <Skeleton className="h-11 w-full rounded-full" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </Frame>
+  );
+}
+
 export function CreateLoading() {
   return (
     <Frame testId="page-loading-create" label="Loading Create" className="space-y-4">

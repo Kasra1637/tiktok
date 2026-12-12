@@ -180,6 +180,7 @@ const TEXT_WHITE_SEATS = {
   "demoCta/DemoCtaEditor.jsx": "the selected face's text on the indigo fill (seat a)",
   "demoCta/LibraryPicker.jsx": "the count badge's number on the indigo fill (seat a)",
   "pages/CreateVideo.jsx": "the rail done badge's Check glyph on the indigo fill (seat b)",
+  "pages/CreateChooser.jsx": "the bullet check chips' Check glyphs on the indigo fill (seat b)",
   "pages/Dashboard.jsx": "the step done badge's Check glyph on the indigo fill (seat b)",
   "pages/FeaturesMockups.jsx": "the mock phone's Play glyph (seat b)",
   "pages/Landing.jsx": "the feature tiles' glyphs (seat b)",

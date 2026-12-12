@@ -3430,3 +3430,22 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   bottom edge). Pins re-set to the new seats and counts
   in the render smoke; Jest pins the row form and the
   Opening menu's whole standing set.
+- Create opens a chooser (Dec 12 2026, Kasra's order,
+  approved from a mock): the sidebar's Create entry lands
+  on a new page at /choose before either flow — two equal
+  .surface cards in one row. The left card is the HookSnap
+  flow under the name this page gives it, Quick Hook (the
+  rename lives on the card alone; the page keeps its name,
+  route and behaviour), routing to /hook-cta; the right is
+  Full Video, routing to the wizard at /create, which keeps
+  its route so every deep link into it stands. Each card
+  carries its subline, exactly three check-chip bullets and
+  one button (accent for Quick Hook, the secondary pill for
+  Full Video — ADR 0336's one outlined face). Everything on
+  the page is the standing design system (PageFrame,
+  PageHeader, IconTile, the checklist's check chip, the
+  shared Button) and it paints no background of its own:
+  AppShell's .hero-wash stands behind it like every page.
+  The sidebar entry keeps its label, icon and testid, stays
+  lit inside the wizard via alsoActive, and the draft
+  shortcut keys on its testId rather than its route.

@@ -30,8 +30,11 @@ import { draftHref, readRecentDraft, subscribeRecentDraft } from "../lib/recentD
  * no longer has to lead the list to protect that first step. After it the
  * working sequence stands: Profile, because everything else is made
  * from it and Create refuses to run without an approved one.
- * Create makes the hook video, HookSnap makes the short hook that
- * flows straight into a demo, History
+ * Create opens the chooser (Kasra's order, Dec 12 2026): two cards —
+ * Quick Hook, the HookSnap flow under the name its card gives it,
+ * and Full Video, the wizard at /create — so the fast way in stands
+ * beside the full one at the app's front door; HookSnap keeps its
+ * own entry below as well. History
  * records those renders and exports, and Analytics reads the
  * founder's own logged results. Demo + CTA — the finishing step that
  * turns a finished hook into an export — has no sidebar link of its
@@ -77,7 +80,12 @@ import { draftHref, readRecentDraft, subscribeRecentDraft } from "../lib/recentD
 const NAV_ITEMS = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, testId: "dashboard-nav-link", hint: "Your work at a glance" },
   { to: "/brand", label: "Profile", icon: Briefcase, testId: "brand-nav-link", hint: "Your unique facts, audience, and basics" },
-  { to: "/create", label: "Create", icon: Clapperboard, testId: "create-nav-link", hint: "Full plan, script, render" },
+  /* Create opens the chooser at /choose (Dec 12 2026), not the wizard
+     itself. alsoActive keeps this entry lit inside the wizard at
+     /create, which the chooser's Full Video card routes to; the draft
+     shortcut below keys on this entry's testId rather than its route,
+     so it survives the move. */
+  { to: "/choose", label: "Create", icon: Clapperboard, testId: "create-nav-link", hint: "Quick hook or full video", alsoActive: "/create" },
   /* HookSnap stands where the Demo + CTA link stood (ADR 0324): the
      fast page gets the sidebar slot, the finishing step keeps none. */
   { to: "/hook-cta", label: "HookSnap", icon: Zap, testId: "hooksnap-nav-link", hint: "Hook plus demo, done fast" },
@@ -165,6 +173,13 @@ function NavItem({ item, collapsed, active, onNavigate, testId }) {
  * 0251/0259); its last remaining way, the page now named HookSnap,
  * stands in the list on its own, so the pop-up held nothing and
  * was removed whole — component, toggle and menu alike.
+ *
+ * Since Dec 12 2026 (Kasra's order) the link opens the Create
+ * chooser at /choose instead of the wizard: a founder arriving to
+ * make a video first sees both ways in — Quick Hook and Full
+ * Video — and picks one. The link's label, icon and canonical
+ * testid are unchanged, and the wizard keeps /create, so nothing
+ * that deep-links the wizard moves.
  */
 
 /**
@@ -214,11 +229,11 @@ function NavList({ collapsed, onNavigate, testIdPrefix = "" }) {
           <NavItem
             item={item}
             collapsed={collapsed}
-            active={isActive(item.to)}
+            active={isActive(item.to) || (item.alsoActive ? isActive(item.alsoActive) : false)}
             onNavigate={onNavigate}
             testId={`${testIdPrefix}${item.testId}`}
           />
-          {item.to === "/create" ? (
+          {item.testId === "create-nav-link" ? (
             <DraftShortcut collapsed={collapsed} testIdPrefix={testIdPrefix} />
           ) : null}
         </Fragment>

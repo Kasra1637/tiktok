@@ -25,6 +25,11 @@ const GenerationHistory = lazy(() => import("./pages/GenerationHistory"));
 const BrandSetup = lazy(() => import("./pages/BrandSetup"));
 const AppProfileDetail = lazy(() => import("./pages/AppProfileDetail"));
 const CreateVideo = lazy(() => import("./pages/CreateVideo"));
+// The Create chooser (Kasra's order, Dec 12 2026): the sidebar's
+// Create entry lands here first — Quick Hook or Full Video — and each
+// card routes onward to the flow it names. Its own light chunk, like
+// every other app page.
+const CreateChooser = lazy(() => import("./pages/CreateChooser"));
 // Hook + CTA (ADR 0244): the short hook that flows straight into a
 // demo, on its own lazy chunk where the Stories page's chunk was.
 const HookCta = lazy(() => import("./pages/HookCta"));
@@ -41,6 +46,7 @@ import {
   BrandLoading,
   ProfileDetailLoading,
   CreateLoading,
+  ChooserLoading,
   HookCtaLoading,
   AssetsLoading,
   AnalyticsLoading,
@@ -158,6 +164,12 @@ function App() {
                             the work is. */}
                         <Route path="/templates" element={<Navigate to="/create" replace />} />
                         <Route path="/templates/:templateId" element={<Navigate to="/create" replace />} />
+                        {/* The chooser the sidebar's Create entry opens
+                            (Dec 12 2026): two cards, Quick Hook and Full
+                            Video, routing onward to /hook-cta and /create.
+                            The wizard keeps /create itself, so every
+                            existing deep link into it stands. */}
+                        <Route path="/choose" element={<LazyPage fallback={<ChooserLoading />}><CreateChooser /></LazyPage>} />
                         <Route path="/create" element={<LazyPage fallback={<CreateLoading />}><CreateVideo /></LazyPage>} />
                         <Route path="/hook-cta" element={<LazyPage fallback={<HookCtaLoading />}><HookCta /></LazyPage>} />
                         {/* Native Product Demo + CTA editor. The picker lives at
