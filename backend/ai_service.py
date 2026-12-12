@@ -2733,13 +2733,13 @@ _DIRECTION_FIELD_BRIEFS = {
     # The Moment pick's field (Kasra's own idea, Nov 30 2026): not
     # a direction for the camera — the situation the pick names,
     # refreshed through this same endpoint because it is the same
-    # shape of ask (four fresh options for one pick, grounded in
+    # shape of ask (three fresh options for one pick, grounded in
     # the profile, avoiding the ones already shown).
     "moment": "the exact situation the app's user is in when they reach for it — when the app is reached for, in the user's own plain words",
 }
 
 
-# The refresh's visible answer is four short phrases; this budget is
+# The refresh's visible answer is three short phrases; this budget is
 # headroom for the model's reasoning, which the provider bills against
 # max_tokens at the pinned extra-high effort (ADR 0211). The call used
 # to start at 500 — the last of ADR 0129's watch items — and its
@@ -2771,26 +2771,26 @@ DIRECTION_RELEVANCE_SCHEMA = _strict_object({
 
 
 # The spread each named field's refresh must ask for (Kasra's
-# order, Nov 30 2026): four options that are four variations of
+# order, Nov 30 2026): three options that are three variations of
 # one kind are the redundancy he reported, so the brief names the
 # kinds to spread across. Fields without an entry keep the brief
 # they had; the angle fit and camera rules above the ask still
 # bind, and the spread sentence says so for location.
 _DIRECTION_FIELD_SPREAD = {
     "location": (
-        "Spread the four across different kinds of place — at home, "
+        "Spread the three across different kinds of place — at home, "
         "outdoors, in a public place, in nature, in transit — as far as "
         "this app's profile and any angle or camera rule above allow: "
-        "never four variations of one kind of place. "
+        "never three variations of one kind of place. "
     ),
     "wardrobe": (
-        "Spread the four across different outfit families, colours "
-        "and styles: never four variations of one outfit. "
+        "Spread the three across different outfit families, colours "
+        "and styles: never three variations of one outfit. "
     ),
     "moment": (
-        "Spread the four across different times and situations of "
+        "Spread the three across different times and situations of "
         "the day — morning, work, evening, night, alone and with "
-        "people: never four variations of one situation. "
+        "people: never three variations of one situation. "
     ),
 }
 
@@ -3018,7 +3018,10 @@ async def _judge_direction_relevance(profile: dict, field: str, options: list,
 async def refresh_direction_options(profile: dict, field: str, avoid: Optional[list] = None,
                                     angle: Optional[dict] = None, camera_setup: str = "",
                                     location: str = "", wearer: str = "") -> list:
-    """Four fresh dropdown options for one direction field, profile-shaped.
+    """Three fresh dropdown options for one direction field, profile-shaped.
+
+    (Three, not four, since Kasra's universal three cap, Dec 11
+    2026: every pick in the app shows at most three options.)
 
     `avoid` carries EVERY option already shown for the field in
     this session, so the model returns genuinely new ones — the
@@ -3049,7 +3052,7 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
     and the gate are exactly what they were.
 
     The "moment" field (Kasra's own idea, Nov 30 2026) is the
-    HookSnap Moment pick's refresh: four fresh usage moments for
+    HookSnap Moment pick's refresh: three fresh usage moments for
     the profile, written as complete situation lines under their
     own rule in the prompt below — the direction fields' 25-
     character label rule does not apply to a situation.
@@ -3062,7 +3065,7 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
     relevance rule per field, and `_judge_direction_relevance`
     convicts any option that does not fit; a convicted option is
     banned and re-asked inside the same bounded loop as a
-    near-duplicate, so the set still lands at four, all relevant.
+    near-duplicate, so the set still lands at three, all relevant.
     Locations are judged against the app profile (audience,
     usage moments, features); wardrobe against the app's
     potential users — clothing matched to the app's potential
@@ -3196,7 +3199,7 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
         f"APP PROFILE:\n{json.dumps(context, indent=2)}{angle_block}{location_block}{wearer_block}"
     )
     prompt_tail = (
-        f"Propose exactly 4 DISTINCT options for the video's {field}: {_DIRECTION_FIELD_BRIEFS[field]}. "
+        f"Propose exactly 3 DISTINCT options for the video's {field}: {_DIRECTION_FIELD_BRIEFS[field]}. "
         f"{option_shape}"
         f"{place_rule}"
         f"{relevance_rule}"
@@ -3204,7 +3207,7 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
         "Suit them to this app's category, usage moments and outcomes — a meditation app earns quiet outdoor places, not gym floors. "
         "Never describe the presenter's face, body, age, skin, hair or build. "
         "Never state a feature, price, rating or outcome as a fact about the app. "
-        "Return ONLY a JSON object of the form {\"options\": [\"option 1\", \"option 2\", \"option 3\", \"option 4\"]}."
+        "Return ONLY a JSON object of the form {\"options\": [\"option 1\", \"option 2\", \"option 3\"]}."
     )
 
     def _prompt(shown_entries, charge=""):
@@ -3217,7 +3220,7 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
     # The near-duplicate guard's bounded loop (Kasra's order,
     # Nov 30 2026): a partially convicted reply is re-asked
     # inside this same refresh, the offenders joining the avoid
-    # list and charged by name, until a full set of four distinct
+    # list and charged by name, until a full set of three distinct
     # options stands. A wholly convicted reply is a wholly
     # unusable one — it raises at once, the standing class, and
     # the endpoint's own bounded retry owns the next ask there.
@@ -3234,13 +3237,13 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
             context="Direction options",
             max_tokens=DIRECTION_REFRESH_MAX_TOKENS,
             timeout=90,
-            json_schema=_strict_object({"options": {"type": "array", "items": _str_prop(), "minItems": 4, "maxItems": 4}}),
+            json_schema=_strict_object({"options": {"type": "array", "items": _str_prop(), "minItems": 3, "maxItems": 3}}),
         )
         options = parsed.get("options") if isinstance(parsed, dict) else None
         if not isinstance(options, list):
             raise RuntimeError("Direction refresh response was not a list.")
-        cleaned = [str(o).strip()[:200] for o in options if str(o or "").strip()][:4]
-        if len(cleaned) != 4:
+        cleaned = [str(o).strip()[:200] for o in options if str(o or "").strip()][:3]
+        if len(cleaned) != 3:
             raise RuntimeError("Direction refresh response contained no usable options.")
         convicted = _convicted_options(cleaned, avoid_list + convicted_so_far)
         if not convicted and field in ("location", "wardrobe"):
@@ -3249,7 +3252,7 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
             # before it is served. A silent judge (None) leaves
             # the set standing; a convicted option is banned and
             # re-asked on this same loop, charged by name, so
-            # the set still lands at four — all relevant. A
+            # the set still lands at three — all relevant. A
             # wholly convicted reply is a wholly unusable one.
             irrelevant = await _judge_direction_relevance(
                 profile, field, cleaned, wearer=wearer)
@@ -3289,7 +3292,7 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
             "settings, families and situations, not rewordings."
         )
     raise RuntimeError(
-        "Direction refresh could not produce four distinct options.")
+        "Direction refresh could not produce three distinct options.")
 
 
 # Outcome refresh (ADR 0288): the Focus pick's fresh ideas. The outcome
@@ -5681,18 +5684,20 @@ def profile_focus_lines(profile: dict) -> list:
     ][:FOCUS_LINE_LIMIT]
 
 
-# The Focus pick shows six lines at a time (Kasra's order, Nov 23
-# 2026, part of ADR 0307): the first six lines that stand alone, in
-# the profile's own order — the rest wait for the outcome refresh
-# to bring a fresh layer forward.
-FOCUS_LINE_LIMIT = 6
+# The Focus pick shows three lines at a time (Kasra's universal
+# three cap, Dec 11 2026, superseding the six of Nov 23 2026, part
+# of ADR 0307): the first three lines that stand alone, in the
+# profile's own order — the rest wait for the outcome refresh to
+# bring a fresh layer forward. Every pick in the app caps at
+# three, so no selection container ever needs a scroller.
+FOCUS_LINE_LIMIT = 3
 
 
-# The Moment pick shows four moments at a time (Kasra's 3–4 range
-# rule): the first four recorded moments, in the profile's own
-# order — the rest wait for the moment refresh to bring a fresh
-# set forward.
-MOMENT_OPTION_LIMIT = 4
+# The Moment pick shows three moments at a time (Kasra's universal
+# three cap, Dec 11 2026): the first three recorded moments, in
+# the profile's own order — the rest wait for the moment refresh
+# to bring a fresh set forward.
+MOMENT_OPTION_LIMIT = 3
 
 
 # A generated moment is ONE short situation line, one breath, at
@@ -5720,8 +5725,8 @@ def profile_moment_options(profile: dict) -> list:
     own form, written whole by the research), so unlike the Focus
     lines no stands-alone filter applies: the derivation only
     normalizes spacing, drops blanks and exact repeats, and caps
-    the standing set at four. A profile recording no moments
-    offers no pick.
+    the standing set at three (Kasra's universal three cap,
+    Dec 11 2026). A profile recording no moments offers no pick.
     """
     profile = profile or {}
     raw = profile.get("usage_moments")

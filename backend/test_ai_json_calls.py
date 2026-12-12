@@ -2498,7 +2498,7 @@ class TestDirectionRefreshBudget:
     retry in the system — before any JSON was written. _chat_json
     named it TruncatedResponse; the endpoint wrapped it as the 502.
     The ADR 0183 remedy, sized for this call: a named
-    DIRECTION_REFRESH_MAX_TOKENS = 4000 (the answer is four short
+    DIRECTION_REFRESH_MAX_TOKENS = 4000 (the answer is three short
     phrases; the room is for thought), the doubled retry reaching
     8000, and the timeout raised 60 → 90 to match the call's
     lightweight peers.
@@ -2516,7 +2516,6 @@ class TestDirectionRefreshBudget:
         "a kitchen table by a bright window",
         "a quiet library corner with wooden shelves",
         "a park bench under tall trees",
-        "a calm studio desk facing a blank wall",
     ]
 
     def test_direction_refresh_uses_a_budget_that_fits_its_reasoning(self):

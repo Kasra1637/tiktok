@@ -70,7 +70,7 @@ describe("profileOutcomeLines", () => {
     ]);
   });
 
-  test("the pick shows six lines at a time, the first six that stand alone", () => {
+  test("the pick shows three lines at a time, the first three that stand alone", () => {
     const profile = {
       desired_outcomes: [
         "Fall asleep without replaying the day",
@@ -87,9 +87,6 @@ describe("profileOutcomeLines", () => {
       "Fall asleep without replaying the day",
       "See your own rhythms",
       "Name the feeling in plain words",
-      "Spot the pattern before it builds",
-      "End the day feeling settled",
-      "Trust what your body is saying",
     ]);
   });
 
@@ -300,13 +297,14 @@ describe("HookPicksControl", () => {
     await view.unmount();
   });
 
-  test("the row form's Result menu carries the full list — no standing-stop cap", async () => {
+  test("the row form's Result menu carries the set it is handed, and a saved line outside it stands on the button", async () => {
     // The slider this form wore capped its standing stops at
-    // four (Kasra's 3–4 range rule, Nov 27 2026); a menu has
-    // no standing stops, so the drop-down that replaced it
-    // (Dec 11 2026) offers every line, like the pop-up form's
-    // menu always did — and a chosen line outside the old
-    // four simply stands on the button.
+    // four (Kasra's 3–4 range rule, Nov 27 2026); the drop-down
+    // that replaced it (Dec 11 2026) renders the set the host
+    // hands it — in the app that set is the derivation's
+    // standing three (Kasra's universal three cap, Dec 11
+    // 2026) — and a chosen line outside the handed set simply
+    // stands on the button.
     const lines = ["Line one", "Line two", "Line three", "Line four", "Line five"];
     const optionsOf = (view) =>
       [...view.container.querySelectorAll('[data-testid="hook-picks-focus"] [role="option"]')]

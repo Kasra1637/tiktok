@@ -59,7 +59,7 @@ export default function WardrobeWearerControl({
   const current = OPTIONS.some((option) => option.value === value) ? value : "";
   return (
     <div className="space-y-2">
-      <GroupLabel icon={PersonStanding}>Clothing for</GroupLabel>
+      <GroupLabel icon={PersonStanding} className="pick-head">Clothing for</GroupLabel>
       <PickDropDown
         options={OPTIONS}
         current={current}

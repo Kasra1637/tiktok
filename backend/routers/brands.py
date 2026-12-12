@@ -2385,12 +2385,13 @@ async def profile_direction_options(
 async def refresh_profile_direction_options(
     profile_id: str, payload: RefreshDirectionOptionsRequest, user_id: str = Depends(get_current_user_id)
 ):
-    """Four fresh options for one direction dropdown, still profile-shaped.
+    """Three fresh options for one direction dropdown, still profile-shaped.
 
     The static category lists repeat themselves across videos; a refresh
-    spends one text model call for four new options for ONE field, grounded
+    spends one text model call for three new options for ONE field, grounded
     in the profile and the selected angle, avoiding the options already
-    shown. Pre-vetted by instruction like the static lists — and saving
+    shown. (Three since Kasra's universal three cap, Dec 11 2026.)
+    Pre-vetted by instruction like the static lists — and saving
     still runs the normal claim check, since the dropdown is a UX
     constraint, not a trust boundary. A location refresh for a fixed
     camera is filtered to indoor locations, exactly like the static
@@ -2398,7 +2399,7 @@ async def refresh_profile_direction_options(
     current location pick: the prompt holds every outfit to that
     place, and home-only clothing is filtered out of the reply when
     the pick is an outdoor place. The "moment" field is the
-    HookSnap Moment pick's refresh (Nov 30 2026): four fresh usage
+    HookSnap Moment pick's refresh (Nov 30 2026): three fresh usage
     moments for the profile — complete situation lines, not place
     labels — so no place filter applies to its replies; its one
     filter is the 60-character moment cap, and a successful reply
@@ -2559,7 +2560,7 @@ async def refresh_profile_direction_options(
         # pick holding the last seat when the fresh set does not
         # carry it (the direction takeover's rule, so the pick
         # survives its own refresh), and the previously recorded
-        # moments kept below the standing four as facts.
+        # moments kept below the standing three as facts.
         pick = " ".join(str(payload.current_pick or "").split()).strip()
         standing = list(options[: ai_service.MOMENT_OPTION_LIMIT])
         if pick and pick not in standing:

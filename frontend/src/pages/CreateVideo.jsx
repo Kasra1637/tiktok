@@ -3012,7 +3012,7 @@ export default function CreateVideo() {
               <PickRow rowClassName={backdropModeValue === "demo" ? "section-trio section-quint" : "section-trio section-sept"} infoTestId="review-direction-info-line">
               {backdropModeValue !== "demo" && (
               <div className="space-y-2">
-                <GroupLabel icon={Camera}>Camera setup</GroupLabel>
+                <GroupLabel icon={Camera} className="pick-head">Camera setup</GroupLabel>
                 {/* The unified slider (Kasra's order, Nov 27 2026):
                     the setups are the slider's stops — handheld
                     selfie, fixed camera. A fourth stop, the app's
@@ -3118,7 +3118,7 @@ export default function CreateVideo() {
                   too: magenta-family outfits leave the list while
                   the demo stands. */}
               <div className="space-y-2">
-                <GroupLabel icon={Layers}>Backdrop</GroupLabel>
+                <GroupLabel icon={Layers} className="pick-head">Backdrop</GroupLabel>
                 {/* The unified selection design (Dec 11 2026):
                     the on/off switch this pick wore since Dec 2
                     2026 gives way to the one drop-down button —

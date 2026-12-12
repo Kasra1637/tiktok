@@ -530,8 +530,8 @@ export default function HookCta() {
     ? storedMoment
     : (momentOptions[0] || "");
   // The Moment refresh rides the direction picks' own endpoint
-  // with field "moment": four fresh situation lines for the
-  // profile. The endpoint writes the fresh set onto the profile
+  // with field "moment": three fresh situation lines for the
+  // profile (Kasra's universal three cap, Dec 11 2026). The endpoint writes the fresh set onto the profile
   // as the recorded usage moments (the Focus refresh's shape)
   // and returns the standing set — the fresh moments in their
   // order, with the pick this refresh was sent holding the last

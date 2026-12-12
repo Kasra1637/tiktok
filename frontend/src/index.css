@@ -3390,7 +3390,30 @@ h1,
    shifts — displays only the text of the pick the user just
    selected or changed, under a horizontal line wearing the
    same fade. All selection buttons share the one height,
-   border and quiet face stated here. */
+   border and quiet face stated here.
+
+   The same day's fix round (Kasra's orders, from his live
+   screenshots) adds three standing rules here:
+   - CONTAINMENT: a pick button never leaves its own column.
+     The trio's cells are flex columns aligned to their start,
+     so a control inside one sized itself to its content — the
+     Moment button, whose label is a whole sentence, grew past
+     its column and the Clothing for button painted over it.
+     Inside a pick row the cells' contents now stretch to the
+     cell (the rule in the desktop block below), the button
+     fills its column, and a long name ellipsizes inside it —
+     the full text stands in the shared info line on selection.
+   - ONE HEAD HEIGHT: every head row in a pick row stands at
+     the one fixed height (.pick-head, 2rem — the refresh
+     button's own height), so a head carrying the refresh
+     button no longer pushes its pick lower than its
+     neighbours': every button in the row shares one baseline
+     (the Result head stood taller than Shape's and Opening's).
+   - NO SCROLLERS: a pick shows at most three options (Kasra's
+     universal three cap), so the menu sizes to its options and
+     carries no max-height and no scroll — content fits by the
+     button's truncation, never by overflow into a scrollbar,
+     and the page never stretches for a pick. */
 .pick-select {
     position: relative;
     width: 100%;
@@ -3433,8 +3456,6 @@ h1,
     min-width: 100%;
     width: max-content;
     max-width: min(24rem, 90vw);
-    max-height: 16rem;
-    overflow-y: auto;
     background-color: hsl(var(--popover));
     color: hsl(var(--popover-foreground));
     border: 1px solid var(--hairline);
@@ -3506,6 +3527,27 @@ h1,
         width: 1px;
         background: linear-gradient(to bottom, transparent, var(--hairline) 20%, var(--hairline) 80%, transparent);
     }
+    /* Containment (Dec 11 2026 fix round): the trio's cells
+       align their contents to the start, which shrink-wraps
+       each control to its content's width — a long pick name
+       (the Moment's whole sentence) widened its button past
+       its column, under the next column's button. In a pick
+       row the contents stretch to the cell instead, so every
+       button fills exactly its own column and a long name
+       ellipsizes inside it. The trio's other rows keep the
+       start alignment untouched. */
+    .pick-row.section-trio > * {
+        align-items: stretch;
+    }
+}
+/* The pick row's one head height (Dec 11 2026 fix round):
+   every head row standing in a pick row — the seats are the
+   label rows and bare group labels in PickSelect's host
+   controls — stands at this fixed height, the refresh icon
+   button's own 2rem, so no head stands taller than another
+   and every button in the row shares one baseline. */
+.pick-head {
+    height: 2rem;
 }
 /* The shared info line: reserved whether or not a pick has
    been changed this visit, so the row never moves when the

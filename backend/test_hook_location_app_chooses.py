@@ -638,13 +638,21 @@ class TestMomentPlaceWins:
 
     def test_changing_the_moment_changes_the_place(self):
         import ai_service
+        # The two moments exercised stand in the pick's offered
+        # set (Kasra's universal three cap, Dec 11 2026): a
+        # moment past the standing three is not the pick's to
+        # resolve, and the resolver heals to the first standing
+        # moment — PROFILE_NAMED's train moment stands fourth
+        # there, so this test's profile carries the pair alone.
+        profile = {**PROFILE_NAMED,
+                   "usage_moments": [KITCHEN_MOMENT, TRAIN_MOMENT]}
         project = {"hook_moment": KITCHEN_MOMENT,
                    "hook_location_pick": "App chooses"}
         assert ai_service.resolve_hook_location(
-            project, PROFILE_NAMED)[1] == "Kitchen"
+            project, profile)[1] == "Kitchen"
         project["hook_moment"] = TRAIN_MOMENT
         assert ai_service.resolve_hook_location(
-            project, PROFILE_NAMED)[1] == "Train"
+            project, profile)[1] == "Train"
 
     def test_a_placeless_moment_ignores_the_stored_pick(self):
         """Was "a place-less moment restores the pick exactly":
@@ -743,11 +751,18 @@ class TestRebindDerivedLocation:
         change to a moment naming its own place moves the
         render's place to that place."""
         import ai_service
+        # The train moment stands in this profile's offered set
+        # (Kasra's universal three cap, Dec 11 2026) — in
+        # PROFILE_NAMED it stands fourth, past the cap, where
+        # the resolver would heal it to the first standing
+        # moment before the rebind ever read it.
+        profile = {**PROFILE_NAMED,
+                   "usage_moments": [KITCHEN_MOMENT, TRAIN_MOMENT]}
         scene = {"location": "Kitchen", "moment": KITCHEN_MOMENT}
         out = ai_service.rebind_derived_location(
             {"hook_location_pick": APP_CHOOSES,
              "hook_moment": TRAIN_MOMENT},
-            PROFILE_NAMED, scene)
+            profile, scene)
         assert out == "Train"
 
     def test_a_stored_pick_is_never_consulted_at_the_rebind(self):

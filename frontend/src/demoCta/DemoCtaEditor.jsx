@@ -563,8 +563,11 @@ function EntranceGrid({ value, onChange, testPrefix, ariaLabel }) {
  * tall, which is why it collapses. Collapsed, the summary still names the
  * current entrance so the choice stays visible. Controlled <details> keeps
  * every control in the DOM, with the parent owning the single open disclosure.
- * The "Customize" label names the group; the summary below
- * it names the current entrance.
+ * The "Customize" label names the group: it stands at the
+ * LEFT above the whole select row the disclosure sits in
+ * (Kasra's order, Dec 11 2026 — every section head stands at
+ * the left, in both the Opening text row and the End Card
+ * row), and the summary below it names the current entrance.
  */
 /**
  * The disclosure triggers below are native <summary> elements, which some
@@ -581,7 +584,6 @@ function AnimDisclosure({ testId, currentLabel, open, onToggle, children }) {
   const panelId = useId();
   return (
     <div className="space-y-2">
-      <SubLabel icon={SlidersHorizontal}>Customize</SubLabel>
       <details open={open} data-testid={testId} className="group rounded-xl border border-[color:var(--hairline)] bg-secondary/40 px-3 py-1.5">
         <summary onClick={(event) => { event.preventDefault(); onToggle(); }} role="button" tabIndex={0} aria-expanded={open} aria-controls={panelId} className="focus-ring flex cursor-pointer list-none items-center justify-between gap-2 py-1 text-sm text-muted-foreground [&::-webkit-details-marker]:hidden">
           <span>Animation · <span className="text-foreground">{currentLabel}</span></span>
@@ -3258,10 +3260,16 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
               (Kasra's approved simplification, Dec 10 2026), not three
               full-width stacked rows. Each cell is one disclosure; the
               parent-owned single-open state still closes the others.
-              The first two cells carry the Animation cell's label
-              height as top padding so the three faces align. */}
+              The Customize head stands at the LEFT above the whole
+              row (Kasra's order, Dec 11 2026), like every other
+              section head — it used to sit inside the Animation
+              cell, with the other cells carrying its height as top
+              padding; with the head over the row, the cells align
+              on their own and the padding is gone. */}
+          <div className="space-y-2">
+          <SubLabel icon={SlidersHorizontal}>Customize</SubLabel>
           <div className="demo-cta-select-row flex flex-wrap items-start gap-2">
-          <div className="min-w-0 flex-1 basis-36 pt-7">
+          <div className="min-w-0 flex-1 basis-36">
           {/* Caption face: each tile set in its own face so the choice is
               visual, not a name to imagine. Selected state is the indigo
               ring, the same language as the accent swatches below. */}
@@ -3293,7 +3301,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             </div>
           </FontDisclosure>
           </div>
-          <div className="min-w-0 flex-1 basis-36 pt-7">
+          <div className="min-w-0 flex-1 basis-36">
           {/* Shared text treatment for hook, story and end card: one picker
               here, one state, all three painters. Scoped replay resets to
               the hook so the change is visible without scrubbing. */}
@@ -3339,6 +3347,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
               <ResetButton onClick={() => { setHookOffsetX(0); setHookOffsetY(0); }}>Reset position</ResetButton>
             )}
           </AnimDisclosure>
+          </div>
           </div>
           </div>
         </EditorSection>
@@ -3468,9 +3477,13 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           </div>
           {/* The End Card's look picks take the same select row as
               Opening text's (Dec 10 2026): Font and Animation side by
-              side, the open one spanning the row. */}
+              side, the open one spanning the row. The Customize head
+              stands at the LEFT above the whole row here too
+              (Kasra's order, Dec 11 2026 — both rows adjusted). */}
+          <div className="space-y-2">
+          <SubLabel icon={SlidersHorizontal}>Customize</SubLabel>
           <div className="demo-cta-select-row flex flex-wrap items-start gap-2">
-          <div className="min-w-0 flex-1 basis-36 pt-7">
+          <div className="min-w-0 flex-1 basis-36">
           <FontDisclosure
             testId="cta-fonts-disclosure"
             open={openDisclosure === "cta-font"}
@@ -3519,6 +3532,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             )}
           <AccentPicker testPrefix="overlay-accent" accent={overlayAccent} onAccentChange={(c) => { setOverlayAccent(c); startScopedPreview("cta"); }} />
           </AnimDisclosure>
+          </div>
           </div>
           </div>
           <div className="space-y-3 border-t border-[color:var(--hairline)] pt-3" data-testid="look-save-review">

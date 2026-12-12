@@ -161,9 +161,13 @@ export function profileOutcomeLines(profile) {
       lines.push(line);
     }
   }
-  // Six at a time (Kasra's order, Nov 23 2026, ADR 0307): the first
-  // six lines that stand alone, in the profile's own order.
-  return lines.slice(0, 6);
+  // Three at a time (Kasra's universal three cap, Dec 11 2026,
+  // superseding the six of Nov 23 2026, ADR 0307): the first
+  // three lines that stand alone, in the profile's own order —
+  // every pick in the app shows at most three options, and the
+  // rest wait for the outcome refresh to bring a fresh layer
+  // forward, as they always have.
+  return lines.slice(0, 3);
 }
 
 // A stale menu (ADR 0320): the profile still stores outcome lines
@@ -201,7 +205,7 @@ export function HookShapeSelect({ shape = "question", onShapeChange, disabled = 
   const shapeValue = SHAPE_OPTIONS.some((option) => option.value === shape) ? shape : "question";
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1.5 pick-head">
         <GroupLabel icon={Shapes}>Shape</GroupLabel>
         <PickInfoHint label="Shape" text={PICK_INFO.shape} testId={`${testId}-info`} />
       </div>
@@ -455,10 +459,11 @@ export default function HookPicksControl({
   // The slider's standing stops capped at four (Kasra's 3–4
   // range rule, Nov 27 2026) while this form wore sliders;
   // the drop-down menu that replaced them (Dec 11 2026)
-  // carries the full list, like the pop-up form above — it
-  // is a menu, not a standing toggle track.
+  // carries the standing set the derivation deals — three
+  // lines at a time since Kasra's universal three cap (Dec 11
+  // 2026), the same set the pop-up form above lists.
   const focusHeader = (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 pick-head">
           <GroupLabel icon={Focus}>Result</GroupLabel>
           <PickInfoHint label="Result" text={PICK_INFO.focus} testId={`${testId}-focus-info`} />
           {/* The outcome refresh (ADR 0288, Kasra's order): one click
@@ -634,10 +639,9 @@ export default function HookPicksControl({
         // this form wore since Nov 27 2026 are gone — separated
         // by the polished fading dividers, with the one shared
         // info line under the row naming only the pick just
-        // changed. The Focus menu carries the full list (a
-        // menu has no standing stops, so the slider's
-        // four-stop cap does not bind it; the pop-up form's
-        // full list is the precedent).
+        // changed. The Focus menu carries the standing set —
+        // three lines at a time under Kasra's universal three
+        // cap (Dec 11 2026), the pop-up form's set exactly.
         <PickRow rowClassName="section-trio" infoTestId={`${testId}-info-line`}>
           <div className="space-y-2">
             {focusHeader}
@@ -661,7 +665,7 @@ export default function HookPicksControl({
           />
 
           <div className="space-y-2">
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 pick-head">
               <GroupLabel icon={Sparkles}>Opening</GroupLabel>
               <PickInfoHint label="Opening" text={PICK_INFO.opening} testId={`${testId}-opening-info`} />
             </div>

@@ -1445,9 +1445,10 @@ class TestGenerateHookLineSteering:
         ]
         assert "triggers" in ai_service.profile_outcome_lines(profile)
 
-    def test_the_focus_lines_stop_at_six(self):
-        """Kasra's order (Nov 23 2026): the Focus pick shows six lines
-        at a time — the first six that stand alone, never more."""
+    def test_the_focus_lines_stop_at_three(self):
+        """Kasra's universal three cap (Dec 11 2026, superseding
+        the six of Nov 23 2026): the Focus pick shows three lines
+        at a time — the first three that stand alone, never more."""
         import ai_service
         profile = {
             "desired_outcomes": [
@@ -1456,13 +1457,14 @@ class TestGenerateHookLineSteering:
             ],
         }
         lines = ai_service.profile_focus_lines(profile)
-        assert len(lines) == 6
-        assert lines[-1] == "Outcome number six stands alone"
+        assert len(lines) == 3
+        assert lines[-1] == "Outcome number three stands alone"
 
-    def test_the_focus_lines_stop_at_six(self):
-        """ADR 0307 (Kasra's order, Nov 23 2026): the pick shows six
-        lines at a time — the first six that stand alone, in the
-        profile's own order; the rest are not offered."""
+    def test_the_focus_lines_stop_at_three_in_order(self):
+        """ADR 0307's order rule under the three cap (Kasra's
+        universal three cap, Dec 11 2026): the pick shows three
+        lines at a time — the first three that stand alone, in
+        the profile's own order; the rest are not offered."""
         import ai_service
         profile = {
             "desired_outcomes": [
@@ -1480,9 +1482,6 @@ class TestGenerateHookLineSteering:
             "Fall asleep without replaying the day",
             "See your own rhythms",
             "Name the feeling in plain words",
-            "Spot the pattern before it builds",
-            "End the day feeling settled",
-            "Trust what your body is saying",
         ]
 
     def test_an_unpicked_project_steers_with_the_first_standing_picks(self, monkeypatch):

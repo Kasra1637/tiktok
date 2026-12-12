@@ -61,7 +61,7 @@ export default function EnergyControl({
   const current = OPTIONS.some((option) => option.value === value) ? value : "lively";
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1.5 pick-head">
         <GroupLabel icon={Zap}>Energy</GroupLabel>
         <PickInfoHint label="Energy" text={ENERGY_INFO} testId={`${testId}-info`} />
       </div>

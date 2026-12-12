@@ -398,7 +398,7 @@ PROFILE = {
 }
 FRESH = [
     "Soft cream cardigan", "Plain navy sweatshirt",
-    "Gentle grey knit top", "Warm rust sweater",
+    "Gentle grey knit top",
 ]
 
 
@@ -409,7 +409,7 @@ def _stub_refresh_chat(monkeypatch):
     async def fake_chat(**kwargs):
         calls.append(kwargs)
         if kwargs.get("context") == "Direction relevance check":
-            return {"verdicts": [{"fits": True, "reason": ""}] * 4}
+            return {"verdicts": [{"fits": True, "reason": ""}] * 3}
         return {"options": list(FRESH)}
 
     monkeypatch.setattr(ai_service, "_chat_json", fake_chat)

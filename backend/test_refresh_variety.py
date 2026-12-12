@@ -128,11 +128,11 @@ class TestFullShownHistory:
         import ai_service
         shown = [f"Shown place {n:02d}" for n in range(1, 21)]
         calls = _stub_chat(monkeypatch, [{"options": [
-            "Garden bench", "Kitchen table", "Front porch", "Park path",
+            "Garden bench", "Kitchen table", "Front porch",
         ]}])
         out = _run(ai_service.refresh_direction_options(
             PROFILE, "location", shown))
-        assert len(out) == 4
+        assert len(out) == 3
         prompt = calls[0]["prompt"]
         for entry in shown:
             assert entry in prompt, f"{entry} fell off the avoid list"
@@ -142,7 +142,7 @@ class TestFullShownHistory:
         """For the Moment field the profile itself is the memory:
         every recorded usage moment was shown once, so the refresh
         avoids the whole recorded list — not just the standing
-        four the page sent."""
+        three the page sent."""
         from models import RefreshDirectionOptionsRequest
         profile = _profile(api, "Variety Moments", [
             "Trying to sleep while thoughts race",
@@ -155,7 +155,6 @@ class TestFullShownHistory:
             "Lying awake replaying one hard conversation",
             "On the bus, dreading the day ahead",
             "In the shower, mind already racing",
-            "At midnight, scrolling instead of sleeping",
         ]}])
         out = _run(api.refresh_profile_direction_options(
             profile["id"],
@@ -163,7 +162,7 @@ class TestFullShownHistory:
                 field="moment",
                 avoid=["Trying to sleep while thoughts race"]),
             ANON))
-        assert len(out["options"]) == 4
+        assert len(out["options"]) == 3
         prompt = calls[0]["prompt"]
         # The fifth recorded moment was never sent by the page; it
         # rode in from the profile's own recorded list — in the
@@ -206,17 +205,17 @@ class TestNearDuplicateGuard:
         calls = _stub_chat(monkeypatch, [
             {"options": [
                 "Bench in the garden", "Kitchen table",
-                "Front porch", "Park path",
+                "Front porch",
             ]},
             {"options": [
                 "Riverside steps", "Kitchen table",
-                "Front porch", "Park path",
+                "Front porch",
             ]},
         ])
         out = _run(ai_service.refresh_direction_options(
             PROFILE, "location", ["Garden bench"]))
         assert out == [
-            "Riverside steps", "Kitchen table", "Front porch", "Park path",
+            "Riverside steps", "Kitchen table", "Front porch",
         ]
         # Two generation calls and the relevance gate's judge call
         # (Dec 5 2026): the queue stub leaves the judge unanswered,
@@ -230,17 +229,17 @@ class TestNearDuplicateGuard:
         calls = _stub_chat(monkeypatch, [
             {"options": [
                 "Navy zip hoodie", "Zip hoodie in navy",
-                "Denim jacket", "Wool coat",
+                "Denim jacket",
             ]},
             {"options": [
                 "Navy zip hoodie", "Linen shirt",
-                "Denim jacket", "Wool coat",
+                "Denim jacket",
             ]},
         ])
         out = _run(ai_service.refresh_direction_options(
             PROFILE, "wardrobe", []))
         assert out == [
-            "Navy zip hoodie", "Linen shirt", "Denim jacket", "Wool coat",
+            "Navy zip hoodie", "Linen shirt", "Denim jacket",
         ]
         # Two generation calls plus the relevance judge's call.
         assert len(calls) == 3
@@ -252,18 +251,16 @@ class TestNearDuplicateGuard:
                 "Lying awake replaying one hard conversation",
                 "Replaying one hard conversation, lying awake",
                 "On the bus, dreading the day ahead",
-                "In the shower, mind already racing",
             ]},
             {"options": [
                 "Lying awake replaying one hard conversation",
                 "At midnight, scrolling instead of sleeping",
                 "On the bus, dreading the day ahead",
-                "In the shower, mind already racing",
             ]},
         ])
         out = _run(ai_service.refresh_direction_options(
             PROFILE, "moment", []))
-        assert len(out) == 4
+        assert len(out) == 3
         assert len(calls) == 2
 
     def test_exhaustion_fails_loudly(self, monkeypatch):
@@ -306,12 +303,11 @@ class TestNearDuplicateGuard:
             "Rooftop garden at blue hour",
             "Riverside steps with city glow",
             "Quiet library corner, tall shelves",
-            "Open-air market aisle, morning",
         ]}])
         out = _run(ai_service.refresh_direction_options(
             PROFILE, "location",
             ["Quiet bedroom corner with a cushion on the floor"]))
-        assert len(out) == 4
+        assert len(out) == 3
         # One generation call; the relevance judge's call rides
         # after it (Dec 5 2026) and its unanswered stub leaves the
         # set standing.

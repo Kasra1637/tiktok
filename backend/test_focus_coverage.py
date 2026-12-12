@@ -302,14 +302,14 @@ class TestDirectionRefreshUntouched:
     def test_location_and_wardrobe_carry_no_coverage_machinery(self, monkeypatch):
         calls = _stub_chat_by_context(monkeypatch, {
             "Direction options": {
-                "options": ["Garden bench", "Kitchen table", "Front porch", "Park path"],
+                "options": ["Garden bench", "Kitchen table", "Front porch"],
             },
         })
         for field in ("location", "wardrobe"):
             options = _run(ai_service.refresh_direction_options(
                 PROFILE, field, [], None,
                 location="Garden bench" if field == "wardrobe" else ""))
-            assert len(options) == 4
+            assert len(options) == 3
         assert len(_calls(calls, "Direction options")) == 2
         for call in _calls(calls, "Direction options"):
             assert "COVERAGE" not in call["prompt"]

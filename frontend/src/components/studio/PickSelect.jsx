@@ -30,6 +30,18 @@ import { Check, ChevronDown } from "lucide-react";
  * word and behaviour stays exactly as reachable as it was —
  * the design rearranges the picks, it removes nothing.
  *
+ * The same day's fix round (Kasra's orders, from his live
+ * screenshots) adds the standing rules the stylesheet states
+ * with the faces: a button stays contained in its own column
+ * (the row stretches its cells' contents; a long name
+ * ellipsizes inside the button and stands whole in the info
+ * line on selection), every head in the row stands at the one
+ * fixed .pick-head height so the buttons share one baseline,
+ * a pick shows at most three options (Kasra's universal three
+ * cap — the dealt sets are capped where they are dealt), and
+ * the menu carries no scroller: it sizes to its three options
+ * at most, and long option text wraps inside it.
+ *
  * PickDropDown is the list pick's button + menu, drawn by
  * the app like every dropdown here (the AppSelect contract,
  * ADRs 0162/0163: focus stays on the button, Escape and an

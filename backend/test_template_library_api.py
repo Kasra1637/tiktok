@@ -2586,7 +2586,7 @@ class TestDirectionRefresh:
     """A founder can ask for a fresh list per dropdown, still profile-shaped.
 
     The static category lists repeat themselves across videos; a refresh
-    asks the model for four new options for ONE field, grounded in the
+    asks the model for three new options for ONE field, grounded in the
     profile (category, usage moments, outcomes) and avoiding the options
     already shown. Pre-vetted by instruction like the static lists: no
     face or body descriptions, no claims — and saving still runs the
@@ -2601,13 +2601,12 @@ class TestDirectionRefresh:
             seen["prompt"] = prompt
             return {"options": [
                 "Rooftop garden at blue hour",
-                "Riverside steps with city glow",
                 "Quiet library corner, tall shelves",
                 "Open-air market aisle, morning",
             ]}
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
 
-    def test_refresh_returns_four_fresh_profile_shaped_options(
+    def test_refresh_returns_three_fresh_profile_shaped_options(
             self, api, monkeypatch):
         import asyncio
         import ai_service
@@ -2623,7 +2622,7 @@ class TestDirectionRefresh:
                 avoid=["Quiet bedroom corner with a cushion on the floor"]),
             user_id=ANON))
         assert out["field"] == "location"
-        assert len(out["options"]) == 4
+        assert len(out["options"]) == 3
         assert "Quiet bedroom corner with a cushion on the floor" \
             not in out["options"]
         # Grounded in THIS profile, not generic: the prompt carries the
@@ -2634,9 +2633,11 @@ class TestDirectionRefresh:
     def test_refresh_for_a_fixed_camera_filters_locations_to_indoor(
             self, api, monkeypatch):
         # ADR 0220: a refreshed location list obeys the same rule as the
-        # static one. Of the fake model's four, the rooftop is outdoor
-        # and the riverside steps carry no indoor signal at all — both
-        # are withheld; unknown is never permission (ADR 0219).
+        # static one. Of the fake model's three, the rooftop is outdoor
+        # and is withheld; the two indoor places are kept. (A place
+        # carrying no indoor signal at all is likewise withheld —
+        # unknown is never permission, ADR 0219, pinned by the
+        # classifier's own tests.)
         from models import RefreshDirectionOptionsRequest
         seen = {}
         self._fake_refresh(monkeypatch, seen)
@@ -2664,7 +2665,7 @@ class TestDirectionRefresh:
             payload=RefreshDirectionOptionsRequest(
                 field="wardrobe", camera_setup="fixed"),
             user_id=ANON))
-        assert len(out["options"]) == 4
+        assert len(out["options"]) == 3
 
     def test_refresh_rejects_an_unknown_field(self, api, monkeypatch):
         from models import RefreshDirectionOptionsRequest
@@ -2709,7 +2710,6 @@ class TestDirectionRefresh:
                 "Her desk by the window",
                 "Quiet library corner, tall shelves",
                 "Calm living room with a plant beside the chair",
-                "Rooftop garden at blue hour",
             ]}
 
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
@@ -2751,13 +2751,11 @@ class TestDirectionRefresh:
                 "Morning market aisle",
                 "Midday plaza",
                 "Sunrise pier",
-                "Breakfast counter",
             ]},
             {"options": [
                 "Quiet garden bench",
                 "Park path with tall trees",
                 "Riverside steps",
-                "Courthouse steps",
             ]},
         ]
 
@@ -2782,7 +2780,6 @@ class TestDirectionRefresh:
             "Quiet garden bench",
             "Park path with tall trees",
             "Riverside steps",
-            "Courthouse steps",
         ]
         assert len(prompts) == 2
         # The retry told the model what was already rejected.
@@ -2866,7 +2863,6 @@ class TestDirectionRefresh:
                 "Flannel pajama set",
                 "Plain navy t-shirt",
                 "Denim jacket over a tee",
-                "Grey crewneck sweater",
             ]},
         ])
         profile = _make_profile(api, ANON, name="Wardrobe Outdoor",
@@ -2879,7 +2875,6 @@ class TestDirectionRefresh:
         assert out["options"] == [
             "Plain navy t-shirt",
             "Denim jacket over a tee",
-            "Grey crewneck sweater",
         ]
         # One generation call; the relevance judge's call rides
         # after it (Dec 5 2026) and its options-shaped reply leaves
@@ -2934,7 +2929,6 @@ class TestDirectionRefresh:
                 "Flannel pajama set",
                 "Plain navy t-shirt",
                 "Denim jacket over a tee",
-                "Grey crewneck sweater",
             ]},
         ])
         profile = _make_profile(api, ANON, name="Wardrobe Indoor",
@@ -2944,7 +2938,7 @@ class TestDirectionRefresh:
             payload=RefreshDirectionOptionsRequest(
                 field="wardrobe", location="Living room"),
             user_id=ANON))
-        assert len(out["options"]) == 4
+        assert len(out["options"]) == 3
         assert "Flannel pajama set" in out["options"]
         assert "Living room" in prompts[0]
 
@@ -2959,7 +2953,6 @@ class TestDirectionRefresh:
                 "Flannel pajama set",
                 "Plain navy t-shirt",
                 "Denim jacket over a tee",
-                "Grey crewneck sweater",
             ]},
         ])
         profile = _make_profile(api, ANON, name="Wardrobe No Place",
@@ -2968,7 +2961,7 @@ class TestDirectionRefresh:
             profile_id=profile["id"],
             payload=RefreshDirectionOptionsRequest(field="wardrobe"),
             user_id=ANON))
-        assert len(out["options"]) == 4
+        assert len(out["options"]) == 3
         assert "CURRENT LOCATION" not in prompts[0]
 
 

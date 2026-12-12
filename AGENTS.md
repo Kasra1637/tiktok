@@ -3347,3 +3347,24 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   The two API voice tests no longer raise the recorded
   ceiling to 8,000: their silent fixtures fit the real one
   now, and the tests stand as that proof.
+- PickRow fix round (Dec 11 2026, Kasra's orders, from his
+  live screenshots): a pick button stays inside its own
+  column — inside a pick row the trio cells stretch their
+  contents (`.pick-row.section-trio > *`), so the button
+  fills its column and a long name ellipsizes inside it,
+  the full text standing in the shared info line on
+  selection; the fading dividers are unchanged. Every head
+  in a pick row stands at the one fixed height (`.pick-head`,
+  2rem), so no button sits lower than its neighbours.
+  Every pick shows at most THREE options (Kasra's universal
+  three cap): `MOMENT_OPTION_LIMIT` and `FOCUS_LINE_LIMIT`
+  are 3, the direction refresh deals exactly three (prompt,
+  schema and cleaning agree), the frontend derivations and
+  standing sets slice at three, and the refresh takeover
+  budget is three — re-dealing still cycles fresh options,
+  and lines past the cap wait for the next refresh as
+  before. With three at most, the pick menu carries no
+  max-height and no scroller. In Demo + CTA, the Customize
+  head stands at the left above the whole select row in
+  both the Opening text and End Card sections, and the
+  cells' label-height top padding is gone.

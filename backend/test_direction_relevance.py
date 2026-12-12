@@ -89,34 +89,34 @@ class TestLocationRelevanceGate:
     def test_an_off_profile_place_is_refused_and_replaced(self, monkeypatch):
         """The bathroom-stall case: the judge convicts it, the
         refresh re-asks inside the same call, and the standing
-        set lands at four relevant places without it."""
+        set lands at three relevant places without it."""
         import ai_service
         calls = _stub_chat_by_context(monkeypatch, {
             "Direction options": [
-                {"options": ["Bedside table", "Bathroom stall", "Living room sofa", "Garden bench"]},
-                {"options": ["Kitchen table", "Bedside table", "Living room sofa", "Garden bench"]},
+                {"options": ["Bedside table", "Bathroom stall", "Living room sofa"]},
+                {"options": ["Kitchen table", "Bedside table", "Living room sofa"]},
             ],
             "Direction relevance check": [
-                _verdicts(True, False, True, True),
-                _verdicts(True, True, True, True),
+                _verdicts(True, False, True),
+                _verdicts(True, True, True),
             ],
         })
         out = _run(ai_service.refresh_direction_options(PROFILE, "location", []))
         assert "Bathroom stall" not in out
-        assert len(out) == 4
+        assert len(out) == 3
         assert out[0] == "Kitchen table"
         # The re-ask bans the convicted place by name.
         reask = _calls(calls, "Direction options")[1]["prompt"]
         assert "Bathroom stall" in reask
 
     def test_on_profile_places_pass_untouched(self, monkeypatch):
-        """Four fitting places cost one generation and one judge
+        """Three fitting places cost one generation and one judge
         call, and come back exactly as generated."""
         import ai_service
-        places = ["Bedside table", "Living room sofa", "Garden bench", "Kitchen table"]
+        places = ["Bedside table", "Living room sofa", "Garden bench"]
         calls = _stub_chat_by_context(monkeypatch, {
             "Direction options": [{"options": places}],
-            "Direction relevance check": [_verdicts(True, True, True, True)],
+            "Direction relevance check": [_verdicts(True, True, True)],
         })
         out = _run(ai_service.refresh_direction_options(PROFILE, "location", []))
         assert out == places
@@ -155,7 +155,7 @@ class TestLocationRelevanceGate:
         """The standing judge contract: an unusable judge reply
         leaves the generated set standing, unjudged."""
         import ai_service
-        places = ["Bedside table", "Living room sofa", "Garden bench", "Kitchen table"]
+        places = ["Bedside table", "Living room sofa", "Garden bench"]
         _stub_chat_by_context(monkeypatch, {
             "Direction options": [{"options": places}],
             "Direction relevance check": [{}],
@@ -168,21 +168,21 @@ class TestWardrobeRelevanceGate:
     def test_an_item_the_potential_users_would_not_wear_is_replaced(self, monkeypatch):
         """Clothing matched to the app's potential users: formal
         eveningwear for a wind-down-at-night journaling audience
-        is convicted and replaced; the set still lands at four."""
+        is convicted and replaced; the set still lands at three."""
         import ai_service
         calls = _stub_chat_by_context(monkeypatch, {
             "Direction options": [
-                {"options": ["Soft sage crewneck", "Sequin ballgown", "Plain cotton tee", "Cream knit top"]},
-                {"options": ["Loose linen shirt", "Soft sage crewneck", "Plain cotton tee", "Cream knit top"]},
+                {"options": ["Soft sage crewneck", "Sequin ballgown", "Plain cotton tee"]},
+                {"options": ["Loose linen shirt", "Soft sage crewneck", "Plain cotton tee"]},
             ],
             "Direction relevance check": [
-                _verdicts(True, False, True, True),
-                _verdicts(True, True, True, True),
+                _verdicts(True, False, True),
+                _verdicts(True, True, True),
             ],
         })
         out = _run(ai_service.refresh_direction_options(PROFILE, "wardrobe", []))
         assert "Sequin ballgown" not in out
-        assert len(out) == 4
+        assert len(out) == 3
         # The judge was asked in the potential-users measure.
         judge_prompt = _calls(calls, "Direction relevance check")[0]["prompt"]
         assert "potential users" in judge_prompt.lower()
@@ -192,10 +192,10 @@ class TestWardrobeRelevanceGate:
 
     def test_fitting_wardrobe_passes_untouched(self, monkeypatch):
         import ai_service
-        items = ["Soft sage crewneck", "Plain cotton tee", "Cream knit top", "Loose linen shirt"]
+        items = ["Soft sage crewneck", "Plain cotton tee", "Cream knit top"]
         _stub_chat_by_context(monkeypatch, {
             "Direction options": [{"options": items}],
-            "Direction relevance check": [_verdicts(True, True, True, True)],
+            "Direction relevance check": [_verdicts(True, True, True)],
         })
         out = _run(ai_service.refresh_direction_options(PROFILE, "wardrobe", []))
         assert out == items
@@ -206,7 +206,7 @@ class TestOtherFieldsUngated:
         """The gate binds location and wardrobe only — the other
         direction fields generate exactly as before."""
         import ai_service
-        voices = ["Warm low narration", "Gentle steady pace", "Quiet confiding tone", "Soft-spoken delivery"]
+        voices = ["Warm low narration", "Gentle steady pace", "Quiet confiding tone"]
         calls = _stub_chat_by_context(monkeypatch, {
             "Direction options": [{"options": voices}],
         })

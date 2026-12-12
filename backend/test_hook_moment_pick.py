@@ -201,14 +201,14 @@ def _steering_block(prompt):
 # ------------------------------------------------------- derivation
 
 class TestMomentOptions:
-    def test_the_options_are_the_profiles_own_moments_capped_at_four(self):
+    def test_the_options_are_the_profiles_own_moments_capped_at_three(self):
         """The pick's vocabulary is the profile's usage_moments in
-        its own order — the first four standing (Kasra's 3–4 range
-        rule); the fifth waits for a refresh, exactly like the
-        other picks' standing sets."""
+        its own order — the first three standing (Kasra's universal
+        three cap, Dec 11 2026); the rest wait for a refresh,
+        exactly like the other picks' standing sets."""
         import ai_service
         assert ai_service.profile_moment_options(PROFILE) == [
-            MOMENT_A, MOMENT_B, MOMENT_C, MOMENT_D]
+            MOMENT_A, MOMENT_B, MOMENT_C]
 
     def test_blanks_repeats_and_ragged_spacing_never_stand(self):
         import ai_service
@@ -661,7 +661,6 @@ FRESH_MOMENTS = [
     "Lying awake replaying one hard conversation",
     "On the bus, dreading the day ahead",
     "In the shower, mind already racing",
-    "At midnight, scrolling instead of sleeping",
 ]
 
 
@@ -684,7 +683,7 @@ class TestMomentRefresh:
     def test_the_refresh_endpoint_accepts_the_moment_field(
             self, api, monkeypatch):
         """Through the endpoint the other picks refresh through:
-        field "moment" returns four fresh lines for the profile."""
+        field "moment" returns three fresh lines for the profile."""
         from models import RefreshDirectionOptionsRequest
         profile = _profile(api, "Moment Refresh", [MOMENT_A, MOMENT_B])
         _stub_chat(monkeypatch, [{"options": FRESH_MOMENTS}])
@@ -728,7 +727,7 @@ class TestRefreshedMomentSticks:
     returns, with the founder's current pick holding the last
     seat when the fresh set does not carry it (the direction
     takeover's rule) and the previously recorded moments kept
-    below the standing four as facts. Membership, the resolver
+    below the standing three as facts. Membership, the resolver
     heal and the resting behaviour are untouched: what changed
     is that an offered moment is a recorded one.
     """
@@ -750,8 +749,9 @@ class TestRefreshedMomentSticks:
         _stub_chat(monkeypatch, [{"options": FRESH_MOMENTS}])
         out = self._refresh(api, profile["id"], MOMENT_B, avoid=[MOMENT_A])
         # The standing set: the fresh options in their order,
-        # the founder's current pick holding the last seat.
-        standing = [FRESH_MOMENTS[0], FRESH_MOMENTS[1], FRESH_MOMENTS[2], MOMENT_B]
+        # the founder's current pick holding the last seat —
+        # three seats under the universal three cap (Dec 11 2026).
+        standing = [FRESH_MOMENTS[0], FRESH_MOMENTS[1], MOMENT_B]
         assert out["options"] == standing
         # A fresh read of the profile — the page reload's shape —
         # offers the same standing set.
@@ -772,7 +772,7 @@ class TestRefreshedMomentSticks:
         import ai_service
         project, profile = _hook_cta(
             api, "Kasra Sequence", moments=(MASKING, MOMENT_C, MOMENT_D))
-        fresh = [BED, FRESH_MOMENTS[1], FRESH_MOMENTS[2], FRESH_MOMENTS[3]]
+        fresh = [BED, FRESH_MOMENTS[1], FRESH_MOMENTS[2]]
         _stub_chat(monkeypatch, [{"options": fresh}])
         self._refresh(api, profile["id"], MASKING, avoid=[MASKING])
         saved = _patch_moment(api, project["id"], BED)
@@ -793,11 +793,11 @@ class TestRefreshedMomentSticks:
         reread = _run(api.get_app_profile(profile["id"], ANON))
         assert ai_service.hook_moment_pick({}, reread) == FRESH_MOMENTS[0]
 
-    def test_recorded_moments_below_the_standing_four_survive_as_facts(
+    def test_recorded_moments_below_the_standing_three_survive_as_facts(
             self, api, monkeypatch):
         """The write replaces the standing set, not the record:
         moments the refresh displaced stay on the profile below
-        the standing four, where generation still reads them as
+        the standing three, where generation still reads them as
         facts — they simply no longer stand as picks."""
         project, profile = _hook_cta(
             api, "Record Survives", moments=(MOMENT_A, MOMENT_B, MOMENT_C, MOMENT_D, MOMENT_E))

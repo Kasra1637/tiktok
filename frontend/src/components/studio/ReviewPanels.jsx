@@ -85,9 +85,9 @@ export function DirectionSelect({
   disabled,
   // Fresh-list generation for this field alone. When provided, the
   // "New options" action beside the label spends one text model call
-  // for four new options grounded in the profile and the selected
+  // for three new options grounded in the profile and the selected
   // angle — the static category list repeats itself across videos, and
-  // a founder who has seen all four has nowhere else to go.
+  // a founder who has seen all three has nowhere else to go.
   // { onRefresh, refreshing, refreshTestId }. The action's face is
   // the shared RefreshIconButton (Dec 9 2026): the cycling icon
   // alone, named "New <field> options" in its accessible label.
@@ -110,20 +110,22 @@ export function DirectionSelect({
   // panels' 480p / 768p row stands — spaced by the row's gap,
   // never stuck together.
   //
-  // FOUR picks stand by default (Kasra's order, Nov 27 2026,
-  // superseding ADR 0365's two-standing rule for these fields —
-  // his 3–4 range rule now reaches Location and Wardrobe). The
-  // rest of the set stands only once the founder presses "New
-  // options": on a pill host the press reveals the set in place,
-  // and the refreshed set that lands in answer stays revealed;
-  // on a slider host the press changes no face — the refreshed
-  // set simply becomes the slider's stops (Nov 28 2026). A set
-  // that arrives any other way — a profile or camera change
-  // re-reads the lists — starts collapsed at four again. The
-  // last-seat rule survives at the wider width: a saved pick
-  // outside the standing four takes the FOURTH seat beside the
-  // first three options, so what applies is always on a lit
-  // button and never hides behind the reveal.
+  // THREE picks stand by default (Kasra's universal three
+  // cap, Dec 11 2026, superseding the four of Nov 27 2026 —
+  // every pick in the app shows at most three options at a
+  // time, so choosing stays easy and no container ever needs
+  // a scroller or a taller page). The rest of the set stands
+  // only once the founder presses "New options": on a pill host
+  // the press reveals the set in place, and the refreshed set
+  // that lands in answer stays revealed; on a slider host the
+  // press changes no face — the refreshed set simply becomes
+  // the slider's stops (Nov 28 2026). A set that arrives any
+  // other way — a profile or camera change re-reads the lists —
+  // starts collapsed at three again. The last-seat rule
+  // survives at the narrower width: a saved pick outside the
+  // standing three takes the THIRD seat beside the first two
+  // options, so what applies is always on a lit button and
+  // never hides behind the reveal.
   const all = options || [];
   const [revealed, setRevealed] = useState(false);
   const revealEarnedRef = useRef(false);
@@ -148,15 +150,15 @@ export function DirectionSelect({
   }, [refresh?.refreshing]);
   // The reveal exists only on pill hosts: on a slider surface
   // `revealed` is never read, so the standing set is always the
-  // four stops and the face can never flip mid-flow (Nov 28 2026).
+  // three stops and the face can never flip mid-flow (Nov 28 2026).
   const reveal = revealed && !asSlider;
-  let shown = reveal ? all : all.slice(0, 4);
+  let shown = reveal ? all : all.slice(0, 3);
   if (!reveal && value && all.includes(value) && !shown.includes(value)) {
-    shown = [...all.slice(0, 3), value];
+    shown = [...all.slice(0, 2), value];
   }
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 pick-head">
         {labelIcon ? (
           <GroupLabel icon={labelIcon} id={`${id}-label`}>{label}</GroupLabel>
         ) : (
@@ -179,14 +181,15 @@ export function DirectionSelect({
       {asSlider && options ? (
         // The unified selection design (Dec 11 2026): on the
         // rows it governs, the pick is ONE drop-down button —
-        // the whole set waits inside its menu (a menu has no
-        // standing stops, so the four-stop cap the slider
-        // lived under does not bind it), the button shows the
-        // standing pick's label, or the first option's while
-        // none stands, and the refresh beside the label still
-        // re-deals the set the menu carries.
+        // the standing set waits inside its menu (three options
+        // at a time under Kasra's universal three cap, Dec 11
+        // 2026 — the set the pill row would stand, no more),
+        // the button shows the standing pick's label, or the
+        // first option's while none stands, and the refresh
+        // beside the label still re-deals the set the menu
+        // carries.
         <PickDropDown
-          options={all.map((option) => ({ value: option, label: optionLabels?.[option] ?? directionButtonLabel(option) }))}
+          options={shown.map((option) => ({ value: option, label: optionLabels?.[option] ?? directionButtonLabel(option) }))}
           current={value || ""}
           restValue={shown[0]}
           restLabel={value ? (optionLabels?.[value] ?? directionButtonLabel(value)) : undefined}
@@ -240,8 +243,9 @@ export function DirectionSelect({
  * is a complete situation by construction, so no completeness
  * filter applies (the Focus lines' bar is for outcome lines):
  * the derivation only normalizes spacing, drops blanks and exact
- * repeats, and caps the standing set at four (Kasra's 3–4 range
- * rule) — the rest wait for the refresh, like the other picks'.
+ * repeats, and caps the standing set at three (Kasra's universal
+ * three cap, Dec 11 2026) — the rest wait for the refresh, like
+ * the other picks'.
  */
 export function profileMomentOptions(profile) {
   const raw = profile?.usage_moments;
@@ -255,7 +259,7 @@ export function profileMomentOptions(profile) {
       options.push(line);
     }
   }
-  return options.slice(0, 4);
+  return options.slice(0, 3);
 }
 
 /**
@@ -375,12 +379,13 @@ export function momentNamedPlace(moment) {
  * a complete situation line, so its stops carry the FULL line
  * (the Focus pick's pattern for line-length picks), never the
  * 25-character direction-label trim — a shortened situation is a
- * different situation. The standing stops cap at four, and a
- * saved pick outside the four takes the fourth seat beside the
- * first three, exactly as the direction sliders rule. The pick
- * is slider-only. It stood on HookSnap alone until Dec 4 2026,
- * when Kasra ordered it onto Create's direction row too — the
- * same component, the same face, on both surfaces.
+ * different situation. The standing stops cap at three (Kasra's
+ * universal three cap, Dec 11 2026), and a saved pick outside
+ * the three takes the third seat beside the first two, exactly
+ * as the direction sliders rule. The pick is slider-only. It
+ * stood on HookSnap alone until Dec 4 2026, when Kasra ordered
+ * it onto Create's direction row too — the same component, the
+ * same face, on both surfaces.
  */
 export function MomentSelect({
   id,
@@ -393,19 +398,19 @@ export function MomentSelect({
   disabled,
   // Fresh-list generation for this pick alone, the direction
   // picks' shape: { onRefresh, refreshing, refreshTestId }. The
-  // press spends one text model call for four new moments
+  // press spends one text model call for three new moments
   // grounded in the profile; the fresh set becomes the slider's
   // stops and the face never changes.
   refresh = null,
 }) {
   const all = options || [];
-  let shown = all.slice(0, 4);
+  let shown = all.slice(0, 3);
   if (value && all.includes(value) && !shown.includes(value)) {
-    shown = [...all.slice(0, 3), value];
+    shown = [...all.slice(0, 2), value];
   }
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 pick-head">
         {labelIcon ? (
           <GroupLabel icon={labelIcon} id={`${id}-label`}>{label}</GroupLabel>
         ) : (
@@ -428,11 +433,12 @@ export function MomentSelect({
       ) : shown.length > 0 ? (
         // The unified selection design (Dec 11 2026): one
         // drop-down button, the moments as full lines inside
-        // its menu — a menu has no standing stops, so the
-        // whole set stands in it, not only the four the
-        // slider capped at.
+        // its menu — the standing set the derivation deals,
+        // three at a time under Kasra's universal three cap
+        // (Dec 11 2026), the current pick holding the last
+        // seat when the set does not carry it.
         <PickDropDown
-          options={all.map((option) => ({ value: option, label: option }))}
+          options={shown.map((option) => ({ value: option, label: option }))}
           current={value || ""}
           restValue={shown[0]}
           restLabel={value || undefined}

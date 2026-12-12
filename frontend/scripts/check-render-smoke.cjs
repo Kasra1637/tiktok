@@ -12737,20 +12737,22 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
         // ADR 0330 (as corrected at Kasra's live review): the
         // direction fields stand their options as spaced pills in
         // the Voice pick's design, and "New options" brings the
-        // next set. Four stand by default (Kasra's order, later
-        // Nov 27 2026, superseding ADR 0365's two-standing rule).
+        // next set. Three stand by default (Kasra's universal
+        // three cap, Dec 11 2026, superseding the four of Nov 27
+        // 2026 and ADR 0365's two-standing rule before it).
         for (const [id, list] of Object.entries({ "review-location-direction": OPTIONS.location, "review-wardrobe": OPTIONS.wardrobe })) {
           const pair = ctx.container.querySelector(`[data-testid="${id}"]`);
           if (!pair) throw new Error(`the step lost the ${id} pick`);
           // The unified selection design (Dec 11 2026): the
           // options stand behind the one drop-down button — its
-          // opened list carries every offered option (a menu
-          // has no standing stops, so the four-standing rule
-          // the pills and slider wore does not bind it).
+          // opened list carries the standing set, three options
+          // at a time under the universal three cap; the rest of
+          // the offered set waits for "New options", like every
+          // pick in the app.
           await clickEl(ctx, pair.querySelector(`[data-testid="${id}-button"]`), `open ${id}`);
           const offered = [...pair.querySelectorAll('[role="option"]')].map((b) => b.dataset.value);
-          if (JSON.stringify(offered) !== JSON.stringify(list)) {
-            throw new Error(`${id} does not offer its options in its list: ${JSON.stringify(offered)}`);
+          if (JSON.stringify(offered) !== JSON.stringify(list.slice(0, 3))) {
+            throw new Error(`${id} does not offer its standing three in its list: ${JSON.stringify(offered)}`);
           }
           await clickEl(ctx, pair.querySelector(`[data-testid="${id}-button"]`), `close ${id}`);
           if (pair.dataset.value !== "") throw new Error(`${id} preselected a legacy note it cannot name`);
@@ -12969,22 +12971,20 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
         await clickEl(ctx, stepPill(ctx, "Audience & template"));
         // ADR 0330: the set stands its offered places as buttons;
         // the camera filter still decides what is offered.
-        // Four stand by default (Kasra's order, later Nov 27
-        // 2026, superseding ADR 0365's two-standing rule) — the
-        // offered set itself is unchanged, and New options
-        // reveals the rest of it.
+        // Three stand by default (Kasra's universal three cap,
+        // Dec 11 2026) — the offered set itself is unchanged,
+        // and New options brings the next set forward.
         // The unified selection design (Dec 11 2026): the
-        // offered places stand in the pick's opened list — a
-        // menu carries the whole offered set, so no
-        // four-standing slice applies here any more.
+        // offered places stand in the pick's opened list — the
+        // standing three of the offered set.
         const locationSeat = () => ctx.container.querySelector('[data-testid="review-location-direction"]');
         const openLocation = async () => {
           await clickEl(ctx, locationSeat().querySelector('[data-testid="review-location-direction-button"]'), "open the Location list");
         };
         const pairValues = () => [...locationSeat().querySelectorAll('[role="option"]')].map((b) => b.dataset.value);
         await openLocation();
-        if (JSON.stringify(pairValues()) !== JSON.stringify(ALL_LOCATIONS)) {
-          throw new Error(`a handheld camera was not offered its locations: ${JSON.stringify(pairValues())}`);
+        if (JSON.stringify(pairValues()) !== JSON.stringify(ALL_LOCATIONS.slice(0, 3))) {
+          throw new Error(`a handheld camera was not offered its standing locations: ${JSON.stringify(pairValues())}`);
         }
         // ADR 0337 (Kasra's ruling, Nov 25 2026): a direction
         // option's label stays inside 25 characters, shortened
@@ -12993,7 +12993,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
         // shape), never wearing dots. The fixture's long places
         // shorten to their complete cores.
         const pairLabels = [...locationSeat().querySelectorAll('[role="option"]')].map((b) => b.textContent.trim());
-        if (JSON.stringify(pairLabels) !== JSON.stringify(["Quiet garden bench", "Calm living room", "Balcony", "Tidy desk with a notebook"])) {
+        if (JSON.stringify(pairLabels) !== JSON.stringify(["Quiet garden bench", "Calm living room", "Balcony"])) {
           throw new Error(`a direction option's label is not the safely shortened phrase: ${JSON.stringify(pairLabels)}`);
         }
         if (pairLabels.some((t) => t.length > 25 || t.includes("…"))) {
@@ -21232,6 +21232,34 @@ async function runHookCtaChecks() {
     if (!septPadRule.includes("padding-left: 1rem") || !septPadRule.includes("padding-right: 1rem")) {
       throw new Error("the sept's channel is not the narrower 1rem a side (Dec 9 2026)");
     }
+    // The same day's fix round (Kasra's orders, from his live
+    // screenshots): containment — a pick row's cells stretch
+    // their contents, so a button fills exactly its own column
+    // and can never paint over its neighbour (the Moment button
+    // overran its column onto Clothing for); one head height —
+    // every head in the row stands at the fixed 2rem, so no
+    // button sits lower than its neighbours (the Result head
+    // stood taller than Shape's and Opening's); and no
+    // scrollers — the menu carries no max-height and no
+    // overflow, since three options at most ever stand in it.
+    const stretchAt = css.indexOf(".pick-row.section-trio > * {");
+    if (stretchAt < 0) throw new Error("index.css carries no pick-row containment rule (Dec 11 2026 fix round)");
+    const stretchRule = css.slice(stretchAt, css.indexOf("}", stretchAt));
+    if (!stretchRule.includes("align-items: stretch")) {
+      throw new Error("a pick row's cells do not stretch their contents — a long pick name can still overrun its column");
+    }
+    const headAt = css.indexOf(".pick-head {");
+    if (headAt < 0) throw new Error("index.css carries no pick-head rule (Dec 11 2026 fix round)");
+    const headRule = css.slice(headAt, css.indexOf("}", headAt));
+    if (!headRule.includes("height: 2rem")) {
+      throw new Error("the pick row's heads do not stand at the one fixed height (2rem)");
+    }
+    const menuAt = css.indexOf(".pick-select-menu {");
+    if (menuAt < 0) throw new Error("index.css carries no pick-select menu face");
+    const menuRule = css.slice(menuAt, css.indexOf("}", menuAt));
+    if (menuRule.includes("max-height") || menuRule.includes("overflow")) {
+      throw new Error("the pick menu still carries a cap or a scroller — three options at most ever stand in it (Dec 11 2026)");
+    }
     // The row itself: five areas, in order, on the quint.
     await inHookCta(
       ctx,
@@ -21272,6 +21300,16 @@ async function runHookCtaChecks() {
         if (card.querySelector(".pick-slider")) {
           throw new Error("a slider still stands in HookSnap's direction row");
         }
+        // Every head in the row wears the one fixed height, so
+        // the five buttons share one baseline (Dec 11 2026 fix
+        // round) — and The Hook row's three heads wear it too.
+        if (card.querySelectorAll(".pick-head").length !== 5) {
+          throw new Error("the direction row's five heads do not all stand at the one fixed height");
+        }
+        const hookCard = doc.querySelector('[data-testid="hook-cta-hook-card"]');
+        if (!hookCard || hookCard.querySelectorAll(".pick-head").length !== 3) {
+          throw new Error("The Hook row's three heads (Shape, Opening, Result) do not all stand at the one fixed height");
+        }
       }
     );
   });
@@ -21283,9 +21321,10 @@ async function runHookCtaChecks() {
     // pick, its list hidden until opened. Voice carries two
     // options (the App's choice removal, Nov 28 2026 — the
     // Voiceover option was already removed the night before);
-    // Moment and Wardrobe carry their whole offered sets in
-    // their lists (a menu has no standing stops, so the
-    // four-stop rule the sliders wore does not bind them); the
+    // Moment and Wardrobe carry their standing sets in their
+    // lists — three options at a time under Kasra's universal
+    // three cap (Dec 11 2026), the rest of the offered set
+    // waiting for New options; the
     // New options link beside each label stands exactly as
     // before, and the face never switches through a refresh —
     // the fresh set becomes the list's options. The Location
@@ -21367,8 +21406,10 @@ async function runHookCtaChecks() {
         if (card.querySelector('[data-testid="voice-mode-explain"]')) {
           throw new Error("an explainer line stands under Voice — Kasra ordered every toggle's explainer removed whole (Nov 27 2026)");
         }
-        // Moment and Wardrobe: the whole offered sets stand in
-        // their lists, and New options stands beside the label.
+        // Moment and Wardrobe: the standing sets stand in
+        // their lists — the first three of each offered set
+        // under the universal three cap — and New options
+        // stands beside the label.
         // The Moment options are the profile's own usage
         // moments, whole situation lines — never shortened.
         for (const [testId, names] of [
@@ -21378,8 +21419,8 @@ async function runHookCtaChecks() {
           const group = card.querySelector(`[data-testid="${testId}"]`);
           await clickEl(ctx, group.querySelector(`[data-testid="${testId}-button"]`), `open the ${testId} list`);
           const values = [...group.querySelectorAll('[role="option"]')].map((b) => b.dataset.value);
-          if (JSON.stringify(values) !== JSON.stringify(names)) {
-            throw new Error(`the ${testId} list's options are ${JSON.stringify(values)}, not the offered set`);
+          if (JSON.stringify(values) !== JSON.stringify(names.slice(0, 3))) {
+            throw new Error(`the ${testId} list's options are ${JSON.stringify(values)}, not the standing three of the offered set`);
           }
           await clickEl(ctx, group.querySelector(`[data-testid="${testId}-button"]`), `close the ${testId} list`);
         }
@@ -21447,8 +21488,8 @@ async function runHookCtaChecks() {
         }
         await clickEl(ctx, wardGroup.querySelector('[data-testid="hook-cta-wardrobe-button"]'), "open the refreshed Wardrobe list");
         const freshValues = [...wardGroup.querySelectorAll('[role="option"]')].map((b) => b.dataset.value);
-        if (JSON.stringify(freshValues) !== JSON.stringify(FRESH_WARDROBES)) {
-          throw new Error(`after New options Wardrobe's options are ${JSON.stringify(freshValues)}, not the refreshed set`);
+        if (JSON.stringify(freshValues) !== JSON.stringify(FRESH_WARDROBES.slice(0, 3))) {
+          throw new Error(`after New options Wardrobe's options are ${JSON.stringify(freshValues)}, not the refreshed standing three`);
         }
         await clickEl(ctx, wardGroup.querySelector('[data-testid="hook-cta-wardrobe-button"]'), "close the refreshed Wardrobe list");
         // The takeover moves the pick to the first fresh
@@ -21566,7 +21607,7 @@ async function runHookCtaChecks() {
           await clickEl(ctx, wardrobe.querySelector('[data-testid="hook-cta-wardrobe-button"]'), "close the Wardrobe list");
           return values;
         };
-        if ((await offeredOf()).join(",") !== NEUTRAL_WARDROBES.join(",")) {
+        if ((await offeredOf()).join(",") !== NEUTRAL_WARDROBES.slice(0, 3).join(",")) {
           throw new Error("the unpicked wardrobe does not offer the standing set");
         }
         // Picking Woman from the list picks her, saves her
@@ -21590,7 +21631,7 @@ async function runHookCtaChecks() {
           throw new Error("the Woman option does not stand chosen after the pick");
         }
         await clickEl(ctx, settledButton, "close the wearer list");
-        if ((await offeredOf()).join(",") !== WOMAN_WARDROBES.join(",")) {
+        if ((await offeredOf()).join(",") !== WOMAN_WARDROBES.slice(0, 3).join(",")) {
           throw new Error("the clothing did not re-deal to the Woman set after the pick");
         }
         // Picking Man moves the pick — never back to no pick.
@@ -21606,7 +21647,7 @@ async function runHookCtaChecks() {
         if (flipped.querySelector('[data-testid="hook-cta-wardrobe-wearer-button"]')?.textContent.trim() !== "Man") {
           throw new Error("the button does not read Man after the pick");
         }
-        if ((await offeredOf()).join(",") !== MAN_WARDROBES.join(",")) {
+        if ((await offeredOf()).join(",") !== MAN_WARDROBES.slice(0, 3).join(",")) {
           throw new Error("the clothing did not re-deal to the Man set after the pick");
         }
         if (patches.some((patch) => patch.wardrobe_wearer === "")) {
@@ -21918,7 +21959,9 @@ async function runHookCtaChecks() {
     // path a manual pick uses). The last-seat rule stands in
     // the wizard's standing-list composition, not in the face
     // (Dec 11 2026): the old pick keeps the list's last seat,
-    // displacing the fourth fresh option, so the pick is never
+    // displacing the third fresh option (the standing list is
+    // three under Kasra's universal three cap, the same day),
+    // so the pick is never
     // destroyed — the drop-down's menu carries that same
     // standing list whole.
     // This check pinned Location's takeover beside Wardrobe's
@@ -21963,7 +22006,7 @@ async function runHookCtaChecks() {
         }
         await clickEl(ctx, wardGroup.querySelector('[data-testid="hook-cta-wardrobe-button"]'), "open the refreshed Wardrobe list");
         const wardOptions = [...wardGroup.querySelectorAll('[role="option"]')].map((b) => b.dataset.value);
-        const standingAfterRefresh = [...FRESH_WARDROBES.slice(0, 3), "Wardrobe two"];
+        const standingAfterRefresh = [...FRESH_WARDROBES.slice(0, 2), "Wardrobe two"];
         if (JSON.stringify(wardOptions) !== JSON.stringify(standingAfterRefresh)) {
           throw new Error(`after its refresh Wardrobe's options are ${JSON.stringify(wardOptions)}, not the fresh set with the old pick on the last seat`);
         }
@@ -22008,8 +22051,9 @@ async function runHookCtaChecks() {
     // legacy hook_location_pick and a place standing in the
     // location column change nothing on the page. Voice,
     // Moment and Wardrobe stand in the row as drop-downs
-    // (Dec 11 2026), the Moment's list intact with the
-    // profile's moments as its options.
+    // (Dec 11 2026), the Moment's list carrying the standing
+    // three of the profile's moments as its options (Kasra's
+    // universal three cap, Dec 11 2026).
     const MOMENTS = ["Trying to sleep while thoughts race", "On the train home after a long shift", "At the desk, overwhelmed by the inbox", "Waking up with a tight chest"];
     let row = blankRow({
       id: "hook-cta-1",
@@ -22049,8 +22093,8 @@ async function runHookCtaChecks() {
         }
         await clickEl(ctx, momentGroup.querySelector('[data-testid="hook-cta-moment-button"]'), "open the Moment list");
         const momentOptions = [...momentGroup.querySelectorAll('[role="option"]')].map((b) => b.dataset.value);
-        if (JSON.stringify(momentOptions) !== JSON.stringify(MOMENTS)) {
-          throw new Error(`the Moment list's options are ${JSON.stringify(momentOptions)}, not the profile's moments`);
+        if (JSON.stringify(momentOptions) !== JSON.stringify(MOMENTS.slice(0, 3))) {
+          throw new Error(`the Moment list's options are ${JSON.stringify(momentOptions)}, not the standing three of the profile's moments`);
         }
         await clickEl(ctx, momentGroup.querySelector('[data-testid="hook-cta-moment-button"]'), "close the Moment list");
         if (!card.querySelector('[data-testid="hook-cta-moment-refresh"]')) {
@@ -22115,12 +22159,13 @@ async function runHookCtaChecks() {
           // The endpoint's standing set (Nov 30 2026): the
           // fresh options in their order, the current pick
           // holding the last seat when the set does not carry
-          // it — the mock stands in for that merge, which the
-          // backend tests pin at the endpoint itself.
+          // it — three seats under Kasra's universal three cap
+          // (Dec 11 2026) — the mock stands in for that merge,
+          // which the backend tests pin at the endpoint itself.
           const pick = payload.currentPick || "";
           const standing = pick && !FRESH_MOMENTS.includes(pick)
-            ? [...FRESH_MOMENTS.slice(0, 3), pick]
-            : [...FRESH_MOMENTS];
+            ? [...FRESH_MOMENTS.slice(0, 2), pick]
+            : [...FRESH_MOMENTS.slice(0, 3)];
           return { options: standing };
         },
         getGenerations: async () => ({ generations: [] }),
@@ -22182,7 +22227,7 @@ async function runHookCtaChecks() {
         }
         await clickEl(ctx, momentButton, "open the refreshed Moment list");
         const optionsAfter = [...group.querySelectorAll('[role="option"]')].map((b) => b.dataset.value);
-        const expectedOptions = [FRESH_MOMENTS[0], FRESH_MOMENTS[1], FRESH_MOMENTS[2], MOMENTS[1]];
+        const expectedOptions = [FRESH_MOMENTS[0], FRESH_MOMENTS[1], MOMENTS[1]];
         if (JSON.stringify(optionsAfter) !== JSON.stringify(expectedOptions)) {
           throw new Error(`after New options the Moment options are ${JSON.stringify(optionsAfter)}, not the fresh set with the standing pick on the last seat`);
         }
@@ -23799,15 +23844,15 @@ async function runHookCtaChecks() {
     );
   });
 
-  await check("the Focus list carries every line — no standing cap, a chosen line on the button (Dec 11 2026)", async (ctx) => {
+  await check("the Focus list carries the standing three, a chosen line on the button (Dec 11 2026)", async (ctx) => {
     // The slider this pick wore capped its STANDING stops at
-    // four under Kasra's 3–4 range rule (Nov 27 2026): the
-    // first four complete lines, a chosen line outside them
-    // taking the fourth seat so the pick always stood visible.
-    // A drop-down menu has no standing stops (Dec 11 2026), so
-    // the list carries the profile's whole set — up to six
-    // complete lines — and the chosen line stands on the
-    // button instead, always visible the same way.
+    // four under Kasra's 3–4 range rule (Nov 27 2026), and the
+    // drop-down that replaced it first carried the profile's
+    // whole set; Kasra's universal three cap (Dec 11 2026,
+    // later the same day) binds every pick alike: the list
+    // carries the standing three complete lines, the rest wait
+    // for the outcome refresh, and a chosen line among the
+    // three stands on the button, always visible the same way.
     const LINES = [
       "Naming the feeling before it grows",
       "Saying the thought out loud once",
@@ -23835,23 +23880,23 @@ async function runHookCtaChecks() {
       {
         getAppProfiles: async () => ({ profiles: [fullProfile] }),
         getAppProfile: async () => fullProfile,
-        createHookCtaProject: async () => hookRow({ id: "hook-cta-1", hook_focus: LINES[5] }),
+        createHookCtaProject: async () => hookRow({ id: "hook-cta-1", hook_focus: LINES[2] }),
         getGenerations: async () => ({ generations: [] }),
       },
       "",
       async () => {
-        if ((await optionsOf()).join("|") !== LINES.join("|")) {
-          throw new Error("the Focus list does not carry every line the profile offers");
+        if ((await optionsOf()).join("|") !== LINES.slice(0, 3).join("|")) {
+          throw new Error("the Focus list does not carry the standing three lines");
         }
         const group = ctx.container.querySelector('[data-testid="hook-picks-focus"]');
         const button = group.querySelector('[data-testid="hook-picks-focus-button"]');
-        if (!button.textContent.includes(LINES[5])) {
-          throw new Error("the chosen sixth line does not stand on the Focus button");
+        if (!button.textContent.includes(LINES[2])) {
+          throw new Error("the chosen third line does not stand on the Focus button");
         }
         await clickEl(ctx, button, "open the Focus list");
-        const chosen = [...group.querySelectorAll('[role="option"]')].find((b) => b.dataset.value === LINES[5]);
+        const chosen = [...group.querySelectorAll('[role="option"]')].find((b) => b.dataset.value === LINES[2]);
         if (!chosen || chosen.getAttribute("aria-selected") !== "true") {
-          throw new Error("the chosen sixth line does not read as chosen in the list");
+          throw new Error("the chosen third line does not read as chosen in the list");
         }
         await clickEl(ctx, button, "close the Focus list");
       }
@@ -23871,8 +23916,8 @@ async function runHookCtaChecks() {
       },
       "",
       async () => {
-        if ((await optionsOf()).join("|") !== LINES.join("|")) {
-          throw new Error("the Focus list does not carry every line the profile offers");
+        if ((await optionsOf()).join("|") !== LINES.slice(0, 3).join("|")) {
+          throw new Error("the Focus list does not carry the standing three lines");
         }
         const button = ctx.container.querySelector('[data-testid="hook-picks-focus-button"]');
         if (!button.textContent.includes(LINES[0])) {
@@ -23910,7 +23955,7 @@ async function runHookCtaChecks() {
       outcome_statements: LINES.map((outcome) => ({ outcome, from_feature: "Voice entries" })),
       desired_outcomes: [],
     };
-    const row = hookRow({ id: "hook-cta-1", hook_focus: LINES[5] });
+    const row = hookRow({ id: "hook-cta-1", hook_focus: LINES[2] });
     const patches = [];
     await inHookCta(
       ctx,
@@ -23927,7 +23972,7 @@ async function runHookCtaChecks() {
       "",
       async () => {
         const button = () => ctx.container.querySelector('[data-testid="hook-picks-focus-button"]');
-        if (!button() || !button().textContent.includes(LINES[5])) {
+        if (!button() || !button().textContent.includes(LINES[2])) {
           throw new Error("the Focus button does not stand on the saved line before the pick");
         }
         const group = ctx.container.querySelector('[data-testid="hook-picks-focus"]');
@@ -24799,7 +24844,7 @@ async function runHookCtaChecks() {
     );
   });
 
-  await check("HookSnap's voice, moment, clothing for, wardrobe and energy stand on one line, every option in its list (ADR 0364, trio; Moment Nov 30 2026; Location removed Dec 8 2026; Energy makes the quad, Dec 9 2026; Clothing for unstacks to its own area, Dec 9 2026; drop-downs Dec 11 2026)", async (ctx) => {
+  await check("HookSnap's voice, moment, clothing for, wardrobe and energy stand on one line, the standing three in its list (ADR 0364, trio; Moment Nov 30 2026; Location removed Dec 8 2026; Energy makes the quad, Dec 9 2026; Clothing for unstacks to its own area, Dec 9 2026; drop-downs Dec 11 2026; three cap Dec 11 2026)", async (ctx) => {
     // ADR 0364: the card takes Create's second pair — Location and
     // Wardrobe side by side, each heading wearing the GroupLabel
     // eyebrow with its own icon; the card subtitle and the
@@ -24837,9 +24882,10 @@ async function runHookCtaChecks() {
     // area between Moment and Wardrobe — the row stands on the
     // quint: Voice, Moment, Clothing for, Wardrobe, Energy.
     // Dec 11 2026 (Kasra's order): every pick in the row is a
-    // drop-down — the offered set lives whole in each list (the
-    // slider era's standing-four display rule has no seat in a
-    // menu), and the ADR 0357 gate still walks the same picks.
+    // drop-down — each list carries its standing set, three
+    // options at a time under Kasra's universal three cap
+    // (later the same day), and the ADR 0357 gate still walks
+    // the same picks.
     const WARDROBES = ["Wardrobe one", "Wardrobe two", "Wardrobe three", "Wardrobe four"];
     const FRESH_WARDROBES = ["Fresh wardrobe one", "Fresh wardrobe two", "Fresh wardrobe three", "Fresh wardrobe four"];
     const directionStubs = {
@@ -24922,8 +24968,8 @@ async function runHookCtaChecks() {
           return values;
         };
         const wardGroup = ctx.container.querySelector('[data-testid="hook-cta-wardrobe"]');
-        if (JSON.stringify(await shownValues(wardGroup, "hook-cta-wardrobe")) !== JSON.stringify(WARDROBES)) {
-          throw new Error("Wardrobe's list does not carry the whole offered set (Dec 11 2026)");
+        if (JSON.stringify(await shownValues(wardGroup, "hook-cta-wardrobe")) !== JSON.stringify(WARDROBES.slice(0, 3))) {
+          throw new Error("Wardrobe's list does not carry the standing three of the offered set (Dec 11 2026)");
         }
         if (!bodyCollapsed(ctx, "hook-cta-hook-card")) {
           throw new Error("the hook section opened before any direction pick");
@@ -24940,8 +24986,8 @@ async function runHookCtaChecks() {
         if (wardGroup.querySelector(".thumb-pair") || wardGroup.querySelector("button.direction-btn")) {
           throw new Error("after New options Wardrobe fell back to the old pill buttons (Nov 28 2026)");
         }
-        if (JSON.stringify(await shownValues(wardGroup, "hook-cta-wardrobe")) !== JSON.stringify(FRESH_WARDROBES)) {
-          throw new Error("after New options Wardrobe's list does not carry the refreshed set (Dec 11 2026)");
+        if (JSON.stringify(await shownValues(wardGroup, "hook-cta-wardrobe")) !== JSON.stringify(FRESH_WARDROBES.slice(0, 3))) {
+          throw new Error("after New options Wardrobe's list does not carry the refreshed standing three (Dec 11 2026)");
         }
         // The refresh's own pick move (the takeover: the first
         // fresh option becomes the pick) completes the
@@ -29246,6 +29292,21 @@ async function runDemoCtaChecks() {
       const hookBody = section("hook-controls").querySelector(".demo-cta-panel-body");
       const hookRow = hookBody?.querySelector(".demo-cta-select-row");
       if (!hookRow || hookRow.children.length !== 3) throw new Error("Opening text's look picks do not stand in one select row of three");
+      // The Customize head stands at the LEFT above the whole
+      // row in BOTH sections (Kasra's order, Dec 11 2026) — it
+      // used to sit inside the Animation cell, with the other
+      // cells carrying its height as top padding; no cell
+      // carries that padding any more.
+      for (const [body, row, name] of [[ctaBody, ctaRow, "End Card"], [hookBody, hookRow, "Opening text"]]) {
+        const head = [...body.querySelectorAll("span")].find((s) => s.textContent.trim() === "Customize");
+        if (!head) throw new Error(`the ${name} section lost its Customize head`);
+        if (!(head.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+          throw new Error(`the ${name} Customize head does not stand above its select row`);
+        }
+        if ([...row.children].some((cell) => cell.className.includes("pt-7"))) {
+          throw new Error(`a ${name} select-row cell still carries the old label-height padding`);
+        }
+      }
       const slider = hookBody.querySelector('[data-testid="hook-duration-slider"]');
       if (!slider || !slider.closest(".flex.items-center")) throw new Error("the Visible-for slider does not stand on one line");
       // Adding a second clip stands the panel, with the skeleton.

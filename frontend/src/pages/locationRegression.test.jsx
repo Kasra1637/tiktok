@@ -169,8 +169,9 @@ test("a Location refresh takes over: fresh set stands, first fresh option become
   // fresh set now takes over in its returned order, the pick
   // moves to the first fresh option through the same dispatch a
   // manual pick makes, and the old pick survives on the last
-  // seat, displacing the fourth fresh option — never destroyed,
-  // one drag away.
+  // seat, displacing the third fresh option (the standing list
+  // is three under Kasra's universal three cap, Dec 11 2026) —
+  // never destroyed, one drag away.
   api.getDirectionOptions.mockResolvedValue({ location: ["Kitchen", "Rooftop", "Balcony", "Studio"], lighting: [], wardrobe: [], voice: [], tone: [] });
   api.refreshDirectionOptions.mockResolvedValue({ field: "location", options: ["Harbour", "Market", "Library", "Station"] });
   const dispatchDraft = jest.fn();
@@ -189,7 +190,7 @@ test("a Location refresh takes over: fresh set stands, first fresh option become
     await act(async () => { root.render(<Harness />); });
     expect(container.querySelector('[data-testid="location-selection"]').textContent).toBe("Kitchen");
     await act(async () => { await direction.refreshDirectionField("location")(); });
-    expect(direction.directionOptions.location).toEqual(["Harbour", "Market", "Library", "Kitchen"]);
+    expect(direction.directionOptions.location).toEqual(["Harbour", "Market", "Kitchen"]);
     expect(container.querySelector('[data-testid="location-selection"]').textContent).toBe("Harbour");
     expect(dispatchDraft).toHaveBeenLastCalledWith({ type: "edit-field", field: "location", value: "Harbour", omitDefault: true });
   } finally {
@@ -217,7 +218,7 @@ test("a Location refresh whose fresh set carries the old pick still moves the pi
     await act(async () => { root.render(<Harness />); });
     expect(container.querySelector('[data-testid="location-selection"]').textContent).toBe("Kitchen");
     await act(async () => { await direction.refreshDirectionField("location")(); });
-    expect(direction.directionOptions.location).toEqual(["Harbour", "Kitchen", "Library", "Station"]);
+    expect(direction.directionOptions.location).toEqual(["Harbour", "Kitchen", "Library"]);
     expect(container.querySelector('[data-testid="location-selection"]').textContent).toBe("Harbour");
     expect(dispatchDraft).toHaveBeenLastCalledWith({ type: "edit-field", field: "location", value: "Harbour", omitDefault: true });
   } finally {
@@ -260,7 +261,7 @@ test("a Wardrobe refresh takes over: fresh set stands, first fresh option become
     await act(async () => { root.render(<Harness />); });
     expect(container.querySelector('[data-testid="wardrobe-selection"]').textContent).toBe("Plain navy t-shirt");
     await act(async () => { await direction.refreshDirectionField("wardrobe")(); });
-    expect(direction.directionOptions.wardrobe).toEqual(["Wool coat", "Linen shirt", "Canvas jacket", "Plain navy t-shirt"]);
+    expect(direction.directionOptions.wardrobe).toEqual(["Wool coat", "Linen shirt", "Plain navy t-shirt"]);
     expect(container.querySelector('[data-testid="wardrobe-selection"]').textContent).toBe("Wool coat");
     expect(dispatchDraft).toHaveBeenLastCalledWith({ type: "edit-field", field: "visual_direction", value: "Wool coat", omitDefault: true });
   } finally {

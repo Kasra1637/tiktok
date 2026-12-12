@@ -242,19 +242,18 @@ export function useWizardDirections({ profileId, project, angle, dispatchDraft, 
             // choices): the fresh set becomes the slider's stops
             // in its returned order, and an old pick the fresh
             // set does not carry survives on the LAST seat,
-            // displacing the fourth fresh option — the standing
-            // last-seat rule, never a five-stop shape, so the
+            // displacing the third fresh option — the standing
+            // last-seat rule, never a four-stop shape, so the
             // pick is never destroyed. Every other field keeps
             // the standing merge below: the current pick placed
             // first, the pick itself unmoved.
-            // HookSnap's Location (the onLocationPick host) seats
-            // one fewer real option (Nov 30 2026): its slider
-            // always stands on four stops with "App chooses"
-            // first, so the takeover budget is three real options
-            // — the fresh set's head, with the old pick still
-            // holding the last real seat when the set does not
-            // carry it.
-            const seatBudget = field === "location" && onLocationPick ? 3 : 4;
+            // The takeover budget is three for every field
+            // (Kasra's universal three cap, Dec 11 2026): a pick
+            // never stands on more than three options. HookSnap's
+            // Location (the onLocationPick host) already budgeted
+            // three real options beside its "App chooses" stop
+            // (Nov 30 2026); the cap makes the budget universal.
+            const seatBudget = 3;
             const standing = fresh.slice(0, seatBudget);
             const merged = pick && !standing.includes(pick)
               ? [...standing.slice(0, seatBudget - 1), pick]

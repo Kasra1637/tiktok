@@ -74,7 +74,7 @@ export default function VoiceModeControl({
     // everything else in the app — label and pick row on the
     // container's one line, nothing centered.
     <div className="space-y-2">
-      <GroupLabel icon={Mic}>Voice</GroupLabel>
+      <GroupLabel icon={Mic} className="pick-head">Voice</GroupLabel>
       {/* The pick wears the resolution treatment (ADR 0331) in its
           default form: the shared Button in a thumb-pair row, brand
           and thumb-selected on the pick. The slider form (Kasra's
