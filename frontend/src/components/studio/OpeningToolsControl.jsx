@@ -196,6 +196,17 @@ export default function OpeningToolsControl({
           </div>
         )}
       </div>
+      {/* The standing explanation note (Kasra's order, Dec 12
+          2026): what these tools are, in this note's own face —
+          the link note below keeps its words and its rule, and
+          stands only while a lead tool is on, as before. */}
+      <p
+        className="text-xs text-muted-foreground"
+        data-testid={`${testId}-note`}
+      >
+        Extra ways to open the video. Each one steers the writing
+        only while it is on.
+      </p>
       {aLeadStands ? (
         <p
           className="text-xs text-muted-foreground"

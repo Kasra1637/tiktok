@@ -166,11 +166,11 @@ function HistoryCardMirror() {
               <Skeleton className="aspect-[9/16] w-full" />
             </span>
           </div>
-          <div className="flex gap-2 border-t border-[color:var(--hairline)] px-3 py-2">
+          <div className="flex gap-2 divider-fade px-3 py-2">
             <Skeleton className="h-9 min-w-0 flex-1" />
             <Skeleton className="h-9 w-9 shrink-0" />
           </div>
-          <div className="space-y-2 border-t border-[color:var(--hairline)] px-3 py-3">
+          <div className="space-y-2 divider-fade px-3 py-3">
             <Skeleton className="h-3 w-36" />
             <div className="flex flex-wrap gap-2">
               <Skeleton className="h-10 min-w-[150px] flex-1" />

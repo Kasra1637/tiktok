@@ -3508,3 +3508,43 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   shrinking the description, replacing the standing
   under-25-words economy at these two seats only; every
   other caller keeps it byte for byte.
+- One divider system (Dec 12 2026, Kasra's order): the
+  Place and wardrobe pick rows' polished line — a 1px
+  --hairline fading at both ends — is now every divider
+  in the app, vertical and horizontal. `.section-pair` /
+  `.section-trio` draw it as a ::before on the following
+  area's edge (ADR 0364's centered geometry unchanged;
+  its smoke pins follow the mechanism), the History
+  card's internal lines (media column, context row,
+  feedback wrapper) wear it in index.css, and every JSX
+  seat that drew a solid hairline divider now wears
+  `.divider-fade` / `.divider-fade-b` / `.divide-fade` /
+  `.divider-fade-line`. A box's own border (cards, inset
+  panels, page-frame edges) keeps the solid hairline.
+  The render smoke sweeps the JSX for the old solid
+  spellings so no second divider design can grow back.
+- Combined design bundle (Dec 12 2026, Kasra's order —
+  the divider round above plus four more, one push):
+  Export ready carries two download buttons only (full
+  video first and strongest; View in History is a small
+  link beside In History), the cover text is dragged on
+  the phone itself (no stepper; Reset position a small
+  link under the phone; the same steps value, fence and
+  save path), stands once (the kit's duplicate row is
+  hidden at this seat), the accent row shows the hex
+  only for the picked colour, and text size is the
+  slider alone (no S/M/L presets). Demo + CTA's columns
+  stand independent at half width each, its cards
+  numbered 1–5 in build order with the first carrying
+  more weight. Every pick area named in the notes order
+  carries a short standing explanation in the Opening
+  Tools note's face (Voice excepted — its no-line orders
+  stand). The toggle sweep finishes: the editor's five
+  pickers, both resolution picks, the pair-form Shape,
+  the Result pop-up, the Voice and Direction pill forms
+  and the remaining switches (Voice way, the editor's
+  three section toggles) all wear the one drop-down
+  button; fixed vocabularies keep their whole set in the
+  menu so every option stays reachable, and History's
+  status filter already stood as a dropdown. PickSlider
+  and PickPills remain exported, with no standing seat.

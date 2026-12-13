@@ -972,7 +972,7 @@ export default function BrandSetup() {
                 A hairline above the row separates the fields from the actions:
                 at the form's own 8px rhythm the buttons read as one more field,
                 which is what made the row look crowded into the notes box. */}
-            <div className="flex flex-col gap-2 border-t border-[color:var(--hairline)] pt-4 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="flex flex-col gap-2 divider-fade pt-4 sm:flex-row sm:flex-wrap sm:items-center">
               {!researchedProfile && (
                 <Button
                   type="submit"

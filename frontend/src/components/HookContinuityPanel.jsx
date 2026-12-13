@@ -113,7 +113,7 @@ function StrategyBlock({ title, icon: Icon, rows, description, hideTitle = false
   const filled = rows.filter(([, value]) => String(value || "").trim());
   if (!filled.length) return null;
   return (
-    <div className={hideTitle ? "space-y-2" : "space-y-4 border-t border-[color:var(--hairline-strong)] pt-5"}>
+    <div className={hideTitle ? "space-y-2" : "space-y-4 divider-fade pt-5"}>
       {hideTitle ? (
         description && (
           <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">{description}</p>
@@ -126,11 +126,11 @@ function StrategyBlock({ title, icon: Icon, rows, description, hideTitle = false
           )}
         </div>
       )}
-      <dl className={specGrid ? "grid gap-x-10 lg:grid-cols-2" : "max-w-3xl divide-y divide-[color:var(--hairline)]"}>
+      <dl className={specGrid ? "grid gap-x-10 lg:grid-cols-2" : "max-w-3xl divide-fade"}>
         {filled.map(([label, value]) => (
           <div
             key={label}
-            className={specGrid ? "border-b border-[color:var(--hairline)] py-3" : "py-3 first:pt-0 last:pb-0"}
+            className={specGrid ? "divider-fade-b py-3" : "py-3 first:pt-0 last:pb-0"}
             data-testid={`strategy-${String(label).replaceAll("_", "-")}`}
           >
             <dt className="eyebrow">
@@ -221,7 +221,7 @@ function CollapsedGroup({ testId, title, icon, digest, expandable = true, childr
       summaryClassName="flex w-full cursor-pointer list-none flex-wrap items-start justify-between gap-2 py-1 [&::-webkit-details-marker]:hidden"
       summary={header}
     >
-      <div className="space-y-3 border-t border-[color:var(--hairline)] pt-3">
+      <div className="space-y-3 divider-fade pt-3">
         {children}
       </div>
     </Disclosure>
@@ -657,7 +657,7 @@ export function HookContinuityPanel({ project, onProjectChange, onActionChange, 
         </Alert>
       )}
 
-      <div className="space-y-2 border-t border-[color:var(--hairline)] pt-3">
+      <div className="space-y-2 divider-fade pt-3">
         {/* Kasra's rule (ADR 0142): the build control exists only while it
             is the step's unblocker — no strategy yet, or a rebuild owed
             because the plan, the angle or the direction moved after the
@@ -816,7 +816,7 @@ export function HookContinuityPanel({ project, onProjectChange, onActionChange, 
       )}
 
       {hasStrategy && (
-        <div className="space-y-4 border-t border-[color:var(--hairline-strong)] pt-5">
+        <div className="space-y-4 divider-fade pt-5">
           {/* The explanations are collapsed by default: they govern the render,
               but the founder acts on the Location editor, the two sections, the
               rating and the render controls below. Each closed group still
@@ -924,7 +924,7 @@ export function HookContinuityPanel({ project, onProjectChange, onActionChange, 
               saying the hook and the call to action were the two that carried the
               video — a description of a chain with a fixed number of beats to
               segments, none of which exists now. */}
-          <div className="space-y-4 border-t border-[color:var(--hairline-strong)] pt-5">
+          <div className="space-y-4 divider-fade pt-5">
             <GroupLabel icon={Info}>The two sections</GroupLabel>
             <ol className="space-y-6 text-base">
               {sections.map((section) => (

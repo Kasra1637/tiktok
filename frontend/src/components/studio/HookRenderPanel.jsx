@@ -6,7 +6,7 @@ import { StatusBadge } from "../StatusBadge";
 import { Alert, AlertTitle, AlertDescription } from "../ui/alert";
 import { CONTROL_CLASS } from "../formControls";
 import { GroupLabel } from "../SectionCard";
-import { PickSlider } from "./HookPicksControl";
+import { PickDropDown } from "./PickSelect";
 import { GenerateAnotherConfirmDialog } from "./GenerateAnotherConfirmDialog";
 import { api, getErrorMessage, downloadMediaUrl, durableMediaUrl } from "../../lib/api";
 import { exceedsSinglePass, readPieceSeconds } from "../../lib/videoLength";
@@ -468,14 +468,16 @@ export default function HookRenderPanel({
       {(capability?.supported_resolutions || []).some((r) => r !== capability?.resolution) && (
         <div className="space-y-2">
           <GroupLabel icon={Monitor}>Resolution</GroupLabel>
-          {/* The unified slider (Kasra's order, Nov 27 2026): the
+          {/* The resolution pick (the unified slider from
+              Nov 27 2026, converted to the one drop-down
+              button by the toggle sweep, Dec 12 2026): the
               model's own resolution stands first and stays the
-              default — the slider's standing value is the
+              default — the pick's standing value is the
               override or, with none, the default itself, and
-              picking the default stop clears the override
+              picking the default clears the override
               exactly as its button did. */}
-          <div data-testid="hook-gen-resolution" data-value={selectedResolution || capability.resolution}>
-            <PickSlider
+          <div data-value={selectedResolution || capability.resolution}>
+            <PickDropDown
               options={[capability.resolution, ...(capability.supported_resolutions || []).filter((r) => r !== capability.resolution)]
                 .map((r) => ({ value: r, label: r }))}
               current={selectedResolution || capability.resolution}
@@ -677,7 +679,7 @@ export default function HookRenderPanel({
               {progressBlock}
               {storageAlert}
               <div
-                className="flex flex-wrap items-center gap-2 border-t border-[color:var(--hairline)] pt-3"
+                className="flex flex-wrap items-center gap-2 divider-fade pt-3"
                 data-testid="hook-render-actions"
               >
                 {generateButton}

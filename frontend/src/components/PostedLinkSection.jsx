@@ -107,7 +107,7 @@ export function PostedLinkSection({ generation, onUpdated }) {
   }, [generationId, onUpdated]);
 
   return (
-    <div className="space-y-2 border-t border-[color:var(--hairline)] pt-3" data-testid={`posted-link-section-${generationId}`}>
+    <div className="space-y-2 divider-fade pt-3" data-testid={`posted-link-section-${generationId}`}>
       <div className="flex flex-wrap items-center gap-2">
         <div className="thumb-pair flex flex-wrap items-center gap-2">
           <Button

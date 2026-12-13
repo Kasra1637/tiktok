@@ -41,7 +41,6 @@ import { Badge } from "../components/ui/badge";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { Progress } from "../components/ui/progress";
 import { Slider } from "../components/ui/slider";
-import { Switch } from "../components/ui/switch";
 import { Checkbox } from "../components/ui/checkbox";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../components/ui/tooltip";
 import { useReducedMotionPreference } from "../lib/reducedMotion";
@@ -53,7 +52,7 @@ import { PhoneMockup } from "../components/PhoneMockup";
 import { CONTROL_CLASS } from "../components/formControls";
 import { AppSelect } from "../components/AppSelect";
 import { Chip } from "../components/Chip";
-import { PickSlider } from "../components/studio/HookPicksControl";
+import { PickDropDown } from "../components/studio/PickSelect";
 import { Disclosure } from "../components/Disclosure";
 import {
   ANIMATIONS,
@@ -77,7 +76,7 @@ import {
   resolveStoryWindow,
 } from "./constants";
 import { checkOverlaySafety, coverAccentContrastIssue, drawEndCard, drawHookOverlay, drawStoryOverlay, getEndCardBounds, getHookBounds } from "./overlays";
-import { COVER_HEIGHT, COVER_MAX_LINES, COVER_WIDTH, buildCoverBlob, buildCoverFrameBlob, buildCoverFilename, clampCoverSteps, coverOffsetYForSteps, coverStepsRange, pickCoverFrameTime } from "./coverImage";
+import { COVER_HEIGHT, COVER_MAX_LINES, COVER_POSITION_STEP, COVER_WIDTH, buildCoverBlob, buildCoverFrameBlob, buildCoverFilename, clampCoverSteps, coverOffsetYForSteps, coverStepsRange, pickCoverFrameTime } from "./coverImage";
 import { useOverlayTaste } from "./useOverlayTaste";
 import { fitVideoToScreen } from "./fit";
 import { preloadHandViewImages } from "./handView";
@@ -184,17 +183,26 @@ function fontStack(id) {
  * 2026). The prop stands for any future section that needs a
  * class of its own.
  */
-function EditorSection({ title, icon, open, onToggle, testId, bare = false, className, summary, headerControl, children }) {
+function EditorSection({ title, icon, open, onToggle, testId, bare = false, className, summary, headerControl, number, lead = false, children }) {
   const panelId = useId();
   return (
-    <SectionCard flush={!bare} bare={bare} className={["demo-cta-panel", bare ? "space-y-0" : "", className].filter(Boolean).join(" ") || undefined} data-testid={testId}>
+    <SectionCard flush={!bare} bare={bare} className={["demo-cta-panel", bare ? "space-y-0" : "", lead ? "demo-cta-section-lead" : "", className].filter(Boolean).join(" ") || undefined} data-testid={testId}>
       {/* One shared header row for every panel (Kasra's approved
           simplification, Dec 10 2026): the title toggle at the left,
           then — while the panel is closed — a short state summary,
           and the panel's own on/off switch where it has one. The
           summary stands outside the toggle button so the button's
-          text stays the title alone. */}
+          text stays the title alone. The build-order number
+          (Kasra's order, Dec 12 2026) stands at the row's left,
+          outside the button for the same reason: the cards read
+          in their order — 1 Base clip & look, 2 Second clip,
+          3 Opening text, 4 Story Text, 5 End Card — and the
+          first card carries a touch more weight (the lead face
+          in index.css, its number filled). */}
       <div className="row-pad flex items-center gap-2">
+        {number ? (
+          <span aria-hidden="true" className={`demo-cta-section-number${lead ? " demo-cta-section-number-lead" : ""}`}>{number}</span>
+        ) : null}
         <button
           type="button"
           onClick={onToggle}
@@ -216,6 +224,35 @@ function EditorSection({ title, icon, open, onToggle, testId, bare = false, clas
       </div>
       {open && <div id={panelId} className="demo-cta-panel-body space-y-3 px-4 pb-3">{children}</div>}
     </SectionCard>
+  );
+}
+
+/**
+ * A section's on/off pick in the unified selection face (the
+ * toggle sweep, Kasra's order, Dec 11 2026, built Dec 12 2026):
+ * the switch the section headers wore gives way to the one
+ * drop-down button, its two options the two states in plain
+ * words. The header keeps its standing label beside it, and the
+ * change path — the setter and the preview kick on enabling —
+ * is exactly the switch's.
+ */
+function OnOffDropDown({ value, onChange, testId, ariaLabel, label }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-sm text-muted-foreground">{label}</span>
+      <div className="w-24 shrink-0">
+        <PickDropDown
+          options={[
+            { value: "on", label: "On" },
+            { value: "off", label: "Off" },
+          ]}
+          current={value ? "on" : "off"}
+          onChange={(next) => onChange(next === "on")}
+          testId={testId}
+          ariaLabel={ariaLabel}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -269,9 +306,12 @@ function RecordBriefNote({ brief }) {
 /**
  * Four-way presentation picker. It once served both clips; since
  * ADR 0374 the base always stands as Real Video, so the picker lives
- * on the added clip alone (`append-mode-*` testids). It wears the
- * one unified slider now (Kasra's order, Nov 27 2026), like every
- * pick-one-of-a-few control in the app. The fourth stop (Nov 27
+ * on the added clip alone (`append-mode-*` testids). It wore the
+ * one unified slider (Kasra's order, Nov 27 2026) until the toggle
+ * sweep (Kasra's order, Dec 11 2026, built Dec 12 2026) converted
+ * it to the one drop-down button, like every pick in the app. Its
+ * four fixed choices stand whole in the menu — a fixed vocabulary
+ * is never dealt down, so every choice stays reachable. The fourth stop (Nov 27
  * 2026, the four-stop rule) is Propped: the phone rests propped on
  * a surface inside the room scene — no hand, not floating — painted
  * by the same painter the preview and the export share.
@@ -281,7 +321,7 @@ function StylePicker({ label, hint, value, onChange, prefix }) {
     <>
       <SubLabel icon={Smartphone}>{label}</SubLabel>
       {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
-      <PickSlider
+      <PickDropDown
         options={[
           { value: "floating", label: "Floating Phone" },
           { value: "hand", label: "Hand Holding" },
@@ -300,9 +340,10 @@ function StylePicker({ label, hint, value, onChange, prefix }) {
 /**
  * The joint transition between the base and added clips. One picker, read
  * by the shared painter, so the preview and the export move identically.
- * Four motion trends on the one unified slider (Kasra's order, Nov 27
- * 2026); the saved pick survives reduced motion (when everything parks
- * as cuts), so the motion returns if the setting changes.
+ * Four motion trends on the one pick (the unified slider from
+ * Nov 27 2026, a drop-down button since the toggle sweep, Dec 12
+ * 2026); the saved pick survives reduced motion (when everything
+ * parks as cuts), so the motion returns if the setting changes.
  */
 function TransitionPicker({ value, onChange }) {
   // The control's title reads "Transition" (Kasra's order,
@@ -311,7 +352,7 @@ function TransitionPicker({ value, onChange }) {
   return (
     <>
       <SubLabel icon={Repeat}>Transition</SubLabel>
-      <PickSlider
+      <PickDropDown
         options={TRANSITIONS.map((t) => ({ value: t.id, label: t.label }))}
         current={value}
         onChange={onChange}
@@ -323,12 +364,13 @@ function TransitionPicker({ value, onChange }) {
 }
 
 /** Hand-scene environment pick, one per clip (`prefix` namespaces
- * testids). The one unified slider (Kasra's order, Nov 27 2026): the
- * environments are its stops and the picked room names itself under
- * the track; the scene itself still shows in the preview. */
+ * testids). The one pick (the unified slider from Nov 27 2026, a
+ * drop-down button since the toggle sweep, Dec 12 2026): the
+ * environments are its options and the button names the picked
+ * room; the scene itself still shows in the preview. */
 function EnvGrid({ value, onChange, prefix }) {
   return (
-    <PickSlider
+    <PickDropDown
       options={ENVIRONMENTS.map((env) => ({ value: env.id, label: env.label }))}
       current={value}
       onChange={onChange}
@@ -339,12 +381,14 @@ function EnvGrid({ value, onChange, prefix }) {
 }
 
 /** Floating-phone backdrop pick, one set per clip — the one unified
- * slider (Kasra's order, Nov 27 2026), the backdrops as its stops. */
+ * pick (Kasra's order, Nov 27 2026), the backdrops as its options —
+ * a drop-down button since the toggle sweep (Dec 12 2026), its menu
+ * carrying the whole fixed set so every backdrop stays reachable. */
 function BackgroundPicker({ value, onChange, prefix }) {
   return (
     <div className="space-y-2">
       <SubLabel icon={ImageIcon}>Background</SubLabel>
-      <PickSlider
+      <PickDropDown
         options={BACKGROUNDS.map((b) => ({ value: b.id, label: b.label }))}
         current={value}
         onChange={onChange}
@@ -356,14 +400,16 @@ function BackgroundPicker({ value, onChange, prefix }) {
 }
 
 /** Floating-phone motion picker — the one unified slider (Kasra's
- * order, Nov 27 2026), the motions as its stops, writing the same
- * animation ids the chip grid wrote. */
+ * order, Nov 27 2026), the motions as its options — a drop-down
+ * button since the toggle sweep (Dec 12 2026), its menu carrying
+ * the whole fixed set — writing the same animation ids the chip
+ * grid wrote. */
 function AnimationPicker({ value, onChange, prefix }) {
   return (
     <div className="space-y-2">
       <SubLabel icon={Sparkles}>Animation</SubLabel>
       <div data-testid={`${prefix}animation-group`}>
-        <PickSlider
+        <PickDropDown
           options={ANIMATIONS.map((a) => ({ value: a.id, label: a.label }))}
           current={value}
           onChange={onChange}
@@ -2374,6 +2420,58 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   // pick itself is never blocked or changed.
   const coverAccentIssue = coverAccentContrastIssue(coverAccent, textStyle);
   const coverPositionRange = coverStepsRange(coverBounds, COVER_HEIGHT);
+  // The cover text's drag (Kasra's order, Dec 12 2026): the
+  // founder drags the cover on the phone itself, up and down —
+  // the position stepper that stood beside the phone is gone.
+  // A drag measures itself against the phone's own shown
+  // height: one step is the standing 2% of the frame height,
+  // so the drag lands on the same step counts the stepper
+  // wrote, through the same clamp — the fence (the block
+  // always inside its safe band) holds exactly as it did, the
+  // dragged position saves with the project through the same
+  // per-video draft path, and the cover download paints exactly
+  // the dragged position, because the still, the download and
+  // the drag all read the one coverOffsetSteps value. An
+  // untouched project stands at zero — the standing centre —
+  // and paints exactly as it always did. The seat is a slider
+  // for the keyboard as well: arrows move one step (Shift
+  // moves five), Home and End rest at the band's edges.
+  const coverDragRef = useRef(null);
+  const onCoverDragStart = (event) => {
+    if (!coverText || !coverBounds) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (!rect.height) return;
+    coverDragRef.current = { y: event.clientY, steps: coverOffsetSteps, height: rect.height };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+  const onCoverDragMove = (event) => {
+    const drag = coverDragRef.current;
+    if (!drag || !coverBounds) return;
+    const stepPx = drag.height * COVER_POSITION_STEP;
+    if (!stepPx) return;
+    const delta = Math.round((event.clientY - drag.y) / stepPx);
+    if (delta !== 0) {
+      setCoverOffsetSteps(clampCoverSteps(drag.steps + delta, coverBounds, COVER_HEIGHT));
+    }
+  };
+  const onCoverDragEnd = () => { coverDragRef.current = null; };
+  const onCoverPositionKeyDown = (event) => {
+    if (!coverText || !coverBounds) return;
+    const jump = event.shiftKey ? 5 : 1;
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setCoverOffsetSteps(clampCoverSteps(coverOffsetSteps - jump, coverBounds, COVER_HEIGHT));
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setCoverOffsetSteps(clampCoverSteps(coverOffsetSteps + jump, coverBounds, COVER_HEIGHT));
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      setCoverOffsetSteps(coverPositionRange.min);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      setCoverOffsetSteps(coverPositionRange.max);
+    }
+  };
   const coverStillKey = result?.url
     ? JSON.stringify([result.url, coverTime, coverText, coverFont, coverAccent, coverScale, textStyle, coverOffsetSteps])
     : null;
@@ -2620,7 +2718,14 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
       {draftLoadError && <div className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => setDraftLoadAttempt((n) => n + 1)}>Retry recovery</Button><Button size="sm" variant="secondary" onClick={() => { setDraftLoadError(null); setDraftReady(true); }}>Start without recovery</Button></div>}
       {session.saveStatus.startsWith("Draft not saved") && <Button size="sm" variant="secondary" onClick={session.saveNow}>Retry draft save</Button>}
     </div>
-    <div inert={!draftReady ? true : undefined} className="grid gap-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.3fr)] xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)]">
+    {/* The two columns are independent (Kasra's order, Dec 12
+        2026, superseding the shared height of Nov 30 2026): the
+        grid aligns them at the start, each takes its own natural
+        height, and the preview column takes a full half of the
+        section's width on desktop. Expanding any settings card
+        grows the settings column alone — the preview keeps its
+        exact height, spacing and design in every state. */}
+    <div inert={!draftReady ? true : undefined} className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="relative flex min-w-0 flex-col">
         {/* Plain page flow — no inner scroll container (Nov 28 2026):
             the groups scroll with the page like every other page's
@@ -2706,7 +2811,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             other editor section (Kasra's order, Nov 29 2026,
             reversing the Nov 28 2026 bare ruling for this one
             section): all five section headers match. */}
-        <EditorSection title="Base clip & look" icon={Film} open={openSections.source} onToggle={() => toggleSection("source")} testId="demo-cta-source" summary={videoUrl ? `${{ cover: "Cover", contain: "Contain", fill: "Fill" }[videoFit] || "Cover"} · ${videoScale.toFixed(2)}x` : "No clip loaded"}>
+        <EditorSection title="Base clip & look" icon={Film} number={1} lead open={openSections.source} onToggle={() => toggleSection("source")} testId="demo-cta-source" summary={videoUrl ? `${{ cover: "Cover", contain: "Contain", fill: "Fill" }[videoFit] || "Cover"} · ${videoScale.toFixed(2)}x` : "No clip loaded"}>
           {generation ? (
             <>
               <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -2869,7 +2974,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           </SectionCard>
         )}
         {videoUrl && appendItems.length > 0 && (
-        <EditorSection title="Second clip" icon={Smartphone} open={openSections.second} onToggle={() => toggleSection("second")} testId="demo-cta-second" summary={`${appendItems.length} ${appendItems.length === 1 ? "item" : "items"}`}>
+        <EditorSection title="Second clip" icon={Smartphone} number={2} open={openSections.second} onToggle={() => toggleSection("second")} testId="demo-cta-second" summary={`${appendItems.length} ${appendItems.length === 1 ? "item" : "items"}`}>
           {/* Both add buttons open the library pop-up — the one browse
               surface for the slot. The device inputs stay one tap away
               inside the pop-up, so uploading something new still starts
@@ -3123,7 +3228,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
               <ControlSlider label="Phone size" value={appendScale} min={RANGES.scale.min} max={RANGES.scale.max} step={RANGES.scale.step} onChange={setAppendScale} testId="append-phone-size-slider" format={(v) => `${Math.round(v * 100)}%`} />
           )}
           {appendMode === "hand" && (
-            <div className="space-y-2 border-t border-[color:var(--hairline)] pt-3">
+            <div className="space-y-2 divider-fade pt-3">
               <SubLabel icon={Hand}>Hand size &amp; position</SubLabel>
               <ControlSlider label="Zoom" value={appendHandZoom} min={RANGES.handZoom.min} max={RANGES.handZoom.max} step={RANGES.handZoom.step} onChange={setAppendHandZoom} testId="append-hand-zoom-slider" format={(v) => `${v.toFixed(2)}x`} />
               <ControlSlider label="H position" value={appendHandPanX} min={RANGES.handPan.min} max={RANGES.handPan.max} step={RANGES.handPan.step} onChange={setAppendHandPanX} testId="append-hand-panx-slider" format={(v) => `${Math.round(v * 100)}%`} />
@@ -3133,7 +3238,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
               </ResetButton>
             </div>
           )}
-          <div className="space-y-2 border-t border-[color:var(--hairline)] pt-3">
+          <div className="space-y-2 divider-fade pt-3">
             <SubLabel icon={MoveVertical}>Mockup height</SubLabel>
             <div className="flex items-center gap-2">
               <Slider
@@ -3153,7 +3258,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             </div>
           </div>
           {appendMode === "hand" && (
-            <div className="space-y-2 border-t border-[color:var(--hairline)] pt-3" data-testid="append-screen-position-controls">
+            <div className="space-y-2 divider-fade pt-3" data-testid="append-screen-position-controls">
               <SubLabel icon={Move}>Phone screen position</SubLabel>
               {[
                 ["Left", appendScreenX, setAppendScreenX, "left"],
@@ -3191,7 +3296,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
               stands with the controls that arrive once the clip has
               loaded (appendMeta), below the audio and overlay toggles. */}
           {appendMeta && (
-            <div className="space-y-2 border-t border-[color:var(--hairline)] pt-3" data-testid="append-video-crop">
+            <div className="space-y-2 divider-fade pt-3" data-testid="append-video-crop">
               <SubLabel icon={Crop}>Video crop</SubLabel>
               <div className="flex items-center justify-between gap-2">
                 <AppSelect value={appendVideoFit} onChange={setAppendVideoFit} className={CONTROL_CLASS} wrapClassName="min-w-0 flex-1" ariaLabel="Second clip video fit" testId="append-video-fit"
@@ -3218,11 +3323,8 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
         </EditorSection>
         )}
 
-        <EditorSection title="Opening text" icon={Type} open={openSections.hook} onToggle={() => toggleSection("hook")} testId="hook-controls" summary={hookEnabled ? `On · ${hookDuration.toFixed(1)}s` : "Off"} headerControl={(
-            <label className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Switch data-testid="hook-toggle" checked={hookEnabled} onCheckedChange={(next) => { setHookEnabled(next); if (next) startScopedPreview("hook", true); }} />
-              Show hook text
-            </label>
+        <EditorSection title="Opening text" icon={Type} number={3} open={openSections.hook} onToggle={() => toggleSection("hook")} testId="hook-controls" summary={hookEnabled ? `On · ${hookDuration.toFixed(1)}s` : "Off"} headerControl={(
+            <OnOffDropDown label="Show hook text" testId="hook-toggle" ariaLabel="Show hook text" value={hookEnabled} onChange={(next) => { setHookEnabled(next); if (next) startScopedPreview("hook", true); }} />
           )}>
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3352,11 +3454,8 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           </div>
         </EditorSection>
 
-        <EditorSection title="Story Text" icon={Type} open={openSections.story} onToggle={() => toggleSection("story")} testId="story-controls" summary={storyEnabled ? "On" : "Off"} headerControl={(
-            <label className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Switch data-testid="story-toggle" checked={storyEnabled} onCheckedChange={(next) => { setStoryEnabled(next); if (next) startScopedPreview("story", true); }} />
-              Show story text
-            </label>
+        <EditorSection title="Story Text" icon={Type} number={4} open={openSections.story} onToggle={() => toggleSection("story")} testId="story-controls" summary={storyEnabled ? "On" : "Off"} headerControl={(
+            <OnOffDropDown label="Show story text" testId="story-toggle" ariaLabel="Show story text" value={storyEnabled} onChange={(next) => { setStoryEnabled(next); if (next) startScopedPreview("story", true); }} />
           )}>
           <label className="block space-y-2">
             <span className="text-sm text-muted-foreground">Text to show in the story</span>
@@ -3398,11 +3497,8 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             in the middle of this column. The anchor is gone: any
             free height lands below this section, outside the
             section flow. */}
-        <EditorSection title="End Card" icon={Megaphone} open={openSections.cta} onToggle={() => toggleSection("cta")} testId="cta-controls" summary={ctaEnabled ? `On · ${ctaHeadline || "No text"} · ${ctaTimingMode === "full" ? "Full" : `${ctaDuration.toFixed(1)}s`}` : "Off"} headerControl={(
-            <label className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Switch data-testid="cta-toggle" checked={ctaEnabled} onCheckedChange={(next) => { setCtaEnabled(next); if (next) startScopedPreview("cta", true); }} />
-              Show end card
-            </label>
+        <EditorSection title="End Card" icon={Megaphone} number={5} open={openSections.cta} onToggle={() => toggleSection("cta")} testId="cta-controls" summary={ctaEnabled ? `On · ${ctaHeadline || "No text"} · ${ctaTimingMode === "full" ? "Full" : `${ctaDuration.toFixed(1)}s`}` : "Off"} headerControl={(
+            <OnOffDropDown label="Show end card" testId="cta-toggle" ariaLabel="Show end card" value={ctaEnabled} onChange={(next) => { setCtaEnabled(next); if (next) startScopedPreview("cta", true); }} />
           )}>
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3535,7 +3631,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           </div>
           </div>
           </div>
-          <div className="space-y-3 border-t border-[color:var(--hairline)] pt-3" data-testid="look-save-review">
+          <div className="space-y-3 divider-fade pt-3" data-testid="look-save-review">
             <SubLabel icon={Heart}>Happy with your look?</SubLabel>
             <div className="space-y-2" data-testid="look-presets-block">
               <SubLabel icon={Bookmark}>Your looks</SubLabel>
@@ -3614,17 +3710,14 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
         </div>
       </div>
 
-      {/* The two columns share one height (Kasra's order, Nov 30
-          2026): the grid stretches this column to the row's height
-          and the column is a flex column that fills it — the
-          preview stage takes the height the player does not spend,
-          so the transport row and the trim card close the column's
-          foot and both columns end on the same line. The sticky
-          seat and the viewport height budget that sized the frame
-          inside it (Nov 28 2026) are gone whole: a column that
-          must match its neighbour's height cannot also be the
-          viewport's height. The column never scrolls inside
-          itself — the page scrolls, as it did. */}
+      {/* This column stands at its own height (Kasra's order,
+          Dec 12 2026): the shared height of Nov 30 2026 is
+          superseded — the grid starts both columns at the top,
+          the stage below takes only the height its content
+          stands at, and nothing in this column stretches or
+          re-centres when a settings card opens or closes. The
+          column never scrolls inside itself — the page scrolls,
+          as it did. */}
       {/* `demo-cta-column` carries the one width token the stacked
           frame resolves below the two-column breakpoint, so the
           frame and the column cannot drift apart there. */}
@@ -3691,7 +3784,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             the preview lock (Kasra's order, Dec 9 2026) the
             frame's box is its own, so a taller or shorter stage
             moves the frame's seat, never its size. */}
-        <div className="demo-cta-stage flex flex-1 items-center justify-center" data-testid="demo-cta-stage">
+        <div className="demo-cta-stage flex items-center justify-center" data-testid="demo-cta-stage">
         {/* A fixed 9:16 frame rather than a box that grows to the canvas.
             Portrait output filled the width of a flexible card and left black
             bars either side; a real aspect frame makes the preview the shape
@@ -4242,7 +4335,21 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>MP4 · 1080×1920 · 30 fps • {(result.size / 1024 / 1024).toFixed(2)} MB</span>
                 {saved ? (
-                  <Badge variant="secondary"><Check className="mr-1 h-2.5 w-2.5" /> In History</Badge>
+                  <span className="flex items-center gap-2">
+                    <Badge variant="secondary"><Check className="mr-1 h-2.5 w-2.5" /> In History</Badge>
+                    {/* View in History stands as a small link
+                        beside the badge in this top line (Kasra's
+                        order, Dec 12 2026) — it left the download
+                        row below, which now carries the two
+                        downloads alone. */}
+                    <Link
+                      to={`/history#generation-${saved.id}`}
+                      data-testid="export-view-history"
+                      className="text-xs text-muted-foreground underline-offset-2 transition hover:text-foreground hover:underline"
+                    >
+                      View in History
+                    </Link>
+                  </span>
                 ) : saving ? (
                   <span className="flex items-center gap-1">Saving…</span>
                 ) : null}
@@ -4256,15 +4363,25 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                   ? `Hook holds the first ${(duration > 0 ? Math.min(hookDuration, duration * 0.45) : hookDuration).toFixed(1)}s — aim the payoff inside 2s.`
                   : "No hook text — the opening frame carries no on-screen line."}
               </p>
-              {/* The two downloads stand side by side in this
-                  one row (Kasra's order, Dec 10 2026): the cover
-                  — the exact still shown in the phone — and the
-                  finished full video, the export the founder
-                  already previewed and approved above. The full
-                  video's seat here supersedes its Dec 9 2026
-                  removal, when the video was taken from History
-                  alone; the History seats still follow the row. */}
+              {/* The downloads row carries TWO buttons only
+                  (Kasra's order, Dec 12 2026, superseding the
+                  Dec 10 2026 order on their order and faces):
+                  The full-video download first and strongest — the
+                  finished export the founder already previewed
+                  and approved above — and the cover download beside
+                  it, the exact still shown in the phone. View in
+                  History left the row for the top line above.
+                  The Save to History button is not a download:
+                  it stands only while no save stands yet, in its
+                  standing seat after the downloads. */}
               <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  onClick={downloadFullVideo}
+                  data-testid="download-full-video"
+                >
+                  <Download className="h-3.5 w-3.5" /> Download full video
+                </Button>
                 <Button
                   variant="secondary"
                   size="sm"
@@ -4275,19 +4392,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                 >
                   <Download className="h-3.5 w-3.5" /> Download cover
                 </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={downloadFullVideo}
-                  data-testid="download-full-video"
-                >
-                  <Download className="h-3.5 w-3.5" /> Download full video
-                </Button>
-                {saved ? (
-                  <Button variant="accent" size="sm" asChild>
-                    <Link to={`/history#generation-${saved.id}`}>View in History</Link>
-                  </Button>
-                ) : (
+                {!saved && (
                   <Button variant="secondary" size="sm" disabled={saving} busy={saving} onClick={() => result.blob && saveExport(result.blob, result.name)}>
                     <RotateCcw className="h-3.5 w-3.5" /> {saving ? "Saving" : saveError ? "Retry save" : "Save to History"}
                   </Button>
@@ -4331,70 +4436,62 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                     phone, its seat and the still's own cap are
                     untouched; until the first still lands, the
                     same box stands empty in its place. The cover
-                    text's position control stands beside it
-                    (Kasra's order, Dec 10 2026): a small up/down
-                    stepper TO THE LEFT of the phone — never the
-                    top right, never the right side — with a Reset
-                    position under it, moving the painted text in
-                    small steps inside its safe band; it stands as
-                    the row's own first seat, so the phone keeps
-                    its direct seat in the row. */}
-                {coverText ? (
+                    text's position control (Kasra's order,
+                    Dec 12 2026, superseding the Dec 10 2026
+                    stepper that stood to the phone's left): there
+                    is no stepper — the founder drags the cover
+                    itself on the phone, up and down, mouse or
+                    touch, and the painted text follows inside its
+                    safe band; Reset position stands as a small
+                    link under the phone, and only while the text
+                    stands off its standing centre. */}
+                <div className="flex shrink-0 flex-col items-center gap-2">
                   <div
                     data-testid="export-cover-position"
-                    className="flex shrink-0 flex-col items-center gap-1 pt-1"
-                    role="group"
-                    aria-label="Cover text position"
+                    role="slider"
+                    tabIndex={coverText ? 0 : -1}
+                    aria-label="Cover text position — drag the cover up or down"
+                    aria-valuemin={coverPositionRange.min}
+                    aria-valuemax={coverPositionRange.max}
+                    aria-valuenow={coverOffsetSteps}
+                    aria-valuetext={coverOffsetSteps === 0 ? "Standing centre" : `${Math.abs(coverOffsetSteps)} steps ${coverOffsetSteps < 0 ? "up" : "down"} from the standing centre`}
+                    title={coverText ? "Drag the cover text up or down" : undefined}
+                    onPointerDown={onCoverDragStart}
+                    onPointerMove={onCoverDragMove}
+                    onPointerUp={onCoverDragEnd}
+                    onPointerCancel={onCoverDragEnd}
+                    onKeyDown={onCoverPositionKeyDown}
+                    className={coverText ? "cursor-grab touch-none rounded-[28px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--brand-indigo)]/40 active:cursor-grabbing" : undefined}
                   >
-                    <button
-                      type="button"
-                      data-testid="export-cover-position-up"
-                      title="Move the cover text up"
-                      aria-label="Move the cover text up"
-                      disabled={coverOffsetSteps <= coverPositionRange.min}
-                      onClick={() => setCoverOffsetSteps(clampCoverSteps(coverOffsetSteps - 1, coverBounds, COVER_HEIGHT))}
-                      className="rounded-lg border border-[color:var(--hairline)] p-1.5 text-muted-foreground transition hover:border-[color:var(--hairline-strong)] hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--brand-indigo)]/40 disabled:opacity-40"
-                    >
-                      <ChevronUp className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="export-cover-position-down"
-                      title="Move the cover text down"
-                      aria-label="Move the cover text down"
-                      disabled={coverOffsetSteps >= coverPositionRange.max}
-                      onClick={() => setCoverOffsetSteps(clampCoverSteps(coverOffsetSteps + 1, coverBounds, COVER_HEIGHT))}
-                      className="rounded-lg border border-[color:var(--hairline)] p-1.5 text-muted-foreground transition hover:border-[color:var(--hairline-strong)] hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--brand-indigo)]/40 disabled:opacity-40"
-                    >
-                      <ChevronDown className="h-4 w-4" />
-                    </button>
+                    <PhoneMockup className="export-ready-phone shrink-0" testId="export-ready-phone">
+                      {coverStill ? (
+                        <img
+                          src={coverStill.url}
+                          alt="The cover for this export — the frame the cover button delivers, with its cover text on it"
+                          data-testid="export-cover-still"
+                          draggable={false}
+                          className="block aspect-[9/16] w-full max-w-[300px] shrink-0 rounded-xl border border-[color:var(--hairline)] bg-black object-cover"
+                        />
+                      ) : (
+                        <div
+                          data-testid="export-cover-still-pending"
+                          className="block aspect-[9/16] w-full max-w-[300px] shrink-0 rounded-xl border border-[color:var(--hairline)] bg-black"
+                        />
+                      )}
+                    </PhoneMockup>
+                  </div>
+                  {coverText && coverOffsetSteps !== 0 ? (
                     <button
                       type="button"
                       data-testid="export-cover-position-reset"
                       title="Return the cover text to its standing position"
-                      disabled={coverOffsetSteps === 0}
                       onClick={() => setCoverOffsetSteps(0)}
-                      className="mt-1 rounded-lg border border-[color:var(--hairline)] px-2 py-1 text-[11px] leading-tight text-muted-foreground transition hover:border-[color:var(--hairline-strong)] hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--brand-indigo)]/40 disabled:opacity-40"
+                      className="text-xs text-muted-foreground underline-offset-2 transition hover:text-foreground hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--brand-indigo)]/40"
                     >
                       Reset position
                     </button>
-                  </div>
-                ) : null}
-                <PhoneMockup className="export-ready-phone shrink-0" testId="export-ready-phone">
-                  {coverStill ? (
-                    <img
-                      src={coverStill.url}
-                      alt="The cover for this export — the frame the cover button delivers, with its cover text on it"
-                      data-testid="export-cover-still"
-                      className="block aspect-[9/16] w-full max-w-[300px] shrink-0 rounded-xl border border-[color:var(--hairline)] bg-black object-cover"
-                    />
-                  ) : (
-                    <div
-                      data-testid="export-cover-still-pending"
-                      className="block aspect-[9/16] w-full max-w-[300px] shrink-0 rounded-xl border border-[color:var(--hairline)] bg-black"
-                    />
-                  )}
-                </PhoneMockup>
+                  ) : null}
+                </div>
                 <div className="min-w-0 flex-1 space-y-5">
                   {/* The frame seat (Kasra's order, Dec 10 2026):
                       the cover's frame is the founder's to move —
@@ -4425,7 +4522,11 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                       cover first, else the project's own). With none
                       standing it says so plainly, because the cover
                       then downloads as the plain sharp frame. Display
-                      only — the kit section below owns the copy. */}
+                      only — and since Dec 12 2026 (Kasra's order)
+                      this is the cover text's ONE seat in the card:
+                      the kit section below no longer repeats it, so
+                      the words stand exactly once, over the same
+                      underlying value the kit still writes. */}
                   <div data-testid="export-cover-text">
                     <div className="eyebrow">Cover text</div>
                     {coverText ? (
@@ -4437,7 +4538,8 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                   {/* The cover's own look (Kasra's order, Dec 1 2026):
                       the same selection controls the text sections
                       offer — the font tiles, the accent swatches, the
-                      size slider and its presets — standing with the
+                      size slider (its presets removed Dec 12 2026) —
+                      standing with the
                       cover text line. They write the cover's standing
                       picks alone, and the video's own on-screen
                       overlays never read them. Since Dec 9 2026 they
@@ -4475,14 +4577,24 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                       </div>
                     </FontDisclosure>
                     <AccentPicker testPrefix="cover-accent" accent={coverAccent} onAccentChange={setCoverAccent} />
+                    {/* The accent row is colour chips only
+                        (Kasra's order, Dec 12 2026): no hex code
+                        stands under any chip — the one hex code
+                        that shows names the picked colour alone. */}
+                    <p className="text-xs text-muted-foreground" data-testid="export-cover-accent-hex">
+                      {coverAccent}
+                    </p>
                     {coverAccentIssue && (
                       <p data-testid="export-cover-accent-warning" className="text-xs text-muted-foreground">
                         {coverAccentIssue}
                       </p>
                     )}
+                    {/* Text size is ONE control (Kasra's order,
+                        Dec 12 2026): the slider with its percent —
+                        the S/M/L presets that stood under it are
+                        removed. */}
                     <div className="space-y-2">
                       <ControlSlider label="Text size" value={coverScale} min={RANGES.overlayScale.min} max={RANGES.overlayScale.max} step={RANGES.overlayScale.step} onChange={setCoverScale} testId="cover-size-slider" format={(v) => `${Math.round(v * 100)}%`} />
-                      <ScalePresets value={coverScale} onChange={setCoverScale} testPrefix="cover-size-preset" ariaLabel="Cover size presets" />
                     </div>
                   </div>
                   {coverError && (
@@ -4506,7 +4618,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                 Dec 8 2026): in the right-hand column the space under
                 the video stood blank while the box ran down the right. */}
             {saved?.post_kit && (
-              <PostKitSection postKit={saved.post_kit} generationId={saved.id} pairHashtagsCover />
+              <PostKitSection postKit={saved.post_kit} generationId={saved.id} pairHashtagsCover hideCoverText />
             )}
           </div>
         </SectionCard>

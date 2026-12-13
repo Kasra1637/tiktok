@@ -19,7 +19,7 @@ import {
   Play, Info, Clock, Smartphone, Check, Sparkles, Monitor,
 } from "lucide-react";
 import { GroupLabel } from "./SectionCard";
-import { PickSlider } from "./studio/HookPicksControl";
+import { PickDropDown } from "./studio/PickSelect";
 import { GenerateAnotherConfirmDialog } from "./studio/GenerateAnotherConfirmDialog";
 import PlatformPreview from "./studio/PlatformPreview";
 
@@ -1216,14 +1216,16 @@ const handleGenerate = async () => {
           {(capability?.supported_resolutions || []).some((r) => r !== capability?.resolution) && (
             <div className="space-y-2">
               <GroupLabel icon={Monitor}>Resolution</GroupLabel>
-              {/* The unified slider (Kasra's order, Nov 27 2026): the
+              {/* The resolution pick (the unified slider from
+                  Nov 27 2026, converted to the one drop-down
+                  button by the toggle sweep, Dec 12 2026): the
                   model's own resolution stands first and stays the
-                  default — the slider's standing value is the
+                  default — the pick's standing value is the
                   override or, with none, the default itself, and
-                  picking the default stop clears the override
+                  picking the default clears the override
                   exactly as its button did. */}
-              <div data-testid="gen-resolution" data-value={selectedResolution || capability.resolution}>
-                <PickSlider
+              <div data-value={selectedResolution || capability.resolution}>
+                <PickDropDown
                   options={[capability.resolution, ...(capability.supported_resolutions || []).filter((r) => r !== capability.resolution)]
                     .map((r) => ({ value: r, label: r }))}
                   current={selectedResolution || capability.resolution}
@@ -1439,7 +1441,7 @@ const handleGenerate = async () => {
       )}
 
       {generation && (
-        <div className="space-y-2 border-t border-[color:var(--hairline)] pt-3 text-base">
+        <div className="space-y-2 divider-fade pt-3 text-base">
           <div className="flex flex-wrap items-center gap-2">
             {/* The model's plain name, never its provider key (Dec 5
                 2026): the badge read "heygen-video-1", a key no seat
@@ -1508,7 +1510,7 @@ const handleGenerate = async () => {
                   steps would compete with it. Mounted without the wizard's
                   navigation (a direct mount), the block stands with its
                   route link to the standalone editor. */}
-              <div className="space-y-2 border-t border-[color:var(--hairline)] pt-3">
+              <div className="space-y-2 divider-fade pt-3">
                 <GroupLabel icon={Smartphone}>Product Demo + CTA</GroupLabel>
                 <div className="flex flex-wrap gap-2">
                   <Button variant="accent" size="sm" asChild>
@@ -1635,7 +1637,7 @@ const handleGenerate = async () => {
           nothing. It stays in the content column under the record —
           only the video moved beside the content (ADR 0378). */}
       {finishedVideo && generation.post_kit && (
-        <div className="mt-3 min-w-0 space-y-3 border-t border-[color:var(--hairline)] pt-3 lg:col-start-1 lg:row-start-2 lg:mt-0">
+        <div className="mt-3 min-w-0 space-y-3 divider-fade pt-3 lg:col-start-1 lg:row-start-2 lg:mt-0">
           <PostKitSection
             postKit={generation.post_kit}
             generationId={generation.id}
@@ -1657,7 +1659,7 @@ const handleGenerate = async () => {
           own read says this render's character clip was kept — old
           renders never see it. */}
       {finishedVideo && generation?.backdrop_mode === "demo" && (
-        <div className="mt-3 min-w-0 border-t border-[color:var(--hairline)] pt-3 lg:col-start-1 lg:row-start-3 lg:mt-0">
+        <div className="mt-3 min-w-0 divider-fade pt-3 lg:col-start-1 lg:row-start-3 lg:mt-0">
           <BackdropAdjustSection
             generationId={generation.id}
             onLockedIn={handleBackdropLockedIn}

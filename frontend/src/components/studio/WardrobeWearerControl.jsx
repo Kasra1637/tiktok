@@ -68,6 +68,7 @@ export default function WardrobeWearerControl({
         disabled={disabled}
         testId={testId}
         ariaLabel="Clothing for"
+        note="Who the clothing is picked for — it steers the wardrobe options and nothing else."
       />
     </div>
   );

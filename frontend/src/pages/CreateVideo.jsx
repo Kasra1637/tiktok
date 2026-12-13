@@ -21,7 +21,6 @@ import { useWizardAngleStep } from "../hooks/useWizardAngleStep";
 import { useWizardDirections } from "./useWizardDirections";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "../components/ui/button";
-import { Switch } from "../components/ui/switch";
 import { CONTROL_CLASS } from "../components/formControls";
 import { AppSelect } from "../components/AppSelect";
 import { Textarea } from "../components/ui/textarea";
@@ -3053,6 +3052,7 @@ export default function CreateVideo() {
                   disabled={busy}
                   testId="camera-setup"
                   ariaLabel="Camera setup"
+                  note="How the shot is held — in her hand as a selfie, or on a fixed camera."
                 />
               </div>
               )}
@@ -3137,6 +3137,7 @@ export default function CreateVideo() {
                   disabled={busy}
                   testId="backdrop-mode"
                   ariaLabel="Backdrop"
+                  note="What stands behind the presenter — the place itself, or your app demo playing behind her."
                 />
               </div>
               {/* Location stands fourth in the row and Wardrobe
@@ -3182,6 +3183,7 @@ export default function CreateVideo() {
                   disabled={busy}
                   refresh={refreshProps("location", "review-location-refresh")}
                   asSlider
+                  note="Where the presenter is filmed — the scene is built around the place you pick."
                 />
                 {directionLocationIneligible && (
                   <p className="text-sm text-muted-foreground" data-testid="direction-location-ineligible">
@@ -3226,6 +3228,7 @@ export default function CreateVideo() {
                   disabled={busy}
                   refresh={refreshProps("wardrobe", "review-wardrobe-refresh")}
                   asSlider
+                  note="What the presenter wears — the options are offered against the place you picked."
                 />
               </div>
               </PickRow>
@@ -3240,7 +3243,7 @@ export default function CreateVideo() {
                   are removed (Dec 2 2026, Kasra's reversal):
                   the composite carries one built-in default. */}
               {editValue("backdrop_mode", "place") === "demo" && (
-                <div className="space-y-3 border-t border-[color:var(--hairline)] pt-3">
+                <div className="space-y-3 divider-fade pt-3">
                   <div className="space-y-2">
                     <GroupLabel icon={Clapperboard}>Demo clip</GroupLabel>
                     <Button
@@ -4474,18 +4477,29 @@ export default function CreateVideo() {
           view, and leaves with the switch. */}
       <div className="space-y-3">
         <div className="flex items-center gap-2" data-testid="voice-way-row">
-          <Switch
-            data-testid="voice-way-toggle"
-            checked={voiceWayOn}
-            onCheckedChange={(next) => setVoiceWayOn(Boolean(next))}
-            aria-label="Voice way — the app asks each step's questions out loud and saves the answers you say"
-          />
           <span
             className="text-sm"
             title="The app asks each step's questions out loud and saves the answers you say"
           >
             Voice way
           </span>
+          {/* The toggle sweep (Kasra's order, Dec 11 2026,
+              built Dec 12 2026): the switch gives way to the
+              one drop-down button — On and Off as its two
+              options, in the unified selection face. The way
+              itself, its bar and its stop are untouched. */}
+          <div className="w-32">
+            <PickDropDown
+              options={[
+                { value: "on", label: "On" },
+                { value: "off", label: "Off" },
+              ]}
+              current={voiceWayOn ? "on" : "off"}
+              onChange={(next) => setVoiceWayOn(next === "on")}
+              testId="voice-way-toggle"
+              ariaLabel="Voice way — the app asks each step's questions out loud and saves the answers you say"
+            />
+          </div>
         </div>
         {voiceWayOn && voiceStepKey !== "finish" && (
           <VoiceWayBar
@@ -4601,7 +4615,7 @@ export default function CreateVideo() {
                       The divider and the step's inset ride the
                       inner cell either way, so at rest the body
                       stands exactly as before. */}
-                  <div className={`${openedStep === s.key ? "section-reveal-inner " : ""}border-t border-[color:var(--hairline)] pt-4`}>
+                  <div className={`${openedStep === s.key ? "section-reveal-inner " : ""}divider-fade pt-4`}>
                     {isLocked && (
                       <div
                         data-testid={`wizard-section-locked-${s.key}`}

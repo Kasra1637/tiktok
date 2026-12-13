@@ -202,7 +202,7 @@ export function LibraryPicker({
           </div>
         ) : (
           <>
-        <div className="flex items-center justify-between gap-2 border-b border-[color:var(--hairline)] row-pad">
+        <div className="flex items-center justify-between gap-2 divider-fade-b row-pad">
           <span className="min-w-0 truncate text-sm font-semibold">Choose from your library</span>
           <button
             type="button"
@@ -388,7 +388,7 @@ export function LibraryPicker({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-[color:var(--hairline)] row-pad">
+        <div className="flex flex-wrap items-center gap-2 divider-fade row-pad">
           <Button
             variant="secondary"
             size="sm"

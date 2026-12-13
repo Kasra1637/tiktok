@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { Check, Eye, Focus, Maximize2, Shapes, Sparkles, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Eye, Focus, Shapes, Sparkles } from "lucide-react";
 import { Button } from "../ui/button";
 import RefreshIconButton from "./RefreshIconButton";
 import { PickDropDown, PickRow } from "./PickSelect";
-import { CONTROL_CLASS } from "../formControls";
 import { GroupLabel } from "../SectionCard";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 
@@ -211,7 +209,9 @@ export function HookShapeSelect({ shape = "question", onShapeChange, disabled = 
       </div>
       {/* The unified selection design (Dec 11 2026): the pick
           is one drop-down button like every pick in its row —
-          the slider it wore since Nov 27 2026 is gone. */}
+          the slider it wore since Nov 27 2026 is gone. The
+          standing explanation note (Kasra's order, Dec 12
+          2026) stands under it like every pick in its row. */}
       <PickDropDown
         options={SHAPE_OPTIONS}
         current={shapeValue}
@@ -219,6 +219,7 @@ export function HookShapeSelect({ shape = "question", onShapeChange, disabled = 
         disabled={disabled}
         testId={testId}
         ariaLabel="Hook shape"
+        note="The hook's form — a question, a statement or a command."
       />
     </div>
   );
@@ -438,24 +439,12 @@ export default function HookPicksControl({
   // renders no Focus slider or menu at all (the header above,
   // with its refresh, still stands).
   const focusValue = focusOptions.includes(focus) ? focus : (focusOptions[0] || "");
-  // The Focus pick opens in a centered pop-up (ADR 0334, Kasra's
-  // ruling, Nov 25 2026): the old dropdown stretched the full width
-  // of its section for one line of text, and its options are whole
-  // sentences a founder reads before choosing — the same
-  // read-then-pick shape as the angle spec sheet (ADR 0330). The
-  // trigger on the page hugs its text instead of spanning the row.
-  const [focusOpen, setFocusOpen] = useState(false);
-  useEffect(() => {
-    if (!focusOpen) return undefined;
-    const onKey = (event) => {
-      if (event.key === "Escape") setFocusOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [focusOpen]);
-  // The pop-up's rows are the standing lines alone (Nov 28
+  // The pick's rows are the standing lines alone (Nov 28
   // 2026): the "Let the app choose" row that led this list is
-  // removed with the App's choice stop everywhere else.
+  // removed with the App's choice stop everywhere else. The
+  // centered pop-up this set opened in (ADR 0334) is retired
+  // by the toggle sweep (Kasra's order, Dec 11 2026, built
+  // Dec 12 2026): both forms wear the one drop-down button.
   const focusRows = focusOptions.map((line) => ({ value: line, label: line }));
   // The slider's standing stops capped at four (Kasra's 3–4
   // range rule, Nov 27 2026) while this form wore sliders;
@@ -534,82 +523,23 @@ export default function HookPicksControl({
       <div className="space-y-2">
         {focusHeader}
         {focusRows.length > 0 && (
-        <div>
-          <button
-            type="button"
-            data-testid={`${testId}-focus`}
-            aria-haspopup="dialog"
-            aria-expanded={focusOpen}
+          // The toggle sweep (Kasra's order, Dec 11 2026,
+          // built Dec 12 2026): the Result pick wears the one
+          // drop-down button here too — the centered pop-up
+          // (ADR 0334) is retired, and the standing lines wait
+          // inside the menu like every list pick's, three at a
+          // time under the universal cap, long lines wrapping
+          // inside the menu. The pick, its options and its
+          // change path are exactly the pop-up's.
+          <PickDropDown
+            options={focusRows}
+            current={focusValue}
+            onChange={onFocusChange}
             disabled={disabled}
-            onClick={() => setFocusOpen((open) => !open)}
-            className={`${CONTROL_CLASS.replace("w-full", "w-auto max-w-full")} inline-flex items-center gap-2 text-left`}
-          >
-            <span className="min-w-0 truncate">{focusValue}</span>
-            <Maximize2 className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
-          </button>
-          {focusOpen && createPortal(
-            <div
-              className="fixed inset-0 z-[100] flex items-center justify-center p-4"
-              role="dialog"
-              aria-modal="true"
-              aria-label="Result"
-            >
-              <button
-                type="button"
-                aria-label="Close"
-                className="absolute inset-0 h-full w-full cursor-default pop-scrim"
-                onClick={() => setFocusOpen(false)}
-              />
-              <div
-                className="relative max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[color:var(--hairline)] bg-card shadow-lg"
-                data-testid={`${testId}-focus-popup`}
-              >
-                <div className="flex items-center justify-between gap-2 border-b border-[color:var(--hairline)] row-pad">
-                  <GroupLabel icon={Focus}>Result</GroupLabel>
-                  <button
-                    type="button"
-                    aria-label="Close"
-                    onClick={() => setFocusOpen(false)}
-                    className="shrink-0 text-muted-foreground"
-                  >
-                    <X className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
-                <div className="row-pad space-y-1" role="listbox" aria-label="Result options">
-                  {focusRows.map((row) => {
-                    const picked = focusValue === row.value;
-                    return (
-                      <button
-                        key={row.value}
-                        type="button"
-                        role="option"
-                        aria-selected={picked}
-                        data-value={row.value}
-                        onClick={() => {
-                          onFocusChange?.(row.value);
-                          setFocusOpen(false);
-                        }}
-                        className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors ${
-                          picked
-                            ? "bg-[color:var(--indigo-15)] font-semibold text-foreground"
-                            : "text-muted-foreground hover:bg-[color:var(--indigo-6)] hover:text-foreground"
-                        }`}
-                      >
-                        {picked ? (
-                          <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        ) : (
-                          <span className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        )}
-                        <span>{row.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>,
-            document.body
-          )}
-        </div>
+            testId={`${testId}-focus`}
+            ariaLabel="Result"
+            note="The outcome the hook aims at — the line is written to work toward it."
+          />
         )}
       </div>
       )}
@@ -662,6 +592,7 @@ export default function HookPicksControl({
                 disabled={disabled}
                 testId={`${testId}-focus`}
                 ariaLabel="Result"
+                note="The outcome the hook aims at — the line is written to work toward it."
               />
             )}
           </div>
@@ -685,27 +616,25 @@ export default function HookPicksControl({
               disabled={disabled}
               testId={`${testId}-opening`}
               ariaLabel="Hook opening"
+              note="How the hook starts — mid-action, on a feeling or on a reaction."
             />
           </div>
 
           {openingTools}
         </PickRow>
       ) : (
+        // The toggle sweep (Kasra's order, Dec 11 2026, built
+        // Dec 12 2026): the pair form's Shape pills give way to
+        // the shared HookShapeSelect — the one drop-down button
+        // every surface carries — so this form can never drift
+        // from HookSnap's face again.
         <div className="section-pair">
-          <div className="space-y-2">
-            <div className="flex items-center gap-1.5">
-              <GroupLabel icon={Shapes}>Shape</GroupLabel>
-              <PickInfoHint label="Shape" text={PICK_INFO.shape} testId={`${testId}-shape-info`} />
-            </div>
-            <PickPills
-              options={SHAPE_OPTIONS}
-              current={shapeValue}
-              onChange={onShapeChange}
-              disabled={disabled}
-              testId={`${testId}-shape`}
-              ariaLabel="Hook shape"
-            />
-          </div>
+          <HookShapeSelect
+            shape={shapeValue}
+            onShapeChange={onShapeChange}
+            disabled={disabled}
+            testId={`${testId}-shape`}
+          />
         </div>
       )}
 

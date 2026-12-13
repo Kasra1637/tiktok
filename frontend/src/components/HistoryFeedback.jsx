@@ -176,7 +176,7 @@ export function HistoryFeedback({ row, signalRefs, onUpdated }) {
     }
   }, [row.id, onUpdated]);
   return (
-    <div className="history-vote-block space-y-3 border-t border-[color:var(--hairline)] pt-5" data-testid={`history-feedback-${row.id}`}>
+    <div className="history-vote-block space-y-3 divider-fade pt-5" data-testid={`history-feedback-${row.id}`}>
       {/* Posted link lives in the same block the verdict is read with:
           the winner signal (a "worked" verdict) and the posted proof
           (link) are read together, so they are set together. */}

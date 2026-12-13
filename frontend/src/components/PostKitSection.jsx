@@ -39,8 +39,15 @@ import { api, getErrorMessage } from "../lib/api";
  * each keeping its own label and space. Every other seat — History,
  * Details, the studio output — leaves it off and keeps the three
  * stacked rows exactly as they stand.
+ *
+ * `hideCoverText` is the same card's later order (Kasra, Dec 12
+ * 2026): the cover text stands ONCE — the Export ready panel above
+ * is its single seat — so this section renders no cover row at
+ * all. The kit still carries and regenerates the text (the panel
+ * reads the same value); only the duplicate seat is gone. Every
+ * other seat leaves it off and keeps the cover row.
  */
-export function PostKitSection({ postKit: initialKit, generationId, onUpdated, ttsText = "", headingIcon = null, pairHashtagsCover = false }) {
+export function PostKitSection({ postKit: initialKit, generationId, onUpdated, ttsText = "", headingIcon = null, pairHashtagsCover = false, hideCoverText = false }) {
   const { copiedKey, copy } = useCopyButton();
   const [kit, setKit] = useState(initialKit);
   const [regenBusy, setRegenBusy] = useState(false);
@@ -62,13 +69,15 @@ export function PostKitSection({ postKit: initialKit, generationId, onUpdated, t
     : "";
 
   // A null or empty kit renders nothing: there is nothing honest to show.
-  if (!caption && hashtags.length === 0 && !coverText) return null;
+  // With the cover seat hidden, a kit carrying only cover text has
+  // nothing left to show here either — its words stand in the panel.
+  if (!caption && hashtags.length === 0 && (!coverText || hideCoverText)) return null;
 
   const allText = [caption, hashtags.join(" ")].filter(Boolean).join("\n\n");
   const canRegenerate = !!generationId;
   // The pair forms only when both fields stand: a lone field keeps
   // its stacked row, paired with nothing.
-  const pairFields = pairHashtagsCover && hashtags.length > 0 && !!coverText;
+  const pairFields = pairHashtagsCover && !hideCoverText && hashtags.length > 0 && !!coverText;
 
   const hashtagsField = hashtags.length > 0 ? (
     <div className="post-kit-row post-kit-row-stacked">
@@ -83,7 +92,7 @@ export function PostKitSection({ postKit: initialKit, generationId, onUpdated, t
     </div>
   ) : null;
 
-  const coverField = coverText ? (
+  const coverField = coverText && !hideCoverText ? (
     <div className="post-kit-row post-kit-row-stacked">
       <dt className="eyebrow">Cover text</dt>
       <dd className="min-w-0">
@@ -164,7 +173,7 @@ export function PostKitSection({ postKit: initialKit, generationId, onUpdated, t
           generated-text highlight (ADR 0258): plain words, light wash,
           no box of their own inside the panel. */}
       <dl
-        className="inset-panel divide-y divide-[color:var(--hairline)]"
+        className="inset-panel divide-fade"
         data-testid="post-kit-fields"
       >
         {caption && (

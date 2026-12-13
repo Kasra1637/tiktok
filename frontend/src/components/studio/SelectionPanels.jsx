@@ -565,7 +565,7 @@ export function AngleSelector({
             aria-label={`${sentenceCase(openAngle.label).replace(/\.\s*$/, "")} details`}
             className="relative max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[color:var(--hairline)] bg-card shadow-lg"
           >
-            <div className="flex items-center justify-between gap-2 border-b border-[color:var(--hairline)] row-pad">
+            <div className="flex items-center justify-between gap-2 divider-fade-b row-pad">
               <span className="min-w-0 truncate text-sm font-semibold">
                 {sentenceCase(openAngle.label).replace(/\.\s*$/, "")}
               </span>
@@ -581,7 +581,7 @@ export function AngleSelector({
             </div>
             <dl
               data-testid={`angle-details-${openAngle.id}`}
-              className="divide-y divide-[color:var(--hairline)] row-pad"
+              className="divide-fade row-pad"
             >
               {openDetails.map((row) => (
                 <div key={row.label} className="post-kit-row">

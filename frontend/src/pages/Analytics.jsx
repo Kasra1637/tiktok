@@ -469,7 +469,7 @@ function ClipResults({ generations, profileId, pick, draftIds, verdictSummary })
                 the ADR 0160 bound in index.css instead of growing the
                 card past its pair; collapsed, no height bound exists,
                 so the first entries always stand whole. */}
-            <ul aria-label="Saved clips, highest recorded views first; missing counts last." className="divide-y divide-[color:var(--hairline)]">
+            <ul aria-label="Saved clips, highest recorded views first; missing counts last." className="divide-fade">
               {visible.map((row, index) => {
                 const vote = row.video_verdict === "up" ? 1 : row.video_verdict === "down" ? -1 : 0;
                 const next = nextTakeFor(row, historyHref, draftIds);
@@ -559,7 +559,7 @@ function ClipResults({ generations, profileId, pick, draftIds, verdictSummary })
             </Button>
           </div>
         )}
-        <p className="border-t border-[color:var(--hairline)] pt-3 text-sm text-muted-foreground">
+        <p className="divider-fade pt-3 text-sm text-muted-foreground">
           Ranked by recorded views; missing counts sort last.
         </p>
       </div>
@@ -618,7 +618,7 @@ function RenderActivity({ generations = [] }) {
       description={activitySummary(buckets)}
       data-testid="analytics-activity"
     >
-      <ul className="divide-y divide-[color:var(--hairline)]">
+      <ul className="divide-fade">
         {buckets.map((b, i) => (
           <li
             key={b.key}
@@ -769,7 +769,7 @@ function SignalReasons({ summary, events = [], profileId = "" }) {
       description="Your own codes on past rework."
       data-testid="analytics-reasons"
     >
-      <ul className="divide-y divide-[color:var(--hairline)]">
+      <ul className="divide-fade">
         {reasons.map((r) => {
           const genId = latestGenByReason[r.reason];
           const href = genId ? `${historyHref}#generation-${genId}` : historyHref;

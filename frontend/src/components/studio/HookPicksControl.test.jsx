@@ -215,20 +215,28 @@ describe("HookPicksControl", () => {
     expect(view.q("hook-picks-tone")).toBeNull();
     expect(view.q("hook-picks-tone-info")).toBeNull();
     expect(view.q("hook-picks-tone-catchy")).toBeNull();
+    // The toggle sweep (Dec 12 2026): the Shape pair of pills is
+    // the shared drop-down — the button names the healed first
+    // pick, and the menu marks it chosen; no "auto" stop exists
+    // in either face.
     expect(view.q("hook-picks-shape-auto")).toBeNull();
-    expect(view.q("hook-picks-shape-question").getAttribute("aria-pressed")).toBe("true");
-    expect(view.q("hook-picks-shape-statement").getAttribute("aria-pressed")).toBe("false");
+    expect(view.q("hook-picks-shape-button").textContent).toContain("Question");
+    await act(async () => { view.q("hook-picks-shape-button").click(); });
+    expect(view.q("hook-picks-shape-auto")).toBeNull();
+    expect(view.q("hook-picks-shape-question").getAttribute("aria-selected")).toBe("true");
+    expect(view.q("hook-picks-shape-statement").getAttribute("aria-selected")).toBe("false");
     expect(view.q("hook-picks-stale-note")).toBeNull();
     await view.unmount();
   });
 
   test("the focus menu offers the app's own outcome lines", async () => {
     const view = await mount();
-    const focus = view.q("hook-picks-focus");
-    await act(async () => { focus.click(); });
-    // The pop-up form opens its Result list through a portal into the document
-    // body, so the options are read from there rather than from the control.
-    const values = [...document.body.querySelectorAll('[role="option"]')].map((o) => o.dataset.value);
+    await act(async () => { view.q("hook-picks-focus-button").click(); });
+    // The toggle sweep (Dec 12 2026) retired the centered
+    // pop-up: the Result menu opens inside the control like
+    // every list pick's, so the options are read from the
+    // control itself.
+    const values = [...view.container.querySelectorAll('[role="option"]')].map((o) => o.dataset.value);
     // The standing lines alone (Nov 28 2026): the menu's old
     // first row — the empty app's-choice value — is gone.
     expect(values).toEqual([...OUTCOMES]);
@@ -237,9 +245,8 @@ describe("HookPicksControl", () => {
 
   test("picking a focus reports the outcome line itself", async () => {
     const view = await mount();
-    const focus = view.q("hook-picks-focus");
-    await act(async () => { focus.click(); });
-    const option = [...document.body.querySelectorAll('[role="option"]')]
+    await act(async () => { view.q("hook-picks-focus-button").click(); });
+    const option = [...view.container.querySelectorAll('[role="option"]')]
       .find((o) => o.dataset.value === OUTCOMES[1]);
     await act(async () => { option.click(); });
     expect(view.onFocusChange).toHaveBeenCalledWith(OUTCOMES[1]);
@@ -247,7 +254,11 @@ describe("HookPicksControl", () => {
   });
 
   test("picking a shape reports the pick", async () => {
-    const view = await mount();
+    // Mounted on Statement so the Question pick is a change:
+    // the drop-down reports a pick when it is chosen, exactly
+    // as the pills reported theirs.
+    const view = await mount({ shape: "statement" });
+    await act(async () => { view.q("hook-picks-shape-button").click(); });
     await act(async () => { view.q("hook-picks-shape-question").click(); });
     expect(view.onShapeChange).toHaveBeenCalledWith("question");
     await view.unmount();

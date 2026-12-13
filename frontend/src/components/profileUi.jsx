@@ -217,7 +217,7 @@ export function SectionGroup({ id, label, summary, icon: Icon, open, onToggle, l
         style={{ gridTemplateRows: open ? "1fr" : "0fr", opacity: open ? 1 : 0 }}
       >
         <div className="min-h-0 overflow-hidden">
-          <div className="border-t border-[color:var(--hairline)] p-5 md:p-7">
+          <div className="divider-fade p-5 md:p-7">
             {/* One darker well per group, mirroring the Audience & template step:
                 label, controls and rows read as one organized unit instead of
                 cards scattered on the group surface. 16px between cards; a

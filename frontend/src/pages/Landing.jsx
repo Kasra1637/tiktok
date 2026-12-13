@@ -692,7 +692,7 @@ export default function Landing() {
 
           <div className="surface rounded-2xl" data-testid="landing-questions">
             <h3 className="font-display text-base font-semibold">A few things worth knowing</h3>
-            <div className="mt-5 divide-y divide-border/60">
+            <div className="mt-5 divide-fade">
               {QUESTIONS.map((q) => (
                 <details key={q.question} className="py-4">
                   <summary className="cursor-pointer font-display text-sm font-semibold text-foreground">

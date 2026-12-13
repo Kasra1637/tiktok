@@ -111,7 +111,7 @@ export function BackdropDemoPicker({ open, profileId, selectedAssetId = "", onPi
           </div>
         ) : (
           <>
-            <div className="flex items-center justify-between gap-2 border-b border-[color:var(--hairline)] row-pad">
+            <div className="flex items-center justify-between gap-2 divider-fade-b row-pad">
               <span className="min-w-0 truncate text-sm font-semibold">Pick the demo behind the character</span>
               <button
                 type="button"

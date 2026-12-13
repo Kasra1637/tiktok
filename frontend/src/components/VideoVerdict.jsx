@@ -68,7 +68,7 @@ export function VideoVerdict({ generationId, value = null, onChanged }) {
 
   return (
     <div
-      className="flex flex-wrap items-center justify-between gap-2 border-t border-[color:var(--hairline)] pt-2"
+      className="flex flex-wrap items-center justify-between gap-2 divider-fade pt-2"
       data-testid={`history-verdict-${generationId}`}
     >
       <div className="min-w-0 space-y-0.5">

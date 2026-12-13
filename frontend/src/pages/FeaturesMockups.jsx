@@ -173,7 +173,7 @@ function DemoMockup() {
     <div className="surface" aria-hidden="true">
       <span className="eyebrow">Demo + CTA</span>
       <div className="mt-4 overflow-hidden rounded-xl border border-[color:var(--hairline)] bg-black/60">
-        <div className="flex items-center gap-1.5 border-b border-[color:var(--hairline)] bg-white/5 px-3 py-2">
+        <div className="flex items-center gap-1.5 divider-fade-b bg-white/5 px-3 py-2">
           {["#ff5f57", "#febc2e", "#28c840"].map((c) => (
             <span key={c} className="h-2.5 w-2.5 rounded-full" style={{ background: c }} />
           ))}

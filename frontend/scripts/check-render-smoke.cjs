@@ -1417,9 +1417,12 @@ async function main() {
 
   await check("the Voice way switch stands over the wizard with no line under it", async (ctx) => {
     // The Voice way (Dec 4 2026, Kasra's order, approved from the
-    // tightened mock): one switch over the wizard's steps, its name
+    // tightened mock): one control over the wizard's steps, its name
     // the whole information — the app carries no explainer line under
-    // any toggle, and this one is no exception. jsdom has no
+    // any toggle, and this one is no exception. The switch's face is
+    // the one drop-down button since the toggle sweep (Dec 12 2026):
+    // the button names the standing state, On and Off wait in its
+    // menu, and no note stands under it. jsdom has no
     // speechSynthesis, so the same check pins the other face: a
     // browser that cannot speak is told so plainly and no walk starts.
     global.__SMOKE_PARAMS = "";
@@ -1427,12 +1430,16 @@ async function main() {
       await mount(CreateVideo, {})(ctx);
       const row = ctx.container.querySelector('[data-testid="voice-way-row"]');
       if (!row) throw new Error("the Voice way switch row is not on the Create page");
-      if ((row.textContent || "").trim() !== "Voice way") {
-        throw new Error(`the switch row carries more than its name: ${JSON.stringify(row.textContent)}`);
-      }
       const toggle = row.querySelector('[data-testid="voice-way-toggle"]');
-      if (!toggle) throw new Error("the Voice way row carries no switch");
-      await clickEl(ctx, toggle, "no Voice way switch to turn on");
+      if (!toggle) throw new Error("the Voice way row carries no drop-down");
+      const toggleButton = toggle.querySelector('[data-testid="voice-way-toggle-button"]');
+      if (!toggleButton || (toggleButton.textContent || "").trim() !== "Off") {
+        throw new Error(`the Voice way drop-down does not stand at Off: ${JSON.stringify(toggleButton && toggleButton.textContent)}`);
+      }
+      if (toggle.querySelector(".pick-note")) {
+        throw new Error("a line stands under the Voice way toggle");
+      }
+      await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
       const unavailable = ctx.container.querySelector('[data-testid="voice-way-unavailable"]');
       if (!unavailable) throw new Error("a browser that cannot speak gets no plain statement");
       if (!(unavailable.textContent || "").includes("cannot speak")) {
@@ -1462,7 +1469,7 @@ async function main() {
         getStudioProject: async () => ({ ...BASE_PROJECT, content_angle_id: "" }),
       }, async () => {
         await mount(CreateVideo, {})(ctx);
-        await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-way-toggle"]'), "no Voice way switch to turn on");
+        await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
       const bar = ctx.container.querySelector('[data-testid="voice-way-bar"]');
       if (!bar) throw new Error("turning the Voice way on shows no speaking bar");
       if (!(bar.textContent || "").includes("Now asking")) {
@@ -1522,7 +1529,7 @@ async function main() {
         getStudioProject: async () => ({ ...BASE_PROJECT, content_angle_id: "" }),
       }, async () => {
         await mount(CreateVideo, {})(ctx);
-        await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-way-toggle"]'), "no Voice way switch to turn on");
+        await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
       await endSpokenLine(stub, 0);
       await sayToWalk(stub, "banana hammock");
       if (!stub.spoken[1] || !stub.spoken[1].text.startsWith("I did not catch that.")) {
@@ -1595,7 +1602,7 @@ async function main() {
       }, async () => {
         await mount(CreateVideo, {})(ctx);
         await openStep(ctx, "Audience & template");
-        await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-way-toggle"]'), "no Voice way switch to turn on");
+        await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
         await walkToQuestion(ctx, stub, "Which wardrobe fits?");
         if (stub.spoken.some((u) => u.text.includes("Which location fits?"))) {
           throw new Error("the walk asked the Location question while the demo stands");
@@ -1646,7 +1653,7 @@ async function main() {
       }, async () => {
         await mount(CreateVideo, {})(ctx);
         await openStep(ctx, "Review & submit");
-        await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-way-toggle"]'), "no Voice way switch to turn on");
+        await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
         const askIndex = await walkToQuestion(ctx, stub, "Which shape should the hook take?");
         if (events.some((e) => e.startsWith("plan-generated"))) {
           throw new Error("the plan trigger fired before the Shape question was answered");
@@ -1737,7 +1744,7 @@ async function main() {
       }, async () => {
         await mount(CreateVideo, {})(ctx);
         await openStep(ctx, "Audience & template");
-        await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-way-toggle"]'), "no Voice way switch to turn on");
+        await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
         await walkToQuestion(ctx, stub, "Make it, or change it?");
         if (stub.spoken.some((u) => u.text.includes("Which moment should the hook build on?"))) {
           throw new Error("the walk asked the Moment question — the pick is removed from Create");
@@ -2725,13 +2732,17 @@ async function main() {
     // the container by construction, both halves equal, and the
     // 4rem content channel is symmetric around the line. This pins
     // the stylesheet arithmetic because jsdom lays nothing out:
-    // the declarations ARE the geometry.
+    // the declarations ARE the geometry. (The read window widened
+    // on Dec 12 2026: the divider's ::before rule lengthened the
+    // desktop block past the old window, the way the trio's
+    // window widened before it — the declarations this check
+    // pins stand unchanged in place and kind.)
     const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
     const pairAt = css.indexOf(".section-pair {");
     if (pairAt < 0) throw new Error("index.css carries no .section-pair layout");
     const mediaAt = css.indexOf("@media (min-width: 1024px)", pairAt);
     if (mediaAt < 0) throw new Error("the section pair has no desktop media block");
-    const pairDesktop = css.slice(mediaAt, mediaAt + 1600);
+    const pairDesktop = css.slice(mediaAt, mediaAt + 2400);
     if (!pairDesktop.includes("grid-template-columns: repeat(2, minmax(0, 1fr))")) {
       throw new Error("the pair's desktop columns are not two equal halves (ADR 0364)");
     }
@@ -2744,7 +2755,13 @@ async function main() {
     if (!/\.section-pair > :first-child \{\s*padding-right: 2rem;/.test(pairDesktop)) {
       throw new Error("the pair's first area carries no half-channel padding — the channel is one-sided again (ADR 0364)");
     }
-    if (!pairDesktop.includes("border-left: 1px solid var(--hairline)") || !pairDesktop.includes("padding-left: 2rem")) {
+    // Dec 12 2026: the divider's paint changed, its geometry did
+    // not — the line is the polished fading hairline now, drawn
+    // by the ::before standing on the second area's left edge
+    // exactly where the border-left stood. The pin follows the
+    // mechanism: the ::before rule and its vertical fade must
+    // stand in the desktop block beside the half-channel padding.
+    if (!pairDesktop.includes(".section-pair > * + *::before") || !pairDesktop.includes("linear-gradient(to bottom, transparent, var(--hairline) 20%, var(--hairline) 80%, transparent)") || !pairDesktop.includes("padding-left: 2rem")) {
       throw new Error("the pair's second area lost its divider or its half-channel padding (ADR 0364)");
     }
   });
@@ -2789,13 +2806,197 @@ async function main() {
     if (!/\.section-trio > :first-child \{\s*padding-right: 2rem;/.test(trioDesktop)) {
       throw new Error("the trio's first area carries no half-channel padding — the channel is one-sided (ADR 0364)");
     }
-    if (!trioDesktop.includes("border-left: 1px solid var(--hairline)") || !trioDesktop.includes("padding-left: 2rem")) {
+    // Dec 12 2026: as with the pair above, the trio's divider
+    // paint changed (the polished fading hairline, drawn by the
+    // ::before on the following area's left edge) while its
+    // centered geometry stands — the pin follows the mechanism.
+    if (!trioDesktop.includes(".section-trio > * + *::before") || !trioDesktop.includes("linear-gradient(to bottom, transparent, var(--hairline) 20%, var(--hairline) 80%, transparent)") || !trioDesktop.includes("padding-left: 2rem")) {
       throw new Error("a trio area lost its divider or its half-channel padding (ADR 0364)");
     }
     const cellRule = /\.section-trio > \* \{([^}]*)\}/.exec(trioDesktop);
     if (!cellRule) throw new Error("the trio's desktop areas carry no shared cell rule (layout reset)");
     if (!cellRule[1].includes("align-items: flex-start")) {
       throw new Error("the trio's desktop areas do not align their contents to the area's start (layout reset)");
+    }
+  });
+
+  await check("every section divider wears the one polished fading hairline (Dec 12 2026)", async () => {
+    // Kasra's order (Dec 12 2026): the divider design of the
+    // Place and wardrobe card — the pick rows' polished line —
+    // is the ONE divider system for the whole app: a 1px
+    // --hairline line that fades at both ends, vertical and
+    // horizontal alike, on every page and in every section.
+    // A box's own border (a card, an inset panel, a page
+    // frame's edge) keeps the solid hairline; every line
+    // BETWEEN areas wears the fade. This pins the stylesheet
+    // treatments by name and sweeps the JSX for the old solid
+    // divider spellings, so no seat can quietly grow a second
+    // divider design again.
+    const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
+    const fadeX = "linear-gradient(to right, transparent, var(--hairline) 18%, var(--hairline) 82%, transparent)";
+    const fadeY = "linear-gradient(to bottom, transparent, var(--hairline) 20%, var(--hairline) 80%, transparent)";
+    for (const selector of [".divider-fade::before", ".divider-fade-b::after", ".divide-fade > * + *::before", ".divider-fade-line {", ".history-media::after", ".history-context-cell::before", ".history-context-fields::after", ".history-media-feedback::before"]) {
+      const at = css.indexOf(selector);
+      if (at < 0) throw new Error(`index.css carries no ${selector} — a divider seat lost the polished line (Dec 12 2026)`);
+      if (!css.slice(at, at + 500).includes(fadeX)) {
+        throw new Error(`${selector} does not paint the polished fading hairline (Dec 12 2026)`);
+      }
+    }
+    // The media column's vertical spelling (900px up): the
+    // stacked line goes, the same fade turns upright on the
+    // column's right edge.
+    const mediaAt = css.indexOf(".history-media::before");
+    if (mediaAt < 0 || !css.slice(mediaAt, mediaAt + 500).includes(fadeY)) {
+      throw new Error("the History media column's vertical divider does not wear the polished fading hairline (Dec 12 2026)");
+    }
+    // The pair's and trio's stacked spellings ride the same
+    // horizontal fade (their desktop spellings are pinned by
+    // the ADR 0364 checks above).
+    const stackedAt = css.indexOf(".section-pair > * + *::before");
+    if (stackedAt < 0 || !css.slice(stackedAt, stackedAt + 700).includes(fadeX)) {
+      throw new Error("the stacked pair/trio dividers do not wear the polished fading hairline (Dec 12 2026)");
+    }
+    // The JSX sweep: no page or component still draws a solid
+    // hairline divider. The only standing exceptions are the
+    // page frames' own edges — the app top bar, the marketing
+    // header, the marketing and legal footers — which are box
+    // edges, not dividers, and keep the solid hairline like a
+    // card's own border.
+    const frameFiles = new Set(["AppShell.jsx", "Marketing.jsx", "LegalPage.jsx"]);
+    const banned = [
+      "border-t border-[color:var(--hairline)]",
+      "border-b border-[color:var(--hairline)]",
+      "border-t border-[color:var(--hairline-strong)]",
+      "border-b border-[color:var(--hairline-strong)]",
+      "divide-[color:var(--hairline)]",
+      "divide-border",
+      "bg-border/60",
+    ];
+    const frameOnly = new Set([banned[0], banned[1]]);
+    const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) return walk(full);
+      return /\.jsx?$/.test(entry.name) && !/\.test\.jsx?$/.test(entry.name) ? [full] : [];
+    });
+    for (const file of walk(SRC)) {
+      const text = fs.readFileSync(file, "utf8");
+      for (const pattern of banned) {
+        if (!text.includes(pattern)) continue;
+        if (frameFiles.has(path.basename(file)) && frameOnly.has(pattern)) continue;
+        throw new Error(`${path.relative(SRC, file)} still draws a solid divider (${pattern}) — every section divider wears the polished fading hairline (Dec 12 2026)`);
+      }
+    }
+  });
+
+  await check("the combined design bundle stands in its five rounds (Dec 12 2026)", async () => {
+    // Kasra's order (Dec 12 2026): five design rounds in one
+    // push — the divider round above, the Export ready layout,
+    // the Demo + CTA layout, the explanation notes and the
+    // toggle sweep. This pins each round's load-bearing
+    // spellings in the sources, so no seat can quietly grow
+    // the old faces back.
+    const read = (rel) => fs.readFileSync(path.join(SRC, rel), "utf8");
+    const editor = read("demoCta/DemoCtaEditor.jsx");
+    const postKit = read("components/PostKitSection.jsx");
+    const picks = read("components/studio/HookPicksControl.jsx");
+    const pickSelect = read("components/studio/PickSelect.jsx");
+    const review = read("components/studio/ReviewPanels.jsx");
+    const voice = read("components/studio/VoiceModeControl.jsx");
+    const create = read("pages/CreateVideo.jsx");
+    const genPanel = read("components/GenerationPanel.jsx");
+    const hookRender = read("components/studio/HookRenderPanel.jsx");
+    const css = read("index.css");
+
+    // Export ready: two download buttons, full video first;
+    // View in History a link in the top line; no stepper —
+    // the cover drags on the phone; the cover text stands
+    // once; the hex names the picked colour alone; text size
+    // is the slider alone.
+    const fullAt = editor.indexOf('data-testid="download-full-video"');
+    const coverAt = editor.indexOf('data-testid="download-cover"');
+    if (fullAt < 0 || coverAt < 0 || fullAt > coverAt) {
+      throw new Error("Export ready's downloads are not Download full video first, Download cover beside it (Dec 12 2026)");
+    }
+    if (!editor.includes('data-testid="export-view-history"')) {
+      throw new Error("View in History does not stand as a link beside In History in Export ready's top line (Dec 12 2026)");
+    }
+    if (editor.includes("export-cover-position-up") || editor.includes("export-cover-position-down")) {
+      throw new Error("the cover position stepper is back — the cover text drags on the phone, no stepper stands (Dec 12 2026)");
+    }
+    if (!editor.includes('data-testid="export-cover-position"') || !editor.includes("onCoverDragStart") || !editor.includes('data-testid="export-cover-position-reset"')) {
+      throw new Error("the cover's drag seat or its Reset position link is missing from Export ready (Dec 12 2026)");
+    }
+    if (!editor.includes("hideCoverText") || !postKit.includes("!hideCoverText")) {
+      throw new Error("the kit still repeats the cover text under Export ready — the words stand once, in the panel (Dec 12 2026)");
+    }
+    if (!editor.includes('data-testid="export-cover-accent-hex"')) {
+      throw new Error("the picked cover colour's hex code does not stand in the accent row (Dec 12 2026)");
+    }
+    if (editor.includes("cover-size-preset")) {
+      throw new Error("the cover's S/M/L size presets are back — text size is the slider alone (Dec 12 2026)");
+    }
+
+    // Demo + CTA: the columns stand independent at a half
+    // each, and the cards are numbered in build order with
+    // the first carrying the lead face.
+    if (!editor.includes("lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]") || !editor.includes("items-start")) {
+      throw new Error("the Demo + CTA columns do not stand independent at a full half each (Dec 12 2026)");
+    }
+    if (editor.includes('className="demo-cta-stage flex flex-1')) {
+      throw new Error("the preview stage still grows with the row — the columns are independent now (Dec 12 2026)");
+    }
+    for (const n of [1, 2, 3, 4, 5]) {
+      if (!editor.includes(`number={${n}}`)) {
+        throw new Error(`the Demo + CTA card number ${n} is missing — the cards are numbered in build order (Dec 12 2026)`);
+      }
+    }
+    if (!css.includes(".demo-cta-section-number") || !css.includes(".demo-cta-section-lead")) {
+      throw new Error("the Demo + CTA number chip or the first card's lead face is missing from index.css (Dec 12 2026)");
+    }
+
+    // The explanation notes: the shared note face stands in
+    // PickSelect, and every named pick area carries its line.
+    if (!pickSelect.includes('className="pick-note"') || !css.includes(".pick-note")) {
+      throw new Error("the standing explanation note's face is missing (Dec 12 2026)");
+    }
+    const noteSeats = [
+      [picks, "The outcome the hook aims at", "Result"],
+      [picks, "The hook's form", "Shape"],
+      [picks, "How the hook starts", "Opening"],
+      [read("components/studio/OpeningToolsControl.jsx"), "Extra ways to open the video", "Opening Tools"],
+      [read("components/studio/EnergyControl.jsx"), "How alive she is on screen", "Energy"],
+      [review, "The situation the viewer is in", "Moment"],
+      [read("components/studio/WardrobeWearerControl.jsx"), "Who the clothing is picked for", "Clothing for"],
+      [create, "Where the presenter is filmed", "Location"],
+      [create, "What the presenter wears", "Wardrobe"],
+      [create, "How the shot is held", "Camera setup"],
+      [create, "What stands behind the presenter", "Backdrop"],
+    ];
+    for (const [src, text, name] of noteSeats) {
+      if (!src.includes(text)) {
+        throw new Error(`the ${name} pick carries no standing explanation note (Dec 12 2026)`);
+      }
+    }
+
+    // The toggle sweep: no standing seat wears a slider, a
+    // pill row or a switch any more — the one drop-down
+    // button stands in their places.
+    for (const [src, name] of [[editor, "DemoCtaEditor"], [genPanel, "GenerationPanel"], [hookRender, "HookRenderPanel"]]) {
+      if (src.includes("<PickSlider")) {
+        throw new Error(`${name} still wears a PickSlider — the sweep converted every standing seat to the drop-down (Dec 12 2026)`);
+      }
+    }
+    if (editor.includes("<Switch") || create.includes("<Switch")) {
+      throw new Error("a swept switch is back (Voice way / the editor's section toggles wear the drop-down now, Dec 12 2026)");
+    }
+    if (voice.includes('className="thumb-pair') || review.includes('className="thumb-pair"')) {
+      throw new Error("a swept pill row is back in the voice or direction picks (Dec 12 2026)");
+    }
+    if (picks.includes("focus-popup") || picks.includes("<PickPills")) {
+      throw new Error("the Result pop-up or the pair-form Shape pills are back — both wear the drop-down now (Dec 12 2026)");
+    }
+    if (!genPanel.includes('testId="gen-resolution"') || !hookRender.includes('testId="hook-gen-resolution"')) {
+      throw new Error("a resolution pick lost its drop-down in the sweep (Dec 12 2026)");
     }
   });
 
@@ -6714,28 +6915,31 @@ async function main() {
       getGenerations: async () => ({ generations: [] }),
       getStudioVideoModels: async () => ({ default: "heygen-video-1", models: [HEYGEN_CAPABILITY] }),
     }, () => mount(GenerationPanel, { project: { ...PROJECT_WITH_STRATEGY } })(ctx));
-    // ADR 0329's side-by-side pair wears the unified slider now
-    // (Nov 27 2026), the model's default (768p) standing picked —
-    // and 768p is the slider's value, not just its lit stop.
+    // ADR 0329's side-by-side pair wore the unified slider from
+    // Nov 27 2026 and wears the one drop-down button since the
+    // toggle sweep (Dec 12 2026), the model's default (768p)
+    // standing picked — the button names it, and its menu option
+    // reads as the chosen one.
     const row = ctx.container.querySelector('[data-testid="gen-resolution"]');
-    if (!row) throw new Error("no resolution slider for a model that offers 480p and 768p");
-    const picked = row.querySelector('[data-testid="gen-resolution-768p"]');
-    if (!picked) throw new Error("the default 768p carries no stop");
-    if (picked.getAttribute("aria-pressed") !== "true") {
-      throw new Error("the resolution slider does not default to 768p");
+    if (!row) throw new Error("no resolution pick for a model that offers 480p and 768p");
+    if (!row.classList.contains("pick-select")) {
+      throw new Error("the resolution pick does not wear the drop-down face");
     }
-    if (!row.querySelector(".pick-slider")) {
-      throw new Error("the resolution pair does not wear the unified slider");
-    }
-    const resValue = row.querySelector('[data-testid="gen-resolution-value"]');
-    if (!resValue || resValue.textContent.trim() !== "768p") {
-      throw new Error("the resolution slider's value line does not name 768p by default");
+    const resButton = row.querySelector('[data-testid="gen-resolution-button"]');
+    if (!resButton || (resButton.textContent || "").trim() !== "768p") {
+      throw new Error("the resolution button does not name 768p by default");
     }
     if (row.getAttribute("data-value") !== "768p") {
-      throw new Error("the resolution slider does not stand at 768p by default");
+      throw new Error("the resolution pick does not stand at 768p by default");
+    }
+    await clickEl(ctx, resButton, "open the resolution menu");
+    const picked = row.querySelector('[data-testid="gen-resolution-768p"]');
+    if (!picked) throw new Error("the default 768p carries no menu option");
+    if (picked.getAttribute("aria-selected") !== "true") {
+      throw new Error("the resolution menu does not default to 768p");
     }
     if (!row.querySelector('[data-testid="gen-resolution-480p"]')) {
-      throw new Error("480p is not offered as a button");
+      throw new Error("480p is not offered in the menu");
     }
     if (ctx.container.querySelector("#gen-model")) {
       throw new Error("a model dropdown still renders (ADR 0329)");
@@ -6768,9 +6972,7 @@ async function main() {
       },
     }, async () => {
       await mount(GenerationPanel, { project: { ...PROJECT_WITH_STRATEGY } })(ctx);
-      const resButton = ctx.container.querySelector('[data-testid="gen-resolution-480p"]');
-      if (!resButton) throw new Error("no 480p resolution button to choose");
-      await clickEl(ctx, resButton, "the 480p resolution button");
+      await pickDropDownOption(ctx, "gen-resolution", "480p", "no 480p resolution option to choose");
       const btn = renderButton(ctx);
       if (btn.disabled) throw new Error("Generate is not live on a ready heygen project");
       await act(async () => {
@@ -9046,8 +9248,8 @@ async function main() {
       if (src.includes(' id="gen-resolution"') || src.includes(' id="hook-gen-resolution"')) {
         throw new Error(`${name} still renders the resolution as a dropdown (ADR 0329)`);
       }
-      if (!src.includes("PickSlider")) {
-        throw new Error(`${name} carries no unified resolution slider (Nov 27 2026)`);
+      if (!src.includes("PickDropDown")) {
+        throw new Error(`${name} carries no unified resolution drop-down (Nov 27 2026; the drop-down face, Dec 12 2026)`);
       }
     }
     const cta = fs.readFileSync(path.join(SRC, "pages/HookCta.jsx"), "utf8");
@@ -23215,7 +23417,7 @@ async function runHookCtaChecks() {
         }
         const removeButton = [...uploadPanel.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "Remove");
         if (!removeButton) throw new Error("the attached photo's row did not render in the flat panel");
-        if (!removeButton.closest(".border-t")) {
+        if (!removeButton.closest(".divider-fade")) {
           throw new Error("the photo row does not stand under its hairline divider");
         }
       }
@@ -24247,13 +24449,20 @@ async function runHookCtaChecks() {
     if (!dialog.includes("pop-scrim")) {
       throw new Error("the shared dialog overlay does not wear the pop-up scrim (ADR 0335)");
     }
-    // ADR 0341: the angle and Focus pop-ups render through a
-    // portal on the document body, like the tour overlay, so
-    // their dim covers the whole screen.
-    for (const rel of ["src/components/studio/SelectionPanels.jsx", "src/components/studio/HookPicksControl.jsx"]) {
-      const src = read(rel);
+    // ADR 0341: the angle pop-up renders through a portal on the
+    // document body, like the tour overlay, so its dim covers the
+    // whole screen. The Focus pop-up stood under the same rule
+    // until the Dec 12 2026 toggle sweep retired it whole — the
+    // Result pick wears the drop-down on both forms now, so
+    // HookPicksControl carries no pop-up and no portal.
+    {
+      const src = read("src/components/studio/SelectionPanels.jsx");
       if (!src.includes("createPortal") || !src.includes("document.body")) {
-        throw new Error(`a pop-up does not render through the body portal (ADR 0341): ${rel}`);
+        throw new Error("a pop-up does not render through the body portal (ADR 0341): src/components/studio/SelectionPanels.jsx");
+      }
+      const picks = read("src/components/studio/HookPicksControl.jsx");
+      if (picks.includes("focus-popup")) {
+        throw new Error("the retired Focus pop-up is back in HookPicksControl (Dec 12 2026 toggle sweep)");
       }
     }
     const button = read("src/components/ui/button.jsx");
@@ -26414,7 +26623,7 @@ async function runDeleteDialogChecks() {
           throw new Error(`chips are off the 12px Badge token: ${chip.className}`);
         }
         const content = group.querySelector("div.min-h-0 > div");
-        if (!content || !/border-t/.test(content.className)) {
+        if (!content || !content.className.includes("divider-fade")) {
           throw new Error("the open group lost the angle panel's hairline content chrome");
         }
       }
@@ -27969,7 +28178,7 @@ async function runDemoCtaChecks() {
   });
 
   await check(
-    "the editor's columns share one start: the stage grows while editing, and the settings column stacks naturally after export (Nov 30 2026, amended Dec 1 2026)",
+    "the editor's columns stand independent: each ends at its own content, the preview keeps its height, and the settings column stacks naturally (Nov 30 2026, amended Dec 1 2026; independence, Dec 12 2026)",
     async (ctx) => {
       // The scroll half stands from the Nov 28 2026 round: neither
       // column scrolls inside itself — the page scrolls. The sticky
@@ -28019,23 +28228,32 @@ async function runDemoCtaChecks() {
             !previewColumn.classList.contains("flex-col")
           ) {
             throw new Error(
-              "the preview column is not a flex column, so its stage cannot " +
-                "grow to fill the shared height and the transport and trim " +
-                "cannot close its foot."
+              "the preview column is not a flex column, so its stage, " +
+                "transport and trim cannot stack in their standing order."
             );
           }
           const grid = previewColumn.parentElement;
-          if (!grid || !grid.classList.contains("grid") || grid.classList.contains("items-start")) {
+          if (!grid || !grid.classList.contains("grid") || !grid.classList.contains("items-start")) {
             throw new Error(
-              "the editor grid does not stretch its columns to one shared " +
-                "height (items-start lets each column end at its own content)."
+              "the editor grid stretches its columns to one shared height " +
+                "again. Kasra's Dec 12 2026 order: the columns are fully " +
+                "independent — items-start lets each column end at its own " +
+                "content, so expanding a settings card grows the settings " +
+                "column only and the preview keeps its exact height."
+            );
+          }
+          if (!grid.className.includes("lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]")) {
+            throw new Error(
+              "the preview column does not take a full half of the " +
+                "section's width on desktop (Dec 12 2026)."
             );
           }
           const stage = previewColumn.querySelector('[data-testid="demo-cta-stage"]');
-          if (!stage || !stage.classList.contains("flex-1")) {
+          if (!stage || stage.classList.contains("flex-1")) {
             throw new Error(
-              "the preview stage does not grow inside its column, so the gap " +
-                "under the trim card is back."
+              "the preview stage grows inside its column again — under " +
+                "the Dec 12 2026 independence order the stage keeps its " +
+                "own height in every state."
             );
           }
           if (!stage.querySelector(".demo-cta-frame")) {
@@ -29317,7 +29535,7 @@ async function runDemoCtaChecks() {
       // Floating: the added clip's own Phone size. Its painted phone
       // grows by exactly the slider's ratio; the base's full-frame
       // picture — painted through the same painter — does not move.
-      await clickEl(ctx, ctx.container.querySelector('[data-testid="append-mode-floating"]'), "float the second clip");
+      await pickDropDownOption(ctx, "append-mode", "floating", "float the second clip");
       if (!thumb("append-phone-size-slider")) throw new Error("the second clip's floating framing has no Phone size slider");
       if (value("append-phone-size-slider") !== 0.82) throw new Error("the second clip's Phone size does not start at the base's default");
       const baseBox0 = await pollPaint(paintBase, (b) => Boolean(b));
@@ -29358,7 +29576,7 @@ async function runDemoCtaChecks() {
 
       // Hand Holding: the added clip's own hand framing and screen
       // rect stand, the phone size leaves.
-      await clickEl(ctx, ctx.container.querySelector('[data-testid="append-mode-hand"]'), "hand-hold the second clip");
+      await pickDropDownOption(ctx, "append-mode", "hand", "hand-hold the second clip");
       if (thumb("append-phone-size-slider")) throw new Error("phone size leaked into the second clip's hand framing");
       if (!thumb("append-hand-zoom-slider")) throw new Error("the second clip's hand framing has no Zoom slider");
       if (!ctx.container.querySelector('[data-testid="append-screen-position-controls"]')) throw new Error("the second clip's hand framing has no screen position of its own");
@@ -29391,14 +29609,15 @@ async function runDemoCtaChecks() {
       // the room picker and the Phone size stand with it, the hand
       // framing leaves, and the shared painter paints the phone
       // for the added segment — the same painter the export calls.
-      const styleSlider = ctx.container.querySelector('[data-testid="append-mode-slider"]');
-      if (!styleSlider) throw new Error("the second clip's style slider is gone");
-      const styleStops = [...styleSlider.querySelectorAll(".pick-slider-stop")].map((b) => b.dataset.value);
+      const styleRoot = ctx.container.querySelector('[data-testid="append-mode"]');
+      if (!styleRoot) throw new Error("the second clip's style drop-down is gone");
+      await clickEl(ctx, styleRoot.querySelector('[data-testid="append-mode-button"]'), "open the style menu");
+      const styleStops = [...styleRoot.querySelectorAll(".pick-select-option")].map((b) => b.dataset.value);
       if (styleStops.join(",") !== "floating,hand,realistic,propped") {
-        throw new Error(`the style slider carries ${styleStops.join(",") || "no stops"}, not the four stops in order`);
+        throw new Error(`the style drop-down carries ${styleStops.join(",") || "no options"}, not the four options in order`);
       }
-      await clickEl(ctx, ctx.container.querySelector('[data-testid="append-mode-propped"]'), "prop the second clip");
-      if (!ctx.container.querySelector('[data-testid="append-env-slider"]')) {
+      await clickEl(ctx, styleRoot.querySelector('[data-testid="append-mode-propped"]'), "prop the second clip");
+      if (!ctx.container.querySelector('[data-testid="append-env"]')) {
         throw new Error("the propped second clip does not offer its room scene");
       }
       await openAppendFraming();
@@ -29622,10 +29841,9 @@ async function runDemoCtaChecks() {
       await clip.flush();
       await clickEl(ctx, ctx.container.querySelector('[data-testid="demo-cta-second"] button'), "open the second clip group");
       for (const mode of ["hand", "floating", "realistic"]) {
-        const pick = ctx.container.querySelector(`[data-testid="append-mode-${mode}"]`);
-        if (!pick) throw new Error(`the second clip's style picker lost its ${mode} option`);
-        await clickEl(ctx, pick, `switch the second clip to ${mode}`);
-        if (pick.getAttribute("aria-pressed") !== "true") throw new Error(`the second clip's style did not take the ${mode} pick`);
+        await pickDropDownOption(ctx, "append-mode", mode, `switch the second clip to ${mode}`);
+        const root = ctx.container.querySelector('[data-testid="append-mode"]');
+        if (!root || root.getAttribute("data-value") !== mode) throw new Error(`the second clip's style did not take the ${mode} pick`);
       }
     } finally {
       clip.restore();
@@ -29817,7 +30035,7 @@ async function runDemoCtaChecks() {
       await clip.flush();
       // The group stands now that a clip is added (Dec 10 2026).
       await openSecond();
-      await clickEl(ctx, ctx.container.querySelector('[data-testid="append-mode-floating"]'), "float the second clip");
+      await pickDropDownOption(ctx, "append-mode", "floating", "float the second clip");
       await openFraming();
       await act(async () => thumb("append-phone-size-slider").dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "End", bubbles: true })));
       await clip.flush();
@@ -29940,7 +30158,11 @@ async function runDemoCtaChecks() {
       if (names.length !== 2 || !names[0].includes("home.png") || !names[1].includes("chart.png")) {
         throw new Error(`the sequence did not list both stills in order: ${JSON.stringify(names)}`);
       }
+      const transitionButton = ctx.container.querySelector('[data-testid="transition-button"]');
+      if (!transitionButton) throw new Error("the image sequence never reported its duration to the timeline (no transition pick stands)");
+      await clickEl(ctx, transitionButton, "open the transition menu");
       if (!ctx.container.querySelector('[data-testid="transition-whip"]')) throw new Error("the image sequence never reported its duration to the timeline");
+      await clickEl(ctx, transitionButton, "close the transition menu");
       const fileLine = ctx.container.querySelector('[data-testid="append-file-name"]');
       if (!fileLine || !fileLine.textContent.includes("2 images") || !fileLine.textContent.includes("5.0s")) {
         throw new Error(`the sequence's summary line is wrong: ${fileLine?.textContent}`);
@@ -30643,15 +30865,15 @@ async function runDemoCtaChecks() {
         await openGroup(group);
         const toggle = ctx.container.querySelector(`[data-testid="${testId}"]`);
         if (!toggle) throw new Error(`no ${group} toggle`);
-        if (toggle.getAttribute("data-state") !== "unchecked") {
+        if (toggle.getAttribute("data-value") !== "off") {
           throw new Error(`${group} is on for a clip the founder just added`);
         }
       }
       // Off is a default, not a removal: the founder can still turn the hook on.
       await openGroup("Opening text");
       const hook = ctx.container.querySelector('[data-testid="hook-toggle"]');
-      await clickEl(ctx, hook, "turn hook text on");
-      if (hook.getAttribute("data-state") !== "checked") {
+      await pickDropDownOption(ctx, "hook-toggle", "on", "turn hook text on");
+      if (hook.getAttribute("data-value") !== "on") {
         throw new Error("the hook toggle no longer turns hook text on");
       }
     } finally {
@@ -30701,7 +30923,7 @@ async function runDemoCtaChecks() {
         await openGroup(group);
         const toggle = ctx.container.querySelector(`[data-testid="${testId}"]`);
         if (!toggle) throw new Error(`no ${group} toggle`);
-        if (toggle.getAttribute("data-state") !== "unchecked") {
+        if (toggle.getAttribute("data-value") !== "off") {
           throw new Error(`${group} restored on for a standalone open`);
         }
       }
@@ -30960,7 +31182,8 @@ async function runDemoCtaChecks() {
           },
           async () => {
             await group("story-controls");
-            await clickEl(ctx, ctx.container.querySelector('[data-testid="story-toggle"]'), "change story overlay");
+            const storyNow = ctx.container.querySelector('[data-testid="story-toggle"]')?.getAttribute("data-value");
+            await pickDropDownOption(ctx, "story-toggle", storyNow === "on" ? "off" : "on", "change story overlay");
           },
           async () => {
             await group("hook-controls");
@@ -31193,7 +31416,7 @@ async function runDemoCtaChecks() {
       // Hook text starts off, so it has to be on before an entrance change can
       // replay its window. Enabling it is itself a change, so the paint
       // baseline is taken after it lands.
-      await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-toggle"]'), "turn hook text on");
+      await pickDropDownOption(ctx, "hook-toggle", "on", "turn hook text on");
       await flush();
       video.currentTime = 4;
       const paintsAfterOpen = paints;
@@ -31266,11 +31489,8 @@ async function runDemoCtaChecks() {
       await openGroup("Opening text");
       const hookToggle = ctx.container.querySelector('[data-testid="hook-toggle"]');
       if (!hookToggle) throw new Error("no hook-text toggle");
-      if (hookToggle.getAttribute("data-state") !== "checked") {
-        await act(async () => {
-          hookToggle.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
-        });
-        await act(async () => {});
+      if (hookToggle.getAttribute("data-value") !== "on") {
+        await pickDropDownOption(ctx, "hook-toggle", "on", "turn hook text on");
       }
       await openGroup("Story Text");
       const box = ctx.container.querySelector('[data-testid="story-text-input"]');
@@ -31284,11 +31504,8 @@ async function runDemoCtaChecks() {
       const storyToggle = ctx.container.querySelector('[data-testid="story-toggle"]');
       if (!storyToggle) throw new Error("no story-text toggle");
       video.currentTime = 5;
-      await act(async () => {
-        storyToggle.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
-      });
-      await act(async () => {});
-      if (storyToggle.getAttribute("data-state") !== "checked") {
+      await pickDropDownOption(ctx, "story-toggle", "on", "turn story text on");
+      if (storyToggle.getAttribute("data-value") !== "on") {
         throw new Error("story text did not stay on after enabling it");
       }
       if (video.currentTime !== 1.8) {
@@ -31341,17 +31558,14 @@ async function runDemoCtaChecks() {
       }
       const hookToggle = ctx.container.querySelector('[data-testid="hook-toggle"]');
       if (!hookToggle) throw new Error("no hook-text toggle");
-      if (hookToggle.getAttribute("data-state") === "checked") {
+      if (hookToggle.getAttribute("data-value") === "on") {
         throw new Error("hook text started on, so this check cannot witness the toggle-on replay");
       }
       // Parked mid-clip: only the toggle's own replay can put the
       // playhead on frame 0 with the window held.
       video.currentTime = 4;
-      await act(async () => {
-        hookToggle.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
-      });
-      await act(async () => {});
-      if (hookToggle.getAttribute("data-state") !== "checked") {
+      await pickDropDownOption(ctx, "hook-toggle", "on", "turn hook text on");
+      if (hookToggle.getAttribute("data-value") !== "on") {
         throw new Error("hook text did not stay on after enabling it");
       }
       if (video.currentTime !== 0) {
@@ -31382,17 +31596,14 @@ async function runDemoCtaChecks() {
       }
       const ctaToggle = ctx.container.querySelector('[data-testid="cta-toggle"]');
       if (!ctaToggle) throw new Error("no end-card toggle");
-      if (ctaToggle.getAttribute("data-state") === "checked") {
+      if (ctaToggle.getAttribute("data-value") === "on") {
         throw new Error("the end card started on, so this check cannot witness the toggle-on replay");
       }
       // Parked near the top: only the toggle's own replay can put the
       // playhead on the card's window start at 6s with the window held.
       video.currentTime = 1;
-      await act(async () => {
-        ctaToggle.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
-      });
-      await act(async () => {});
-      if (ctaToggle.getAttribute("data-state") !== "checked") {
+      await pickDropDownOption(ctx, "cta-toggle", "on", "turn the end card on");
+      if (ctaToggle.getAttribute("data-value") !== "on") {
         throw new Error("the end card did not stay on after enabling it");
       }
       if (video.currentTime !== 6) {
@@ -31434,7 +31645,7 @@ async function runDemoCtaChecks() {
       // Park the added clip mid-segment: the pick must restart it at the
       // segment start (media 0, no trim) and hold the window there.
       added.currentTime = 3;
-      await clickEl(ctx, ctx.container.querySelector('[data-testid="append-mode-floating"]'), "float the second clip");
+      await pickDropDownOption(ctx, "append-mode", "floating", "float the second clip");
       await clip.flush();
       if (added.currentTime !== 0) {
         throw new Error(`a second clip style pick did not replay its segment (at ${added.currentTime}s, expected 0)`);
@@ -31477,13 +31688,10 @@ async function runDemoCtaChecks() {
       // everything this check replays happens after that.
       const hookToggle = ctx.container.querySelector('[data-testid="hook-toggle"]');
       if (!hookToggle) throw new Error("no hook-text toggle");
-      if (hookToggle.getAttribute("data-state") !== "checked") {
-        await act(async () => {
-          hookToggle.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
-        });
-        await act(async () => {});
+      if (hookToggle.getAttribute("data-value") !== "on") {
+        await pickDropDownOption(ctx, "hook-toggle", "on", "turn hook text on");
       }
-      if (hookToggle.getAttribute("data-state") !== "checked") {
+      if (hookToggle.getAttribute("data-value") !== "on") {
         throw new Error("hook text did not stay on after enabling it");
       }
       video.currentTime = 4;
@@ -31504,13 +31712,10 @@ async function runDemoCtaChecks() {
       // and everything this check replays happens after that.
       const ctaToggle = ctx.container.querySelector('[data-testid="cta-toggle"]');
       if (!ctaToggle) throw new Error("no end-card toggle");
-      if (ctaToggle.getAttribute("data-state") !== "checked") {
-        await act(async () => {
-          ctaToggle.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
-        });
-        await act(async () => {});
+      if (ctaToggle.getAttribute("data-value") !== "on") {
+        await pickDropDownOption(ctx, "cta-toggle", "on", "turn the end card on");
       }
-      if (ctaToggle.getAttribute("data-state") !== "checked") {
+      if (ctaToggle.getAttribute("data-value") !== "on") {
         throw new Error("the end card did not stay on after enabling it");
       }
       video.currentTime = 1;
@@ -31747,13 +31952,15 @@ async function runDemoCtaChecks() {
             "in the control row — the scrubber strip carries no text."
         );
       }
-      // Shared-width contract, part 1: the right column is fluid at xl (1fr)
-      // with the left panel at 0.8fr, so the preview widens as the window grows
-      // and the settings panel narrows.
-      if (!/xl:grid-cols-\[minmax\(0,0\.8fr\)_minmax\(0,1fr\)\]/.test(src)) {
+      // Shared-width contract, part 1 (Dec 12 2026): the preview
+      // column takes a full half of the section's width on desktop
+      // — the grid stands on two equal halves from lg, and the
+      // columns are independent (items-start), superseding the
+      // old 0.8fr/1fr xl split.
+      if (!/lg:grid-cols-\[minmax\(0,1fr\)_minmax\(0,1fr\)\]/.test(src) || !/items-start/.test(src)) {
         throw new Error(
-          "the right column is not fluid at xl with left at 0.8fr. " +
-            "The grid should use xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)]."
+          "the editor grid does not stand on two equal halves. " +
+            "The grid should use lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] with items-start."
         );
       }
       // No-wrap binds at xl only, where the 650px column holds the row. Below
@@ -32563,7 +32770,7 @@ async function runDemoCtaChecks() {
   );
 
   await check(
-    "accent swatches stay fixed size and the editor's picks wear the unified slider",
+    "accent swatches stay fixed size and the editor's picks wear the unified drop-down",
     async () => {
       const src = fs.readFileSync(
         path.join(__dirname, "..", "src", "demoCta", "DemoCtaEditor.jsx"),
@@ -32609,16 +32816,17 @@ async function runDemoCtaChecks() {
             "which draws a white halo on this theme."
         );
       }
-      // The editor's pick-one groups wear the one unified slider
-      // (Kasra's order, Nov 27 2026): the second clip's style, the
-      // transition, the animation, the background and the
-      // environment all render through PickSlider, each keeping
-      // its own state field and values.
-      if (!/import \{ PickSlider \} from "\.\.\/components\/studio\/HookPicksControl"/.test(src)) {
-        throw new Error("the editor's picks stopped using the unified slider");
+      // The editor's pick-one groups wear the one drop-down
+      // (Kasra's order, Nov 27 2026, wearing the slider then; the
+      // Dec 12 2026 sweep converted the face): the second clip's
+      // style, the transition, the animation, the background and
+      // the environment all render through PickDropDown, each
+      // keeping its own state field and values.
+      if (!/import \{ PickDropDown \} from "\.\.\/components\/studio\/PickSelect"/.test(src)) {
+        throw new Error("the editor's picks stopped using the unified drop-down");
       }
-      if ((src.match(/<PickSlider/g) || []).length < 5) {
-        throw new Error("one of the editor's five pick groups does not render the unified slider");
+      if ((src.match(/<PickDropDown/g) || []).length < 5) {
+        throw new Error("one of the editor's five pick groups does not render the unified drop-down");
       }
       // Both entrance grids render through one shared EntranceGrid: pin the
       // contract as fragments — the 3-per-row class inside the component, one
@@ -33012,8 +33220,8 @@ async function runDemoCtaChecks() {
       throw new Error(`"Download full video" stands ${fullCount} times in the editor — the one button beside the cover button is the whole feature`);
     }
     const fullAt = card.indexOf('data-testid="download-full-video"');
-    if (fullAt === -1 || fullAt < coverAt) {
-      throw new Error("the full video button does not stand beside the cover button in the Export ready card");
+    if (fullAt === -1 || fullAt > coverAt) {
+      throw new Error("the full video button does not stand first, beside the cover button in the Export ready card (Dec 12 2026)");
     }
     if (!card.slice(fullAt, fullAt + 300).includes("Download full video")) {
       throw new Error("the full video button's label does not stand on the button");
@@ -33031,11 +33239,16 @@ async function runDemoCtaChecks() {
     if (!card.slice(coverAt, coverAt + 300).includes("Download cover")) {
       throw new Error("the cover button's label does not stand on the button");
     }
-    const historyAt = card.indexOf("View in History", coverAt);
+    // View in History stands as a small link in the card's top
+    // line now (Dec 12 2026), before the downloads; the save
+    // button still follows the download row while no save stands.
+    const historyAt = card.indexOf('data-testid="export-view-history"');
+    if (historyAt === -1 || historyAt > fullAt || !card.slice(historyAt, historyAt + 400).includes("View in History")) {
+      throw new Error("View in History does not stand as a small link in the Export ready card's top line (Dec 12 2026)");
+    }
     const saveAt = card.indexOf("Save to History", coverAt);
-    const nextSeat = Math.min(...[historyAt, saveAt].filter((i) => i > coverAt));
-    if (!Number.isFinite(nextSeat)) {
-      throw new Error("the History seats no longer follow the download row");
+    if (saveAt === -1) {
+      throw new Error("the History save seat no longer follows the download row");
     }
   });
 
@@ -33193,7 +33406,9 @@ async function runDemoCtaChecks() {
           // player (Kasra's order, Dec 10 2026).
           const phone = card.querySelector('[data-testid="export-ready-phone"]');
           if (!phone) throw new Error("the Export ready phone does not stand in the container");
-          const row = phone.parentElement;
+          const seat = phone.parentElement;
+          const phoneColumn = seat && seat.parentElement;
+          const row = phoneColumn && phoneColumn.parentElement;
           if (!row || !row.contains(style)) {
             throw new Error("the cover style block does not stand beside the phone in its row");
           }
@@ -33371,8 +33586,8 @@ async function runDemoCtaChecks() {
             );
           }
           const kitRows = [...kit.querySelectorAll(".post-kit-row")];
-          if (kitRows.length !== 3) {
-            throw new Error(`the caption box holds ${kitRows.length} rows, not Caption, Hashtags and Cover text`);
+          if (kitRows.length !== 2) {
+            throw new Error(`the caption box holds ${kitRows.length} rows, not Caption and Hashtags — the cover text stands once, in the cover panel (Dec 12 2026)`);
           }
           if (!kitRows[0].textContent.includes("Caption") || !kitRows[0].textContent.includes(kitCopy.caption)) {
             throw new Error("the caption box's first row is not the caption with its words");
@@ -33388,8 +33603,8 @@ async function runDemoCtaChecks() {
               `the hashtag row does not carry all five pills (saw: ${chipTexts.join(", ") || "none"})`
             );
           }
-          if (!kitRows[2].textContent.includes("Cover text") || !kitRows[2].textContent.includes(kitCopy.cover_text)) {
-            throw new Error("the caption box's third row is not the cover text with its words");
+          if (kit.textContent.includes("Cover text")) {
+            throw new Error("a cover text field stands in the caption box again — its one seat is the Export cover panel (Dec 12 2026)");
           }
         }
       );
@@ -33972,13 +34187,16 @@ async function runDemoCtaChecks() {
           if (!style.querySelector('[data-testid="cover-size-slider"]')) {
             throw new Error("no cover size slider stands with the cover controls");
           }
+          // The cover's size stands on the slider alone (Dec 12
+          // 2026): the S/M/L presets are removed from this seat —
+          // the caption and CTA seats keep theirs.
           for (const preset of ["s", "m", "l"]) {
-            if (!style.querySelector(`[data-testid="cover-size-preset-${preset}"]`)) {
-              throw new Error(`the cover size preset ${preset} does not stand with the cover controls`);
+            if (style.querySelector(`[data-testid="cover-size-preset-${preset}"]`)) {
+              throw new Error(`the cover size preset ${preset} stands again — the slider is the cover's one size control (Dec 12 2026)`);
             }
           }
           // Pick the cover's own look: Nunito, the pink swatch,
-          // the L size preset (1.15). The caption stays on Anton
+          // the size slider at 1.15. The caption stays on Anton
           // throughout — the download painting Nunito is what
           // proves the cover reads its own picks, not the hook's.
           const nunito = style.querySelector('[data-testid="cover-font-nunito"]');
@@ -33988,7 +34206,16 @@ async function runDemoCtaChecks() {
             throw new Error("the cover font pick did not take");
           }
           await clickEl(inspectCtx, style.querySelector('[data-testid="cover-accent-ff4d8d"]'), "pick the cover colour");
-          await clickEl(inspectCtx, style.querySelector('[data-testid="cover-size-preset-l"]'), "pick the cover size");
+          // The size slider's thumb takes keyboard steps of one
+          // percent (the S/M/L check's pattern): fifteen steps
+          // right from 100% lands on 115%.
+          const sizeThumb = style.querySelector('[data-testid="cover-size-slider"] [role="slider"]');
+          if (!sizeThumb) throw new Error("no cover size slider thumb stands with the cover controls");
+          for (let i = 0; i < 15; i += 1) {
+            await act(async () => {
+              sizeThumb.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+            });
+          }
           await clip.flush();
         }
       );
@@ -34105,7 +34332,7 @@ async function runDemoCtaChecks() {
   // lands on the block's centre, so the centre's height in the
   // frame is the evidence.
   await check(
-    "the cover text position control stands to the left of the Export cover and moves the text in the preview and the download (Dec 10 2026)",
+    "the cover text drags on the phone and the dragged position paints in the preview and the download (Dec 10 2026; the drag seat, Dec 12 2026)",
     async (ctx) => {
       const editorSrc = fs.readFileSync(path.join(SRC, "demoCta", "DemoCtaEditor.jsx"), "utf8");
       const coverSrc = fs.readFileSync(path.join(SRC, "demoCta", "coverImage.js"), "utf8");
@@ -34147,22 +34374,30 @@ async function runDemoCtaChecks() {
           const phone = container.querySelector('[data-testid="export-ready-phone"]');
           if (!phone) throw new Error("no Export phone stands in the exported state");
           const control = container.querySelector('[data-testid="export-cover-position"]');
-          if (!control) throw new Error("no cover text position control stands in the Export ready card");
-          if (!(control.compareDocumentPosition(phone) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
-            throw new Error("the position control does not stand to the left of the cover preview");
+          if (!control) throw new Error("no cover text drag seat stands in the Export ready card");
+          if (!control.contains(phone)) {
+            throw new Error("the drag seat does not wrap the cover preview — the phone itself is the drag surface (Dec 12 2026)");
           }
-          const upBtn = () => control.querySelector('[data-testid="export-cover-position-up"]');
-          const downBtn = () => control.querySelector('[data-testid="export-cover-position-down"]');
-          const resetBtn = () => control.querySelector('[data-testid="export-cover-position-reset"]');
-          if (!upBtn() || !downBtn() || !resetBtn()) {
-            throw new Error("the position control is missing its up, down or Reset position seat");
+          if (control.getAttribute("role") !== "slider") {
+            throw new Error("the drag seat does not carry the slider role its keyboard moves stand on");
           }
-          if (!resetBtn().textContent.includes("Reset position")) {
-            throw new Error("the reset seat does not read Reset position");
+          if (container.querySelector('[data-testid="export-cover-position-up"]') || container.querySelector('[data-testid="export-cover-position-down"]')) {
+            throw new Error("the removed position stepper's buttons stand again — the cover drags now, there is no stepper (Dec 12 2026)");
           }
-          if (!resetBtn().disabled) {
-            throw new Error("Reset position stands live before the text has moved");
+          const resetBtn = () => container.querySelector('[data-testid="export-cover-position-reset"]');
+          if (resetBtn()) {
+            throw new Error("Reset position stands before the text has moved — it stands only once a position stands (Dec 12 2026)");
           }
+          // The seat's keyboard face drives the same step path
+          // the pointer drag rides (one moveCoverBy, one fence):
+          // each arrow press is one step, read back on the seat.
+          const stepsNow = () => Number(control.getAttribute("aria-valuenow"));
+          const pressKey = async (key) => {
+            await act(async () => {
+              control.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key, bubbles: true }));
+            });
+            await act(async () => {});
+          };
           // The accent row offers the seven dots: the standing
           // five plus amber and the near-black.
           const style = container.querySelector('[data-testid="export-cover-style"]');
@@ -34212,12 +34447,13 @@ async function runDemoCtaChecks() {
           // block's centre three steps lower (one step is 2% of
           // the 1920 frame height).
           let mark = rec.translates.length;
-          for (let i = 0; i < 3; i += 1) await clickEl(inspectCtx, downBtn(), "move the cover text down");
+          for (let i = 0; i < 3; i += 1) await pressKey("ArrowDown");
+          if (stepsNow() !== 3) throw new Error(`three down moves left the seat at ${stepsNow()}, not three steps down`);
           await clip.flush();
           if (!(await waitCentre(centre0 + 3 * 0.02 * 1920, mark))) {
             throw new Error("the preview did not repaint the cover text three steps down");
           }
-          if (resetBtn().disabled) throw new Error("Reset position stayed dead after the text moved");
+          if (!resetBtn() || !resetBtn().textContent.includes("Reset position")) throw new Error("Reset position did not stand under the phone after the text moved");
           // Reset returns the preview to the standing centre.
           mark = rec.translates.length;
           await clickEl(inspectCtx, resetBtn(), "reset the cover text position");
@@ -34225,7 +34461,8 @@ async function runDemoCtaChecks() {
           if (!(await waitCentre(centre0, mark))) {
             throw new Error("Reset position did not return the cover text to its standing centre");
           }
-          if (!resetBtn().disabled) throw new Error("Reset position stands live again at the default");
+          if (resetBtn()) throw new Error("Reset position stands again at the default — it leaves with the position (Dec 12 2026)");
+          if (stepsNow() !== 0) throw new Error(`the reset left the seat at ${stepsNow()}, not the standing centre`);
           // Hammer up: the steps clamp at the band's edge, the
           // painted centre stops inside the frame, and the up
           // seat goes dead at the end. The mark is taken before
@@ -34256,32 +34493,40 @@ async function runDemoCtaChecks() {
           };
           mark = rec.translates.length;
           let upClicks = 0;
-          for (let i = 0; i < 45 && upBtn() && !upBtn().disabled; i += 1) {
-            await clickEl(inspectCtx, upBtn(), "move the cover text up");
+          for (let i = 0; i < 60; i += 1) {
+            const before = stepsNow();
+            await pressKey("ArrowUp");
+            if (stepsNow() === before) break;
             upClicks += 1;
           }
           await clip.flush();
-          const upCentre = await waitStableCentre(0, centre0 - 900, mark, () => !upBtn() || upBtn().disabled);
+          const upCentre = await waitStableCentre(0, centre0 - 900, mark, () => true);
           if (upCentre === null) {
             throw new Error("the clamped-up cover text never settled inside the frame's safe band");
           }
           if (upClicks < 20) throw new Error(`the up travel stopped after ${upClicks} steps — the band should leave a long travel`);
-          if (!upBtn().disabled) throw new Error("the up seat stands live past the top of the travel");
+          const minSteps = stepsNow();
+          await pressKey("ArrowUp");
+          if (stepsNow() !== minSteps) throw new Error("the seat moved past the top of the travel — the fence leaked");
           // Hammer down the same way: the centre stops inside
           // the band and the down seat goes dead.
           mark = rec.translates.length;
           let downClicks = 0;
-          for (let i = 0; i < 55 && downBtn() && !downBtn().disabled; i += 1) {
-            await clickEl(inspectCtx, downBtn(), "move the cover text down");
+          for (let i = 0; i < 80; i += 1) {
+            const before = stepsNow();
+            await pressKey("ArrowDown");
+            if (stepsNow() === before) break;
             downClicks += 1;
           }
           await clip.flush();
-          const downCentre = await waitStableCentre(centre0 + 150, 1824, mark, () => !downBtn() || downBtn().disabled);
+          const downCentre = await waitStableCentre(centre0 + 150, 1824, mark, () => true);
           if (downCentre === null) {
             throw new Error("the clamped-down cover text never settled inside the frame's safe band");
           }
-          if (!downBtn().disabled) throw new Error("the down seat stands live past the bottom of the travel");
-          expectedFinalSteps = downClicks - upClicks;
+          const maxSteps = stepsNow();
+          await pressKey("ArrowDown");
+          if (stepsNow() !== maxSteps) throw new Error("the seat moved past the bottom of the travel — the fence leaked");
+          expectedFinalSteps = stepsNow();
           // Last, the dark accent — picked without waiting, so
           // the drive's Download cover click below takes the
           // build path and paints it.
@@ -35163,8 +35408,14 @@ async function runDemoCtaChecks() {
   // Details) keeps its three stacked rows, pinned by the
   // History checks and by the unpaired mount below.
   await check(
-    "in the Export card's caption box the cover text stands at the hashtags' right, and only there (Dec 9 2026)",
+    "the cover text stands once — in the Export cover panel, never in the caption box (Dec 12 2026)",
     async (ctx) => {
+      // The Dec 9 2026 pairing (cover text at the hashtags' right
+      // inside the Export card's caption box) is superseded: the
+      // cover text's one seat is the field in the cover panel
+      // beside the phone, and the box holds Caption and Hashtags
+      // only. The same value rides both seats' reads — the kit
+      // still carries the words, the panel's field edits them.
       const kitCopy = {
         caption: "That unnamed feeling fading fast, do you chase it too?",
         hashtags: ["#alexithymia", "#emotions", "#journaling", "#mentalhealth", "#selfawareness"],
@@ -35178,36 +35429,30 @@ async function runDemoCtaChecks() {
           const kit = container.querySelector('[data-testid="post-kit"]');
           if (!kit) throw new Error("no caption box stands in the exported state");
           const rows = [...kit.querySelectorAll(".post-kit-row")];
-          if (rows.length !== 3 || !rows[0].textContent.includes("Caption")) {
+          if (rows.length !== 2 || !rows[0].textContent.includes("Caption")) {
             throw new Error("the caption no longer stands as the box's first, full-width field");
           }
-          const pair = kit.querySelector(".post-kit-pair");
-          if (!pair) throw new Error("the caption box does not pair its hashtags and cover text");
-          if (pair.parentElement !== rows[0].parentElement) {
-            throw new Error("the pair does not stand in the same panel as the caption");
+          if (!rows[1].textContent.includes("Hashtags")) {
+            throw new Error("the box's second row is not the hashtags");
           }
-          const cells = [...pair.querySelectorAll(".post-kit-row")];
-          if (cells.length !== 2) {
-            throw new Error(`the pair holds ${cells.length} fields, not hashtags and cover text`);
+          if (kit.querySelector(".post-kit-pair")) {
+            throw new Error("the caption box pairs its fields again — the pair is retired with the duplicate cover seat (Dec 12 2026)");
           }
-          if (!cells[0].textContent.includes("Hashtags")) {
-            throw new Error("the pair's left field is not the hashtags");
+          if (kit.textContent.includes("Cover text")) {
+            throw new Error("a cover text field stands in the caption box — its one seat is the cover panel (Dec 12 2026)");
           }
-          if (!cells[1].textContent.includes("Cover text") || !cells[1].textContent.includes(kitCopy.cover_text)) {
-            throw new Error("the pair's right field is not the cover text with its words");
-          }
-          if (cells[0] !== rows[1] || cells[1] !== rows[2]) {
-            throw new Error("the pair is not the box's hashtags and cover rows in their standing order");
-          }
-          const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
-          if (!/\.post-kit-pair\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\) minmax\(0, 1fr\);/.test(css)) {
-            throw new Error("index.css does not stand the pair's two fields side by side");
+          const panel = container.querySelector('[data-testid="export-cover-panel"]');
+          const coverField = panel && panel.querySelector('[data-testid="export-cover-text"]');
+          if (!coverField || !coverField.textContent.includes(kitCopy.cover_text)) {
+            throw new Error("the cover text does not stand in the cover panel with the kit's words — the single seat lost the value");
           }
         }
       );
       // The same kit mounted without the Export seat keeps its
-      // stacked rows: no pair stands in it. (Its own root: the
-      // export driver unmounted the check's root on its way out.)
+      // three stacked rows whole, cover text among them: the
+      // suppression belongs to the Export card alone. (Its own
+      // root: the export driver unmounted the check's root on
+      // its way out.)
       const PostKitSection = load("components/PostKitSection.jsx").PostKitSection;
       const plainContainer = dom.window.document.createElement("div");
       dom.window.document.body.appendChild(plainContainer);
@@ -35219,7 +35464,7 @@ async function runDemoCtaChecks() {
         });
         await act(async () => {});
         if (plainContainer.querySelector(".post-kit-pair")) {
-          throw new Error("a pair stands outside the Export card — the pairing belongs to that box alone");
+          throw new Error("a pair stands in the plain kit — the pairing stood only in the Export card and is retired there too (Dec 12 2026)");
         }
         const plainRows = [...plainContainer.querySelectorAll(".post-kit-row")];
         if (plainRows.length !== 3) {
@@ -35560,7 +35805,7 @@ async function runDemoCtaChecks() {
         Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, "value").set.call(text, "My Story message");
         text.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
       });
-      await clickEl(ctx, ctx.container.querySelector('[data-testid="story-toggle"]'), "enable Story");
+      await pickDropDownOption(ctx, "story-toggle", "on", "enable Story");
       const timing = () => [...ctx.container.querySelectorAll('[data-testid^="story-"] [role="slider"]')].map((s) => Number(s.getAttribute("aria-valuenow")));
       // The hook starts off now, so nothing reserves the opening and Story
       // can begin at frame 0; the end card is off too, so the window runs to
@@ -35570,7 +35815,7 @@ async function runDemoCtaChecks() {
       // The end card starts off, so nothing reserves the tail until the
       // founder turns it on — which is exactly the state this check clamps
       // against from here on.
-      await clickEl(ctx, ctx.container.querySelector('[data-testid="cta-toggle"]'), "enable the end card");
+      await pickDropDownOption(ctx, "cta-toggle", "on", "enable the end card");
       await openGroup("Story Text");
       if (JSON.stringify(timing()) !== JSON.stringify([0, 6])) throw new Error(`enabling the end card did not reserve its tail: ${timing()}`);
       await openGroup("End Card");
@@ -35731,7 +35976,7 @@ async function runDemoCtaChecks() {
           // Hook text starts off, so turn it on first: the size presets, the
           // safe-area guard and the copy flipper below all describe it.
           await openGroup("Opening text");
-          await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-toggle"]'), "turn hook text on");
+          await pickDropDownOption(ctx, "hook-toggle", "on", "turn hook text on");
           // #5 Named look presets live with saving in End Card, not Base clip & look
           await openGroup("End Card");
           if (ctx.container.querySelector('[data-testid="demo-cta-source"] [data-testid="look-preset-ugc"]')) {
@@ -35887,7 +36132,7 @@ async function runDemoCtaChecks() {
       await clickEl(ctx,
         [...ctx.container.querySelectorAll("button[aria-expanded]")].find((b) => (b.textContent || "").trim() === "Opening text"),
         "open Opening text");
-      await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-toggle"]'), "turn hook text on");
+      await pickDropDownOption(ctx, "hook-toggle", "on", "turn hook text on");
       await clip.flush();
       // Turning the hook on swapped the open group; reopen Base clip
       // & look for the base controls this check drives next. The base
@@ -35988,18 +36233,18 @@ async function runDemoCtaChecks() {
       // keeps both segments.
       hand.drawHandView = (...args) => { handCalls.push(args); };
       hand.prepareHandViewImages = async () => {};
-      await click('[data-testid="append-mode-floating"]');
-      if (ctx.container.querySelector('[data-testid="append-mode-floating"]').getAttribute("aria-pressed") !== "true") throw new Error("added-clip style did not take the floating selection");
+      await pickDropDownOption(ctx, "append-mode", "floating", "float the added clip");
+      if (ctx.container.querySelector('[data-testid="append-mode"]').getAttribute("data-value") !== "floating") throw new Error("added-clip style did not take the floating selection");
       // Each segment carries its own backdrop and motion: the added clip
       // takes sage + embers while the base keeps lavender + bloom.
-      await click('[data-testid="append-background-sage"]');
-      if (ctx.container.querySelector('[data-testid="append-background-sage"]').getAttribute("aria-pressed") !== "true") throw new Error("added-clip background did not take the selection");
-      await click('[data-testid="append-animation-embers"]');
-      if (ctx.container.querySelector('[data-testid="append-animation-embers"]').getAttribute("aria-pressed") !== "true") throw new Error("added-clip animation did not take the selection");
+      await pickDropDownOption(ctx, "append-background", "sage", "sage backdrop for the added clip");
+      if (ctx.container.querySelector('[data-testid="append-background"]').getAttribute("data-value") !== "sage") throw new Error("added-clip background did not take the selection");
+      await pickDropDownOption(ctx, "append-animation", "embers", "embers motion for the added clip");
+      if (ctx.container.querySelector('[data-testid="append-animation"]').getAttribute("data-value") !== "embers") throw new Error("added-clip animation did not take the selection");
       await click('[data-testid="demo-cta-export"]');
       if (!encodedOverlay || !ctx.container.textContent.includes("Sequence callback verified")) throw new Error("floating added clip was not exported");
-      await click('[data-testid="append-mode-hand"]');
-      await click('[data-testid="append-env-bedroom"]');
+      await pickDropDownOption(ctx, "append-mode", "hand", "hand-hold the added clip");
+      await pickDropDownOption(ctx, "append-env", "bedroom", "bedroom scene for the added clip");
       handCalls.length = 0;
       await click('[data-testid="demo-cta-export"]');
       if (!encodedOverlay || !handCalls.length) throw new Error("hand added clip never reached the hand painter");
@@ -36027,7 +36272,7 @@ async function runDemoCtaChecks() {
       // own scene, and the base's scene never reaches the painter.
       if (!handCalls.length || !handCalls.every((args) => args[4] === "bedroom")) throw new Error("the hand painter painted something besides the added clip's own scene");
       await click('[data-testid="demo-cta-second"] button');
-      await click('[data-testid="append-mode-realistic"]');
+      await pickDropDownOption(ctx, "append-mode", "realistic", "real-video the added clip");
       await act(async () => overlay.dispatchEvent(new dom.window.Event("error")));
       if (!ctx.container.querySelector('[data-testid="demo-cta-export"]').disabled) throw new Error("broken overlay still enabled export");
       await click('[data-testid="append-remove"]');
@@ -40195,7 +40440,7 @@ await check(
           if (panel.className.includes("items-stretch")) {
             throw new Error("the record container stretches its sections to one height again");
           }
-          if (!context.className.includes("border-t")) {
+          if (!context.className.includes("divider-fade")) {
             throw new Error("plan context lacks the divider hairline under the post copy");
           }
           } finally {
@@ -42311,6 +42556,18 @@ async function clickEl(ctx, el, why) {
     el.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
   });
   await act(async () => {});
+}
+
+/**
+ * Pick one option from a PickDropDown the way a person would: open
+ * the menu from its button, then click the option inside it. The
+ * unified selection design (Dec 11 2026) hides every option until
+ * the button opens the list, so a check that reaches for an option
+ * without opening it would be reading markup no founder can get to.
+ */
+async function pickDropDownOption(ctx, testId, value, why) {
+  await clickEl(ctx, ctx.container.querySelector(`[data-testid="${testId}-button"]`), why || `open ${testId}`);
+  await clickEl(ctx, ctx.container.querySelector(`[data-testid="${testId}-${value}"]`), why || `pick ${value} in ${testId}`);
 }
 
 /**

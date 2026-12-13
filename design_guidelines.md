@@ -88,6 +88,7 @@ Use these instead of hand-writing `rgba()`. Suffix = alpha percent.
 - Indigo: `--indigo-4` `-6` `-8` `-10` `-15` `-25` `-35` `-45`
 - Coral: `--coral-8` `--coral-12` `--coral-25`
 - Edges: `--hairline` (6% white), `--hairline-strong` (10% white)
+- Dividers (Dec 12 2026): one system everywhere — a box's own border is the solid 1px `--hairline`; every line *between* areas inside a section or panel is the polished fading hairline (1px `--hairline`, fading at both ends, vertical and horizontal alike) via `.divider-fade` (top edge), `.divider-fade-b` (bottom edge), `.divide-fade` (divided stacks) and `.divider-fade-line` (a standalone rule) in `index.css`; `.section-pair` / `.section-trio` and the History card's internal lines wear the same treatment. Never hand-draw a solid divider (`border-t`/`divide-y` hairline utilities) inside a section.
 
 **Rule:** if you are typing `rgba(99, 102, 241, ...)` or
 `rgba(254, 44, 85, ...)` in a component, use a token or add one.

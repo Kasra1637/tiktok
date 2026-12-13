@@ -173,7 +173,7 @@ function LegacyStoryKit({ storyKit }) {
   return (
     <div className="space-y-3" data-testid="story-kit-panel">
       <GroupLabel icon={ListChecks}>Story kit</GroupLabel>
-      <dl className="inset-panel divide-y divide-[color:var(--hairline)]" data-testid="story-kit-fields">
+      <dl className="inset-panel divide-fade" data-testid="story-kit-fields">
         {caption && (
           <div className="post-kit-row post-kit-row-stacked">
             <dt className="eyebrow">Caption</dt>
@@ -743,7 +743,7 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
           </div>
 
           <div
-            className="flex gap-2 border-t border-[color:var(--hairline)] py-2 px-3"
+            className="flex gap-2 divider-fade py-2 px-3"
             data-testid="history-media-actions"
           >
             {selectable && (
@@ -797,7 +797,7 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
               column's inset like everything else in the app —
               label over its buttons on the one line — while the
               column's rail structure itself is untouched. */}
-          <div className="space-y-2 border-t border-[color:var(--hairline)] px-3 py-3">
+          <div className="space-y-2 divider-fade px-3 py-3">
             <GroupLabel icon={Clapperboard}>Work with this render</GroupLabel>
             {/* The render's actions stack (Kasra's order, Dec 10
                 2026): each button stands on its own full row —
@@ -1052,7 +1052,7 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                         <MessageSquareText aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                         <span>Post copy</span>
                       </div>
-                      <div className="border-t border-[color:var(--hairline)] py-3">
+                      <div className="divider-fade py-3">
                         <PostKitSection postKit={row.post_kit} generationId={row.id} onUpdated={(kit) => onUpdated(row.id, { post_kit: kit })} />
                       </div>
                     </div>
@@ -1060,7 +1060,7 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
 
                   {(row.audience || row.demo_brief || row.location || row.wardrobe || row.goal) && (
                     <div
-                      className={(row.post_kit || row.story_kit || showEmptyKit || showEmptyStoryKit) ? "border-t border-[color:var(--hairline)]" : undefined}
+                      className={(row.post_kit || row.story_kit || showEmptyKit || showEmptyStoryKit) ? "divider-fade" : undefined}
                       data-testid="history-context"
                     >
                       <div className="flex items-center gap-2 py-1 text-sm font-semibold text-muted-foreground">
@@ -1695,11 +1695,11 @@ export default function GenerationHistory() {
                       <Skeleton className="aspect-[9/16] w-full" />
                     </span>
                   </div>
-                  <div className="flex gap-2 border-t border-[color:var(--hairline)] px-3 py-2">
+                  <div className="flex gap-2 divider-fade px-3 py-2">
                     <Skeleton className="h-9 min-w-0 flex-1" />
                     <Skeleton className="h-9 w-9 shrink-0" />
                   </div>
-                  <div className="space-y-2 border-t border-[color:var(--hairline)] px-3 py-3">
+                  <div className="space-y-2 divider-fade px-3 py-3">
                     <Skeleton className="h-3 w-36" />
                     <div className="flex flex-col gap-2">
                       <Skeleton className="h-10 w-full" />
@@ -1709,7 +1709,7 @@ export default function GenerationHistory() {
                   {/* The feedback placeholder rides in the media
                       column under the work row, where the finished
                       card's feedback block sits (ADR 0153). */}
-                  <div className="space-y-2 border-t border-[color:var(--hairline)] px-3 py-3">
+                  <div className="space-y-2 divider-fade px-3 py-3">
                     <Skeleton className="h-9 w-full" />
                     <Skeleton className="h-3 w-2/3" />
                   </div>

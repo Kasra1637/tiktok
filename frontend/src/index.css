@@ -846,9 +846,48 @@ body {
  * column's width caps it on a phone, where the frame IS the
  * preview. The 52vh budget the stacked frame spent until this
  * round is gone with the stage measure: one token, one box,
- * everywhere. */
+ * everywhere.
+ *
+ * The columns stand independent (Kasra's order, Dec 12 2026,
+ * superseding the Nov 30 2026 shared height above): the grid
+ * starts both columns at the top and gives each a full half
+ * of the section's width on desktop; the stage no longer
+ * grows to fill the preview column, so expanding any settings
+ * card grows the settings column alone and the preview keeps
+ * its exact height, spacing and design in every state. The
+ * frame's locked box is untouched — it never read the row's
+ * height, and it still does not. */
 .demo-cta-column {
     --demo-cta-frame-w: min(100%, 240px);
+}
+
+/* The editor cards' build-order numbers (Kasra's order,
+   Dec 12 2026): a small quiet chip at the header row's left —
+   1 Base clip & look, 2 Second clip, 3 Opening text, 4 Story
+   Text, 5 End Card — and the first card carries a touch more
+   weight: its chip wears the selection indigo fill and its
+   card the stronger hairline. Nothing else about the cards
+   changes. */
+.demo-cta-section-number {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    flex-shrink: 0;
+    border: 1px solid var(--hairline);
+    border-radius: 0.375rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: hsl(var(--muted-foreground));
+}
+.demo-cta-section-number-lead {
+    border-color: var(--indigo-35);
+    background: var(--indigo-6);
+    color: hsl(var(--foreground));
+}
+.demo-cta-section-lead {
+    border-color: var(--hairline-strong);
 }
 .demo-cta-frame {
     width: var(--demo-cta-frame-w);
@@ -1180,7 +1219,21 @@ h1,
     display: flex;
     flex-direction: column;
     min-width: 0;
-    border-bottom: 1px solid var(--hairline);
+    position: relative;
+}
+/* The media column's divider (Dec 12 2026, the one divider
+   system): stacked, the polished fading hairline stands on the
+   column's bottom edge, where its border-bottom stood; from
+   900px the same line turns vertical on the column's right
+   edge (the desktop rule in the media block below). */
+.history-media::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--hairline) 18%, var(--hairline) 82%, transparent);
 }
 .history-detail {
     min-width: 0;
@@ -1252,9 +1305,17 @@ h1,
            this template with their own geometry below. */
         grid-template-columns: minmax(0, 288px) minmax(0, 1fr);
     }
-    .history-media {
-        border-bottom: none;
-        border-right: 1px solid var(--hairline);
+    .history-media::after {
+        content: none;
+    }
+    .history-media::before {
+        content: "";
+        position: absolute;
+        right: 0;
+        top: 0.25rem;
+        bottom: 0.25rem;
+        width: 1px;
+        background: linear-gradient(to bottom, transparent, var(--hairline) 20%, var(--hairline) 80%, transparent);
     }
     .history-stage {
         --history-stage-pad: 12px;
@@ -1322,15 +1383,37 @@ h1,
 .history-context-fields {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    border-bottom: 1px solid var(--hairline);
+    position: relative;
     margin-bottom: 0.75rem;
+}
+/* The context row's lines (Dec 12 2026, the one divider
+   system): each cell carries the polished fading hairline
+   above it and the row's foot carries the closing line — the
+   same lines the borders drew, in the unified treatment. */
+.history-context-fields::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--hairline) 18%, var(--hairline) 82%, transparent);
 }
 .history-context-cell {
     display: grid;
     gap: 0.375rem;
-    border-top: 1px solid var(--hairline);
+    position: relative;
     padding-block: 0.75rem;
     min-width: 0;
+}
+.history-context-cell::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--hairline) 18%, var(--hairline) 82%, transparent);
 }
 @container (min-width: 1080px) {
     .history-context-fields {
@@ -1345,12 +1428,27 @@ h1,
  * padding were written for the record body's flow, so inside the
  * wrapper they come off — one hairline, one inset. */
 .history-media-feedback {
-    border-top: 1px solid var(--hairline);
+    position: relative;
     padding: 12px;
+}
+/* The wrapper's line (Dec 12 2026, the one divider system):
+   the polished fading hairline on its top edge, where its
+   border-top stood. */
+.history-media-feedback::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--hairline) 18%, var(--hairline) 82%, transparent);
 }
 .history-media-feedback .history-vote-block {
     border-top: none;
     padding-top: 0;
+}
+.history-media-feedback .history-vote-block::before {
+    content: none;
 }
 
 /* When the clip plays, the stage goes flush (ADR 0137): no padding, no
@@ -2794,17 +2892,89 @@ h1,
     box-shadow: 0 0 0 3px var(--indigo-15);
 }
 
+/* ---------- Polished dividers (one system, Dec 12 2026) ----------
+   Kasra's order: the divider treatment of HookSnap's Place and
+   wardrobe card — the pick rows' polished line — is the ONE
+   divider design for the whole app. A divider inside a section
+   or panel is a 1px hairline (--hairline, the same colour and
+   weight as the card's own border) that FADES at both ends:
+   the horizontal spelling below, the vertical spelling inside
+   the section-pair / section-trio desktop blocks and the
+   History media column. A section's own border (and a page
+   frame's edge) stays the solid hairline — the fade is for the
+   lines BETWEEN areas, never for a box's own edge. The seats:
+   - `.divider-fade`: a block whose top edge carries the line
+     (the old `border-t` hairline seats across the pages).
+   - `.divider-fade-b`: the same line on a block's bottom edge
+     (header rows that divide downward).
+   - `.divide-fade`: a stack whose rows after the first each
+     carry the line on their top edge (the old `divide-y`
+     hairline seats: spec sheets, History kits, lists).
+   - `.divider-fade-line`: a standalone 1px rule element (the
+     sidebar's group rule).
+   The gradient stops are the pick rows' own (18% / 82%
+   horizontal, 20% / 80% vertical), so every divider in the
+   app is the same line the pick rows already drew. */
+.divider-fade,
+.divider-fade-b,
+.divide-fade > * + * {
+    position: relative;
+}
+.divider-fade::before,
+.divide-fade > * + *::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--hairline) 18%, var(--hairline) 82%, transparent);
+}
+.divider-fade-b::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--hairline) 18%, var(--hairline) 82%, transparent);
+}
+.divider-fade-line {
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--hairline) 18%, var(--hairline) 82%, transparent);
+}
+/* The pair's and trio's stacked dividers wear the same line:
+   below 1024px their following areas carry it on their top
+   edge, exactly where their stacked border-top stood. (Their
+   desktop spelling stands in their own blocks below, on the
+   following area's left edge, where their border-left stood —
+   ADR 0364's geometry is untouched.) */
+@media (max-width: 1023.98px) {
+    .section-pair > * + *::before,
+    .section-trio > * + *::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 1px;
+        background: linear-gradient(to right, transparent, var(--hairline) 18%, var(--hairline) 82%, transparent);
+    }
+}
+
 /* ---------- Section pair ----------
    Two subsections of ONE section standing side by side (ADR 0360):
    a chrome-less grid a section drops two of its own areas into —
    no card, no border of its own, nothing a reader would call a
    container. Stacked, the second area takes the section's own
-   divider (a hairline with the section's 0.75rem rhythm around
-   it). From 1024px the two stand in equal columns with a wide
-   channel between them and the hairline standing in the middle
-   of that channel — the second area's left border plus its left
-   padding are the channel's far half — so the areas read as two
-   columns of one section, divided cleanly, never as two cards.
+   divider (the polished fading hairline — Dec 12 2026, the one
+   divider system above — with the section's 0.75rem rhythm
+   around it). From 1024px the two stand in equal columns with
+   a wide channel between them and the hairline standing in the
+   middle of that channel — the line on the second area's left
+   edge plus its left padding are the channel's far half — so
+   the areas read as two columns of one section, divided
+   cleanly, never as two cards.
    Any section can lay two areas in it; the pair owns only the
    divider and the spacing, never the areas' insides. */
 .section-pair {
@@ -2813,7 +2983,7 @@ h1,
     gap: 0.75rem;
 }
 .section-pair > * + * {
-    border-top: 1px solid var(--hairline);
+    position: relative;
     padding-top: 0.75rem;
 }
 /* One start line inside a pair area (layout reset, Kasra's
@@ -2833,26 +3003,38 @@ h1,
            the repeat spelling is the house form for two equal
            columns and keeps that check reading only its own card. */
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        /* No column gap (ADR 0364, Kasra's ruling): the divider is
-           the second area's border-left, so any gap between the
-           columns moves that edge — and the line on it — off the
-           container's center by half the gap. The columns meet AT
-           the center instead, and the 4rem channel between the two
-           areas' contents is carried as symmetric padding: 2rem
-           inside each area, on the divider's own sides. The line
-           therefore stands at exactly 50% of the container by
-           construction, both halves equal — the standing rule for
-           every center divider in the app. */
+        /* No column gap (ADR 0364, Kasra's ruling): the divider
+           stands on the second area's left edge, so any gap
+           between the columns moves that edge — and the line on
+           it — off the container's center by half the gap. The
+           columns meet AT the center instead, and the 4rem
+           channel between the two areas' contents is carried as
+           symmetric padding: 2rem inside each area, on the
+           divider's own sides. The line therefore stands at
+           exactly 50% of the container by construction, both
+           halves equal — the standing rule for every center
+           divider in the app. (Dec 12 2026: the line itself is
+           the polished fading hairline now — the ::before below
+           stands exactly where the border-left stood, at the
+           area's left edge; the geometry this ruling pins does
+           not move.) */
         gap: 0;
     }
     .section-pair > :first-child {
         padding-right: 2rem;
     }
     .section-pair > * + * {
-        border-top: none;
         padding-top: 0;
-        border-left: 1px solid var(--hairline);
         padding-left: 2rem;
+    }
+    .section-pair > * + *::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 0.25rem;
+        bottom: 0.25rem;
+        width: 1px;
+        background: linear-gradient(to bottom, transparent, var(--hairline) 20%, var(--hairline) 80%, transparent);
     }
     .section-pair > * {
         /* One start line (layout reset, Kasra's order, Nov 27
@@ -2878,26 +3060,27 @@ h1,
    wardrobe, where Voice joins Location and Wardrobe on one line
    (Kasra's order, Nov 27 2026). A chrome-less grid like the pair:
    no card, no border of its own. Stacked, each following area
-   takes the section's own divider (a hairline with the section's
-   0.75rem rhythm around it). From 1024px the three stand in equal
-   columns meeting at their dividers — no column gap, each
-   divider carried as the following area's border-left with the
-   channel split as symmetric padding (2rem inside each area on
-   the divider's own sides) — so each divider stands exactly
-   between its two neighbouring groups (ADR 0364's
-   centered-divider rule, applied within the row). The pair's own
-   rules are untouched: this block is the trio's alone, and
-   Create's pairs keep the mechanism above byte for byte. Like
-   the pair, the trio owns only the dividers and the spacing,
-   never the areas' insides, and its areas start their contents
-   on the area's one line (layout reset). */
+   takes the section's own divider (the polished fading
+   hairline — Dec 12 2026, the one divider system above — with
+   the section's 0.75rem rhythm around it). From 1024px the
+   three stand in equal columns meeting at their dividers — no
+   column gap, each divider standing on the following area's
+   left edge with the channel split as symmetric padding (2rem
+   inside each area on the divider's own sides) — so each
+   divider stands exactly between its two neighbouring groups
+   (ADR 0364's centered-divider rule, applied within the row).
+   The pair's own rules are untouched: this block is the trio's
+   alone, and Create's pairs keep the mechanism above byte for
+   byte. Like the pair, the trio owns only the dividers and the
+   spacing, never the areas' insides, and its areas start their
+   contents on the area's one line (layout reset). */
 .section-trio {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 0.75rem;
 }
 .section-trio > * + * {
-    border-top: 1px solid var(--hairline);
+    position: relative;
     padding-top: 0.75rem;
 }
 @media (min-width: 1024px) {
@@ -2964,11 +3147,23 @@ h1,
         padding-right: 2rem;
     }
     .section-trio > * + * {
-        border-top: none;
         padding-top: 0;
-        border-left: 1px solid var(--hairline);
         padding-left: 2rem;
         padding-right: 2rem;
+    }
+    /* The trio's divider line (Dec 12 2026): the polished
+       fading hairline, standing exactly where the border-left
+       stood — on the following area's left edge, inset 0.25rem
+       at both ends like the pick rows' own line — so ADR 0364's
+       centered-divider geometry does not move. */
+    .section-trio > * + *::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 0.25rem;
+        bottom: 0.25rem;
+        width: 1px;
+        background: linear-gradient(to bottom, transparent, var(--hairline) 20%, var(--hairline) 80%, transparent);
     }
     .section-trio > :last-child {
         padding-right: 0;
@@ -3428,6 +3623,18 @@ h1,
 .pick-select {
     position: relative;
     width: 100%;
+}
+/* The standing explanation note (Kasra's order, Dec 12 2026):
+   one or two short plain lines under a pick, in the Opening
+   Tools link note's face (the same 0.75rem size and muted
+   tone), saying what the selection means. It explains the
+   pick itself and never restates the pick's value — the
+   Dec 12 2026 value-seat law stands untouched. */
+.pick-note {
+    margin-top: 0.5rem;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: hsl(var(--muted-foreground));
 }
 .pick-select-button {
     display: flex;

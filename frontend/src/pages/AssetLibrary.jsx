@@ -1311,7 +1311,7 @@ export default function AssetLibrary({
         {/* The photograph this video renders from, in the same surface as the
             control that put it there. */}
         {attachedReference && (
-          <div className="border-t border-[color:var(--hairline)] pt-4">
+          <div className="divider-fade pt-4">
             <AttachedReference
               attachment={attachedReference}
               onDetach={handleDetach}
@@ -1321,7 +1321,7 @@ export default function AssetLibrary({
           </div>
         )}
         {attachedAsset && (
-          <div className="border-t border-[color:var(--hairline)] pt-4">
+          <div className="divider-fade pt-4">
             <AssetRow
               asset={attachedAsset}
               onDelete={handleDelete}
@@ -1340,7 +1340,7 @@ export default function AssetLibrary({
           </div>
         )}
         {presenterCandidates.length > 0 && (
-          <div className="border-t border-[color:var(--hairline)] pt-4">
+          <div className="divider-fade pt-4">
             <div className="space-y-4">
               {presenterCandidates.map((a) => (
                 <AssetRow
@@ -1370,7 +1370,7 @@ export default function AssetLibrary({
             studio needs one face, and a wall of unused photographs read as
             more to do. */}
         {embedded && collapsedAssets.length > 0 && (
-          <div className="border-t border-[color:var(--hairline)] pt-4">
+          <div className="divider-fade pt-4">
             {!showAllPhotos ? (
               <Button
                 variant="secondary"

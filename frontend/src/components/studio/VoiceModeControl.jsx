@@ -1,5 +1,4 @@
 import { Mic } from "lucide-react";
-import { Button } from "../ui/button";
 import { GroupLabel } from "../SectionCard";
 import { PickDropDown } from "./PickSelect";
 
@@ -75,54 +74,36 @@ export default function VoiceModeControl({
     // container's one line, nothing centered.
     <div className="space-y-2">
       <GroupLabel icon={Mic} className="pick-head">Voice</GroupLabel>
-      {/* The pick wears the resolution treatment (ADR 0331) in its
-          default form: the shared Button in a thumb-pair row, brand
-          and thumb-selected on the pick. The slider form (Kasra's
-          order, Nov 27 2026) superseded the row wherever a host
-          passes asSlider — HookSnap first, then Create too, when
-          the unified toggle spread app-wide: the same two choices
-          as the one groove slider, the knob resting on the mode
-          that will render while no pick stands (ADR 0361's
-          unpicked state, restValue), a click or drag earning the
-          pick exactly as a pill click does (ADR 0373's repair
-          rides the same onChange). Since Dec 11 2026 (the
-          unified selection design) that seat wears the one
-          drop-down button instead: the same two choices behind
-          one button showing the standing mode, the resting
+      {/* The pick wore the resolution treatment (ADR 0331) in its
+          default form — a row of two buttons — and the groove
+          slider (Kasra's order, Nov 27 2026) on the hosts that
+          passed asSlider: the same two choices, the knob resting
+          on the mode that will render while no pick stands
+          (ADR 0361's unpicked state, restValue), a click or drag
+          earning the pick exactly as a pill click does
+          (ADR 0373's repair rides the same onChange). Since
+          Dec 11 2026 (the unified selection design) the slider
+          seat wears the one drop-down button instead: the same
+          two choices behind one button showing the standing
+          mode, the resting
           mode named on the button while no pick stands, the
           same onChange earning the pick. */}
-      {asSlider ? (
-        <PickDropDown
-          options={OPTIONS}
-          current={pickedCurrent}
-          restValue={current}
-          onChange={onChange}
-          disabled={disabled}
-          testId={testId}
-          ariaLabel="Presenter voice"
-        />
-      ) : (
-        <div className="thumb-pair flex flex-wrap gap-2" role="group" aria-label="Presenter voice">
-          {OPTIONS.map((option) => {
-            const picked = pickedCurrent === option.value;
-            return (
-              <Button
-                key={option.value}
-                type="button"
-                size="sm"
-                variant={picked ? "brand" : "secondary"}
-                aria-pressed={picked}
-                disabled={disabled}
-                onClick={() => onChange?.(option.value)}
-                data-testid={`${testId}-${option.value}`}
-                className={`tap-chip option-btn ${picked ? "thumb-selected" : ""}`}
-              >
-                {option.label}
-              </Button>
-            );
-          })}
-        </div>
-      )}
+      {/* The toggle sweep (Kasra's order, Dec 11 2026, built
+          Dec 12 2026): the pill row this control's default form
+          wore is gone — every host wears the one drop-down
+          button, and `asSlider` no longer names a different
+          face. The resting face is ADR 0361's exactly: while
+          no pick stands, the button names the standing mode
+          and no option reads as chosen. */}
+      <PickDropDown
+        options={OPTIONS}
+        current={pickedCurrent}
+        restValue={current}
+        onChange={onChange}
+        disabled={disabled}
+        testId={testId}
+        ariaLabel="Presenter voice"
+      />
     </div>
   );
 }

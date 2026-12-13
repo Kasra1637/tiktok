@@ -707,7 +707,7 @@ export function BackdropAdjustSection({ generationId, onLockedIn, downloadUrl })
             )}
           </div>
 
-          <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-[color:var(--hairline)] pt-3">
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-2 divider-fade pt-3">
             <p className="text-sm text-muted-foreground">
               Your video keeps its last locked-in look until you lock a new
               one.

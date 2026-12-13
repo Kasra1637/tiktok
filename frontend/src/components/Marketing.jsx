@@ -209,7 +209,7 @@ export function MarketingFooter({ productLinks, tagline = true }) {
         </div>
 
         <div className="pt-10">
-          <div className="flex flex-col items-center justify-between gap-3 border-t border-border/50 pt-6 sm:flex-row">
+          <div className="flex flex-col items-center justify-between gap-3 divider-fade pt-6 sm:flex-row">
             <p className="text-sm text-muted-foreground">
               &copy; {new Date().getFullYear()} HookForge. Built for mobile-app founders and marketers.
             </p>

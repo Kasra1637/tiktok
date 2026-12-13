@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { Button } from "../ui/button";
 import { GroupLabel } from "../SectionCard";
 import { PickDropDown } from "./PickSelect";
 import RefreshIconButton from "./RefreshIconButton";
@@ -100,9 +99,18 @@ export function DirectionSelect({
   // (Kasra's order, Nov 28 2026, superseding the reveal-to-pills
   // design this comment used to state): the press never swaps
   // the face to the pill row — the fresh set that lands becomes
-  // the slider's stops under the standing rule below. The pill
-  // reveal survives only on hosts that render without asSlider.
+  // the slider's stops under the standing rule below.
+  // The toggle sweep (Kasra's order, Dec 11 2026, built
+  // Dec 12 2026) retires the pill form on the remaining hosts
+  // too: every host now wears the one drop-down button, and
+  // `asSlider` is accepted and ignored — the reveal survives
+  // only as the menu's set: a press of New options still earns
+  // the full set, which the menu then carries whole.
   asSlider = false,
+  // The standing explanation note (Kasra's order, Dec 12
+  // 2026): the host names what this pick means in one or two
+  // short lines, and it stands under the drop-down.
+  note,
 }) {
   // The options stand side by side wearing the resolution
   // treatment (ADR 0331): the shared Button in a thumb-pair row,
@@ -148,10 +156,11 @@ export function DirectionSelect({
     }
     wasRefreshingRef.current = Boolean(refresh?.refreshing);
   }, [refresh?.refreshing]);
-  // The reveal exists only on pill hosts: on a slider surface
-  // `revealed` is never read, so the standing set is always the
-  // three stops and the face can never flip mid-flow (Nov 28 2026).
-  const reveal = revealed && !asSlider;
+  // The reveal (earned by the New options press above) widens
+  // the menu's set from the standing three to the whole list;
+  // the face itself never flips — it is the one drop-down
+  // button in every state (the toggle sweep, Dec 12 2026).
+  const reveal = revealed;
   let shown = reveal ? all : all.slice(0, 3);
   if (!reveal && value && all.includes(value) && !shown.includes(value)) {
     shown = [...all.slice(0, 2), value];
@@ -178,16 +187,18 @@ export function DirectionSelect({
           />
         )}
       </div>
-      {asSlider && options ? (
-        // The unified selection design (Dec 11 2026): on the
-        // rows it governs, the pick is ONE drop-down button —
-        // the standing set waits inside its menu (three options
-        // at a time under Kasra's universal three cap, Dec 11
-        // 2026 — the set the pill row would stand, no more),
+      {options ? (
+        // The unified selection design (Dec 11 2026), completed
+        // by the toggle sweep (Dec 12 2026): on every host the
+        // pick is ONE drop-down button — the standing set waits
+        // inside its menu (three options at a time under
+        // Kasra's universal three cap, Dec 11 2026 — the set
+        // the pill row would stand, no more, widened to the
+        // whole set once a New options press earns the reveal),
         // the button shows the standing pick's label, or the
         // first option's while none stands, and the refresh
         // beside the label still re-deals the set the menu
-        // carries.
+        // carries. The pill row this seat also wore is gone.
         <PickDropDown
           options={shown.map((option) => ({ value: option, label: optionLabels?.[option] ?? directionButtonLabel(option) }))}
           current={value || ""}
@@ -197,39 +208,12 @@ export function DirectionSelect({
           disabled={disabled}
           testId={testId}
           ariaLabel={label}
+          note={note}
         />
       ) : (
-      <div
-        className="thumb-pair"
-        role="group"
-        aria-labelledby={`${id}-label`}
-        data-testid={testId}
-        data-value={value || ""}
-      >
-        {!options ? (
+        <div data-testid={testId} data-value={value || ""}>
           <span className="text-sm text-muted-foreground">Loading options…</span>
-        ) : (
-          shown.map((option) => {
-            const picked = value === option;
-            return (
-              <Button
-                key={option}
-                type="button"
-                size="sm"
-                variant={picked ? "brand" : "secondary"}
-                aria-pressed={picked}
-                data-value={option}
-                disabled={disabled}
-                onClick={() => onPick(option)}
-                className={`tap-chip option-btn direction-btn ${picked ? "thumb-selected" : ""}`}
-                title={option}
-              >
-                {directionButtonLabel(option)}
-              </Button>
-            );
-          })
-        )}
-      </div>
+        </div>
       )}
     </div>
   );
@@ -446,6 +430,7 @@ export function MomentSelect({
           disabled={disabled}
           testId={testId}
           ariaLabel={label}
+          note="The situation the viewer is in when they reach for the app — the hook speaks to that moment."
         />
       ) : (
         <div data-testid={testId} data-value={value || ""} />

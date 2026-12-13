@@ -361,7 +361,7 @@ export function Sidebar({ collapsed, onToggleCollapsed }) {
         </button>
       )}
 
-      <div className="mb-4 h-px bg-border/60" />
+      <div className="mb-4 divider-fade-line" />
 
       <div className="flex-1 overflow-y-auto overflow-x-hidden">
         <NavList collapsed={collapsed} />
@@ -441,7 +441,7 @@ export function MobileSidebar({ open, onClose }) {
           </button>
         </div>
 
-        <div className="mb-4 h-px bg-border/60" />
+        <div className="mb-4 divider-fade-line" />
 
         <div className="flex-1 overflow-y-auto">
           <NavList collapsed={false} onNavigate={onClose} testIdPrefix="mobile-" />

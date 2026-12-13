@@ -1108,6 +1108,7 @@ export default function HookCta() {
                       placeholder="Choose wardrobe…"
                       refresh={directionRefreshProps("wardrobe", "hook-cta-wardrobe-refresh")}
                       asSlider
+                      note="What the presenter wears — the options follow the moment's place."
                     />
                   </div>
                   <div className="space-y-2">

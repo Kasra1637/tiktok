@@ -24,17 +24,22 @@ describe("VoiceModeControl", () => {
     // Two stops since the App's choice removal (Nov 28 2026,
     // Kasra's order): Character talks / Character stays silent.
     // The App's choice stop that led the set is gone, and the
-    // Voiceover stop was already removed on Nov 27 2026.
+    // Voiceover stop was already removed on Nov 27 2026. Since
+    // the toggle sweep (Dec 12 2026) the default form is the
+    // one drop-down button: the standing mode names the button
+    // and the two choices stand in its menu.
     const view = await mount();
+    expect(view.q("voice-mode-button").textContent).toContain("Character talks");
+    await act(async () => { view.q("voice-mode-button").click(); });
     expect(view.q("voice-mode-auto")).toBeNull();
     expect(view.q("voice-mode-voiceover")).toBeNull();
     expect(view.q("voice-mode-talking").textContent).toBe("Character talks");
     expect(view.q("voice-mode-silent").textContent).toBe("Character stays silent");
-    expect(view.q("voice-mode-talking").getAttribute("aria-pressed")).toBe("true");
-    expect(view.q("voice-mode-silent").getAttribute("aria-pressed")).toBe("false");
+    expect(view.q("voice-mode-talking").getAttribute("aria-selected")).toBe("true");
+    expect(view.q("voice-mode-silent").getAttribute("aria-selected")).toBe("false");
     expect(view.q("voice-mode-silent-note")).toBeNull();
     // Nov 27 2026 (Kasra's order): talking mode stands with no
-    // line under the pills — the long descriptive sentence that
+    // line under the pick — the long descriptive sentence that
     // stood there is removed whole, on every caller.
     expect(view.container.textContent).not.toContain("The character speaks the line on camera");
     await view.unmount();
@@ -42,14 +47,16 @@ describe("VoiceModeControl", () => {
 
   test("an explicitly unpicked face marks no choice and no note rises on the change onto silent", async () => {
     // ADR 0361: Create passes pickedValue="" for a project standing
-    // on its defaults — no button is pressed. The text-to-speech
-    // handover note is removed whole (Kasra's order, later Nov 27
-    // 2026 — it duplicated what the silent pick already says), so no
-    // note stands for the standing state and none rises on the
-    // change onto silent either.
+    // on its defaults — no option in the menu reads as chosen. The
+    // text-to-speech handover note is removed whole (Kasra's order,
+    // later Nov 27 2026 — it duplicated what the silent pick
+    // already says), so no note stands for the standing state and
+    // none rises on the change onto silent either.
     const view = await mount({ value: "silent", pickedValue: "" });
-    expect(view.q("voice-mode-talking").getAttribute("aria-pressed")).toBe("false");
-    expect(view.q("voice-mode-silent").getAttribute("aria-pressed")).toBe("false");
+    expect(view.q("voice-mode-button").textContent).toContain("Character stays silent");
+    await act(async () => { view.q("voice-mode-button").click(); });
+    expect(view.q("voice-mode-talking").getAttribute("aria-selected")).toBe("false");
+    expect(view.q("voice-mode-silent").getAttribute("aria-selected")).toBe("false");
     expect(view.q("voice-mode-silent-note")).toBeNull();
     await act(async () => { view.q("voice-mode-silent").click(); });
     expect(view.q("voice-mode-silent-note")).toBeNull();
@@ -59,23 +66,26 @@ describe("VoiceModeControl", () => {
   test("no note stands in either mode — the handover note is removed whole", async () => {
     // The silent note is gone on every caller (Kasra's order,
     // later Nov 27 2026): it duplicated what the silent pick
-    // already says, and no explainer line stands either. The buttons and
-    // their picked faces are untouched, and talking mode carries
-    // no line of its own at all (Nov 27 2026).
+    // already says, and no explainer line stands either. The
+    // drop-down and its picked faces are untouched, and talking
+    // mode carries no line of its own at all (Nov 27 2026).
     const silent = await mount({ value: "silent" });
     expect(silent.q("voice-mode-silent-note")).toBeNull();
-    expect(silent.q("voice-mode-silent").getAttribute("aria-pressed")).toBe("true");
+    await act(async () => { silent.q("voice-mode-button").click(); });
+    expect(silent.q("voice-mode-silent").getAttribute("aria-selected")).toBe("true");
     expect(silent.container.textContent).not.toContain("The character stays silent in this video");
     expect(silent.container.textContent).not.toContain("paste this line");
     await silent.unmount();
     const talking = await mount({ value: "talking" });
     expect(talking.container.textContent).not.toContain("The character speaks the line on camera");
-    expect(talking.q("voice-mode-talking").getAttribute("aria-pressed")).toBe("true");
+    await act(async () => { talking.q("voice-mode-button").click(); });
+    expect(talking.q("voice-mode-talking").getAttribute("aria-selected")).toBe("true");
     await talking.unmount();
   });
 
   test("picking silent reports the choice", async () => {
     const view = await mount();
+    await act(async () => { view.q("voice-mode-button").click(); });
     await act(async () => { view.q("voice-mode-silent").click(); });
     expect(view.onChange).toHaveBeenCalledWith("silent");
     await view.unmount();
@@ -83,7 +93,8 @@ describe("VoiceModeControl", () => {
 
   test("picking talking from a silent pick reports the choice", async () => {
     const view = await mount({ value: "silent" });
-    expect(view.q("voice-mode-silent").getAttribute("aria-pressed")).toBe("true");
+    await act(async () => { view.q("voice-mode-button").click(); });
+    expect(view.q("voice-mode-silent").getAttribute("aria-selected")).toBe("true");
     await act(async () => { view.q("voice-mode-talking").click(); });
     expect(view.onChange).toHaveBeenCalledWith("talking");
     await view.unmount();
@@ -97,6 +108,7 @@ describe("VoiceModeControl", () => {
     // either (pinned in the slider case below).
     const view = await mount({ value: "silent" });
     expect(view.q("voice-mode-silent-note")).toBeNull();
+    await act(async () => { view.q("voice-mode-button").click(); });
     await act(async () => { view.q("voice-mode-silent").click(); });
     expect(view.q("voice-mode-silent-note")).toBeNull();
     expect(view.container.textContent).not.toContain("paste this line");
@@ -127,9 +139,15 @@ describe("VoiceModeControl", () => {
     await view.unmount();
   });
 
-  test("the default rendering carries no drop-down", async () => {
+  test("the default rendering wears the one drop-down button", async () => {
+    // The toggle sweep (Kasra's order, Dec 11 2026, built
+    // Dec 12 2026): the pill row the default form wore is gone —
+    // the default rendering is the same one drop-down button as
+    // every other host, its menu closed until opened, no knob.
     const view = await mount();
-    expect(view.q("voice-mode-button")).toBeNull();
+    expect(view.q("voice-mode-button")).not.toBeNull();
+    expect(view.q("voice-mode-button").textContent).toContain("Character talks");
+    expect(view.q("voice-mode-talking")).toBeNull();
     expect(view.q("voice-mode-knob")).toBeNull();
     await view.unmount();
   });
@@ -138,8 +156,10 @@ describe("VoiceModeControl", () => {
     // Kasra's order (Nov 27 2026): every toggle rests on the left
     // by default — an unset voice value is talking, never silent.
     const view = await mount({ value: undefined });
-    expect(view.q("voice-mode-talking").getAttribute("aria-pressed")).toBe("true");
-    expect(view.q("voice-mode-silent").getAttribute("aria-pressed")).toBe("false");
+    expect(view.q("voice-mode-button").textContent).toContain("Character talks");
+    await act(async () => { view.q("voice-mode-button").click(); });
+    expect(view.q("voice-mode-talking").getAttribute("aria-selected")).toBe("true");
+    expect(view.q("voice-mode-silent").getAttribute("aria-selected")).toBe("false");
     await view.unmount();
   });
 
@@ -167,7 +187,9 @@ describe("VoiceModeControl", () => {
     // stood must not break: the control maps the dead value to
     // talking, the closest standing behavior.
     const view = await mount({ value: "voiceover" });
-    expect(view.q("voice-mode-talking").getAttribute("aria-pressed")).toBe("true");
+    expect(view.q("voice-mode-button").textContent).toContain("Character talks");
+    await act(async () => { view.q("voice-mode-button").click(); });
+    expect(view.q("voice-mode-talking").getAttribute("aria-selected")).toBe("true");
     await view.unmount();
   });
 
@@ -176,7 +198,9 @@ describe("VoiceModeControl", () => {
     // a project still stored "auto" stands on talking, the first
     // standing pick — the same heal the read path applies.
     const view = await mount({ value: "auto" });
-    expect(view.q("voice-mode-talking").getAttribute("aria-pressed")).toBe("true");
+    expect(view.q("voice-mode-button").textContent).toContain("Character talks");
+    await act(async () => { view.q("voice-mode-button").click(); });
+    expect(view.q("voice-mode-talking").getAttribute("aria-selected")).toBe("true");
     expect(view.q("voice-mode-auto")).toBeNull();
     await view.unmount();
   });

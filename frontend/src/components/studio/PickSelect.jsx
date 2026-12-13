@@ -78,6 +78,7 @@ export function PickDropDown({
   restValue,
   restLabel,
   dataValue,
+  note,
 }) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -233,6 +234,19 @@ export function PickDropDown({
           })}
         </div>
       )}
+      {note ? (
+        // The standing explanation note (Kasra's order, Dec 12
+        // 2026): one or two short plain lines under the pick, in
+        // the Opening Tools link note's face (.pick-note in
+        // index.css), saying what the selection means — what it
+        // steers, what choosing it changes. It is a fixed
+        // explanation of the pick itself, never a restatement of
+        // the pick's current value: values still live only
+        // inside their own drop-down.
+        <p className="pick-note" data-testid={testId ? `${testId}-note` : undefined}>
+          {note}
+        </p>
+      ) : null}
     </div>
   );
 }
