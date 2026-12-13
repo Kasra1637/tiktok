@@ -1365,6 +1365,7 @@ async def _chat_json(
     strict: bool = True,
     model: Optional[str] = None,
     reasoning_effort: Optional[str] = None,
+    retry_note: Optional[str] = None,
 ) -> dict:
     """
     One chat completion that must come back as a JSON object.
@@ -1397,6 +1398,15 @@ async def _chat_json(
     level (REASONING_EFFORT) exactly as before. A flow that chains calls behind
     one click may pass a lower level (ADR 0211); the field still goes only
     to the shipped slug — see _reasoning_effort_param.
+
+    `retry_note` replaces the retry's standing economy sentence ("keep
+    every string value under 25 words"). It exists for the seats whose
+    one long field IS the product — the post kit's and caption
+    preview's descriptions (Kasra's order, Dec 12 2026): shrinking
+    every string there manufactures the short, cut-off caption the
+    completeness gate below exists to refuse, so those seats pass a
+    note that budgets the reply's parts instead. Every other caller
+    keeps the standing sentence byte for byte.
     """
     model = model or TEXT_MODEL
     last_error = None
@@ -1406,12 +1416,16 @@ async def _chat_json(
         budget = max_tokens if attempt == 1 else max_tokens * 2
         attempt_prompt = prompt
         if attempt > 1:
+            economy = retry_note or (
+                "Keep every string value to under 25 words so the whole "
+                "object fits."
+            )
             attempt_prompt = (
                 prompt
                 + "\n\nIMPORTANT: Your previous reply was cut off or was not parseable. "
                 "Reply with ONE complete JSON object and nothing else - no prose, no "
-                "markdown fence, no trailing commentary. Keep every string value to "
-                "under 25 words so the whole object fits."
+                "markdown fence, no trailing commentary. "
+                + economy
             )
 
         payload = {
@@ -8744,6 +8758,67 @@ def _description_carries_link(text: str) -> bool:
     return bool(_DESCRIPTION_LINK_RE.search(text or ""))
 
 
+# The caption completeness gate (Kasra's order, Dec 12 2026):
+# Kasra's live HookSnap kit stood at 111 of 2,200 characters,
+# stopping mid-thought on "…note body" — no finished sentence,
+# nothing after it — and shipped as finished copy. Length stays
+# free under the limit (the Dec 5 2026 settlement: a short
+# description that ends on a plain statement is valid copy), so
+# the gate is the ending, not the count: a description that
+# does not end on a finished sentence is a cut-off description,
+# and a cut-off description never ships. Both caption seats
+# hand the reason back and the writer rewrites the whole
+# description inside the same tap, the corrective seats'
+# pattern; a description still cut off after the corrections
+# raises, exactly like the standing checks.
+_CAPTION_CLOSERS = "\"'”’)]}"
+
+
+def _caption_ends_finished(caption: str) -> bool:
+    """Whether the description ends on a finished sentence —
+    terminal punctuation, past any closing quote or bracket."""
+    text = (caption or "").strip()
+    while text and text[-1] in _CAPTION_CLOSERS:
+        text = text[:-1].rstrip()
+    return bool(text) and text[-1] in ".!?…"
+
+
+def _caption_cut_off_issue(caption: str, seat: str) -> str:
+    tail = (caption or "").strip()[-30:]
+    return (
+        f"{seat} stops mid-thought — it ends on \"{tail}\" with "
+        "no finished sentence. A cut-off description never "
+        "ships: write the whole teaching and end it on a "
+        "finished sentence."
+    )
+
+
+# The caption seats' retry economy (Kasra's order, Dec 12 2026):
+# _chat_json's standing retry note tells the writer to keep
+# every string under 25 words — right for a schema of short
+# fields, and poison at these seats, where the one long field
+# IS the product: a description shrunk to 25 words is the
+# short, cut-off caption Kasra caught live. These notes budget
+# the reply's parts instead — the description keeps its full
+# teaching length, and the kit's small parts (the tag pool,
+# the cover) carry the discipline — so a truncation retry can
+# never trade the caption away for a closed JSON object.
+POST_KIT_RETRY_NOTE = (
+    "Keep the whole object inside its budget WITHOUT shrinking "
+    "the description: the description stays a complete teaching "
+    "description that ends on a finished sentence and lands "
+    "well under its 2,200-character limit; the hashtag pool "
+    "stays 12 to 15 short single tokens; the cover text stays "
+    "3 to 5 words."
+)
+CAPTION_PREVIEW_RETRY_NOTE = (
+    "Keep the reply inside its budget WITHOUT shrinking the "
+    "description: it stays a complete teaching description "
+    "that ends on a finished sentence and lands well under "
+    "its 2,200-character limit."
+)
+
+
 def _caption_spec() -> str:
     return (
         "one TikTok post description whose FIRST LINE is a hook "
@@ -8796,6 +8871,11 @@ async def generate_post_kit(project: dict, profile: dict) -> dict:
     Dec 5 2026): it teaches what the clip teaches, carries no link,
     and never exceeds TikTok's 2,200-character posting limit — the
     gates below enforce the limit and the no-link rule loudly.
+    A description stopping mid-thought is corrected inside this
+    same call like any other failed check (Kasra's order,
+    Dec 12 2026), and a write cut off before its JSON closed
+    recovers inside the same tap under a part-by-part budget
+    charge — the raw cut-off error is never the founder's answer.
 
     The hashtag set follows the fresh-account strategy (ADR 0139):
     the model proposes a pool of 12 to 15 niche candidates for THIS clip
@@ -8934,7 +9014,10 @@ async def generate_post_kit(project: dict, profile: dict) -> dict:
         "generic popular tags. No engagement-bait tags: #fyp, #foryou, "
         "#foryoupage, #viral and #trending are never allowed \u2014 they are "
         "mass-tagged and cannot route this clip. No guaranteed outcomes. No "
-        "promotional or founder voice. Return ONLY valid JSON."
+        "promotional or founder voice. Budget: the whole object must "
+        "close complete — the description within its limit above, the "
+        "pool at 12 to 15 short tokens, the cover at 3 to 5 words, and "
+        "no field repeating another. Return ONLY valid JSON."
     )
     # The post kit correction (Kasra's order, Dec 11 2026):
     # the checks below used to refuse the whole generation on
@@ -8946,6 +9029,17 @@ async def generate_post_kit(project: dict, profile: dict) -> dict:
     # in the standing order: a kit still failing after the
     # corrections raises the first standing error, and nothing
     # failing ever ships.
+    #
+    # Two seats join it (Kasra's order, Dec 12 2026): the
+    # caption completeness gate below (a description stopping
+    # mid-thought is corrected like any other failed check),
+    # and the truncation recovery beside it — a write cut off
+    # before its JSON closed used to leave this seat as the
+    # raw transport error, the founder's whole answer on a
+    # Regenerate tap; now it is one failed write inside this
+    # same tap, the next write carries a part-by-part budget
+    # charge, and only a kit cut off on every write raises —
+    # as the standing budget failure, never the raw text.
     charge = ""
     attempts_made = 0
     failure: RuntimeError | None = None
@@ -8958,6 +9052,7 @@ async def generate_post_kit(project: dict, profile: dict) -> dict:
                 max_tokens=POST_KIT_MAX_TOKENS,
                 timeout=90,
                 json_schema=POST_KIT_JSON_SCHEMA,
+                retry_note=POST_KIT_RETRY_NOTE,
             )
         except GenerationBudgetExhausted:
             # The hook draft loop's standing budget law: with
@@ -8967,6 +9062,24 @@ async def generate_post_kit(project: dict, profile: dict) -> dict:
             if attempts_made == 0:
                 raise
             break
+        except TruncatedResponse:
+            attempts_made += 1
+            failure = RuntimeError(
+                "Post kit could not be finished inside its token "
+                "budget — the replies kept running long. Try again."
+            )
+            charge = (
+                "\n\nCORRECTION: your previous post kit was cut "
+                "off before the JSON closed — the reply ran past "
+                "its token budget. Rewrite the whole post kit "
+                "inside this budget: the description teaches "
+                "fully and ends on a finished sentence, landing "
+                "well under its 2,200-character limit; the "
+                "hashtag pool is 12 to 15 short single tokens; "
+                "the cover text is 3 to 5 words. Nothing else "
+                "in the reply runs long."
+            )
+            continue
         attempts_made += 1
         issues: list[str] = []
         if not isinstance(parsed, dict):
@@ -9030,6 +9143,9 @@ async def generate_post_kit(project: dict, profile: dict) -> dict:
                     "Post kit description must carry no link — the product "
                     "link lives in the profile's bio."
                 )
+            if not issues and not _caption_ends_finished(caption):
+                issues.append(
+                    _caption_cut_off_issue(caption, "Post kit description"))
         if not issues:
             return {"caption": caption, "hashtags": hashtags, "cover_text": cover_text}
         failure = RuntimeError(issues[0])
@@ -9058,7 +9174,12 @@ async def generate_caption_preview(project: dict, profile: dict) -> dict:
     the clip teaches, it is written as an everyday user, it carries
     no link, and it never exceeds TikTok's 2,200-character posting
     limit; length is otherwise free and no closing question is
-    forced. The description's instruction text is the kit's
+    forced. The kit's completeness gate and truncation recovery
+    stand here too (Kasra's order, Dec 12 2026): a description
+    stopping mid-thought is corrected inside the tap, and a
+    write cut off before its JSON closed recovers under a
+    budget charge instead of surfacing as the raw error. The
+    description's instruction text is the kit's
     own, interpolated from the one shared spec (`_caption_spec`),
     so the preview and the kit cannot drift apart. A reply outside the rules is
     handed back to the writer and rewritten inside the same tap
@@ -9121,6 +9242,8 @@ async def generate_caption_preview(project: dict, profile: dict) -> dict:
         "The description must never exceed 2,200 characters and must "
         "carry no link — no URL of any kind. "
         "No guaranteed outcomes. No promotional or founder voice. "
+        "Budget: the description stays within its limit above, so "
+        "the object closes complete. "
         "Return ONLY valid JSON."
     )
     # The caption preview correction (Kasra's order,
@@ -9133,6 +9256,16 @@ async def generate_caption_preview(project: dict, profile: dict) -> dict:
     # order: a description still failing after the corrections
     # raises the first standing error, and the preview itself
     # still never edits a bad description into a plausible one.
+    #
+    # Two seats join it (Kasra's order, Dec 12 2026), the post
+    # kit's own pair: the caption completeness gate below (a
+    # description stopping mid-thought is corrected like any
+    # other failed check), and the truncation recovery beside
+    # it — a write cut off before its JSON closed is one
+    # failed write inside this same tap, the next write
+    # carries a budget charge, and only a preview cut off on
+    # every write raises, as the standing budget failure,
+    # never the raw cut-off text.
     charge = ""
     attempts_made = 0
     failure: RuntimeError | None = None
@@ -9145,6 +9278,7 @@ async def generate_caption_preview(project: dict, profile: dict) -> dict:
                 max_tokens=CAPTION_PREVIEW_MAX_TOKENS,
                 timeout=90,
                 json_schema=CAPTION_PREVIEW_JSON_SCHEMA,
+                retry_note=CAPTION_PREVIEW_RETRY_NOTE,
             )
         except GenerationBudgetExhausted:
             # The hook draft loop's standing budget law: with
@@ -9154,6 +9288,23 @@ async def generate_caption_preview(project: dict, profile: dict) -> dict:
             if attempts_made == 0:
                 raise
             break
+        except TruncatedResponse:
+            attempts_made += 1
+            failure = RuntimeError(
+                "Caption preview could not be finished inside its "
+                "token budget — the replies kept running long. "
+                "Try again."
+            )
+            charge = (
+                "\n\nCORRECTION: your previous description was "
+                "cut off before the JSON closed — the reply ran "
+                "past its token budget. Rewrite the description "
+                "inside this budget: teach fully, end on a "
+                "finished sentence, and land well under the "
+                "2,200-character limit. Nothing else in the "
+                "reply runs long."
+            )
+            continue
         attempts_made += 1
         issues: list[str] = []
         if not isinstance(parsed, dict):
@@ -9173,6 +9324,10 @@ async def generate_caption_preview(project: dict, profile: dict) -> dict:
                     "Caption preview description must carry no link — the "
                     "product link lives in the profile's bio."
                 )
+            if not issues and not _caption_ends_finished(caption):
+                issues.append(
+                    _caption_cut_off_issue(
+                        caption, "Caption preview description"))
         if not issues:
             return {"caption": caption}
         failure = RuntimeError(issues[0])

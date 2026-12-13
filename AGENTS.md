@@ -3490,3 +3490,21 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   (a standing cost lead spends its own gate attempts), the Jest
   default-face set, and HookSnap's fresh-face smoke (Create's
   smoke opens a saved all-off project and still reads it so).
+- Caption completeness + post-kit cut-off recovery
+  (Dec 12 2026, Kasra's order): a description that stops
+  mid-thought — no finished sentence at its end — never
+  ships from either caption seat: the kit and the preview
+  check the ending with the standing checks, hand the
+  reason back, and rewrite inside the same tap (length
+  stays free under the 2,200 limit; the Dec 5 settlement
+  stands). A write cut off before its JSON closed is one
+  failed write inside the same tap: the next write
+  carries a part-by-part budget charge (description full
+  and complete, pool 12–15 short tokens, cover 3–5
+  words), and only a flow cut off on every write raises —
+  as a standing budget error, never the raw "cut off
+  after 12000 tokens" text. The caption seats pass
+  _chat_json a retry note that budgets the parts WITHOUT
+  shrinking the description, replacing the standing
+  under-25-words economy at these two seats only; every
+  other caller keeps it byte for byte.
