@@ -22307,6 +22307,17 @@ async function runHookCtaChecks() {
             throw new Error(`the second Result refresh forgot "${line}" — its avoid list is not the full shown history`);
           }
         }
+        // The Result refresh carries the resolved Moment pick
+        // (Kasra's order, Dec 13 2026): this profile records one
+        // moment and the project stores none, so the pick heals
+        // to that standing moment — the same value hook
+        // generation reads — and both refreshes send it, so the
+        // fresh Result lines are written as outcomes of it.
+        for (const call of outcomeCalls) {
+          if (call.moment !== "Trying to sleep while thoughts race") {
+            throw new Error(`the Result refresh carried moment "${call.moment}", not the resolved Moment pick`);
+          }
+        }
       }
     );
   });

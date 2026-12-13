@@ -2601,7 +2601,11 @@ async def refresh_profile_outcomes(
     and saves it over the old layer in the same request, so the Focus
     list — and every other surface the outcomes feed — reads whole
     lines. A reply that cannot yield a usable layer fails with the
-    standard sentence and changes nothing.
+    standard sentence and changes nothing. The payload's `moment`
+    (Kasra's order, Dec 13 2026) carries the founder's resolved
+    Moment pick: the fresh layer is written and judged as outcomes
+    of that exact situation, so the Result the pick then offers
+    ties to the Moment the hook is built on.
     """
     _require_configured()
     _require_ai_configured()
@@ -2614,7 +2618,8 @@ async def refresh_profile_outcomes(
         layer = await _cfg("_log_model_call")(
             "outcome_refresh", "text", TEXT_MODEL,
             lambda: ai_service.generate_outcome_refresh(
-                profile, avoid=(payload.avoid if payload else None)),
+                profile, avoid=(payload.avoid if payload else None),
+                moment=(payload.moment if payload else None)),
             user_id,
             brand_profile_id=profile_id,
         )

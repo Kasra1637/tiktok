@@ -3556,3 +3556,21 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   the page is reached through the chooser alone. The
   render smoke now pins the entry's absence and the six
   surviving entries' order.
+- Result matched to the Moment (Dec 13 2026, Kasra's
+  order): the Result (outcome) refresh now carries the
+  page's resolved Moment pick — HookSnap is the only
+  surface that offers the refresh (Create has no Result
+  pick or refresh; its Shape + Opening Tools row is
+  untouched). The writer's charge names the picked
+  Moment and holds every fresh line to be an outcome OF
+  that situation, and a moment-fit gate in the coverage
+  gate's own shape (same transport, strict verdicts,
+  three bounded attempts, silent judge leaves the layer
+  standing) charges a line that does not tie, by name,
+  before coverage takes its standing last pass;
+  exhaustion fails the refresh loudly and the old set
+  stands. No Moment carried — the refresh is byte-for-
+  byte the one it was: no block, no judgment call, the
+  standing budget. Flipping the Moment pick re-deals
+  nothing and spends nothing; the next refresh matches
+  the Moment standing then.

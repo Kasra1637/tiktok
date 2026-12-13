@@ -482,31 +482,6 @@ export default function HookCta() {
     }
   }, [profileDetail]);
 
-  // The Focus refresh (ADR 0288): one click writes a fresh outcome
-  // layer onto the profile from its stored facts and the returned
-  // profile becomes the detail read, so the pick's options are the
-  // fresh lines at once. A pick the new layer no longer carries
-  // reads as the first standing line, the same as any line a
-  // profile stops carrying (ADR 0247). The failure is the
-  // refresh's own line, beside the control that asked.
-  const [focusRefreshing, setFocusRefreshing] = useState(false);
-  const [focusRefreshError, setFocusRefreshError] = useState("");
-  const refreshFocusOutcomes = async () => {
-    if (!profileId || focusRefreshing) return;
-    setFocusRefreshing(true);
-    setFocusRefreshError("");
-    try {
-      const updated = await api.refreshProfileOutcomes(profileId, {
-        avoid: [...shownOutcomeLinesRef.current],
-      });
-      setProfileDetail(updated);
-    } catch (err) {
-      setFocusRefreshError(getErrorMessage(err));
-    } finally {
-      setFocusRefreshing(false);
-    }
-  };
-
   // The Moment pick (Kasra's own idea, Nov 30 2026): the exact
   // situation the hook is built on, picked from the same detail
   // read's recorded usage moments. The display value heals like
@@ -518,6 +493,8 @@ export default function HookCta() {
   // hook. (Create carries the pick too since Dec 4 2026, with the
   // opposite display rule — its page shows the raw stored pick,
   // because plan generation reads the raw value; see CreateVideo.)
+  // The resolution stands above the Focus refresh because the
+  // refresh now carries it (Dec 13 2026, below).
   const profileMoments = profileMomentOptions(profileDetail);
   const [momentOptionsOverride, setMomentOptionsOverride] = useState(null);
   useEffect(() => {
@@ -528,6 +505,40 @@ export default function HookCta() {
   const momentValue = momentOptions.includes(storedMoment)
     ? storedMoment
     : (momentOptions[0] || "");
+
+  // The Focus refresh (ADR 0288): one click writes a fresh outcome
+  // layer onto the profile from its stored facts and the returned
+  // profile becomes the detail read, so the pick's options are the
+  // fresh lines at once. A pick the new layer no longer carries
+  // reads as the first standing line, the same as any line a
+  // profile stops carrying (ADR 0247). The failure is the
+  // refresh's own line, beside the control that asked. The
+  // refresh also carries the resolved Moment pick (Kasra's
+  // order, Dec 13 2026): the Result comes after the Moment, so
+  // the fresh lines are written and judged as outcomes of that
+  // exact situation, and the options the pick then offers tie
+  // to the Moment the hook is built on. Flipping the Moment
+  // pick afterwards re-deals nothing and spends nothing — the
+  // standing options stay until the next refresh, which matches
+  // the Moment standing then.
+  const [focusRefreshing, setFocusRefreshing] = useState(false);
+  const [focusRefreshError, setFocusRefreshError] = useState("");
+  const refreshFocusOutcomes = async () => {
+    if (!profileId || focusRefreshing) return;
+    setFocusRefreshing(true);
+    setFocusRefreshError("");
+    try {
+      const updated = await api.refreshProfileOutcomes(profileId, {
+        avoid: [...shownOutcomeLinesRef.current],
+        moment: momentValue,
+      });
+      setProfileDetail(updated);
+    } catch (err) {
+      setFocusRefreshError(getErrorMessage(err));
+    } finally {
+      setFocusRefreshing(false);
+    }
+  };
   // The Moment refresh rides the direction picks' own endpoint
   // with field "moment": three fresh situation lines for the
   // profile (Kasra's universal three cap, Dec 11 2026). The endpoint writes the fresh set onto the profile

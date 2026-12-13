@@ -4236,6 +4236,181 @@ async def _enforce_outcome_coverage(layer: dict, facts: dict, redraft):
         f"coverage ({last_failure}). Try again.")
 
 
+# The budget for the outcome moment-fit judgment call, mirroring
+# the coverage judgment's: the visible answer is a few one-line
+# verdicts, but the shipped text model reasons at Max and bills
+# that reasoning against max_tokens (ADR 0129).
+OUTCOME_MOMENT_FIT_MAX_TOKENS = 2500
+
+# The moment-fit reply's shape: the coverage verdict's shape with
+# its own field — one verdict per line, in the lines' order.
+OUTCOME_MOMENT_FIT_SCHEMA = _strict_object({
+    "verdicts": {
+        "type": "array",
+        "items": _strict_object({
+            "fits_moment": {"type": "boolean"},
+            "reason": _str_prop(),
+        }),
+    },
+})
+
+
+async def _judge_outcome_moment_fit(lines, moment):
+    """Judge outcome lines against the picked Moment (Kasra's
+    order, Dec 13 2026): is each line the outcome OF that exact
+    situation — the result the person in it is reaching for?
+
+    The coverage judgment's machinery pointed at the Moment (the
+    coverage round's pattern): the same `_chat_json` transport
+    and reasoning, the same strict verdict shape — no parallel
+    system. The Result comes after the Moment in the hook the
+    founder builds, so a line that belongs to a different
+    situation, or to no situation in particular, does not tie
+    to the pick however well it fits the app. Returns a list of
+    (fits_moment, reason) aligned with `lines`, or None when
+    there is nothing to judge — no moment stands, or the judge
+    cannot speak (a provider error, an unusable reply): a silent
+    judge never refuses a layer the other gates accepted, the
+    advisory stages' standing contract, and the failure is
+    logged, never swallowed.
+    """
+    lines = [str(line or "") for line in lines]
+    moment = " ".join(str(moment or "").split()).strip()
+    if not moment or not lines:
+        return None
+    numbered = "\n".join(
+        f"{index + 1}. {line}" for index, line in enumerate(lines))
+    prompt = (
+        "THE PICKED MOMENT — the exact situation the founder has "
+        "picked, the situation the hook is built on:\n"
+        f"\"{moment}\"\n\n"
+        "Judge each outcome line below against that moment, and "
+        "nothing else:\n"
+        "- A line FITS the moment when the outcome it names is "
+        "an outcome OF that situation: the result the person in "
+        "that moment is reaching for, the change that moment "
+        "leads to — tied to the moment accurately and precisely.\n"
+        "- A line does NOT fit when its outcome belongs to a "
+        "different situation, or to no situation in particular — "
+        "a benefit the app may well give, but not the one this "
+        "moment is reaching for.\n"
+        "- Judge the tie to the moment only — not coverage, "
+        "completeness, freshness or whether a line stands alone; "
+        "other checks own those.\n\n"
+        f"THE LINES:\n{numbered}\n\n"
+        "Return ONLY JSON: {\"verdicts\": [{\"fits_moment\": true, "
+        "\"reason\": \"\"}, ...]} — one verdict per line, in the "
+        "lines' order. For a line that does not fit, the reason "
+        "names, in one short sentence, how its outcome misses "
+        "the moment; for a fitting line the reason is empty."
+    )
+    try:
+        data = await _chat_json(
+            system_message=(
+                "You are the moment-fit evaluator inside a TikTok "
+                "studio app. You judge whether an app profile's "
+                "outcome lines are outcomes of the one situation "
+                "the founder picked — the moment the hook is built "
+                "on — and return only the JSON object."
+            ),
+            prompt=prompt,
+            context="Outcome moment fit check",
+            max_tokens=OUTCOME_MOMENT_FIT_MAX_TOKENS,
+            attempts=1,
+            reasoning_effort=JUDGE_REASONING_EFFORT,
+            timeout=60,
+            json_schema=OUTCOME_MOMENT_FIT_SCHEMA,
+        )
+    except Exception as exc:
+        logger.warning(
+            "Outcome moment fit check failed (%s); the lines stand "
+            "unjudged.", exc)
+        return None
+    raw = data.get("verdicts") if isinstance(data, dict) else None
+    if not isinstance(raw, list) or len(raw) != len(lines):
+        logger.warning(
+            "Outcome moment fit check returned an unusable verdict "
+            "set (%s for %s lines); the lines stand unjudged.",
+            len(raw) if isinstance(raw, list) else type(raw).__name__,
+            len(lines))
+        return None
+    verdicts = []
+    for entry in raw:
+        if (not isinstance(entry, dict)
+                or not isinstance(entry.get("fits_moment"), bool)):
+            logger.warning(
+                "Outcome moment fit check returned a malformed "
+                "verdict; the lines stand unjudged.")
+            return None
+        verdicts.append(
+            (entry["fits_moment"], str(entry.get("reason") or "").strip()))
+    return verdicts
+
+
+async def _enforce_outcome_moment_fit(layer: dict, moment, redraft):
+    """Hold one outcome layer to the picked Moment (Kasra's
+    order, Dec 13 2026) and repair it before it stands.
+
+    The coverage gate's shape, pointed at the Moment: `redraft`
+    is the seat's own writer, an async callable taking the charge
+    text and returning a fresh normalized layer or None. A line
+    the judgment convicts of missing the moment is charged by
+    name with the judge's reason, the rewrite is re-judged
+    before it stands, and exhaustion raises RuntimeError — the
+    caller then fails its own way and stores nothing, so a layer
+    that does not tie to the picked Moment never replaces the
+    standing one. A silent judge (None verdicts) leaves the
+    layer as the other gates settled it, the advisory stages'
+    standing contract. No moment stands → the layer returns
+    untouched: the refresh behaves exactly as it did before
+    this gate existed.
+    """
+    moment = " ".join(str(moment or "").split()).strip()
+    lines = _outcome_layer_lines(layer)
+    if not moment or not lines:
+        return layer
+    verdicts = await _judge_outcome_moment_fit(lines, moment)
+    if verdicts is None or all(fits for fits, _reason in verdicts):
+        return layer
+    last_failure = ""
+    for _attempt in range(3):
+        miss_text = []
+        for line, (fits, reason) in zip(lines, verdicts):
+            if fits:
+                continue
+            why = reason or "its outcome is not the outcome of that moment"
+            miss_text.append(
+                f"The outcome \"{line}\" does not tie to the "
+                f"picked moment — {why}.")
+        charge = (
+            "\n\nMOMENT FIT CORRECTION: " + " ".join(miss_text)
+            + f" Rewrite the whole outcome layer so every outcome "
+            f"is an outcome of that exact moment: \"{moment}\" — "
+            f"the result the person in it is reaching for, tied "
+            f"to it accurately and precisely. Every other rule "
+            f"stands."
+        )
+        rewritten = await redraft(charge)
+        if rewritten is None:
+            last_failure = "the rewrite did not yield a usable outcome layer"
+            continue
+        layer = rewritten
+        lines = _outcome_layer_lines(layer)
+        if not lines:
+            return layer
+        verdicts = await _judge_outcome_moment_fit(lines, moment)
+        if verdicts is None or all(fits for fits, _reason in verdicts):
+            return layer
+        last_failure = "; ".join(
+            reason or f"\"{line}\" does not tie to the picked moment"
+            for line, (fits, reason) in zip(lines, verdicts)
+            if not fits
+        )
+    raise RuntimeError(
+        "The outcome refresh could not produce outcomes that fit "
+        f"the picked moment ({last_failure}). Try again.")
+
+
 def _convicted_outcome_lines(layer: dict, history) -> list:
     """The (line, what it repeats) pairs of one outcome layer
     (Kasra's order, Nov 30 2026): a statement is convicted when
@@ -4318,7 +4493,34 @@ async def _enforce_outcome_variety(layer: dict, history, redraft):
         f"from the ones already shown ({last_failure}). Try again.")
 
 
-async def generate_outcome_refresh(profile: dict, avoid: Optional[list] = None) -> dict:
+def _outcome_moment_block(moment) -> str:
+    """The picked Moment's charge to the outcome writer (Kasra's
+    order, Dec 13 2026): the Result comes after the Moment, so
+    every line of a refresh written while a Moment pick stands
+    must be an outcome of that exact situation — the result the
+    person in it is reaching for. Empty when no Moment stands:
+    then the refresh prompt is byte-for-byte the one it has
+    always been, and the moment-fit gate stands down with it.
+    """
+    moment = " ".join(str(moment or "").split()).strip()
+    if not moment:
+        return ""
+    return (
+        "THE PICKED MOMENT — the founder has picked the exact "
+        f"situation the hook is built on: \"{moment}\". The "
+        "Result comes after the Moment: every outcome in this "
+        "layer, in outcome_statements and desired_outcomes "
+        "alike, must be an outcome OF that situation — the "
+        "result the person in that moment is reaching for, the "
+        "change that moment leads to — tied to it accurately "
+        "and precisely. An outcome that belongs to a different "
+        "situation, or to no situation in particular, fails "
+        "this layer, however well it fits the app."
+    )
+
+
+async def generate_outcome_refresh(profile: dict, avoid: Optional[list] = None,
+                                   moment: Optional[str] = None) -> dict:
     """A fresh outcome layer for an existing profile, from its stored facts.
 
     Returns {"outcome_statements", "desired_outcomes"} normalized by the
@@ -4353,9 +4555,30 @@ async def generate_outcome_refresh(profile: dict, avoid: Optional[list] = None) 
     have, and a current line standing again in the fresh layer
     is continuity, not a repeat — the layer being replaced is
     not "already shown" history.
+
+    And the moment-fit gate (Kasra's order, Dec 13 2026): the
+    Result comes after the Moment, so when the caller carries
+    the founder's picked Moment (the resolved `hook_moment` the
+    hook generation will read), the writer's charge names it
+    and every fresh line must be an outcome OF that situation;
+    the layer is then judged against the Moment and a line that
+    does not tie is charged by name and rewritten, inside the
+    same bounded gate shape as variety and coverage, before the
+    coverage gate takes its standing last pass. No Moment
+    carried — a profile with no moments, a caller that sends
+    none — and the refresh is byte-for-byte the one it has
+    always been: no moment block in the prompt, no moment-fit
+    judgment call. Budget: the writer pays 1 draft plus at most
+    3 redrafts per gate (variety, moment fit, coverage) — at
+    most 10 writer calls — and each judgment gate at most 4
+    calls (its first read plus one re-read per redraft), so a
+    moment-matched refresh costs at most 18 model calls against
+    the standing 11; a refresh with no Moment pays exactly the
+    standing budget.
     """
     profile = profile or {}
     facts = _outcome_coverage_facts(profile)
+    moment = " ".join(str(moment or "").split()).strip()
     current = profile_outcome_lines(profile)
     avoid_block = (
         "\n\nLINES ALREADY ON THE PROFILE (write fresh ones — do not repeat any of these):\n"
@@ -4374,6 +4597,8 @@ async def generate_outcome_refresh(profile: dict, avoid: Optional[list] = None) 
     ) if history else ""
     coverage_block = _outcome_coverage_block(facts)
     coverage_paragraph = f"\n\n{coverage_block}" if coverage_block else ""
+    moment_block = _outcome_moment_block(moment)
+    moment_paragraph = f"\n\n{moment_block}" if moment_block else ""
     system_message = (
         "You write the outcome layer of an app profile: the benefits "
         "its users get, in their own words. Respond with STRICT JSON "
@@ -4381,7 +4606,7 @@ async def generate_outcome_refresh(profile: dict, avoid: Optional[list] = None) 
     )
     prompt = (
         f"VERIFIED APP FACTS (the profile as it stands — use ONLY these):\n"
-        f"{json.dumps(facts, indent=2)}{avoid_block}{history_block}{coverage_paragraph}\n\n"
+        f"{json.dumps(facts, indent=2)}{avoid_block}{history_block}{coverage_paragraph}{moment_paragraph}\n\n"
         "Write a FRESH outcome layer for this app: what its users get, in "
         "benefit phrasing a viewer would recognise from their own life. "
         "Spread the layer across the different kinds of outcome the "
@@ -4443,6 +4668,15 @@ async def generate_outcome_refresh(profile: dict, avoid: Optional[list] = None) 
     result = await _enforce_outcome_variety(
         result, history,
         lambda charge: _redraft(charge, "Outcome refresh variety correction"))
+    if moment:
+        # The moment-fit gate stands between variety and
+        # coverage (Kasra's order, Dec 13 2026): its rewrites
+        # still pass the coverage gate's standing last read, so
+        # the layer that ships has cleared every bar, and the
+        # coverage gate's seat as the final gate is unchanged.
+        result = await _enforce_outcome_moment_fit(
+            result, moment,
+            lambda charge: _redraft(charge, "Outcome refresh moment fit correction"))
     return await _enforce_outcome_coverage(
         result, facts,
         lambda charge: _redraft(charge, "Outcome refresh coverage correction"))

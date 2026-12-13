@@ -350,9 +350,13 @@ export const api = {
   // The avoid list carries every outcome line shown in earlier
   // refreshes this session (the variety round, Nov 30 2026): the
   // fresh layer is held against that whole history, not just the
-  // layer it replaces.
-  refreshProfileOutcomes: (profileId, { avoid = [] } = {}) =>
-    client.post(`/app-profiles/${profileId}/outcomes/refresh`, { avoid }, { timeout: AI_CALL_TIMEOUT }).then((r) => r.data),
+  // layer it replaces. The moment carries the page's resolved
+  // Moment pick (Kasra's order, Dec 13 2026): the Result comes
+  // after the Moment, so the fresh layer is written and judged
+  // as outcomes of that exact situation; an empty moment rides
+  // as no pick and the refresh behaves as it always has.
+  refreshProfileOutcomes: (profileId, { avoid = [], moment = "" } = {}) =>
+    client.post(`/app-profiles/${profileId}/outcomes/refresh`, { avoid, moment }, { timeout: AI_CALL_TIMEOUT }).then((r) => r.data),
 
   // Hook templates. The standalone library is gone: the wizard picks from
   // profile-scoped recommendations. Only the read endpoints the wizard needs

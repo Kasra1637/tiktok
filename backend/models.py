@@ -611,8 +611,14 @@ class RefreshOutcomesRequest(BaseModel):
     refreshes, accumulated by the caller across the session
     (Kasra's order, Nov 30 2026 — the variety round): the refresh
     holds its fresh layer against that whole history, not just
-    the layer it replaces."""
+    the layer it replaces. `moment` carries the founder's
+    resolved Moment pick (Kasra's order, Dec 13 2026 — the
+    Result-to-Moment matching round): the refresh writes and
+    judges its fresh lines as outcomes of that exact situation.
+    Absent or empty, the refresh behaves exactly as it did
+    before the field existed."""
     avoid: Optional[List[str]] = None
+    moment: Optional[str] = None
 
 
 class GenerateStrategyRequest(BaseModel):
