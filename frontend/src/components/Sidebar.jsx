@@ -7,7 +7,6 @@ import {
   Sparkles,
   LayoutDashboard,
   Clapperboard,
-  Zap,
   Images,
   Briefcase,
   History as HistoryIcon,
@@ -33,8 +32,7 @@ import { draftHref, readRecentDraft, subscribeRecentDraft } from "../lib/recentD
  * Create opens the chooser (Kasra's order, Dec 12 2026): two cards —
  * Quick Hook, the HookSnap flow under the name its card gives it,
  * and Full Video, the wizard at /create — so the fast way in stands
- * beside the full one at the app's front door; HookSnap keeps its
- * own entry below as well. History
+ * beside the full one at the app's front door. History
  * records those renders and exports, and Analytics reads the
  * founder's own logged results. Demo + CTA — the finishing step that
  * turns a finished hook into an export — has no sidebar link of its
@@ -45,7 +43,7 @@ import { draftHref, readRecentDraft, subscribeRecentDraft } from "../lib/recentD
  * Insight group.
  *
  * Every label is one word (ADR 0324): Dashboard, Profile, Create,
- * HookSnap, History, Assets, Analytics. "App Profile" and "Create
+ * History, Assets, Analytics. "App Profile" and "Create
  * Video" named their pages in two words while the rest of the list
  * read in one, and "Hook + CTA" — the page's name since ADR 0244 —
  * listed its parts instead of its promise: HookSnap is Kasra's name
@@ -61,6 +59,8 @@ import { draftHref, readRecentDraft, subscribeRecentDraft } from "../lib/recentD
  * entry was removed by ADR 0273). Standing in the list on its own,
  * it left the pop-up holding nothing, so the pop-up is gone
  * (ADR 0324) and Create is a plain link like every other entry.
+ * Kasra removed the entry itself on Dec 13 2026: the page keeps
+ * its route and stands behind the chooser's Quick Hook card alone.
  *
  * This was two labelled groups — "Create" and "Insight" — and both headings
  * are gone. "Insight" sat above exactly one link, so it read as a section with
@@ -86,9 +86,6 @@ const NAV_ITEMS = [
      shortcut below keys on this entry's testId rather than its route,
      so it survives the move. */
   { to: "/choose", label: "Create", icon: Clapperboard, testId: "create-nav-link", hint: "Quick hook or full video", alsoActive: "/create" },
-  /* HookSnap stands where the Demo + CTA link stood (ADR 0324): the
-     fast page gets the sidebar slot, the finishing step keeps none. */
-  { to: "/hook-cta", label: "HookSnap", icon: Zap, testId: "hooksnap-nav-link", hint: "Hook plus demo, done fast" },
   { to: "/history", label: "History", icon: HistoryIcon, testId: "history-nav-link", hint: "Renders, exports, results" },
   /* Assets sits with the working pages, directly above Analytics: it holds
      the presenter photos the renders above are generated from, and the
@@ -171,8 +168,9 @@ function NavItem({ item, collapsed, active, onNavigate, testId }) {
  * The Create entry is a plain nav link (ADR 0324). It once carried
  * a chevron pop-up holding the other ways to make a video (ADRs
  * 0251/0259); its last remaining way, the page now named HookSnap,
- * stands in the list on its own, so the pop-up held nothing and
- * was removed whole — component, toggle and menu alike.
+ * got its own entry in that move, so the pop-up held nothing and
+ * was removed whole — component, toggle and menu alike. That
+ * entry is itself gone now (Kasra's order, Dec 13 2026).
  *
  * Since Dec 12 2026 (Kasra's order) the link opens the Create
  * chooser at /choose instead of the wizard: a founder arriving to

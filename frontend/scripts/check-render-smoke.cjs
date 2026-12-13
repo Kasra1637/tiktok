@@ -19450,9 +19450,9 @@ async function runSidebarNavChecks() {
       const items = [...block.matchAll(/to:\s*"([^"]+)",\s*label:\s*"([^"]+)"/g)].map(
         (m) => ({ to: m[1], label: m[2] })
       );
-      if (items.length !== 7) {
+      if (items.length !== 6) {
         throw new Error(
-          `parsed ${items.length} nav items from Sidebar.jsx, expected 7. The ` +
+          `parsed ${items.length} nav items from Sidebar.jsx, expected 6. The ` +
             "pattern no longer matches the model, so this check would pass on nothing."
         );
       }
@@ -19472,7 +19472,6 @@ async function runSidebarNavChecks() {
         "/dashboard",
         "/brand",
         "/choose",
-        "/hook-cta",
         "/history",
         "/assets",
         "/analytics",
@@ -19536,39 +19535,40 @@ async function runSidebarNavChecks() {
             "and \"Assets\" is the name Kasra picked for the stored files (ADR 0274)."
         );
       }
-      // HookSnap HAS a sidebar link of its own (ADR 0324, superseding
-      // ADR 0248's removal and the pop-up placement of ADRs
-      // 0251/0259): Kasra gave the page its own one-word name and its
-      // own entry, standing where the Demo + CTA link stood, while
-      // its route stands unchanged. The Demo + CTA sidebar link is
-      // gone in the same move — the finishing step is reached inside
-      // the flows, never from the sidebar.
-      if (!/to: "\/hook-cta", label: "HookSnap", icon: Zap, testId: "hooksnap-nav-link"/.test(src)) {
+      // HookSnap's sidebar entry is REMOVED (Kasra's order, Dec 13
+      // 2026, superseding ADR 0324's placement of it): the page keeps
+      // its /hook-cta route and is reached through the Create
+      // chooser's Quick Hook card alone. The entry, its testId and
+      // its Zap icon leave the sidebar model whole. The Demo + CTA
+      // sidebar link stays gone too (ADR 0324) — the finishing step
+      // is reached inside the flows, never from the sidebar.
+      if (/to: "\/hook-cta"/.test(block) || src.includes("hooksnap-nav-link")) {
         throw new Error(
-          "the HookSnap link changed its label, route, icon or testId. " +
-            "hooksnap-nav-link is the canonical selector for the sidebar's " +
-            "HookSnap link and /hook-cta its route (ADR 0324)."
+          "the HookSnap link is back in the sidebar. Kasra removed it " +
+            "on Dec 13 2026: the page stands behind the chooser's Quick " +
+            "Hook card, its route unchanged."
         );
       }
       if (/to: "\/demo-cta"/.test(block) || src.includes("demo-cta-nav-link")) {
         throw new Error(
           "a Demo + CTA link is back in the sidebar. ADR 0324 removed it: " +
-            "HookSnap stands in its place, and the finishing step is reached " +
-            "inside the create flows."
+            "the finishing step is reached inside the create flows."
         );
       }
     }
   );
 
   await check(
-    "the Create sidebar entry is a plain link and HookSnap stands on its own",
+    "the Create sidebar entry is a plain link with no pop-up",
     async () => {
       // ADR 0324 (superseding ADRs 0251/0259/0273): the Create
       // entry's pop-up is gone entirely. It held exactly one way —
       // Hook + CTA — and Kasra gave that page its own one-word name
-      // (HookSnap) and its own sidebar entry, so there is nothing
-      // left for a pop-up to hold. The Create entry is a plain nav
-      // link again, the same shape as every other entry, keeping
+      // (HookSnap) and its own sidebar entry, so there was nothing
+      // left for a pop-up to hold. That entry is itself removed now
+      // (Kasra's order, Dec 13 2026; the page stands behind the
+      // chooser's Quick Hook card). The Create entry is a plain nav
+      // link, the same shape as every other entry, keeping
       // the canonical create-nav-link testid the tours anchor to.
       // Source-level like the nav check above: the sidebar is not
       // mounted in this harness.
@@ -19587,8 +19587,8 @@ async function runSidebarNavChecks() {
         if (src.includes(stale)) {
           throw new Error(
             `the sidebar still carries the removed Create pop-up: ${stale}. ` +
-              "ADR 0324 removed the pop-up entirely — HookSnap has its own " +
-              "sidebar entry now, so the Create entry is a plain link."
+              "ADR 0324 removed the pop-up entirely, so the Create entry " +
+              "is a plain link."
           );
         }
       }

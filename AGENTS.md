@@ -3548,3 +3548,11 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   menu so every option stays reachable, and History's
   status filter already stood as a dropdown. PickSlider
   and PickPills remain exported, with no standing seat.
+- Sidebar HookSnap entry removed (Dec 13 2026, Kasra's
+  order): the standalone HookSnap link leaves the sidebar
+  model whole — entry, hooksnap-nav-link testId and the
+  Zap icon import (its only seat). The page, its /hook-cta
+  route and the chooser's Quick Hook card are untouched;
+  the page is reached through the chooser alone. The
+  render smoke now pins the entry's absence and the six
+  surviving entries' order.
