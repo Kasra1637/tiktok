@@ -1524,8 +1524,17 @@ class TestGeneratedPlanEditorialFlow:
         profile = _approved_profile(api, "Editorial Review")
         template = _a_template(api)
         project = _a_project(api, profile, template)
+        # This flow pins the editorial call count with no Opening
+        # Tool standing: a fresh project is born with Cost-first
+        # and First-frame match on (Kasra's order, Dec 12 2026),
+        # and the standing cost lead would spend its own bounded
+        # gate attempts against the canned lines — so the tools
+        # are cleared here, exactly as a founder who turned them
+        # off would leave the row.
         _run(api.update_studio_project(
-            project["id"], UpdateStudioProjectRequest(hook_seconds=3), ANON,
+            project["id"], UpdateStudioProjectRequest(
+                hook_seconds=3, opening_tool_cost="",
+                opening_tool_frame=""), ANON,
         ))
         bad = TestGeneratedStoryRepair._plan(
             "Unable to find words for feelings in the moment; hear suggested emotion words.",

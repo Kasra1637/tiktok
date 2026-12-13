@@ -7,9 +7,12 @@ stays out under his add-only rule). They stand on BOTH pages:
 HookSnap carries belief, cost and frame (charges has no seat
 there — HookSnap has no script middle to charge), Create
 carries all four. The row is named "Opening Tools". Every
-tool is OFF by default and inert while off: an untouched
-project's prompts stay byte-for-byte the ones it has always
-been built from.
+tool is inert while off: a project with every tool off is
+built from byte-for-byte the prompts it has always been
+built from. The start changed on Dec 12 2026 (Kasra's
+order): a fresh project is born with Cost-first opening and
+First-frame match on — the create paths write them — while
+a saved state is never overwritten by that default.
 
 The collision research's settled shape, built exactly:
   * The standing Opening pick leads first — it is a founder
@@ -583,14 +586,54 @@ def _patch(api, project_id, **fields):
 
 
 class TestTheStoredPicks:
-    def test_a_fresh_project_reads_every_tool_off(self, api):
+    def test_a_fresh_hook_project_starts_with_cost_and_frame_on(self, api):
+        # Kasra's order (Dec 12 2026): a fresh project is born
+        # with Cost-first opening and First-frame match standing
+        # on — a default, not a lock — while Belief-breaking hook
+        # and Charged middle beats still start off. The all-off
+        # start of Dec 10 2026 is superseded.
         from models import CreateHookCtaProjectRequest
         profile = _profile(api, "Tools Fresh")
         project = _run(api.create_hook_cta_project(
             payload=CreateHookCtaProjectRequest(
                 brand_profile_id=profile["id"]), user_id=ANON))
-        for column in ai_service.OPENING_TOOL_COLUMNS.values():
-            assert project[column] == "", column
+        assert project["opening_tool_cost"] == "on"
+        assert project["opening_tool_frame"] == "on"
+        assert project["opening_tool_belief"] == ""
+        assert project["opening_tool_charges"] == ""
+
+    def test_a_fresh_studio_project_starts_with_cost_and_frame_on(self, api):
+        # The same birth default on the wizard's create path:
+        # both pages' fresh projects stand the same way.
+        from models import CreateStudioProjectRequest
+        profile = _profile(api, "Tools Fresh Studio")
+        project = _run(api.create_studio_project(
+            payload=CreateStudioProjectRequest(
+                brand_profile_id=profile["id"]), user_id=ANON))
+        assert project["opening_tool_cost"] == "on"
+        assert project["opening_tool_frame"] == "on"
+        assert project["opening_tool_belief"] == ""
+        assert project["opening_tool_charges"] == ""
+
+    def test_a_cleared_default_stays_cleared(self, api):
+        # The default enters only at birth: a founder who turns
+        # the two standing tools off keeps them off — a later
+        # save of another tool never revives them, so a saved
+        # state round-trips untouched by the default.
+        from models import CreateHookCtaProjectRequest
+        profile = _profile(api, "Tools Cleared")
+        project = _run(api.create_hook_cta_project(
+            payload=CreateHookCtaProjectRequest(
+                brand_profile_id=profile["id"]), user_id=ANON))
+        cleared = _patch(
+            api, project["id"],
+            opening_tool_cost="", opening_tool_frame="")
+        assert cleared["opening_tool_cost"] == ""
+        assert cleared["opening_tool_frame"] == ""
+        saved = _patch(api, project["id"], opening_tool_belief="on")
+        assert saved["opening_tool_belief"] == "on"
+        assert saved["opening_tool_cost"] == ""
+        assert saved["opening_tool_frame"] == ""
 
     def test_the_tools_save_clear_and_read_back(self, api):
         from models import CreateHookCtaProjectRequest
@@ -603,7 +646,9 @@ class TestTheStoredPicks:
             opening_tool_belief="on", opening_tool_frame="on")
         assert saved["opening_tool_belief"] == "on"
         assert saved["opening_tool_frame"] == "on"
-        assert saved["opening_tool_cost"] == ""
+        # Cost-first stands from the project's birth (Dec 12
+        # 2026) — the save above never touched it.
+        assert saved["opening_tool_cost"] == "on"
         cleared = _patch(api, project["id"], opening_tool_belief="")
         assert cleared["opening_tool_belief"] == ""
         assert cleared["opening_tool_frame"] == "on"

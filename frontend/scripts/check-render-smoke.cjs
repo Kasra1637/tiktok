@@ -2227,10 +2227,15 @@ async function main() {
     // Kasra's order (Dec 10 2026): the same row stands on Create
     // with all four tools — Charged middle beats included,
     // because Create's plan writes the script middle the tool
-    // charges. Every tool rests off, a flip saves through the
-    // project update like every other pick, and the belief/cost
-    // link holds here too: turning Cost-first opening on saves
-    // the belief tool cleared in the same flow.
+    // charges. A flip saves through the project update like
+    // every other pick, and the belief/cost link holds here
+    // too: turning Cost-first opening on saves the belief tool
+    // cleared in the same flow. The project this check opens is
+    // a SAVED one whose stored set stands all off, and it reads
+    // exactly that — the fresh-project start (cost and frame on
+    // at creation, Kasra's order Dec 12 2026) is pinned at the
+    // create paths and on HookSnap's fresh face, and never
+    // overwrites a stored set like this one.
     // The seat (Kasra's order, Dec 11 2026, from his live
     // screenshots — the two containers unified): Create's hook
     // picks area is the plan tab's top seat, so the tools stand
@@ -21069,15 +21074,21 @@ async function runHookCtaChecks() {
     }
   });
 
-  await check("HookSnap's Opening Tools stand in the hook picks row as its fourth column — one button opening its toggle panel, three tools, all off, the leads linked (Dec 10 2026; the face Dec 11 2026; the seat Dec 11 2026)", async (ctx) => {
+  await check("HookSnap's Opening Tools stand in the hook picks row as its fourth column — one button opening its toggle panel, three tools, a fresh project starting with cost and frame on, the leads linked (Dec 10 2026; the face Dec 11 2026; the seat Dec 11 2026; the start Dec 12 2026)", async (ctx) => {
     // Kasra's order (Dec 10 2026): one row named "Opening Tools"
-    // in the hook area holding the add-only tools, every one off
-    // by default. HookSnap carries three — Charged middle beats
-    // has no seat here, because this page has no script middle
-    // to charge. Belief-breaking hook and Cost-first opening are
-    // linked: both lead the hook, so turning one on turns the
-    // other off, and the note saying why stands while a lead is
-    // on.
+    // in the hook area holding the add-only tools. HookSnap
+    // carries three — Charged middle beats has no seat here,
+    // because this page has no script middle to charge.
+    // Belief-breaking hook and Cost-first opening are linked:
+    // both lead the hook, so turning one on turns the other
+    // off, and the note saying why stands while a lead is on.
+    // The start (Kasra's order, Dec 12 2026): a fresh project is
+    // born with Cost-first opening and First-frame match on —
+    // the create path writes them, so the created row this check
+    // stands in for carries both, the button counts the two
+    // standing tools, and the link note stands from the start
+    // because a lead (cost) is on. A default, not a lock: the
+    // flips below save and clear exactly as they always have.
     // The seat (Kasra's order, Dec 11 2026, from his live
     // screenshots): the tools stand INSIDE the picks row as its
     // fourth column — Result, Shape, Opening, Opening Tools on
@@ -21087,7 +21098,10 @@ async function runHookCtaChecks() {
     // is gone, and a flip names itself only on the tools'
     // button — no info line stands anywhere (Kasra's order,
     // Dec 12 2026).
-    const row = hookRow({ id: "hook-cta-1", hook_line: HOOK });
+    const row = hookRow({
+      id: "hook-cta-1", hook_line: HOOK,
+      opening_tool_cost: "on", opening_tool_frame: "on",
+    });
     await inHookCta(
       ctx,
       {
@@ -21127,27 +21141,28 @@ async function runHookCtaChecks() {
           throw new Error("the Opening pick does not stand in the row beside the Opening Tools");
         }
         // The unified selection design (Dec 11 2026): ONE button
-        // showing the row's state — "None on" while all rest
-        // off — and the toggles stand in its panel, hidden until
-        // the button opens it.
+        // showing the row's state — "2 tools on" on a fresh
+        // project, whose birth set stands cost and frame on —
+        // and the toggles stand in its panel, hidden until the
+        // button opens it.
         const toolsButton = tools.querySelector('[data-testid="hook-cta-opening-tools-button"]');
         if (!toolsButton) throw new Error("the Opening Tools button did not render on HookSnap");
-        if (!toolsButton.textContent.includes("None on")) {
-          throw new Error("the Opening Tools button does not read None on while every tool rests off");
+        if (!toolsButton.textContent.includes("2 tools on")) {
+          throw new Error("the Opening Tools button does not read 2 tools on for a fresh project's standing set");
         }
         if (tools.querySelector('[data-testid="hook-cta-opening-tools-belief"]')) {
           throw new Error("a tool toggle stands before the button opens the panel");
         }
         await clickEl(ctx, toolsButton, "open the Opening Tools panel");
-        for (const [key, label] of [
-          ["belief", "Belief-breaking hook"],
-          ["cost", "Cost-first opening"],
-          ["frame", "First-frame match"],
+        for (const [key, label, pressed] of [
+          ["belief", "Belief-breaking hook", "false"],
+          ["cost", "Cost-first opening", "true"],
+          ["frame", "First-frame match", "true"],
         ]) {
           const toggle = tools.querySelector(`[data-testid="hook-cta-opening-tools-${key}"]`);
           if (!toggle) throw new Error(`the ${label} toggle did not render`);
-          if (toggle.tagName !== "BUTTON" || toggle.getAttribute("aria-pressed") !== "false") {
-            throw new Error(`${label} does not rest off as an unpressed toggle on a fresh project`);
+          if (toggle.tagName !== "BUTTON" || toggle.getAttribute("aria-pressed") !== pressed) {
+            throw new Error(`${label} does not stand ${pressed === "true" ? "on" : "off"} as a toggle on a fresh project`);
           }
           if (!tools.textContent.includes(label)) {
             throw new Error(`the row does not label the ${label} toggle`);
@@ -21155,6 +21170,17 @@ async function runHookCtaChecks() {
         }
         if (tools.querySelector('[data-testid="hook-cta-opening-tools-charges"]')) {
           throw new Error("the Charged middle beats toggle stands on HookSnap, which has no script middle");
+        }
+        if (!tools.querySelector('[data-testid="hook-cta-opening-tools-link-note"]')) {
+          throw new Error("the link note does not stand while the cost lead stands on from birth");
+        }
+        // The default is not a lock: turning the standing cost
+        // lead off takes the link note with it, and the row then
+        // rests on the frame match alone.
+        const costFirst = tools.querySelector('[data-testid="hook-cta-opening-tools-cost"]');
+        await clickEl(ctx, costFirst, "turn the cost tool off");
+        if (costFirst.getAttribute("aria-pressed") !== "false") {
+          throw new Error("turning Cost-first opening off from the birth set did not take");
         }
         if (tools.querySelector('[data-testid="hook-cta-opening-tools-link-note"]')) {
           throw new Error("the link note stands while both leads are off");
@@ -21165,8 +21191,8 @@ async function runHookCtaChecks() {
           || !belief.className.includes("pick-select-option-picked")) {
           throw new Error("the belief toggle did not light as picked");
         }
-        if (!toolsButton.textContent.includes("Belief-breaking hook")) {
-          throw new Error("the button does not name the one tool standing on");
+        if (!toolsButton.textContent.includes("2 tools on")) {
+          throw new Error("the button does not count the two tools standing on (belief and the frame match)");
         }
         if (tools.querySelector('[data-testid="hook-cta-opening-tools-info-line"]')) {
           throw new Error("the tools carry their own info line inside the picks row");

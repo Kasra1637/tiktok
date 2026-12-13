@@ -3472,3 +3472,21 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   flip to absence in the render smoke and the three Jest
   suites (PickSelect, OpeningToolsControl,
   HookPicksControl).
+- Opening Tools birth default (Dec 12 2026, Kasra's order):
+  a fresh project is born with Cost-first opening and
+  First-frame match "on" — both create paths
+  (create_studio_project, create_hook_cta_project) write
+  them in the INSERT, beside the voice pick's explicit
+  "talking". A default, not a lock: flips save through the
+  update path as before, a cleared tool stays cleared, and
+  rows born before this order keep the tools they carry —
+  the default enters only at birth, never on read
+  (resolve_opening_tools is untouched). The one-lead link
+  holds from the default set: turning belief on turns the
+  standing cost off, the frame match rides free. Pins: the
+  stored-picks tests in test_opening_tools.py (both create
+  paths + the cleared-stays-cleared round-trip), the plan
+  editorial call-count pin clearing the birth tools first
+  (a standing cost lead spends its own gate attempts), the Jest
+  default-face set, and HookSnap's fresh-face smoke (Create's
+  smoke opens a saved all-off project and still reads it so).

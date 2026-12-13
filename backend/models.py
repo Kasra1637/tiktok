@@ -411,6 +411,9 @@ STUDIO_EDITABLE_FIELDS = STUDIO_TEXT_FIELDS + (
     # studio text fields, like the picks above them: each
     # steers only the writing of the words and the beat it
     # names while it stands, and an unset tool steers nothing.
+    # A project born since Dec 12 2026 starts with cost-first
+    # and first-frame set "on" at creation (Kasra's order that
+    # day); the columns themselves still store only what stands.
     "opening_tool_belief",
     "opening_tool_cost",
     "opening_tool_charges",

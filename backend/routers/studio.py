@@ -1327,21 +1327,30 @@ async def create_studio_project(
     # rather than left to the column default; existing projects
     # keep the pick they carry — only a row born here starts on
     # "Character talks".
+    #
+    # A new project also starts with two Opening Tools standing
+    # (Kasra's order, Dec 12 2026, superseding the all-off start
+    # of Dec 10 2026): Cost-first opening and First-frame match
+    # are written "on" at creation, exactly like the voice pick
+    # above — a default, not a lock. The founder can flip any
+    # tool, a flip saves through the update path like every pick,
+    # and a cleared tool stays cleared; rows born before this
+    # order keep the tools they carry, untouched.
 
     await _execute(
         """INSERT INTO studio_projects
            (id, brand_profile_id, content_angle_id, template_id, template_version,
              objective, audience, duration_seconds, hook_seconds, extend_intent, tone, assets,
              script_version, status, created_at, updated_at, user_id, camera_setup, kind,
-             voice_mode)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+             voice_mode, opening_tool_cost, opening_tool_frame)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (project_id, profile["id"], (payload.content_angle_id or "").strip() or None,
          template_id or None, template_version,
          template_library.normalize_objective(payload.objective),
          (payload.audience or profile.get("target_audience") or "").strip() or None,
          duration, hook_seconds, 1, (payload.tone or "").strip() or None,
          json.dumps([]), 0, "draft", now, now, user_id, payload.camera_setup,
-         payload.kind, "talking"),
+         payload.kind, "talking", "on", "on"),
     )
     logger.info(f"Created studio project {project_id} for profile {profile['id']}")
     return _public_project(

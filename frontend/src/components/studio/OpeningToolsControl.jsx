@@ -8,10 +8,15 @@ import { PickInfoHint } from "./HookPicksControl";
  * the hook area on both pages that carry hook picks — HookSnap
  * and Create — holding four add-only on/off tools from the
  * hooks research: Belief-breaking hook, Cost-first opening,
- * Charged middle beats and First-frame match. Every tool is
- * OFF by default and steers nothing while off; turning one on
- * steers only the writing it names (the backend reads the
- * stored picks beside hook_shape / hook_opening / hook_focus).
+ * Charged middle beats and First-frame match. A tool steers
+ * nothing while off; turning one on steers only the writing
+ * it names (the backend reads the stored picks beside
+ * hook_shape / hook_opening / hook_focus). The start every
+ * tool rested off (Dec 10 2026) was superseded on Dec 12 2026
+ * (Kasra's order): a fresh project is born with Cost-first
+ * opening and First-frame match standing on — the create
+ * paths write them — and this control simply renders the
+ * stored set the page hands it, exactly as before.
  *
  * HookSnap carries three of the four: Charged middle beats
  * has no seat there, because HookSnap has no script middle to

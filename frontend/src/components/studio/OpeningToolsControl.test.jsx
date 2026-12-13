@@ -30,10 +30,12 @@ async function mount(props = {}) {
 }
 
 describe("OpeningToolsControl", () => {
-  test("the row is named Opening Tools and every toggle stands off by default", async () => {
+  test("the row is named Opening Tools and an all-off stored set stands off", async () => {
     // Kasra's order (Dec 10 2026): one row named "Opening Tools"
-    // in the hook area, every tool off until the founder turns
-    // it on. The face is the unified selection design since
+    // in the hook area. The control renders the stored set the
+    // page hands it — here the all-off set a saved project can
+    // carry (a fresh project now starts with cost and frame on,
+    // Dec 12 2026; that face is pinned below). The face is the unified selection design since
     // Dec 11 2026: ONE button showing the row's state ("None
     // on"), its toggle panel hidden until the button opens it,
     // aria-pressed carrying each tool's state inside.
@@ -219,5 +221,41 @@ describe("nextOpeningTools — the 1–3 link", () => {
       .toEqual({ belief: true, cost: false, charges: true, frame: false });
     expect(nextOpeningTools(leads, "frame", true))
       .toEqual({ belief: true, cost: false, charges: false, frame: true });
+  });
+
+  test("from the fresh-project default the link still holds and the frame stands free", () => {
+    // Kasra's order (Dec 12 2026): a fresh project is born with
+    // Cost-first opening and First-frame match on. From that
+    // standing set, turning the belief tool on turns cost off
+    // (one lead at a time) and the frame match — a free tool —
+    // stands untouched beside the new lead.
+    const freshDefault = { belief: false, cost: true, charges: false, frame: true };
+    expect(nextOpeningTools(freshDefault, "belief", true))
+      .toEqual({ belief: true, cost: false, charges: false, frame: true });
+    expect(nextOpeningTools(freshDefault, "cost", false))
+      .toEqual({ belief: false, cost: false, charges: false, frame: true });
+  });
+});
+
+describe("the fresh-project default face (Dec 12 2026)", () => {
+  test("the stored default set reads as two tools on, cost and frame pressed", async () => {
+    // A fresh project's row arrives with Cost-first opening and
+    // First-frame match stored on (the create paths write them);
+    // the control renders that stored set: the button counts the
+    // two standing tools, both wear the pressed face in the
+    // panel, belief rests off, and the link note stands because
+    // a lead (cost) is on.
+    const view = await mount({
+      testId: "create-opening-tools",
+      tools: { belief: false, cost: true, charges: false, frame: true },
+    });
+    expect(view.q("create-opening-tools-button").textContent).toContain("2 tools on");
+    expect(view.q("create-opening-tools-link-note")).not.toBeNull();
+    await view.open();
+    expect(view.q("create-opening-tools-cost").getAttribute("aria-pressed")).toBe("true");
+    expect(view.q("create-opening-tools-frame").getAttribute("aria-pressed")).toBe("true");
+    expect(view.q("create-opening-tools-belief").getAttribute("aria-pressed")).toBe("false");
+    expect(view.q("create-opening-tools-charges").getAttribute("aria-pressed")).toBe("false");
+    await view.unmount();
   });
 });

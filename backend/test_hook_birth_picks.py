@@ -382,8 +382,12 @@ class TestPlanStamps:
             user_id=ANON))
         stamp = result["hook_birth_picks"]
         assert stamp["hook_shape"] == "command"
+        # Frame stands True beside the two picks set by hand: the
+        # project was born with First-frame match on (Kasra's
+        # order, Dec 12 2026), the plan consumed it, and the stamp
+        # records the birth-default state like any hand-set one.
         assert stamp["tools"] == {
-            "belief": False, "cost": True, "charges": True, "frame": False,
+            "belief": False, "cost": True, "charges": True, "frame": True,
         }
         row = _row(api, project["id"])
         assert row["hook_birth_picks"]["hook_shape"] == "command"

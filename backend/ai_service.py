@@ -6113,8 +6113,14 @@ HOOK_OPENING_PICKS = ("action", "feeling", "reaction")
 # the picks above — belief-breaking hook, cost-first opening,
 # charged middle beats and first-frame match. Each tool rides
 # its own project column (migration step 25) and stores "on"
-# while it stands; anything else reads off, so an untouched
-# project is steered by none of them. The tools are LINKED in
+# while it stands; anything else reads off. A project born
+# since Dec 12 2026 (Kasra's order that day) carries cost-first
+# and first-frame "on" from its creation — the standing
+# default, written by both create paths — while a row whose
+# columns stand empty (a row born before that order, or a
+# founder's own clear saved since) reads off and stays off:
+# the default enters only at a project's birth, never on read.
+# The tools are LINKED in
 # the UI where they collide (belief and cost both claim the
 # hook's first clause, so turning one on turns the other off);
 # resolve + the steering lines below carry the same precedence

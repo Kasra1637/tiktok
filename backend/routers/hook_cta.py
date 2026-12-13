@@ -140,6 +140,12 @@ async def create_hook_cta_project(
     toggle on its left stop by default, so a new project starts
     with the character talking, and silent is the founder's
     opt-in (superseding ADR 0248's silent start).
+
+    The row is also born with two Opening Tools standing, like
+    the wizard's create (Kasra's order, Dec 12 2026): Cost-first
+    opening and First-frame match are written "on" at creation —
+    a default, not a lock; a flip saves and a cleared tool stays
+    cleared, and rows born before this order are untouched.
     """
     profile = await _require_profile_for_studio(payload.brand_profile_id, user_id)
 
@@ -158,14 +164,14 @@ async def create_hook_cta_project(
            (id, brand_profile_id, content_angle_id, template_id, template_version,
              objective, audience, duration_seconds, hook_seconds, extend_intent, tone, assets,
              script_version, status, created_at, updated_at, user_id, camera_setup, kind,
-             surface, frame_count, voice_mode)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+             surface, frame_count, voice_mode, opening_tool_cost, opening_tool_frame)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (project_id, profile["id"], None,
          None, None, None,
          (profile.get("target_audience") or "").strip() or None,
          seconds, 4, 1, None,
          json.dumps([]), 0, "draft", now, now, user_id, payload.camera_setup,
-         "video", "hook_cta", 1, "talking"),
+         "video", "hook_cta", 1, "talking", "on", "on"),
     )
     logger.info(f"Created hook-cta project {project_id} for profile {profile['id']}")
     return _public_project(
