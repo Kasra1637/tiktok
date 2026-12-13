@@ -3574,3 +3574,14 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   standing budget. Flipping the Moment pick re-deals
   nothing and spends nothing; the next refresh matches
   the Moment standing then.
+- Demo + CTA re-edit continues (Dec 13 2026, Kasra's
+  order): a saved Demo + CTA export named at
+  /demo-cta/:id resolves to the render it was made
+  from (its prompt_used parent, followed as a chain,
+  openable hops only — `demoCta/resolveOpenTarget.js`),
+  so the History door reopens that render's editor
+  session and its draft — the last edited state —
+  instead of a fresh editor on the baked export. A
+  source that is gone or cannot open falls back to
+  the export itself; plain renders, the standalone
+  route and the wizard's finishing step are unchanged.

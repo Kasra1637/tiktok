@@ -8,6 +8,7 @@ import PageFrame from "../components/PageFrame";
 import { Skeleton } from "../components/ui/skeleton";
 import { api, getErrorMessage, durableMediaUrl } from "../lib/api";
 import { DemoCtaEditor } from "../demoCta/DemoCtaEditor";
+import { resolveDemoCtaOpenTarget } from "../demoCta/resolveOpenTarget";
 import { useAccountOwner } from "../components/auth/AccountOwner";
 
 function ScopedEditor(props) {
@@ -24,7 +25,10 @@ function ScopedEditor(props) {
  * - `/demo-cta` — the editor standalone, so Demo + CTA works on the founder's
  *   own footage.
  * - `/demo-cta/:generationId` — the same editor with that render pinned as the
- *   source and the export filed beside it in History.
+ *   source and the export filed beside it in History. A saved Demo + CTA
+ *   export named here resolves to the render it was made from, so
+ *   re-editing an exported video continues that render's session instead
+ *   of starting over on the exported footage (resolveOpenTarget).
  *
  * Reached from the sidebar, from a finished render in the studio, and from a
  * finished clip in History. The list of finished renders that used to sit under
@@ -40,7 +44,7 @@ function EditorRoute({ generationId }) {
     setError(null);
     api
       .getGeneration(generationId)
-      .then((row) => {
+      .then(async (row) => {
         if (!row || row.status !== "completed") {
           setError(
             "This clip isn't finished yet. Pick a completed video to edit."
@@ -60,7 +64,16 @@ function EditorRoute({ generationId }) {
           setGeneration(null);
           return;
         }
-        setGeneration({ ...row, sourceUrl });
+        // A saved Demo + CTA export is a finished video, not an editing
+        // session: no draft stands under its own id, so opening the editor
+        // on it would start from scratch on footage with the demo already
+        // baked in. The export names the render it was made from, and that
+        // render's session is where the last edited state lives — open
+        // there instead, so re-editing continues where the founder left
+        // off. An export whose source can no longer open falls back to
+        // the export itself, exactly as before (resolveOpenTarget).
+        const target = await resolveDemoCtaOpenTarget(api.getGeneration, row);
+        setGeneration({ ...target, sourceUrl: durableMediaUrl(target) });
       })
       .catch((err) => setError(getErrorMessage(err)));
   }, [generationId]);
