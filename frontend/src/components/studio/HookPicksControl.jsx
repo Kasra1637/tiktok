@@ -638,9 +638,11 @@ export default function HookPicksControl({
         // 2026, approved from his mock): the row's picks are
         // columns of ONE drop-down button each — the sliders
         // this form wore since Nov 27 2026 are gone — separated
-        // by the polished fading dividers, with the one shared
-        // info line under the row naming only the pick just
-        // changed. The Focus menu carries the standing set —
+        // by the polished fading dividers. (The shared info
+        // line that stood under the row naming the pick just
+        // changed is removed whole, Kasra's order, Dec 12
+        // 2026: a pick's value lives only inside its own
+        // drop-down.) The Focus menu carries the standing set —
         // three lines at a time under Kasra's universal three
         // cap (Dec 11 2026), the pop-up form's set exactly.
         // Later the same day (Kasra's order, from his live
@@ -649,7 +651,7 @@ export default function HookPicksControl({
         // `openingTools` — so The Hook's row reads as one even
         // row of four, the same unified feel as Place and
         // Wardrobe's row, and the row takes the quad spelling.
-        <PickRow rowClassName={openingTools ? "section-trio section-quad" : "section-trio"} infoTestId={`${testId}-info-line`}>
+        <PickRow rowClassName={openingTools ? "section-trio section-quad" : "section-trio"}>
           <div className="space-y-2">
             {focusHeader}
             {focusRows.length > 0 && (

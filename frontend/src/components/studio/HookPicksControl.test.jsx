@@ -283,17 +283,18 @@ describe("HookPicksControl", () => {
     }
     // No tone pick stands in the row (Nov 30 2026).
     expect(view.q("hook-picks-tone")).toBeNull();
-    // The shared info line stands reserved and empty until a
-    // pick changes (the design's text-on-selection rule).
-    const infoLine = view.q("hook-picks-info-line");
-    expect(infoLine).not.toBeNull();
-    expect(infoLine.textContent).toBe("");
-    // Picking from a menu reports the pick, like the pills do,
-    // and the shared line names the pick just changed.
+    // No info line stands under the row (Kasra's order,
+    // Dec 12 2026): the shared line that named the pick just
+    // changed is removed whole, and no space stands for it.
+    expect(view.q("hook-picks-info-line")).toBeNull();
+    expect(view.container.querySelector(".pick-row-info")).toBeNull();
+    // Picking from a menu reports the pick, like the pills
+    // do — and no line anywhere names it in the pick's
+    // place; the value lives on the button and in its menu.
     await act(async () => { view.q("hook-picks-opening-button").click(); });
     await act(async () => { view.q("hook-picks-opening-feeling").click(); });
     expect(onOpeningChange).toHaveBeenCalledWith("feeling");
-    expect(infoLine.textContent).toBe("Feeling");
+    expect(view.container.querySelector(".pick-row-info")).toBeNull();
     await view.unmount();
   });
 

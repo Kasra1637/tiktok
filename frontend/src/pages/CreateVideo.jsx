@@ -3006,10 +3006,11 @@ export default function CreateVideo() {
                   overlap at the row's widths. */}
               {/* The unified selection design (Dec 11 2026):
                   the row stands inside PickRow, whose polished
-                  fading dividers separate the columns and whose
-                  shared info line under the row names only the
-                  pick just changed. */}
-              <PickRow rowClassName={backdropModeValue === "demo" ? "section-trio section-quint" : "section-trio section-sept"} infoTestId="review-direction-info-line">
+                  fading dividers separate the columns. No line
+                  stands under the row (Kasra's order, Dec 12
+                  2026): a pick's value lives only inside its
+                  own drop-down. */}
+              <PickRow rowClassName={backdropModeValue === "demo" ? "section-trio section-quint" : "section-trio section-sept"}>
               {backdropModeValue !== "demo" && (
               <div className="space-y-2">
                 <GroupLabel icon={Camera} className="pick-head">Camera setup</GroupLabel>
@@ -3147,9 +3148,15 @@ export default function CreateVideo() {
                   descriptive sentences are gone (ADR 0362). The
                   conditional notes stay with the pick they
                   belong to — the saved-place warnings under
-                  Location, the plan default under Wardrobe — and
+                  Location — and
                   a refresh error still names itself below the
-                  row.
+                  row. (The plan-default line that stood under
+                  Wardrobe is removed whole, Kasra's order,
+                  Dec 12 2026: it carried the plan's whole
+                  direction sentence, not the toggle's own
+                  value, so it sat outside its designated UI
+                  like the shared info line the same order
+                  removes.)
                   The Location group stands only while the place
                   stands (Dec 4 2026, Kasra's order): with the
                   demo behind the character, the render is made
@@ -3220,11 +3227,6 @@ export default function CreateVideo() {
                   refresh={refreshProps("wardrobe", "review-wardrobe-refresh")}
                   asSlider
                 />
-                {project?.visual_direction && !edits.visual_direction && (
-                  <p className="text-sm text-muted-foreground">
-                    Plan default: {sentenceCase(project.visual_direction)}
-                  </p>
-                )}
               </div>
               </PickRow>
               {/* The demo picker keeps the section's full
@@ -3519,12 +3521,12 @@ export default function CreateVideo() {
             screenshots — the two containers unified): Create's
             hook picks area is this seat, so the tools leave the
             Script panel and take the row's second column, all
-            four of them, in the row form — a flip names itself
-            in the row's shared info line. The pair spelling
+            four of them, in the row form. The pair spelling
             carries the row: two equal columns, the polished
-            divider, the shared line under it. */}
+            divider, and no line under it (Kasra's order,
+            Dec 12 2026). */}
         <div className={effectiveReviewTab === "plan" ? "" : "hidden"}>
-          <PickRow rowClassName="section-pair" infoTestId="review-hook-picks-info-line">
+          <PickRow rowClassName="section-pair">
             <HookShapeSelect
               shape={editValue("hook_shape", "question")}
               onShapeChange={applyHookShape}

@@ -94,9 +94,15 @@ describe("OpeningToolsControl", () => {
     await view.unmount();
   });
 
-  test("flipping a toggle reports the whole next set and names it on the info line", async () => {
+  test("flipping a toggle reports the whole next set and writes no line anywhere", async () => {
+    // Kasra's order (Dec 12 2026): a flip's only report is
+    // the button's summary face — the control's own info
+    // line that once named the tool just flipped ("First-
+    // frame match on" standing at the page's left in his
+    // screenshot) is removed whole, in this standalone form
+    // as in the row form.
     const view = await mount({ testId: "create-opening-tools" });
-    expect(view.q("create-opening-tools-info-line").textContent).toBe("");
+    expect(view.q("create-opening-tools-info-line")).toBeNull();
     await view.open();
     await act(async () => {
       view.q("create-opening-tools-frame").click();
@@ -104,7 +110,8 @@ describe("OpeningToolsControl", () => {
     expect(view.onChange).toHaveBeenCalledWith({
       belief: false, cost: false, charges: false, frame: true,
     });
-    expect(view.q("create-opening-tools-info-line").textContent).toBe("First-frame match on");
+    expect(view.q("create-opening-tools-info-line")).toBeNull();
+    expect(view.container.querySelector(".pick-row-info")).toBeNull();
     await view.unmount();
   });
 
@@ -122,22 +129,22 @@ describe("OpeningToolsControl", () => {
     await on.unmount();
   });
 
-  test("the row form announces through the row's shared line and keeps no line of its own", async () => {
-    // Kasra's order (Dec 11 2026, from his live screenshots):
-    // the tools stand as a column of the hook picks row, so a
-    // flip names itself in the row's one shared info line —
-    // the pick context's seat — exactly like the picks beside
-    // it; the control's own info line stands only in its
-    // standalone form. The head wears the row's one fixed
-    // head height, and the link note still stands in the
-    // column while a lead is on.
+  test("the row form writes no line of its own and none through the row", async () => {
+    // The seat is Kasra's order (Dec 11 2026, from his live
+    // screenshots): the tools stand as a column of the hook
+    // picks row. The flip's report is Kasra's order (Dec 12
+    // 2026): no info line anywhere — not the control's own,
+    // not a shared line under the row; the button's summary
+    // face names what stands. The head wears the row's one
+    // fixed head height, and the link note still stands in
+    // the column while a lead is on.
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
     const onChange = jest.fn();
     await act(async () => {
       root.render(
-        <PickRow infoTestId="row-info-line">
+        <PickRow>
           <OpeningToolsControl
             inRow
             testId="hook-cta-opening-tools"
@@ -150,6 +157,7 @@ describe("OpeningToolsControl", () => {
     });
     const q = (id) => container.querySelector(`[data-testid="${id}"]`);
     expect(q("hook-cta-opening-tools-info-line")).toBeNull();
+    expect(container.querySelector(".pick-row-info")).toBeNull();
     const head = q("hook-cta-opening-tools").firstElementChild;
     expect(head.className).toContain("pick-head");
     await act(async () => { q("hook-cta-opening-tools-button").click(); });
@@ -157,7 +165,7 @@ describe("OpeningToolsControl", () => {
     expect(onChange).toHaveBeenCalledWith({
       belief: true, cost: false, charges: false, frame: false,
     });
-    expect(q("row-info-line").textContent).toBe("Belief-breaking hook on");
+    expect(container.querySelector(".pick-row-info")).toBeNull();
     await act(async () => root.unmount());
     container.remove();
   });
@@ -168,7 +176,7 @@ describe("OpeningToolsControl", () => {
     const root = createRoot(container);
     await act(async () => {
       root.render(
-        <PickRow infoTestId="row-info-line">
+        <PickRow>
           <OpeningToolsControl
             inRow
             testId="hook-cta-opening-tools"

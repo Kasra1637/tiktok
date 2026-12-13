@@ -33,7 +33,6 @@ import { useTourEligibility } from "../components/onboarding/OnboardingProvider"
 import { api, getErrorMessage } from "../lib/api";
 import { signalSaved } from "../lib/saveSignal";
 import { useUnsavedChangesGuard } from "../lib/useUnsavedChangesGuard";
-import { sentenceCase } from "../lib/copyCase";
 import {
   describeEmptySelection,
   describeUnapprovedCount,
@@ -1030,16 +1029,20 @@ export default function HookCta() {
                     becomes the stops, the face never swaps to
                     pills (Nov 27 2026, superseding ADR 0365's
                     two; the slider form, Nov 27 2026; the face
-                    held, Nov 28 2026), and the
-                    plan-default line stands under the row. Below
+                    held, Nov 28 2026). (The plan-default line
+                    that stood under the row is removed whole,
+                    Kasra's order, Dec 12 2026 — it sat outside
+                    every toggle, like the shared info line the
+                    same order removes.) Below
                     1024px the trio stacks and the stylesheet's
                     rhythm puts a hairline between each two groups. */}
                 {/* The unified selection design (Dec 11 2026):
                     the row stands inside PickRow, whose polished
-                    fading dividers separate the five columns and
-                    whose shared info line under the row names
-                    only the pick just changed. */}
-                <PickRow rowClassName="section-trio section-quint" infoTestId="hook-cta-direction-info-line">
+                    fading dividers separate the five columns.
+                    No line stands under the row (Kasra's order,
+                    Dec 12 2026): a pick's value lives only
+                    inside its own drop-down. */}
+                <PickRow rowClassName="section-trio section-quint">
                   <div className="space-y-2">
                     <VoiceModeControl
                       value={editValue("voice_mode", "talking")}
@@ -1126,11 +1129,6 @@ export default function HookCta() {
                     />
                   </div>
                 </PickRow>
-                {project?.visual_direction && !edits.visual_direction && (
-                  <p className="text-sm text-muted-foreground">
-                    Plan default: {sentenceCase(project.visual_direction)}
-                  </p>
-                )}
                 {directionRefreshError && (
                   <p role="alert" data-testid="hook-cta-direction-refresh-error" className="text-sm text-destructive-text">
                     {directionRefreshError}

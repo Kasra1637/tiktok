@@ -1,6 +1,4 @@
-import {
-  createContext, useCallback, useContext, useEffect, useRef, useState,
-} from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 
 /**
@@ -17,12 +15,20 @@ import { Check, ChevronDown } from "lucide-react";
  *     polished hairline dividers that fade gently at their
  *     top and bottom ends (the .pick-row treatment in
  *     index.css, over the section-trio grid);
- *   - ONE shared info line stands under the row, its space
- *     always reserved so nothing shifts: it displays only
- *     the text of the pick the user just selected or
- *     changed, updating in place in that same seat, and
- *     otherwise stands empty and quiet — a pick's value text
- *     never stands displayed anywhere else at all times.
+ *   - a pick's full value lives ONLY inside its own
+ *     drop-down — on the button's face and in its menu.
+ *     The shared info line that stood under the row under
+ *     the Dec 11 design (naming only the pick just changed,
+ *     its space always reserved) is removed whole by
+ *     Kasra's order of Dec 12 2026, stated as a standing
+ *     law: all the information belongs to its designated
+ *     UI and toggle, not sitting outside anywhere else.
+ *     In practice the line read as stray text at the row's
+ *     left — "Woman" after a Clothing for pick, "First-
+ *     frame match on" after a tool flip — so no such line
+ *     stands anywhere now, and no space is reserved for
+ *     one: selecting or flipping a pick writes no text
+ *     outside its own toggle.
  *
  * Every selection button shares one height, one border and
  * one quiet face (.pick-select-button); the titles keep the
@@ -34,8 +40,8 @@ import { Check, ChevronDown } from "lucide-react";
  * screenshots) adds the standing rules the stylesheet states
  * with the faces: a button stays contained in its own column
  * (the row stretches its cells' contents; a long name
- * ellipsizes inside the button and stands whole in the info
- * line on selection), every head in the row stands at the one
+ * ellipsizes inside the button and stands whole in the
+ * button's menu), every head in the row stands at the one
  * fixed .pick-head height so the buttons share one baseline,
  * a pick shows at most three options (Kasra's universal three
  * cap — the dealt sets are capped where they are dealt), and
@@ -52,40 +58,14 @@ import { Check, ChevronDown } from "lucide-react";
  * where the seat names one ("Not set") — and no option
  * reads as chosen.
  *
- * PickRow is the row shell: it carries the columns, the
- * dividers (through its CSS) and the shared info line, and
- * hands the announce seat to every pick inside it through
- * context. A pick outside a PickRow announces nowhere. The
- * Opening Tools stand inside the hook picks rows since
- * Dec 11 2026 (Kasra's layout order) and announce through
- * the row like the picks beside them; their standalone form
- * keeps its own line in the same treatment.
+ * PickRow is the row shell: it carries the columns and the
+ * dividers (through its CSS) — nothing else stands under
+ * it. The Opening Tools stand inside the hook picks rows
+ * since Dec 11 2026 (Kasra's layout order), as one column
+ * among the picks beside them.
  */
-export const PickInfoContext = createContext(null);
-
-export function usePickAnnounce() {
-  return useContext(PickInfoContext);
-}
-
-export function PickRow({ children, rowClassName = "", infoTestId }) {
-  const [info, setInfo] = useState("");
-  const announce = useCallback((text) => {
-    setInfo(text || "");
-  }, []);
-  return (
-    <PickInfoContext.Provider value={announce}>
-      <div>
-        <div className={`pick-row ${rowClassName}`}>{children}</div>
-        <p
-          className="pick-row-info"
-          data-testid={infoTestId}
-          aria-live="polite"
-        >
-          {info}
-        </p>
-      </div>
-    </PickInfoContext.Provider>
-  );
+export function PickRow({ children, rowClassName = "" }) {
+  return <div className={`pick-row ${rowClassName}`}>{children}</div>;
 }
 
 export function PickDropDown({
@@ -99,7 +79,6 @@ export function PickDropDown({
   restLabel,
   dataValue,
 }) {
-  const announce = usePickAnnounce();
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const wrapRef = useRef(null);
@@ -125,7 +104,6 @@ export function PickDropDown({
     buttonRef.current?.focus();
     if (option && option.value !== current) {
       onChange?.(option.value);
-      announce?.(option.label);
     }
   };
   const moveActive = (delta) => {

@@ -3449,3 +3449,26 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   The sidebar entry keeps its label, icon and testid, stays
   lit inside the wizard via alsoActive, and the draft
   shortcut keys on its testId rather than its route.
+- Info line removed whole (Dec 12 2026, Kasra's order,
+  stated as a standing law: "all the information belongs
+  to its designated UI and toggle not sit outside anywhere
+  else"): the shared info line under every pick row — the
+  Dec 11 design's text-on-selection line, reserved space
+  and all — is gone on both pages, at every PickRow seat
+  (HookSnap's Place and Wardrobe and The Hook rows,
+  Create's direction row and plan-tab hook picks row),
+  and the Opening Tools' standalone form loses its own
+  line the same way: a flip or a pick writes no text
+  outside its own toggle, and the button's summary face is
+  the flip's whole report. The announce context
+  (PickInfoContext / usePickAnnounce) is removed with it;
+  the tools' link note stands in its column, unchanged.
+  The "Plan default: …" lines go too — under HookSnap's
+  row, and in Create's Wardrobe column, where the line
+  carried the plan's whole direction sentence rather than
+  the toggle's own value. A pick's full value lives only
+  on its button face and in its menu; the eye hints
+  (PickInfoHint tooltips, on demand) are untouched. Pins
+  flip to absence in the render smoke and the three Jest
+  suites (PickSelect, OpeningToolsControl,
+  HookPicksControl).

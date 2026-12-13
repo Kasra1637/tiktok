@@ -56,33 +56,46 @@ describe("the unified selection design (Dec 11 2026)", () => {
     await view.unmount();
   });
 
-  test("the row's shared info line stands reserved and names only the pick just changed", async () => {
-    const view = await mount(
-      <PickRow rowClassName="section-trio" infoTestId="picks-info-line">
-        <div>
-          <PickDropDown
-            options={OPTIONS}
-            current="question"
-            onChange={() => {}}
-            testId="shape"
-            ariaLabel="Hook shape"
-          />
-        </div>
-      </PickRow>
-    );
-    const line = view.q("picks-info-line");
-    // The seat stands (its space reserved) before any change,
-    // and says nothing.
-    expect(line).not.toBeNull();
-    expect(line.textContent).toBe("");
+  test("no info line stands under the row, and a pick writes no text outside its toggle", async () => {
+    // Kasra's order (Dec 12 2026, his standing law): all the
+    // information belongs to its designated UI and toggle,
+    // not sitting outside anywhere else. The shared info line
+    // the Dec 11 design stood under the row — naming the
+    // pick just changed — is removed whole: no line, no
+    // reserved space, and choosing a pick reports only
+    // through the button's own face.
+    const onChange = jest.fn();
+    function Harness() {
+      const [current, setCurrent] = React.useState("question");
+      return (
+        <PickRow rowClassName="section-trio">
+          <div>
+            <PickDropDown
+              options={OPTIONS}
+              current={current}
+              onChange={(value) => { setCurrent(value); onChange(value); }}
+              testId="shape"
+              ariaLabel="Hook shape"
+            />
+          </div>
+        </PickRow>
+      );
+    }
+    const view = await mount(<Harness />);
     expect(view.container.querySelector(".pick-row")).not.toBeNull();
+    expect(view.container.querySelector(".pick-row-info")).toBeNull();
+    expect(view.q("picks-info-line")).toBeNull();
     await act(async () => {
       view.q("shape-button").click();
     });
     await act(async () => {
       view.q("shape-statement").click();
     });
-    expect(line.textContent).toBe("Statement");
+    expect(onChange).toHaveBeenCalledWith("statement");
+    // The button names the new pick; nothing else on the
+    // page carries its label as a line of its own.
+    expect(view.q("shape-button").textContent).toContain("Statement");
+    expect(view.container.querySelector(".pick-row-info")).toBeNull();
     await view.unmount();
   });
 

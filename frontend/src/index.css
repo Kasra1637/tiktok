@@ -3397,12 +3397,11 @@ h1,
    right edge, the option list hidden until the button opens
    it; the picks stand as columns in one row separated by
    polished hairline dividers, soft light grey, gently fading
-   at their top and bottom ends; and ONE shared info line
-   under the row — its space always reserved, so nothing
-   shifts — displays only the text of the pick the user just
-   selected or changed, under a horizontal line wearing the
-   same fade. All selection buttons share the one height,
-   border and quiet face stated here.
+   at their top and bottom ends. (The ONE shared info line
+   the design first stood under the row is removed whole,
+   Kasra's order, Dec 12 2026: a pick's value lives only
+   inside its own drop-down.) All selection buttons share
+   the one height, border and quiet face stated here.
 
    The same day's fix round (Kasra's orders, from his live
    screenshots) adds three standing rules here:
@@ -3414,7 +3413,7 @@ h1,
      Inside a pick row the cells' contents now stretch to the
      cell (the rule in the desktop block below), the button
      fills its column, and a long name ellipsizes inside it —
-     the full text stands in the shared info line on selection.
+     the full text stands in the button's own menu.
    - ONE HEAD HEIGHT: every head row in a pick row stands at
      the one fixed height (.pick-head, 2rem — the refresh
      button's own height), so a head carrying the refresh
@@ -3571,28 +3570,12 @@ h1,
 .pick-head {
     height: 2rem;
 }
-/* The shared info line: reserved whether or not a pick has
-   been changed this visit, so the row never moves when the
-   text lands. The line above it wears the same fade as the
-   dividers, sideways. */
-.pick-row-info {
-    position: relative;
-    min-height: 1.375rem;
-    margin-top: 0.75rem;
-    padding-top: 0.625rem;
-    font-size: 0.875rem;
-    line-height: 1.375rem;
-    color: hsl(var(--muted-foreground));
-}
-.pick-row-info::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 1px;
-    background: linear-gradient(to right, transparent, var(--hairline) 15%, var(--hairline) 85%, transparent);
-}
+/* No info line stands under a pick row (Kasra's order,
+   Dec 12 2026): the shared line that named the pick just
+   changed — and reserved its space whether or not a pick
+   had changed — is removed whole, treatment and all, so
+   nothing outside a pick's own drop-down carries its
+   value. */
 
 /* ---------- History verdict focus, distinct from selection ----------
    History-only: the generic thumb halo above is identical to the selected

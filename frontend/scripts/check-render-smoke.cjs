@@ -2235,8 +2235,9 @@ async function main() {
     // screenshots — the two containers unified): Create's hook
     // picks area is the plan tab's top seat, so the tools stand
     // in that pick row as its second column beside the Shape
-    // pick — the pair spelling, one shared info line under the
-    // row. The Script panel seat under Remake the script
+    // pick — the pair spelling, and no line under the row
+    // (Kasra's order, Dec 12 2026). The Script panel seat
+    // under Remake the script
     // (earlier the same day) is vacated; the words, toggles and
     // steering are unchanged.
     global.__SMOKE_PARAMS = "?project=p1";
@@ -12775,7 +12776,12 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
         if (!sceneLabels.includes("Location") || !sceneLabels.includes("Wardrobe")) {
           throw new Error("the scene groups lost their labels (ADR 0362)");
         }
-        expectText(ctx, "Plan default:");
+        // The plan-default line that stood under Wardrobe is
+        // removed whole (Kasra's order, Dec 12 2026): it
+        // carried the plan's whole direction sentence outside
+        // any toggle, like the shared info line the same
+        // order removes.
+        expectAbsent(ctx, "Plan default:", "the removed plan default line came back (Dec 12 2026)");
         await pickPairButton(ctx, "camera-setup", "fixed");
         await pickPairButton(ctx, "review-location-direction", "Location one");
         await pickPairButton(ctx, "review-wardrobe", "Wardrobe one");
@@ -20812,13 +20818,16 @@ async function runHookCtaChecks() {
         if (focusGroup.querySelector(".pick-slider")) {
           throw new Error("the Result pick still wears the removed slider");
         }
-        // The design's text-on-selection rule: the row's shared
-        // info line stands reserved and EMPTY until a pick
-        // changes — no descriptive line stands in its place.
-        const infoLine = card.querySelector('[data-testid="hook-picks-info-line"]');
-        if (!infoLine) throw new Error("the pick row's shared info line is missing");
-        if (infoLine.textContent.trim() !== "") {
-          throw new Error("the shared info line carries words before any pick changes");
+        // No info line stands under the row (Kasra's order,
+        // Dec 12 2026, superseding the Dec 11 design's
+        // text-on-selection rule): the shared line that named
+        // the pick just changed is removed whole — no line,
+        // no reserved space in its place.
+        if (card.querySelector('[data-testid="hook-picks-info-line"]')) {
+          throw new Error("an info line stands under the pick row — it is removed whole (Dec 12 2026)");
+        }
+        if (card.querySelector(".pick-row-info")) {
+          throw new Error("the removed shared info line's treatment stands in the hook card (Dec 12 2026)");
         }
         if (ctx.container.ownerDocument.querySelector('[data-testid="hook-picks-focus-popup"]')) {
           throw new Error("a Result pop-up stands on the slider page (Nov 27 2026)");
@@ -20966,8 +20975,9 @@ async function runHookCtaChecks() {
         }
         // Picking from a list jumps the pick and saves it through
         // the same draft PATCH the pills used — the Opening pick
-        // rides it as hook_opening, the row's shared info line
-        // names the pick just changed, and the stale note names
+        // rides it as hook_opening, the button itself names the
+        // pick just changed (no line under the row carries it —
+        // Kasra's order, Dec 12 2026), and the stale note names
         // the remedy for all three picks alike. The pick lands on
         // Feeling: Action is the standing first option now
         // (Nov 28 2026), so picking it would restate the standing
@@ -20981,9 +20991,8 @@ async function runHookCtaChecks() {
         if (!openingButton || !openingButton.textContent.includes("Feeling")) {
           throw new Error("the opening button does not name Feeling after the pick");
         }
-        const infoLine = card.querySelector('[data-testid="hook-picks-info-line"]');
-        if (!infoLine || infoLine.textContent.trim() !== "Feeling") {
-          throw new Error("the shared info line does not name the pick just changed");
+        if (card.querySelector('[data-testid="hook-picks-info-line"]')) {
+          throw new Error("an info line stands under the pick row after the pick — it is removed whole (Dec 12 2026)");
         }
         if (!ctx.container.querySelector('[data-testid="hook-picks-stale-note"]')) {
           throw new Error("changing the opening over a written hook raised no stale note");
@@ -21075,8 +21084,9 @@ async function runHookCtaChecks() {
     // one even row (the quad spelling), unified with Place and
     // Wardrobe's row. The tools' own full-width row above the
     // picks (the combined round's seat, earlier the same day)
-    // is gone, and a flip names itself in the row's shared
-    // info line, not a line of the tools' own.
+    // is gone, and a flip names itself only on the tools'
+    // button — no info line stands anywhere (Kasra's order,
+    // Dec 12 2026).
     const row = hookRow({ id: "hook-cta-1", hook_line: HOOK });
     await inHookCta(
       ctx,
@@ -21161,8 +21171,8 @@ async function runHookCtaChecks() {
         if (tools.querySelector('[data-testid="hook-cta-opening-tools-info-line"]')) {
           throw new Error("the tools carry their own info line inside the picks row");
         }
-        if (ctx.container.querySelector('[data-testid="hook-picks-info-line"]')?.textContent !== "Belief-breaking hook on") {
-          throw new Error("the row's shared info line does not name the tool just turned on");
+        if (ctx.container.querySelector('[data-testid="hook-picks-info-line"]')) {
+          throw new Error("an info line stands under the picks row naming the tool just turned on — it is removed whole (Dec 12 2026)");
         }
         if (!tools.querySelector('[data-testid="hook-cta-opening-tools-link-note"]')) {
           throw new Error("the link note does not stand while a lead tool is on");
@@ -21630,13 +21640,13 @@ async function runHookCtaChecks() {
         if (!card.querySelector('[data-testid="hook-cta-wardrobe-refresh"]')) {
           throw new Error("the Wardrobe New options link is gone from beside its label");
         }
-        // The plan-default line stands under the row.
+        // No plan-default line stands under the row (Kasra's
+        // order, Dec 12 2026): the line that named the plan's
+        // direction under the row is removed whole — it sat
+        // outside every toggle, like the shared info line
+        // the same order removes.
         const planLine = [...card.querySelectorAll("p")].find((el) => el.textContent.includes("Plan default:"));
-        if (!planLine) throw new Error("the plan default line is gone from the direction card");
-        const trio = card.querySelector(".section-trio");
-        if (!(trio.compareDocumentPosition(planLine) & Node.DOCUMENT_POSITION_FOLLOWING)) {
-          throw new Error("the plan default line does not stand under the trio row");
-        }
+        if (planLine) throw new Error("the plan default line stands under the trio row — it is removed whole (Dec 12 2026)");
         // ADR 0373 in the new face: a picked silent stays picked
         // through the autosave settling.
         await pickPairButton(ctx, "voice-mode", "silent");

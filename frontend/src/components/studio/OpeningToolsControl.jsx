@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Wrench } from "lucide-react";
 import { GroupLabel } from "../SectionCard";
 import { PickInfoHint } from "./HookPicksControl";
-import { usePickAnnounce } from "./PickSelect";
 
 /**
  * The Opening Tools (Kasra's order, Dec 10 2026): one row in
@@ -36,13 +35,17 @@ import { usePickAnnounce } from "./PickSelect";
  * button opens a panel holding the four tools as toggle
  * rows (the closest single-button open-on-tap face; the
  * deviation from a pure drop-down is the panel's alone).
- * Under the button stands the shared info line in the
- * design's treatment — its space always reserved — naming
- * the tool just flipped and its new state. Same labels,
- * same link note, same per-tool testids, all-off allowed;
- * nextOpeningTools is untouched. The face this replaces: a
- * vertical stack of switches (Dec 10), then one row of
- * toggle pills (earlier the same Dec 11 round).
+ * A flip names itself only on the button's summary face —
+ * the shared info line that once named the tool just
+ * flipped (under the row in the row form, the control's
+ * own line standing alone) is removed whole by Kasra's
+ * order of Dec 12 2026: all the information belongs to
+ * its designated UI and toggle, not sitting outside
+ * anywhere else. Same labels, same link note, same
+ * per-tool testids, all-off allowed; nextOpeningTools is
+ * untouched. The face this replaces: a vertical stack of
+ * switches (Dec 10), then one row of toggle pills (earlier
+ * the same Dec 11 round).
  *
  * The control is presentational like its neighbours: the
  * page owns the stored values and the writes, which ride the
@@ -55,12 +58,10 @@ import { usePickAnnounce } from "./PickSelect";
  * Shape, Opening and Opening Tools; Create's row of Shape
  * and Opening Tools), so the two containers read as one
  * unified design. The head wears the row's one fixed head
- * height, a flip names itself in the row's shared info line
- * through the pick context instead of the control's own
- * line (which the standalone form keeps), and the link note
- * stands in the column under the button, exactly as visible
- * as it stood under the old block. The button, the panel,
- * the tools and the link are otherwise untouched.
+ * height, and the link note stands in the column under the
+ * button, exactly as visible as it stood under the old
+ * block. The button, the panel, the tools and the link are
+ * otherwise untouched.
  */
 export const OPENING_TOOL_OPTIONS = [
   { key: "belief", label: "Belief-breaking hook" },
@@ -97,7 +98,6 @@ export default function OpeningToolsControl({
   testId = "opening-tools",
   inRow = false,
 }) {
-  const announce = usePickAnnounce();
   const current = {
     belief: false, cost: false, charges: false, frame: false,
     ...(tools || {}),
@@ -113,7 +113,6 @@ export default function OpeningToolsControl({
       ? standing[0].label
       : `${standing.length} tools on`;
   const [open, setOpen] = useState(false);
-  const [info, setInfo] = useState("");
   const wrapRef = useRef(null);
   useEffect(() => {
     if (!open) return undefined;
@@ -135,12 +134,9 @@ export default function OpeningToolsControl({
   const flip = (option) => {
     const on = !current[option.key];
     onChange?.(nextOpeningTools(current, option.key, on));
-    const text = `${option.label} ${on ? "on" : "off"}`;
-    // In the row the flip names itself in the row's shared
-    // info line, like every pick beside it; standing alone
-    // the control keeps its own line in the same treatment.
-    if (inRow) announce?.(text);
-    else setInfo(text);
+    // A flip writes no text anywhere (Kasra's order,
+    // Dec 12 2026): the button's summary face names what
+    // stands, and that is the flip's whole report.
   };
   return (
     <div className="space-y-2" data-testid={testId}>
@@ -195,11 +191,6 @@ export default function OpeningToolsControl({
           </div>
         )}
       </div>
-      {!inRow && (
-        <p className="pick-row-info" data-testid={`${testId}-info-line`} aria-live="polite">
-          {info}
-        </p>
-      )}
       {aLeadStands ? (
         <p
           className="text-xs text-muted-foreground"
