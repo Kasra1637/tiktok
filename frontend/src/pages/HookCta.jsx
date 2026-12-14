@@ -1344,7 +1344,14 @@ export default function HookCta() {
                   supersedes the empty-editor half of that standing
                   on this page: the editor now renders only once a
                   hook line exists, so no blank field stands in the
-                  area before the first generate. */}
+                  area before the first generate. Dec 13 2026
+                  (Kasra's order) supersedes the foot seat for the
+                  re-roll: once a line exists, the Generate a new
+                  hook icon stands on the editor's HOOK LINE title
+                  row, to the title's right (the editor's
+                  titleAction seat); the first generation's button
+                  keeps the foot, as does the freshness Generate
+                  while it stands. */}
               {/* Layout reset: the spoken-line area's editor and
                   its button row start at the one inset line —
                   nothing centered. The area's label and subtitle
@@ -1363,6 +1370,14 @@ export default function HookCta() {
                     onChange={(next) => editField("hook_line", next)}
                     clipLabel="short hook clip"
                     suggestClearerHook={false}
+                    titleAction={hasHook ? (
+                      <RefreshIconButton
+                        label="Generate a new hook"
+                        testId="hook-generate-new"
+                        refreshing={hookBusy}
+                        onClick={() => generateHook(true)}
+                      />
+                    ) : null}
                   />
                 )}
 
@@ -1447,29 +1462,33 @@ export default function HookCta() {
                     generation, which re-stamps the line and hides
                     the button; changing the picks back to the
                     stamp hides it too. No pick change ever fires
-                    a generation on its own. */}
+                    a generation on its own.
+                    Dec 13 2026 (Kasra's order, superseding the
+                    icon's seat below): the Generate a new hook
+                    icon no longer stands in this row — it sits
+                    to the RIGHT of the HOOK LINE title, on the
+                    title's own line, handed into the editor above
+                    as its titleAction. Same icon, same label,
+                    same click, same spinning face. This row now
+                    holds only the first generation's accent
+                    button (before a line exists) and, while the
+                    picks differ from the stamp, the freshness
+                    Generate; with neither standing, the row
+                    renders nothing. The error line below is
+                    unchanged. */}
                 <div className="space-y-2">
+                  {(!hasHook || hookStale) && (
                   <div className="flex flex-wrap items-start gap-2">
                   {hasHook ? (
-                    <>
-                      <RefreshIconButton
-                        label="Generate a new hook"
-                        testId="hook-generate-new"
-                        refreshing={hookBusy}
-                        onClick={() => generateHook(true)}
-                      />
-                      {hookStale && (
-                        <Button
-                          variant="accent"
-                          onClick={() => generateHook(false)}
-                          disabled={hookBusy}
-                          busy={hookBusy}
-                          data-testid="hook-generate-stale"
-                        >
-                          Generate
-                        </Button>
-                      )}
-                    </>
+                    <Button
+                      variant="accent"
+                      onClick={() => generateHook(false)}
+                      disabled={hookBusy}
+                      busy={hookBusy}
+                      data-testid="hook-generate-stale"
+                    >
+                      Generate
+                    </Button>
                   ) : (
                     <Button
                       variant="accent"
@@ -1484,6 +1503,7 @@ export default function HookCta() {
                   )}
                   {hookBusy && <HookFlightWait startedAt={hookFlightStartedAt} />}
                   </div>
+                  )}
                   {hookError && (
                     <p role="alert" className="text-sm text-destructive-text" data-testid="hook-generate-error">
                       {hookError}

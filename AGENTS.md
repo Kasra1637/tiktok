@@ -3672,3 +3672,14 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   tap; a server-answered failure stands on its own words.
   HookSnap's flight face declares the wait and tracks it
   (busyEta's hook entry), as Create's plan face already did.
+- Generate a new hook sits beside the HOOK LINE title
+  (Dec 13 2026, Kasra's order): on Hook + CTA the re-roll
+  icon stands to the RIGHT of the hook line editor's title,
+  on the title's own row — the editor's `titleAction` seat
+  (`hook-line-title-row`) — superseding its old seat in the
+  button row below the line. Same icon, same label, same
+  click, same spinning face; the first generation's button
+  and the freshness Generate keep the row below, and the
+  error line is unchanged. Hosts that pass no titleAction
+  (Create's Review) render the title exactly as before.
+  The render smoke and the editor's Jest tests pin the seat.

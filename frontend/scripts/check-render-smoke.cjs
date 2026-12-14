@@ -20587,14 +20587,15 @@ async function runHookCtaChecks() {
     );
   });
 
-  await check("Generate a new hook stands under the hook line inside the spoken line area (ADR 0313)", async (ctx) => {
-    // ADR 0254's placement, ADR 0313's control: the button that
-    // acts on the line belongs inside the spoken line area, below
-    // the line — never above it, where it stood when the button
-    // block rendered ahead of the editors block. Since Kasra's
-    // Nov 24 2026 ruling that button is Generate a new hook, the
-    // card's only hook button once a line exists; no Suggest a
-    // clearer hook stands anywhere on the page.
+  await check("Generate a new hook stands beside the HOOK LINE title inside the spoken line area (Dec 13 2026)", async (ctx) => {
+    // Kasra's order (Dec 13 2026), superseding ADR 0313's foot
+    // seat: the re-roll icon sits to the RIGHT of the editor's
+    // HOOK LINE title, on the title's own row (the editor's
+    // titleAction seat) — still inside the spoken line area,
+    // still the card's only hook button once a line exists,
+    // with the same label and the same action. The line itself
+    // and everything under the title stand as they were, and
+    // no Suggest a clearer hook stands anywhere on the page.
     await inHookCta(
       ctx,
       {
@@ -20613,8 +20614,23 @@ async function runHookCtaChecks() {
         if (!fresh) {
           throw new Error("Generate a new hook does not stand inside the spoken line area");
         }
-        if (!(field.compareDocumentPosition(fresh) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
-          throw new Error("Generate a new hook stands above the hook line it replaces");
+        if (fresh.getAttribute("aria-label") !== "Generate a new hook") {
+          throw new Error("the title-row icon is not Generate a new hook");
+        }
+        const row = area.querySelector('[data-testid="hook-line-title-row"]');
+        if (!row) throw new Error("the HOOK LINE title row did not render");
+        const label = row.querySelector('label[for="review-hook_line"]');
+        if (!label || !label.textContent.includes("Hook line")) {
+          throw new Error("the HOOK LINE title does not stand in the title row");
+        }
+        if (fresh.parentElement !== row) {
+          throw new Error("Generate a new hook does not stand in the HOOK LINE title row");
+        }
+        if (!(label.compareDocumentPosition(fresh) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
+          throw new Error("Generate a new hook does not stand to the right of the HOOK LINE title");
+        }
+        if (!(row.compareDocumentPosition(field) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
+          throw new Error("the title row no longer stands above the hook line");
         }
         if (area.querySelector('[data-testid="hook-rewrite-button"]')) {
           throw new Error("Suggest a clearer hook still stands inside the spoken line area");

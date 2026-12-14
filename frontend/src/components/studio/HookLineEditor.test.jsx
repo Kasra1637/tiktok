@@ -78,6 +78,39 @@ describe("HookLineEditor", () => {
     await view.unmount();
   });
 
+  test("a title action stands to the right of the Hook line title, on the title's row (Dec 13 2026)", async () => {
+    // Kasra's order (Dec 13 2026): Hook + CTA seats its Generate
+    // a new hook icon beside the HOOK LINE title — the editor
+    // renders a passed titleAction inside the title row, after
+    // the label, and the row stands above the field.
+    const view = await mount({
+      suggestClearerHook: false,
+      titleAction: <button data-testid="title-action">act</button>,
+    });
+    const row = view.q("hook-line-title-row");
+    expect(row).not.toBeNull();
+    const label = row.querySelector('label[for="review-hook_line"]');
+    expect(label).not.toBeNull();
+    expect(label.textContent).toContain("Hook line");
+    const action = view.q("title-action");
+    expect(action.parentElement).toBe(row);
+    expect(label.nextElementSibling).toBe(action);
+    const field = document.querySelector("#review-hook_line");
+    expect(row.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await view.unmount();
+  });
+
+  test("no title row stands when the host passes no title action", async () => {
+    // Create's Review mounts the editor bare: the label stands
+    // alone exactly as before, with no row around it.
+    const view = await mount({});
+    expect(view.q("hook-line-title-row")).toBeNull();
+    const label = document.querySelector('label[for="review-hook_line"]');
+    expect(label).not.toBeNull();
+    expect(label.textContent).toContain("Hook line");
+    await view.unmount();
+  });
+
   test("the Hook + CTA usage drops the editor's rewrite and keeps the editable field (ADR 0249)", async () => {
     // One button does the hook work on Hook + CTA: the page's unified
     // control generates the first line, then becomes the clearer-hook

@@ -20,7 +20,7 @@ import LineRewriteAction from "./LineRewriteAction";
  * twice. The capability stays here for every other surface — Create
  * Video's Review above all.
  */
-export default function HookLineEditor({ projectId, value, onChange, disabled, clipLabel = "Hook + Story clip", suggestClearerHook = true }) {
+export default function HookLineEditor({ projectId, value, onChange, disabled, clipLabel = "Hook + Story clip", suggestClearerHook = true, titleAction = null }) {
   const text = String(value || "");
   // The wash is worn only while the line exists (ADR 0264): an
   // unwritten hook is a plain field, never an empty indigo bar.
@@ -55,7 +55,23 @@ export default function HookLineEditor({ projectId, value, onChange, disabled, c
           description, and the two surfaces' clips need no naming
           here — `clipLabel` stays in the signature for its callers
           but renders nothing now. */}
-      <GroupLabel as="label" htmlFor="review-hook_line" icon={AudioLines}>Hook line</GroupLabel>
+      {/* A host may seat one control on the title's own line
+          (Dec 13 2026, Kasra's order): Hook + CTA passes its
+          Generate a new hook icon as `titleAction`, and it stands
+          to the RIGHT of the HOOK LINE title, on the title's row.
+          The label's own bottom margin steps aside inside the row
+          so the words and the icon share one centre line; the
+          editor's spacing rhythm below the row is unchanged.
+          Hosts that pass nothing (Create's Review) render the
+          label exactly as before — no row, no extra node. */}
+      {titleAction ? (
+        <div className="flex items-center gap-2" data-testid="hook-line-title-row">
+          <GroupLabel as="label" htmlFor="review-hook_line" icon={AudioLines} style={{ marginBottom: 0 }}>Hook line</GroupLabel>
+          {titleAction}
+        </div>
+      ) : (
+        <GroupLabel as="label" htmlFor="review-hook_line" icon={AudioLines}>Hook line</GroupLabel>
+      )}
       {/* The line stands in the generated-text highlight (ADR 0258):
           the same light wash every generated line wears, so the words
           read as the finished line, not as a form in a box. No
