@@ -68,7 +68,7 @@ import {
   isCharacterReferenceNeed,
 } from "../lib/templateRequirements";
 import { sentenceCase } from "../lib/copyCase";
-import { formatVerdicts } from "../lib/angleSubtitle";
+import { angleFitScore, formatVerdicts } from "../lib/angleSubtitle";
 import { useReducedMotionPreference } from "../lib/reducedMotion";
 import { useDesktopWidth } from "../lib/desktopWidth";
 
@@ -546,6 +546,16 @@ export default function CreateVideo() {
   // line each template card prints (ADR 0224) and the angle list itself,
   // whose outdoor places restate indoors for a fixed camera (ADR 0233).
   const savedCameraSetup = edits.camera_setup !== undefined ? edits.camera_setup : project?.camera_setup ?? "handheld";
+  // Whether the standing angle pick is a parked one — seated by
+  // the flow itself (a set appearing parks on its first angle,
+  // Dec 6 2026) rather than picked by the founder. The park is
+  // right for the screen, but the Voice way must not mistake it
+  // for an answer: a parked pick leaves the Audience angle
+  // question standing for the walk (Dec 13 2026, Kasra's order),
+  // and only a pick through handleAnglePick — a tap on a card or
+  // the walk's own apply, which lands there too — clears this.
+  const angleParkedRef = useRef(false);
+  const markAngleParked = useCallback(() => { angleParkedRef.current = true; }, []);
   // Angle + goals lifecycle (angles/evidence state, click-to-view gates,
   // live billed goals, regenerate handlers) lives in its own hook; the
   // page keeps the draft, picks, step and plan, and clears through the
@@ -561,7 +571,7 @@ export default function CreateVideo() {
     cancelAngleRegen,
     handleGenerateAngles, handleRegenerateAngles,
     handleGenerateGoals, handleRegenerateGoals,
-  } = useWizardAngleStep({ profileId, angleId, objective, project, dispatchDraft, cameraSetup: savedCameraSetup });
+  } = useWizardAngleStep({ profileId, angleId, objective, project, dispatchDraft, cameraSetup: savedCameraSetup, onAngleParked: markAngleParked });
 
   const {
     recommendations, sharedFit, recError, recKey, recRequestKey, clearRecommendations,
@@ -763,6 +773,7 @@ export default function CreateVideo() {
             // draft's seeded value: this load runs once, on mount.)
             const loaded = d?.angles || [];
             if (!angleId && loaded.length > 0) {
+              angleParkedRef.current = true;
               dispatchDraft({ type: "angle-selected", id: loaded[0].id });
             }
           }).catch((err) => {
@@ -889,6 +900,10 @@ export default function CreateVideo() {
     studio_project_id: project?.id || "",
   });
   const handleAnglePick = (id) => {
+    // A pick through here — the founder's tap, or the Voice way's
+    // apply, which lands through this same handler — is a real
+    // answer: the standing pick is no longer a parked one.
+    angleParkedRef.current = false;
     // Picking a NEW angle answers the regen receipt (ADR 0198): its news
     // was that a new angle needed picking and the strategy rebuilding,
     // and the pick is the founder acting on it — the receipt does not
@@ -959,6 +974,7 @@ export default function CreateVideo() {
       // same rule the first load keeps (Dec 6 2026, Kasra's order).
       const loaded = data?.angles || [];
       if (loaded.length > 0) {
+        angleParkedRef.current = true;
         dispatchDraft({ type: "angle-selected", id: loaded[0].id });
       }
     } catch (err) {
@@ -2403,11 +2419,35 @@ export default function CreateVideo() {
   } else if (voiceStepKey === "angle") {
     voiceQuestions = [
       {
+        // The Audience angle question (Dec 13 2026, Kasra's
+        // order): the walk reads this section first on the step,
+        // and reads it whole — each angle's title AND the basis
+        // line its card stands under it, the same words the card
+        // shows (SelectionPanels' row, computed here from the
+        // same helper so the two can never drift). A parked pick
+        // (angleParkedRef) is not an answer: the question stands
+        // until the founder picks — by voice or by tap — even
+        // though a card already reads picked on screen.
         id: "angle",
         question: "Which angle should lead?",
-        options: angles.map((a) => ({ value: a.id, label: a.label || "" })),
+        options: angles.map((a, i) => {
+          const verdicts =
+            Math.max(0, Number(a.evidence?.wins) || 0) +
+            Math.max(0, Number(a.evidence?.flops) || 0);
+          const fit = angleFitScore({
+            index: i,
+            total: angles.length,
+            evidence: a.evidence,
+            contentFit: a.content_fit,
+          });
+          return {
+            value: a.id,
+            label: sentenceCase(a.label || "").replace(/\.\s*$/, ""),
+            detail: verdicts ? `${fit.basis} · at this angle kind` : fit.basis,
+          };
+        }),
         currentValue: angleId || "",
-        satisfied: Boolean(angleId),
+        satisfied: Boolean(angleId) && !angleParkedRef.current,
         pending: generatingAngles,
         sectionTarget: "#substep-angle",
       },

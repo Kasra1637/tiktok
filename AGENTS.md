@@ -3594,3 +3594,14 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   The chooser's own title stays "Create"; routes, test
   ids, component names and behaviour are unchanged. The
   render smoke pins both titles and the renamed faces.
+- Voice guide hears, reads the Audience section whole, hugs
+  its border, shows its state (Dec 13 2026, Kasra's orders):
+  the hearing spans up to four recognition sessions (a pause
+  is not a miss) and a microphone refusal is named, never
+  counted as a miss — the walk notes it and hands the pick to
+  the tap. A parked angle pick is not an answer: the walk
+  asks the Audience angle question over it and reads each
+  angle's title AND basis subtitle, the card's own words. The
+  missed strip's border hugs its text (w-fit). The Now asking
+  tag's icon follows the turn: question mark while asking,
+  ears while listening.

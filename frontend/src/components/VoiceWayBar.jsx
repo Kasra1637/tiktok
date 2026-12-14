@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Volume2 } from "lucide-react";
+import { Check, Ear, HelpCircle } from "lucide-react";
 import {
   buildQuestions,
   heardSpeechText,
@@ -123,9 +123,21 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
     speakVoiceLines([heardSpeechText(option.label)], () => advance(question));
   };
 
-  const handleMiss = (question, cycleKey, cycleMisses) => {
+  const handleMiss = (question, cycleKey, cycleMisses, kind) => {
     if (sessionRef.current.key !== cycleKey) return;
     stopListening();
+    if (kind === "not-allowed" || kind === "service-not-allowed") {
+      // The browser refused the microphone: nothing was heard at
+      // all, so this is not a miss to count and not the founder's
+      // answer failing. The no-hear note says why, and the walk
+      // keeps asking while the founder taps — the same hand-off a
+      // browser that cannot hear gets from the start. If the
+      // refusal is lifted, the next question hears again on its
+      // own and a landed pick clears the note.
+      setNoHearNote(true);
+      setPhase("tapwait");
+      return;
+    }
     const next = cycleMisses + 1;
     if (missVerdict(next) === "retry") {
       setMisses(next);
@@ -229,7 +241,7 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
       setListening(true);
       stopListenRef.current = listenVoiceOnce({
         onResult: (transcripts) => handleAnswer(current, key, misses, transcripts),
-        onMiss: () => handleMiss(current, key, misses),
+        onMiss: (kind) => handleMiss(current, key, misses, kind),
       });
     });
     // The cycle's inputs are the question's identity, its readiness,
@@ -307,8 +319,17 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
 
   return (
     <div className="surface rounded-2xl space-y-3" data-testid="voice-way-bar">
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Volume2 className="h-3.5 w-3.5 text-[color:var(--brand-indigo)]" aria-hidden="true" />
+      {/* The tag's icon follows the walk's own state (Dec 13 2026,
+          Kasra's order): a question mark while the app is asking,
+          ears while it is listening for the answer — the founder
+          can see which half of the turn they are in without
+          reading a word. */}
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="voice-way-tag">
+        {listening ? (
+          <Ear className="h-3.5 w-3.5 text-[color:var(--brand-indigo)]" aria-hidden="true" data-testid="voice-way-tag-icon-listening" />
+        ) : (
+          <HelpCircle className="h-3.5 w-3.5 text-[color:var(--brand-indigo)]" aria-hidden="true" data-testid="voice-way-tag-icon-asking" />
+        )}
         Now asking
       </div>
       {noHearNote && (
@@ -322,8 +343,13 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
           {current.options.map((option, index) => (
             <li key={String(option.value)} className="flex items-baseline gap-2 text-sm">
               <span className="text-muted-foreground">{index + 1}</span>
-              <span className={option.value === current.currentValue ? "font-semibold" : ""}>
-                {option.label}
+              <span className="min-w-0">
+                <span className={option.value === current.currentValue ? "font-semibold" : ""}>
+                  {option.label}
+                </span>
+                {option.detail && (
+                  <span className="block text-muted-foreground">{option.detail}</span>
+                )}
               </span>
             </li>
           ))}
@@ -357,7 +383,10 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
       )}
       {phase === "missed" && (
         <div
-          className="rounded-xl border border-dashed border-[color:var(--brand-indigo)] px-3 py-2 text-sm"
+          // The strip hugs its words (Dec 13 2026, Kasra's order):
+          // the border surrounds the text it carries and never
+          // stretches the bar's full width around a short line.
+          className="w-fit max-w-full rounded-xl border border-dashed border-[color:var(--brand-indigo)] px-3 py-2 text-sm"
           data-testid="voice-way-missed"
         >
           I did not catch that — tap your pick.

@@ -1460,8 +1460,9 @@ async function main() {
     // the pick travelled the standing path, not a voice-only copy.
     // The mount is a resumed project with NO saved angle: since
     // Dec 6 2026 a set appearing in a fresh wizard parks on its
-    // first angle, so the angle question stands open only where no
-    // pick stands at all — exactly this seat.
+    // first angle, and since Dec 13 2026 the walk asks the angle
+    // question over a parked pick too — that seat has its own
+    // check below; this seat is the plain unpicked one.
     global.__SMOKE_PARAMS = "?project=p1";
     const stub = stubVoiceApis();
     try {
@@ -1488,7 +1489,35 @@ async function main() {
       if (!stub.spoken[0].text.includes("One: Too many lists.") || !stub.spoken[0].text.includes("Two: One-tap timer.")) {
         throw new Error(`the spoken choices are not numbered in order: ${JSON.stringify(stub.spoken[0].text)}`);
       }
+      // The Audience angle read whole (Dec 13 2026, Kasra's order):
+      // each angle's subtitle — the basis line its card stands
+      // under the title — is spoken with its title and stands in
+      // the bar's own list, so the section is heard, not skipped.
+      const basisEl = ctx.container.querySelector('[data-testid="angle-row-basis-a1"]');
+      if (!basisEl) throw new Error("the angle card shows no basis line to read");
+      const basisText = (basisEl.textContent || "").replace(/\s+/g, " ").trim();
+      if (!basisText || !stub.spoken[0].text.replace(/\s+/g, " ").includes(basisText)) {
+        throw new Error(`the spoken choices skip the card's subtitle: ${JSON.stringify(stub.spoken[0].text)} vs card ${JSON.stringify(basisText)}`);
+      }
+      if (!(bar.textContent || "").includes(basisText)) {
+        throw new Error("the bar's list does not stand the subtitle under its title");
+      }
+      // The tag's icon follows the turn (Dec 13 2026, Kasra's
+      // order): the question mark while the app is asking, the
+      // ears once it is listening.
+      if (!bar.querySelector('[data-testid="voice-way-tag-icon-asking"]')) {
+        throw new Error("the asking tag carries no question icon");
+      }
+      if (bar.querySelector('[data-testid="voice-way-tag-icon-listening"]')) {
+        throw new Error("the ears stand while the app is still asking");
+      }
       await endSpokenLine(stub, 0);
+      if (!bar.querySelector('[data-testid="voice-way-tag-icon-listening"]')) {
+        throw new Error("the listening tag carries no ears icon");
+      }
+      if (bar.querySelector('[data-testid="voice-way-tag-icon-asking"]')) {
+        throw new Error("the question icon stands while the app is listening");
+      }
       const pill = ctx.container.querySelector('[data-testid="voice-way-listening"]');
       if (!pill) throw new Error("the bar shows no listening pill after the question");
       if ((pill.textContent || "").trim() !== "Listening — say your pick") {
@@ -1508,6 +1537,45 @@ async function main() {
         throw new Error("the spoken answer did not land through the angle pick's own handler");
       }
       });
+    } finally {
+      stub.restore();
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
+  await check("the voice walk asks the Audience angle question even when a pick stands parked", async (ctx) => {
+    // The fresh-wizard seat (Dec 13 2026, Kasra's live report):
+    // a set appearing parks on its first angle (Dec 6 2026), so a
+    // card already reads picked before the founder has chosen
+    // anything — and the walk used to read that parked pick as an
+    // answer and open on the goal question, skipping the Audience
+    // section whole. The parked pick is the flow's, not the
+    // founder's: the angle question stands, is read with its
+    // subtitles, and the founder's spoken answer is the pick.
+    global.__SMOKE_PARAMS = "";
+    const stub = stubVoiceApis();
+    try {
+      await mount(CreateVideo, {})(ctx);
+      const parkedCard = ctx.container.querySelector('[data-testid="angle-option-a1"]');
+      if (!parkedCard) throw new Error("the fresh wizard shows no angle cards");
+      if (parkedCard.getAttribute("aria-pressed") !== "true") {
+        throw new Error("the fresh wizard did not park on its first angle — this seat is not the parked one");
+      }
+      await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
+      const bar = ctx.container.querySelector('[data-testid="voice-way-bar"]');
+      if (!bar) throw new Error("turning the Voice way on shows no speaking bar");
+      if (!(bar.textContent || "").includes("Which angle should lead?")) {
+        throw new Error(`the walk skipped the Audience angle question: ${JSON.stringify(bar.textContent)}`);
+      }
+      if (!stub.spoken.length || !stub.spoken[0].text.includes("Which angle should lead?")) {
+        throw new Error(`the walk's first spoken question is not the angle question: ${JSON.stringify(stub.spoken[0] && stub.spoken[0].text)}`);
+      }
+      await endSpokenLine(stub, 0);
+      await sayToWalk(stub, "two");
+      const heard = ctx.container.querySelector('[data-testid="voice-way-heard"]');
+      if (!heard || (heard.textContent || "").trim() !== "You picked: One-tap timer") {
+        throw new Error("the spoken answer did not replace the parked pick");
+      }
     } finally {
       stub.restore();
       global.__SMOKE_PARAMS = "";
@@ -1541,6 +1609,9 @@ async function main() {
       if (!strip) throw new Error("two misses show no tap strip");
       if ((strip.textContent || "").trim() !== "I did not catch that — tap your pick.") {
         throw new Error(`the strip does not carry the settled words: ${JSON.stringify(strip.textContent)}`);
+      }
+      if (!strip.className.includes("w-fit")) {
+        throw new Error("the strip's border stretches past its words instead of hugging them");
       }
       const section = ctx.container.querySelector("#substep-angle");
       if (!section || !section.className.includes("voice-miss")) {

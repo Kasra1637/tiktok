@@ -1663,6 +1663,94 @@ check("with no provider the device voice speaks as before",
   VW_SPOKEN.length === 3 && VW_SPOKEN[2].text === "A plain device turn",
   VW_SPOKEN.map((u) => u.text).join(" | "));
 
+console.log("\nquestionSpeechText - an option's subtitle is read with its title");
+const VW_DETAILED = VW.questionSpeechText({
+  question: "Which angle should lead?",
+  options: [
+    { value: "a1", label: "Too many lists", detail: "Grounded in the app's task timer · no results yet" },
+    { value: "a2", label: "One-tap timer" },
+  ],
+});
+check("the subtitle follows its title inside the numbered choice",
+  VW_DETAILED.includes("One: Too many lists. Grounded in the app's task timer · no results yet."),
+  VW_DETAILED);
+check("an option with no subtitle still reads as before",
+  VW_DETAILED.includes("Two: One-tap timer."), VW_DETAILED);
+
+console.log("\nlistenVoiceOnce - the hearing spans sessions, a refusal is named");
+// The hearing's contract, at the level it lives: one answer may
+// span several recognition sessions (a session ends on its own
+// after a few seconds of quiet, and a pause is not a miss), a
+// microphone refusal ends the hearing at once and is reported by
+// name rather than counted as speech that failed to match, and a
+// full span of empty sessions is the one plain miss.
+const VW3_RECOGNITIONS = [];
+class VW3FakeRecognition {
+  constructor() {
+    this.lang = "";
+    this.interimResults = false;
+    this.continuous = false;
+    this.maxAlternatives = 1;
+    this.onresult = null;
+    this.onerror = null;
+    this.onend = null;
+    VW3_RECOGNITIONS.push(this);
+  }
+  start() {}
+  stop() { if (this.onend) this.onend(); }
+}
+const VW3 = loadModule(path.resolve(__dirname, "..", "src", "lib", "voiceWay.js"), {
+  window: {
+    SpeechRecognition: VW3FakeRecognition,
+    speechSynthesis: { speak: () => {}, cancel: () => {}, getVoices: () => [] },
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
+  },
+  setTimeout,
+  clearTimeout,
+});
+let vw3Heard = null;
+let vw3Miss = "unset";
+VW3.listenVoiceOnce({
+  onResult: (transcripts) => { vw3Heard = transcripts; },
+  onMiss: (kind) => { vw3Miss = kind; },
+});
+check("the hearing opens one session", VW3_RECOGNITIONS.length === 1, VW3_RECOGNITIONS.length);
+VW3_RECOGNITIONS[0].onend();
+check("a session ending in quiet reopens the hearing, not a miss",
+  VW3_RECOGNITIONS.length === 2 && vw3Miss === "unset" && vw3Heard === null,
+  `${VW3_RECOGNITIONS.length} sessions, miss=${JSON.stringify(vw3Miss)}`);
+VW3_RECOGNITIONS[1].onresult({
+  resultIndex: 0,
+  results: [[{ transcript: "two", confidence: 1 }]],
+});
+check("an answer in a later session is heard whole",
+  Array.isArray(vw3Heard) && vw3Heard[0] === "two", JSON.stringify(vw3Heard));
+check("a heard answer opens no further session", VW3_RECOGNITIONS.length === 2, VW3_RECOGNITIONS.length);
+VW3_RECOGNITIONS.length = 0;
+let vw3Refusal = "unset";
+VW3.listenVoiceOnce({
+  onResult: () => {},
+  onMiss: (kind) => { vw3Refusal = kind; },
+});
+VW3_RECOGNITIONS[0].onerror({ error: "not-allowed" });
+check("a microphone refusal is reported by name",
+  vw3Refusal === "not-allowed", JSON.stringify(vw3Refusal));
+check("a refusal is never retried into a second session",
+  VW3_RECOGNITIONS.length === 1, VW3_RECOGNITIONS.length);
+VW3_RECOGNITIONS.length = 0;
+let vw3SpanMiss = "unset";
+VW3.listenVoiceOnce({
+  onResult: () => {},
+  onMiss: (kind) => { vw3SpanMiss = kind; },
+});
+for (let i = 0; i < 4; i += 1) {
+  const session = VW3_RECOGNITIONS[VW3_RECOGNITIONS.length - 1];
+  if (session && session.onend) session.onend();
+}
+check("a full span of quiet sessions is one plain miss",
+  vw3SpanMiss === null && VW3_RECOGNITIONS.length === 4,
+  `miss=${JSON.stringify(vw3SpanMiss)} sessions=${VW3_RECOGNITIONS.length}`);
+
 // ---------------------------------------------------------------------------
 console.log("\n" + "=".repeat(70));
 if (failures.length === 0) {

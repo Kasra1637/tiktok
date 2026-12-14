@@ -221,7 +221,17 @@ export function questionSpeechText(question) {
   if (asked) parts.push(asked);
   (question?.options || []).forEach((option, index) => {
     const label = spokenSentence(option?.label || "");
-    if (label) parts.push(`${SPOKEN_NUMBERS[index] || index + 1}: ${label}`);
+    if (!label) return;
+    // An option may carry the subtitle its card stands under the
+    // title (the Audience angle's basis line): the founder hears
+    // the card read whole — title, then subtitle — never the
+    // title alone with the subtitle left on the screen.
+    const detail = spokenSentence(option?.detail || "");
+    parts.push(
+      detail
+        ? `${SPOKEN_NUMBERS[index] || index + 1}: ${label} ${detail}`
+        : `${SPOKEN_NUMBERS[index] || index + 1}: ${label}`
+    );
   });
   if (question?.refreshable) {
     parts.push(spokenSentence("You can say new options to hear fresh choices"));
@@ -467,71 +477,124 @@ export function stopVoiceSpeech() {
 }
 
 /**
- * Listen once for one answer. `onResult` receives the recognition's
- * alternatives, best first; `onMiss` fires when the hearing ends
- * with nothing usable — silence, an error, a refusal — because the
- * walk's retry machine, not this layer, decides what a miss earns.
- * Returns the stop function; stopping never reports a miss.
+ * How many recognition sessions one answer may span. A browser
+ * session ends on its own after a few seconds of quiet, and a
+ * founder answering at their own pace — a pause, a breath, a slow
+ * start — is not a miss: the hearing reopens while attempts
+ * remain, and only a full span of sessions with nothing usable
+ * is the miss the walk's retry machine judges.
+ */
+const LISTEN_MAX_ATTEMPTS = 4;
+
+/**
+ * Listen for one answer. `onResult` receives the recognition's
+ * alternatives, best first; `onMiss` fires when the whole span
+ * ends with nothing usable — silence across every session, an
+ * error, a refusal — because the walk's retry machine, not this
+ * layer, decides what a miss earns. `onMiss` receives the
+ * recognition's own error name when an error ended the hearing
+ * (a microphone refusal is "not-allowed"), or null when the span
+ * simply heard nothing: a refusal is not a miss the founder made,
+ * and the walk answers it differently. Returns the stop function;
+ * stopping never reports a miss.
  */
 export function listenVoiceOnce({ onResult, onMiss } = {}) {
   if (!voiceRecognitionSupported()) {
-    if (typeof onMiss === "function") onMiss();
+    if (typeof onMiss === "function") onMiss(null);
     return () => {};
   }
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let recognition = null;
   let settled = false;
   let stopped = false;
+  let attempts = 0;
+  let live = null;
   const settle = (fn) => {
     if (settled || stopped) return;
     settled = true;
     if (typeof fn === "function") fn();
   };
-  try {
-    recognition = new Recognition();
-  } catch {
-    if (typeof onMiss === "function") onMiss();
-    return () => {};
-  }
-  recognition.lang = "en-US";
-  recognition.interimResults = false;
-  recognition.continuous = false;
-  try {
-    recognition.maxAlternatives = 3;
-  } catch {
-    // A recognition that refuses the count still hears the best one.
-  }
-  recognition.onresult = (event) => {
-    const result = event?.results?.[event?.resultIndex || 0];
-    const transcripts = [];
-    if (result) {
-      for (let i = 0; i < result.length; i += 1) {
-        const text = result[i]?.transcript;
-        if (text) transcripts.push(text);
+  const miss = (kind) => {
+    settle(() => { if (typeof onMiss === "function") onMiss(kind || null); });
+  };
+  // One session ended with nothing usable. A microphone refusal
+  // ends the hearing at once — reopening it would only be refused
+  // again — and is reported by name. Anything else (the session's
+  // own quiet timeout, a passing error) reopens the hearing while
+  // attempts remain.
+  const endAttempt = (kind) => {
+    if (settled || stopped) return;
+    if (kind === "not-allowed" || kind === "service-not-allowed") {
+      miss(kind);
+      return;
+    }
+    if (attempts >= LISTEN_MAX_ATTEMPTS) {
+      miss(kind);
+      return;
+    }
+    startAttempt();
+  };
+  const startAttempt = () => {
+    if (settled || stopped) return;
+    attempts += 1;
+    let recognition = null;
+    try {
+      recognition = new Recognition();
+    } catch {
+      endAttempt(null);
+      return;
+    }
+    const session = { recognition, ended: false };
+    live = session;
+    const end = (kind) => {
+      if (session.ended) return;
+      session.ended = true;
+      endAttempt(kind);
+    };
+    recognition.lang = "en-US";
+    recognition.interimResults = false;
+    // Continuous: a pause inside the answer does not close the
+    // session at the first phrase boundary — the first finished
+    // phrase is the answer, and the session stays open for it.
+    recognition.continuous = true;
+    try {
+      recognition.maxAlternatives = 3;
+    } catch {
+      // A recognition that refuses the count still hears the best one.
+    }
+    recognition.onresult = (event) => {
+      const result = event?.results?.[event?.resultIndex || 0];
+      const transcripts = [];
+      if (result) {
+        for (let i = 0; i < result.length; i += 1) {
+          const text = result[i]?.transcript;
+          if (text) transcripts.push(text);
+        }
       }
+      if (transcripts.length > 0) {
+        session.ended = true;
+        settle(() => { if (typeof onResult === "function") onResult(transcripts); });
+      } else {
+        end(null);
+      }
+    };
+    recognition.onerror = (event) => {
+      end(event?.error || null);
+    };
+    recognition.onend = () => {
+      end(null);
+    };
+    try {
+      recognition.start();
+    } catch {
+      end(null);
     }
-    if (transcripts.length > 0) {
-      settle(() => { if (typeof onResult === "function") onResult(transcripts); });
-    } else {
-      settle(() => { if (typeof onMiss === "function") onMiss(); });
-    }
   };
-  recognition.onerror = () => {
-    settle(() => { if (typeof onMiss === "function") onMiss(); });
-  };
-  recognition.onend = () => {
-    settle(() => { if (typeof onMiss === "function") onMiss(); });
-  };
-  try {
-    recognition.start();
-  } catch {
-    settle(() => { if (typeof onMiss === "function") onMiss(); });
-  }
+  startAttempt();
   return () => {
     stopped = true;
-    if (!recognition) return;
+    if (!live?.recognition) return;
     try {
-      recognition.stop();
+      live.recognition.stop();
     } catch {
       // Already ended: nothing to stop.
     }

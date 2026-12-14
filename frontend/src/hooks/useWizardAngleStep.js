@@ -19,7 +19,7 @@ import { api, getErrorMessage } from "../lib/api";
  * reads and generation responses are DISPLAY-shaped for it (ADR 0233):
  * a fixed camera's angles restate their outdoor places indoors.
  */
-export function useWizardAngleStep({ profileId, angleId, objective, project, dispatchDraft, cameraSetup = "" }) {
+export function useWizardAngleStep({ profileId, angleId, objective, project, dispatchDraft, cameraSetup = "", onAngleParked = () => {} }) {
   const [angles, setAngles] = useState([]);
   // The GOAL axis of the verdict tally, keyed by objective name and fetched
   // with the angles (`objective_evidence` on the same response). Own state,
@@ -195,6 +195,7 @@ export function useWizardAngleStep({ profileId, angleId, objective, project, dis
       // when fresh options arrived. A surviving row (a kept manual angle)
       // keeps the founder's pick; otherwise park on the strongest new one.
       if (!fresh.some((a) => a && a.id === angleId)) {
+        onAngleParked();
         dispatchDraft({ type: "angle-selected", id: fresh.length > 0 ? fresh[0].id : "" });
       }
       const affected = Number(data?.projects_affected) || 0;
@@ -221,7 +222,7 @@ export function useWizardAngleStep({ profileId, angleId, objective, project, dis
     } finally {
       setGeneratingAngles(false);
     }
-  }, [profileId, angleId, objective, cameraSetup, adoptAngles, dispatchDraft]);
+  }, [profileId, angleId, objective, cameraSetup, adoptAngles, dispatchDraft, onAngleParked]);
   // The click behind Regenerate: preflight first, the branded dialog when
   // a draft is at stake, and the spend only after the founder confirms.
   const handleRegenerateAngles = useCallback(async () => {
@@ -284,6 +285,7 @@ export function useWizardAngleStep({ profileId, angleId, objective, project, dis
       // the goal picker would collapse to its wait state. Park the founder
       // on the strongest new angle; an empty set clears the pick.
       if (!fresh.some((a) => a && a.id === angleId)) {
+        onAngleParked();
         dispatchDraft({ type: "angle-selected", id: fresh.length > 0 ? fresh[0].id : "" });
       }
       if (!data.angles?.length) {
@@ -294,7 +296,7 @@ export function useWizardAngleStep({ profileId, angleId, objective, project, dis
     } finally {
       setGeneratingAngles(false);
     }
-  }, [profileId, angleId, generatingAngles, angles.length, anglesSessionFresh, revealAngles, handleRegenerateAngles, objective, cameraSetup, adoptAngles, dispatchDraft]);
+  }, [profileId, angleId, generatingAngles, angles.length, anglesSessionFresh, revealAngles, handleRegenerateAngles, objective, cameraSetup, adoptAngles, dispatchDraft, onAngleParked]);
   // Cycle the selected angle's six goal suggestions. Free (no model call),
   // and the server persists the variant, so re-reading the list brings back
   // the exact new order for every consumer of the angles state.
