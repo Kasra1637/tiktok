@@ -31,6 +31,7 @@ import { DemoCtaGenerationEditor } from "./DemoCtaStudio";
 import { useWizardDirections } from "./useWizardDirections";
 import { useTourEligibility } from "../components/onboarding/OnboardingProvider";
 import { api, getErrorMessage } from "../lib/api";
+import { BUSY_ETA_SECONDS, formatBusyElapsed } from "../lib/busyEta";
 import { signalSaved } from "../lib/saveSignal";
 import { useUnsavedChangesGuard } from "../lib/useUnsavedChangesGuard";
 import {
@@ -124,6 +125,33 @@ function isUntouchedHookCtaDraft(project) {
   );
 }
 
+/* The declared wait and live timer on the hook flight's face
+   (Dec 13 2026, the wizard's PlanFlightWait pattern carried to
+   this page): a hook write that sat on "Writing the hook" for
+   five minutes with no word is the failure this answers — the
+   face names the wait the busyEta table declares for a hook
+   ("in 50s", read from BUSY_ETA_SECONDS.hook, never a second
+   copy of the number) and tracks the flight beside it as
+   elapsed m:ss, counting up and keeping count past the
+   declared wait. The clock is anchored on the flight's own
+   start (hookFlightStartedAt), and its interval dies with the
+   face: when the flight lands — a line, a recovered line, or
+   an error — the busy state clears and this leaves with it. */
+function HookFlightWait({ startedAt }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const started = Number(startedAt);
+  const elapsedMs = Number.isFinite(started) ? now - started : 0;
+  return (
+    <span data-testid="hook-flight-wait" className="self-center text-sm font-normal tabular-nums text-muted-foreground">
+      {` in ${BUSY_ETA_SECONDS.hook}s · ${formatBusyElapsed(elapsedMs)}`}
+    </span>
+  );
+}
+
 export default function HookCta() {
   const [params] = useSearchParams();
   const requestedProjectId = params.get("project") || "";
@@ -148,6 +176,11 @@ export default function HookCta() {
   const [autosaving, setAutosaving] = useState(false);
   const [hookBusy, setHookBusy] = useState(false);
   const [hookError, setHookError] = useState(null);
+  // When the standing hook flight began (the click, not the
+  // model call — the save flush below is part of what the
+  // founder sits through), anchoring the flight face's elapsed
+  // count; null at rest.
+  const [hookFlightStartedAt, setHookFlightStartedAt] = useState(null);
   const [draft, setDraft] = useState(() => createHookCtaDraft());
   const draftRef = useRef(draft);
   const scopeRef = useRef(0);
@@ -678,7 +711,16 @@ export default function HookCta() {
     hookFlight.current = true;
     setHookBusy(true);
     setHookError(null);
+    setHookFlightStartedAt(Date.now());
     let savingSettings = true;
+    // The row as it stood when the model call was made, captured
+    // for the catch below (declared outside the try: the catch
+    // reads them, and a const inside the try would not reach it).
+    // The endpoint saves the finished hook (bumping the row's
+    // script version) before it answers, so these two are how a
+    // lost answer is told from a failed one.
+    let versionBefore = 0;
+    let lineBefore = "";
     try {
       // Join any active autosave, then drain edits made while it was in flight.
       // Never let a model request race a draft PATCH or use a click-time snapshot.
@@ -694,6 +736,8 @@ export default function HookCta() {
       if (!stillOpen()) return;
       savingSettings = false;
       const saved = draftRef.current.project;
+      versionBefore = Number(saved?.script_version || 0);
+      lineBefore = String(saved?.hook_line || "").trim();
       const hooked = await api.generateHookLine(id, {
         frame_seconds: Number(saved.duration_seconds) || undefined,
         ...(birthSelection ? { use_birth_selection: true } : {}),
@@ -703,13 +747,58 @@ export default function HookCta() {
       setPicksStale(Object.keys(draftRef.current.edits).length > 0);
       signalSaved();
     } catch (err) {
-      if (stillOpen()) {
-        const message = getErrorMessage(err);
-        setHookError(savingSettings ? `Couldn't save your settings. Try generating again. ${message}` : message);
+      if (!stillOpen()) return;
+      if (savingSettings) {
+        setHookError(`Couldn't save your settings. Try generating again. ${getErrorMessage(err)}`);
+        return;
+      }
+      // A failure the server answered with its own words (a
+      // detail) is a generation that died before it saved —
+      // its words stand. A failure with no answer in it — the
+      // browser gave up waiting, the connection dropped, the
+      // edge answered in the app's place — may be a hook that
+      // LANDED: the endpoint saves before it answers, so the
+      // row is re-read before the failure is believed. A row
+      // whose version has moved past the click's, carrying a
+      // line this tap did not start with, is the finished hook
+      // arriving by the side door, and it is adopted whole,
+      // exactly as the answer would have been. The read is
+      // tried twice, a breath apart, for a save still landing;
+      // then the original failure is shown and the button
+      // frees, as it always has.
+      let landed = null;
+      if (!err?.response?.data?.detail) {
+        for (let attempt = 0; attempt < 2 && !landed; attempt += 1) {
+          if (attempt > 0) {
+            await new Promise((resolve) => setTimeout(resolve, 3000));
+            if (!stillOpen()) return;
+          }
+          try {
+            const fresh = await api.getStudioProject(id);
+            const freshLine = String(fresh?.hook_line || "").trim();
+            if (
+              Number(fresh?.script_version || 0) > versionBefore &&
+              freshLine && freshLine !== lineBefore
+            ) {
+              landed = fresh;
+            }
+          } catch {
+            /* the re-read failed too; the original error stands */
+          }
+        }
+      }
+      if (!stillOpen()) return;
+      if (landed) {
+        dispatch({ type: "project-received", project: landed });
+        setPicksStale(Object.keys(draftRef.current.edits).length > 0);
+        signalSaved();
+      } else {
+        setHookError(getErrorMessage(err));
       }
     } finally {
       hookFlight.current = null;
       setHookBusy(false);
+      setHookFlightStartedAt(null);
     }
   };
 
@@ -1393,6 +1482,7 @@ export default function HookCta() {
                       {hookBusy ? "Writing the hook" : "Generate the hook"}
                     </Button>
                   )}
+                  {hookBusy && <HookFlightWait startedAt={hookFlightStartedAt} />}
                   </div>
                   {hookError && (
                     <p role="alert" className="text-sm text-destructive-text" data-testid="hook-generate-error">

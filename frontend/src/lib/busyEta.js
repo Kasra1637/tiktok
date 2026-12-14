@@ -21,6 +21,12 @@
 // - templates: founder-measured 20s for 3 structures (Nov 2026).
 // - plan: founder-measured 50s typical (Nov 2026; up to 3 editorial
 //   attempts against the 120s timeout can still run past it, holding at 0s).
+// - hook: 50s for the Hook + CTA page's one hook write (Dec 13 2026):
+//   the chain is a draft, a bake-off and the two closing judges —
+//   the front half of the plan's chain, against the plan's measured
+//   50s for the whole of its longer one. It declares the wait on
+//   HookSnap's flight face, where the elapsed count beside it is
+//   the honest half: the count tracks, the number only declares.
 // - planStrategy: founder-dictated exactly 50s (Nov 19 2026, ADR 0214):
 //   the whole plan-generation wait — plan and strategy behind the one
 //   button — is declared at 50s, superseding the summed estimate (the
@@ -38,6 +44,7 @@ export const BUSY_ETA_THRESHOLD_SECONDS = 10;
 export const BUSY_ETA_SECONDS = {
   angles: 40,
   templates: 20,
+  hook: 50,
   plan: 50,
   planStrategy: 50,
   strategy: 30,

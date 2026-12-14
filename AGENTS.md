@@ -3655,3 +3655,20 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   exhaustion like the loop's other charges. Create's settled
   plan hook already answered to the same charge at its gate;
   both seats are pinned in test_cost_first_lead.py.
+- Generation wait repaired (Dec 13 2026, Kasra's order): no
+  raw post outlives its generation — inside a budget a post
+  is capped at the budget's remaining wall clock, so a hook
+  write answers by its 300-second deadline with its best
+  settled draft instead of minutes past it; the cap binds
+  only there, every other post is the post it always was.
+  A hook write's two closing judges (coverage, opening) are
+  asked in one breath over the same settled set and each
+  gate consumes its own verdicts as before; the opening
+  reuses its verdicts per line for lines coverage left
+  standing, and judges a coverage-rewritten set fresh. On
+  both hook pages a wordless failure (no server detail) is
+  not believed until the row is re-read: a version past the
+  click's, carrying the new work, is adopted in the same
+  tap; a server-answered failure stands on its own words.
+  HookSnap's flight face declares the wait and tracks it
+  (busyEta's hook entry), as Create's plan face already did.

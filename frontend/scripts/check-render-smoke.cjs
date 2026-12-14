@@ -4640,6 +4640,106 @@ async function main() {
     );
   });
 
+  await check("a plan that landed while its answer was lost is recovered in the same tap (Dec 13 2026)", async (ctx) => {
+    global.__SMOKE_PARAMS = "";
+    // The generation-wait repair's Create half: the pass writes
+    // the plan (bumping the row's script version) and builds
+    // the strategy before it answers, so an answer lost on the
+    // wire is not a plan that failed. The page re-reads the row
+    // before believing a wordless failure, and a version past
+    // the click's row is adopted through the very tail the
+    // answer takes — the founder lands on Review with the plan
+    // readable, no failure face, and no second pass spent.
+    let landed = false;
+    let passes = 0;
+    await withApi(
+      {
+        createStudioProject: async () => ({ ...BASE_PROJECT, content_angle_id: "" }),
+        updateStudioProject: async () => ({ ...BASE_PROJECT, content_angle_id: "" }),
+        getStudioProject: async () => (landed
+          ? PROJECT_WITH_STRATEGY
+          : { ...BASE_PROJECT, content_angle_id: "" }),
+        generatePlanAndStrategy: async () => {
+          passes += 1;
+          landed = true;
+          const err = new Error("timeout of 600000ms exceeded");
+          err.code = "ECONNABORTED";
+          throw err;
+        },
+      },
+      async () => {
+        await mount(CreateVideo, {})(ctx);
+        await openTemplateStep(ctx);
+        await passTemplatesGate(ctx);
+        await openStep(ctx, "Review & submit");
+        const generate = ctx.container.querySelector('[data-testid="plan-generate-button"]');
+        if (!generate) throw new Error("Review offers no Generate button for its plan");
+        await act(async () => {
+          generate.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+        });
+        await act(async () => {});
+        await act(async () => {});
+        await act(async () => {});
+        if (passes !== 1) throw new Error(`the recovery spent ${passes} passes, not the one click`);
+        if (!ctx.text().includes("Hook line")) {
+          throw new Error("the recovered plan does not read on Review");
+        }
+        if (ctx.container.querySelector('[data-testid="plan-retry-button"]')) {
+          throw new Error("the recovered plan still wears the failure face");
+        }
+        if (ctx.text().includes("timeout of 600000ms exceeded")) {
+          throw new Error("the lost answer's failure was shown over the recovered plan");
+        }
+      }
+    );
+  });
+
+  await check("a plan failure the server answered is believed at once (Dec 13 2026)", async (ctx) => {
+    global.__SMOKE_PARAMS = "";
+    // The same contract's other side: a failure carrying the
+    // server's own detail is a stage's honest refusal — its
+    // words stand, the failure face offers the retry, and no
+    // recovery read adopts a row over it, even one that has
+    // since moved.
+    let attempted = false;
+    let passes = 0;
+    await withApi(
+      {
+        createStudioProject: async () => ({ ...BASE_PROJECT, content_angle_id: "" }),
+        updateStudioProject: async () => ({ ...BASE_PROJECT, content_angle_id: "" }),
+        getStudioProject: async () => (attempted
+          ? PROJECT_WITH_STRATEGY
+          : { ...BASE_PROJECT, content_angle_id: "" }),
+        generatePlanAndStrategy: async () => {
+          passes += 1;
+          attempted = true;
+          throw { response: { data: { detail: "The plan could not be written inside its rules." } } };
+        },
+      },
+      async () => {
+        await mount(CreateVideo, {})(ctx);
+        await openTemplateStep(ctx);
+        await passTemplatesGate(ctx);
+        await openStep(ctx, "Review & submit");
+        const generate = ctx.container.querySelector('[data-testid="plan-generate-button"]');
+        if (!generate) throw new Error("Review offers no Generate button for its plan");
+        await act(async () => {
+          generate.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+        });
+        await act(async () => {});
+        await act(async () => {});
+        if (passes !== 1) throw new Error(`the refused pass ran ${passes} times, not once`);
+        if (!ctx.text().includes("The plan could not be written inside its rules.")) {
+          throw new Error("the server's own words for the refusal did not stand");
+        }
+        const retry = ctx.container.querySelector('[data-testid="plan-retry-button"]');
+        if (!retry || retry.disabled) {
+          throw new Error("the failure face does not offer its retry after an answered refusal");
+        }
+      }
+    );
+  });
+
   await check("the wizard's last step is Demo + CTA, opening on the finished render", async (ctx) => {
     global.__SMOKE_PARAMS = "?project=p1";
     const finished = {
@@ -25897,6 +25997,188 @@ async function runHookCtaChecks() {
         }
         if (!(panel.textContent || "").includes("Approve draft profiles first so they can generate hooks.")) {
           throw new Error("HookSnap's unapproved panel lost the remedy instruction (ADR 0367 keeps it)");
+        }
+      }
+    );
+  });
+
+  await check("the hook flight's face declares its wait and tracks it (Dec 13 2026)", async (ctx) => {
+    // The silence half of the generation-wait repair: a hook
+    // write sat on "Writing the hook" for five minutes with no
+    // word (Kasra's live report, Dec 13 2026). While the flight
+    // stands, its face now declares the wait (busyEta's hook
+    // entry) and tracks the elapsed count beside it; when the
+    // line lands, the face leaves with the busy state.
+    let releaseHook;
+    const hookGate = new Promise((resolve) => { releaseHook = resolve; });
+    await inHookCta(
+      ctx,
+      {
+        createHookCtaProject: async () => blankRow({ id: "hook-cta-1" }),
+        getGenerations: async () => ({ generations: [] }),
+        generateHookLine: () => hookGate,
+      },
+      "",
+      async () => {
+        const button = ctx.container.querySelector('[data-testid="hook-generate"]');
+        if (!button) throw new Error("the Generate hook button did not render");
+        await clickEl(ctx, button);
+        if (!button.textContent.includes("Writing the hook")) {
+          throw new Error(`the busy button reads "${button.textContent}", expected Writing the hook`);
+        }
+        const wait = ctx.container.querySelector('[data-testid="hook-flight-wait"]');
+        if (!wait) throw new Error("no flight face stands beside the writing button");
+        if (!/in 50s · 0:0\d/.test(wait.textContent || "")) {
+          throw new Error(`the flight face reads "${wait.textContent}", expected the declared wait and a live count`);
+        }
+        await act(async () => { releaseHook(blankRow({ id: "hook-cta-1", hook_line: HOOK, script_version: 1 })); });
+        await act(async () => {});
+        if (ctx.container.querySelector('[data-testid="hook-flight-wait"]')) {
+          throw new Error("the flight face outlived the landed hook");
+        }
+        const field = ctx.container.querySelector("#review-hook_line");
+        if (!field || field.value !== HOOK) {
+          throw new Error("the hook editor does not hold the landed line");
+        }
+      }
+    );
+  });
+
+  await check("a hook that landed while its answer was lost is recovered in the same tap (Dec 13 2026)", async (ctx) => {
+    // The endpoint saves the finished hook before it answers,
+    // so an answer lost on the wire (the browser gave up, the
+    // connection dropped) is not a hook that failed: the page
+    // re-reads the row before believing the failure, and a row
+    // whose version moved past the click's, carrying a new
+    // line, is adopted whole — no error, no second tap, the
+    // button freed by the landing itself. The row is one
+    // mutable fixture (the saves check's pattern): the
+    // generation stub lands the finished row server-side and
+    // then loses its own answer.
+    let row = blankRow({ id: "hook-cta-1" });
+    let reads = 0;
+    await inHookCta(
+      ctx,
+      {
+        createHookCtaProject: async () => row,
+        getGenerations: async () => ({ generations: [] }),
+        updateStudioProject: async (_id, patch) => {
+          row = { ...row, ...patch };
+          return row;
+        },
+        generateHookLine: async () => {
+          row = blankRow({ id: "hook-cta-1", hook_line: HOOK, script_version: 1 });
+          const err = new Error("timeout of 600000ms exceeded");
+          err.code = "ECONNABORTED";
+          throw err;
+        },
+        getStudioProject: async () => {
+          reads += 1;
+          return row;
+        },
+      },
+      "",
+      async () => {
+        const readsBefore = reads;
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-generate"]'));
+        await act(async () => {});
+        await act(async () => {});
+        if (reads - readsBefore !== 1) throw new Error(`the recovery re-read the row ${reads - readsBefore} times, expected once for a save already landed`);
+        if (ctx.container.querySelector('[data-testid="hook-generate-error"]')) {
+          throw new Error("the recovered hook still shows the failure it landed past");
+        }
+        const field = ctx.container.querySelector("#review-hook_line");
+        if (!field || field.value !== HOOK) {
+          throw new Error("the recovered hook line does not stand in the editor");
+        }
+        if (!ctx.container.querySelector('[data-testid="hook-generate-new"]')) {
+          throw new Error("the generate row did not free into its written face after the recovery");
+        }
+      }
+    );
+  });
+
+  await check("a hook failure with nothing landed names itself and frees the button (Dec 13 2026)", async (ctx) => {
+    // The other half of the same contract: when the re-read
+    // finds the row exactly as the click left it, the failure
+    // is real — it is shown (the harness mirrors getErrorMessage
+    // as the error's own message; the shipped plain-words
+    // reading of a timeout is pinned in lib/errorMessage's
+    // Jest suite) and the button comes back. The re-read is
+    // bounded: twice, then the error stands.
+    let row = blankRow({ id: "hook-cta-1" });
+    let reads = 0;
+    await inHookCta(
+      ctx,
+      {
+        createHookCtaProject: async () => row,
+        getGenerations: async () => ({ generations: [] }),
+        updateStudioProject: async (_id, patch) => {
+          row = { ...row, ...patch };
+          return row;
+        },
+        generateHookLine: async () => {
+          const err = new Error("timeout of 600000ms exceeded");
+          err.code = "ECONNABORTED";
+          throw err;
+        },
+        getStudioProject: async () => {
+          reads += 1;
+          return row;
+        },
+      },
+      "",
+      async () => {
+        const readsBefore = reads;
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-generate"]'));
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 3400)); });
+        await act(async () => {});
+        if (reads - readsBefore !== 2) throw new Error(`the recovery re-read the row ${reads - readsBefore} times, expected its bounded two`);
+        const notice = ctx.container.querySelector('[data-testid="hook-generate-error"]');
+        if (!notice || !(notice.textContent || "").includes("timeout of 600000ms exceeded")) {
+          throw new Error(`the failure does not name itself beside the button: "${notice?.textContent || ""}"`);
+        }
+        const button = ctx.container.querySelector('[data-testid="hook-generate"]');
+        if (!button || button.disabled || !button.textContent.includes("Generate the hook")) {
+          throw new Error("the generate button did not come back after the failure");
+        }
+      }
+    );
+  });
+
+  await check("a hook failure the server answered is believed at once (Dec 13 2026)", async (ctx) => {
+    // A failure carrying the server's own detail is a
+    // generation that died before it saved: its words stand
+    // as they are, and no recovery read is spent second-
+    // guessing them — even a row that has since moved (a
+    // later save of the founder's own) is not adopted over
+    // the refusal.
+    let reads = 0;
+    await inHookCta(
+      ctx,
+      {
+        createHookCtaProject: async () => blankRow({ id: "hook-cta-1" }),
+        getGenerations: async () => ({ generations: [] }),
+        generateHookLine: async () => {
+          throw { response: { data: { detail: "Hook failed: the hook could not be written inside its rules." } } };
+        },
+        getStudioProject: async () => {
+          reads += 1;
+          return blankRow({ id: "hook-cta-1", hook_line: HOOK, script_version: 1 });
+        },
+      },
+      "",
+      async () => {
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-generate"]'));
+        await act(async () => {});
+        await act(async () => {});
+        if (reads !== 0) throw new Error(`a server-answered failure spent ${reads} recovery reads`);
+        const notice = ctx.container.querySelector('[data-testid="hook-generate-error"]');
+        if (!notice || !(notice.textContent || "").includes("Hook failed: the hook could not be written")) {
+          throw new Error(`the server's own words did not stand: "${notice?.textContent || ""}"`);
+        }
+        if (ctx.container.querySelector("#review-hook_line")) {
+          throw new Error("a line was adopted over the server's answered failure");
         }
       }
     );

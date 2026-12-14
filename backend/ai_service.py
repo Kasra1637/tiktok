@@ -638,6 +638,23 @@ class _GenerationBudget:
             or time.monotonic() >= self.deadline
         )
 
+    def remaining(self) -> float:
+        """The wall-clock the generation still owns, in seconds.
+
+        The deadline's other half (Dec 13 2026): the charge above
+        stops NEW calls at the deadline, but a call already in
+        flight used to run to its own per-attempt timeout — a
+        writer's 120 seconds, doubled by the Ember fallback and
+        doubled again by _chat_json's second attempt — so a hook
+        write whose budget "stopped" at 300 seconds could hold
+        its endpoint (and the founder's page) for minutes past
+        it. Every raw post is now capped at what its generation
+        has left (see _budgeted_post), so the deadline is the
+        bound it reads as: the generation answers by it, with
+        its best settled draft, instead of past it.
+        """
+        return self.deadline - time.monotonic()
+
     def charge(self) -> None:
         if self.exhausted():
             raise GenerationBudgetExhausted(
@@ -693,22 +710,50 @@ def _generation_budget_exhausted() -> bool:
     return budget is not None and budget.exhausted()
 
 
-async def _budgeted_post(client, payload: dict):
+async def _budgeted_post(client, payload: dict, timeout=None):
     """One raw chat POST, charged to the active generation's
-    budget first. Outside a generation the charge is a no-op."""
+    budget first. Outside a generation the charge is a no-op.
+
+    `timeout` is the caller's per-attempt bound (the timeout its
+    client was built with, threaded through _post_chat). Inside a
+    generation the post may not outlive the generation that
+    ordered it: when the budget's remaining wall clock runs
+    under the caller's bound, the post goes out capped at what
+    is left, so no single raw request — first try, temperature
+    retry or Ember fallback — can hold the endpoint past the
+    generation's deadline the way stacked 120-second attempts
+    held a hook write for minutes past its 300-second stop on
+    Dec 13 2026. When the cap does not bind, the post is the
+    post it has always been, the client's own timeout standing.
+    A post cut by the cap surfaces as the transport failure it
+    is, and the flows' standing budget answers (judges stand
+    down, loops stop, the settled draft ships) take it from
+    there.
+    """
     budget = _ACTIVE_GENERATION_BUDGET.get()
     if budget is not None:
         budget.charge()
+    post_kwargs = {}
+    if timeout is not None and budget is not None:
+        capped = max(budget.remaining(), 0.05)
+        if capped < timeout:
+            post_kwargs["timeout"] = capped
     return await client.post(
         f"{OPENROUTER_BASE}/chat/completions",
-        headers=_headers(), json=payload,
+        headers=_headers(), json=payload, **post_kwargs,
     )
 
 
-async def _post_chat(client, payload: dict):
+async def _post_chat(client, payload: dict, timeout=None):
     """
     POST one chat completion, dropping the temperature field once if the
     provider refuses it.
+
+    `timeout` is the caller's per-attempt bound, threaded to
+    every raw post this call makes (see _budgeted_post): inside a
+    generation each post is capped at the generation's remaining
+    wall clock, so the retries below can never stack past the
+    deadline the generation answers by.
 
     Sending a temperature is a preference; getting the answer back is the job.
     The declared capability data decides whether the field is sent at all (see
@@ -746,14 +791,14 @@ async def _post_chat(client, payload: dict):
     on_1_1 = _normalize_slug(payload.get("model")) == EMBER_1_1_MODEL
     sent = payload
     try:
-        resp = await _budgeted_post(client, payload)
+        resp = await _budgeted_post(client, payload, timeout=timeout)
         if "temperature" in payload and _temperature_refused(resp):
             logger.warning(
                 "%s refused temperature=%s; retrying the same request without it.",
                 payload.get("model"), payload.get("temperature"),
             )
             sent = {k: v for k, v in payload.items() if k != "temperature"}
-            resp = await _budgeted_post(client, sent)
+            resp = await _budgeted_post(client, sent, timeout=timeout)
     except httpx.TransportError:
         if not on_1_1:
             raise
@@ -763,7 +808,8 @@ async def _post_chat(client, payload: dict):
             payload.get("model"), EMBER_FALLBACK_MODEL,
         )
         return await _budgeted_post(
-            client, {**sent, "model": EMBER_FALLBACK_MODEL})
+            client, {**sent, "model": EMBER_FALLBACK_MODEL},
+            timeout=timeout)
     if on_1_1 and _call_failed(resp):
         logger.warning(
             "%s failed the call (HTTP %s); falling back once to %s "
@@ -772,7 +818,8 @@ async def _post_chat(client, payload: dict):
             EMBER_FALLBACK_MODEL,
         )
         resp = await _budgeted_post(
-            client, {**sent, "model": EMBER_FALLBACK_MODEL})
+            client, {**sent, "model": EMBER_FALLBACK_MODEL},
+            timeout=timeout)
     return resp
 
 
@@ -1442,7 +1489,7 @@ async def _chat_json(
             payload["response_format"] = _response_format(context, json_schema, strict)
 
         async with httpx.AsyncClient(timeout=timeout) as client:
-            resp = await _post_chat(client, payload)
+            resp = await _post_chat(client, payload, timeout=timeout)
             resp.raise_for_status()
             data = resp.json()
 
@@ -8581,6 +8628,33 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     else:
         result["hook_alternates"] = list(bakeoff_alternates)
 
+    # The two closing judges run together (Dec 13 2026): coverage
+    # and the opening judge read the SAME settled set, and neither
+    # verdict feeds the other's prompt, so judging them one after
+    # the other made every hook write wait for two full model
+    # calls back to back at its very end — on a slow route, the
+    # last stretch of the minutes the founder sat through. They
+    # are judged in one breath here, and each gate below consumes
+    # its own verdicts exactly as it did when it judged alone:
+    # same prompts, same standards, same charges. The coverage
+    # gate can still rewrite the set; a rewritten set was never
+    # the set the opening judged, so the opening gate reuses its
+    # verdicts per line — only for lines that survived unchanged
+    # — and judges a set with a new winner fresh, as it always
+    # did. Both judges charge the one generation budget, as they
+    # did serially; the request count is unchanged, only the
+    # waiting is shared.
+    opening = _hook_opening_pick(project)
+    judged_lines = [result["hook_line"], *result["hook_alternates"]]
+    if coverage_block:
+        coverage_verdicts, opening_judged = await asyncio.gather(
+            _judge_hook_coverage(judged_lines, facts, picked_moment),
+            _judge_hook_opening(judged_lines, opening),
+        )
+    else:
+        coverage_verdicts = None
+        opening_judged = await _judge_hook_opening(judged_lines, opening)
+
     # COVERAGE GATE (Kasra's order, Nov 29 2026): the stages above
     # check form — budgets, finished sentences, craft. This one
     # checks content: every line that leaves the generation, the
@@ -8597,9 +8671,7 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     # package as the stages above settled it, its failure logged in
     # _judge_hook_coverage — the advisory stages' standing contract.
     if coverage_block:
-        verdicts = await _judge_hook_coverage(
-            [result["hook_line"], *result["hook_alternates"]], facts,
-            picked_moment)
+        verdicts = coverage_verdicts
         if verdicts is not None:
             result["hook_alternates"] = [
                 line for line, (on_coverage, _reason) in zip(
@@ -8741,9 +8813,28 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     # earlier stages settled ships as it stands, the advisory
     # stages' contract — and a judge that cannot speak leaves
     # the package standing the same way.
-    opening = _hook_opening_pick(project)
-    judged = await _judge_hook_opening(
-        [result["hook_line"], *result["hook_alternates"]], opening)
+    # The gate consumes the verdicts judged beside coverage above
+    # whenever the lines standing here are lines that judging
+    # covered: the winner and every surviving runner-up keep
+    # their per-line verdicts, and the set charge stands only
+    # when the set itself stands whole — a set coverage trimmed
+    # was never convicted as the set that ships. A set the
+    # coverage gate rewrote (a new winner the opening never
+    # judged) is judged fresh here, exactly as every set was
+    # before the two judges ran together.
+    judged = None
+    if opening_judged is not None:
+        judged_verdicts, judged_set_issue = opening_judged
+        by_line = dict(zip(judged_lines, judged_verdicts))
+        standing_lines = [result["hook_line"], *result["hook_alternates"]]
+        if all(line in by_line for line in standing_lines):
+            judged = (
+                [by_line[line] for line in standing_lines],
+                judged_set_issue if standing_lines == judged_lines else "",
+            )
+    if judged is None:
+        judged = await _judge_hook_opening(
+            [result["hook_line"], *result["hook_alternates"]], opening)
     if judged is not None:
         verdicts, set_issue = judged
         kept_alternates = [

@@ -1221,31 +1221,12 @@ export default function CreateVideo() {
     setPlanFailed(false);
     setBusy(true);
     setError(null);
-    try {
-      // Switching template after a plan already exists is a rejection of the
-      // template the first plan was built from. Recorded here rather than at
-      // selection time, because selecting a template is a normal part of the
-      // flow and only the replacement is a signal.
-      if (ready.script_version > 0 && ready.template_id && ready.template_id !== templateId) {
-        recordSignal("template_rejected", "template_changed", {
-          brand_profile_id: profileId,
-          studio_project_id: ready.id,
-          template_id: ready.template_id,
-        });
-      }
-      // One pass, one wait: the server writes the plan and builds the
-      // strategy from it before answering, so the project that lands here
-      // already carries both. The two-stage shape this replaces made the
-      // founder wait for the plan, then wait again while the strategy panel
-      // auto-built — two waits and two failure surfaces for a pair where
-      // the second is a function of the first. The strategy panel's own
-      // build stays as the recovery path for a project that reaches ready
-      // without a strategy (a strategy-stage failure retried from the
-      // panel, or a draft from before the pass existed).
-      const updated = await api.generatePlanAndStrategy(ready.id, {
-        objective,
-        tone,
-      });
+    // Adopting a landed plan, shared by the answer's own arrival
+    // and the lost-answer recovery in the catch below: the two
+    // paths must land the founder in exactly the same place, so
+    // the tail stands once, here — defined before the flight so
+    // the catch can take it too.
+    const adoptPlan = async (updated) => {
       // A freshly generated plan is exactly the text the founder is about to
       // read on Review, so the project is marked ready as part of generating
       // it. There is no manual mark-ready control anywhere: a click that could
@@ -1288,6 +1269,33 @@ export default function CreateVideo() {
       // number — a hardcoded index is exactly what silently sent this jump past
       // the end of the wizard when the steps merged.
       setStep(STEPS.findIndex((s) => s.key === "review"));
+    };
+    try {
+      // Switching template after a plan already exists is a rejection of the
+      // template the first plan was built from. Recorded here rather than at
+      // selection time, because selecting a template is a normal part of the
+      // flow and only the replacement is a signal.
+      if (ready.script_version > 0 && ready.template_id && ready.template_id !== templateId) {
+        recordSignal("template_rejected", "template_changed", {
+          brand_profile_id: profileId,
+          studio_project_id: ready.id,
+          template_id: ready.template_id,
+        });
+      }
+      // One pass, one wait: the server writes the plan and builds the
+      // strategy from it before answering, so the project that lands here
+      // already carries both. The two-stage shape this replaces made the
+      // founder wait for the plan, then wait again while the strategy panel
+      // auto-built — two waits and two failure surfaces for a pair where
+      // the second is a function of the first. The strategy panel's own
+      // build stays as the recovery path for a project that reaches ready
+      // without a strategy (a strategy-stage failure retried from the
+      // panel, or a draft from before the pass existed).
+      const updated = await api.generatePlanAndStrategy(ready.id, {
+        objective,
+        tone,
+      });
+      await adoptPlan(updated);
     } catch (err) {
       if (isTemplateGoneError(err)) {
         // The row vanished between picking and saving: same resolution as a
@@ -1297,6 +1305,35 @@ export default function CreateVideo() {
         dispatchDraft({ type: "template-selected", id: "" });
         setError(TEMPLATE_GONE_MESSAGE);
         setPlanFailed(false);
+      } else if (!err?.response?.data?.detail) {
+        // A failure with no server words in it — the browser gave
+        // up waiting, the connection dropped, the edge answered
+        // in the app's place — may be a plan that LANDED: the
+        // pass writes the plan (bumping the row's script version)
+        // before it builds the strategy, and both before it
+        // answers, so the row is re-read before the failure is
+        // believed. A version past the click's row is the
+        // finished plan arriving by the side door; it is adopted
+        // through the same tail the answer takes (a strategy
+        // that never landed is the strategy panel's own standing
+        // recovery, exactly as after a strategy-stage refusal).
+        // A failure the server DID answer with its own detail is
+        // a stage's honest refusal and skips this read entirely.
+        let landed = null;
+        try {
+          const fresh = await api.getStudioProject(ready.id);
+          if (Number(fresh?.script_version || 0) > Number(ready.script_version || 0)) {
+            landed = fresh;
+          }
+        } catch {
+          /* the re-read failed too; the original error stands */
+        }
+        if (landed) {
+          await adoptPlan(landed);
+        } else {
+          setError(getErrorMessage(err));
+          setPlanFailed(true);
+        }
       } else {
         setError(getErrorMessage(err));
         setPlanFailed(true);
