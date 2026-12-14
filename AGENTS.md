@@ -3645,3 +3645,13 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   hearing's bounds with fake timers; the render smoke pins
   Kasra's exact case (parked angle, spoken "1", first
   angle picked, no click) and the cannot-open face.
+- Cost-first lead binds the HookSnap draft (Dec 13 2026,
+  Kasra's order): Bundle C held every selection seat to the
+  toggled lead but exempted the draft as the incumbent, and
+  the exempt incumbent shipped his line with the cost at the
+  end and the feeling leading. The draft loop's bill now
+  carries the lead charge beside its hard gates — charged by
+  name, rewritten in the same generation, refused on
+  exhaustion like the loop's other charges. Create's settled
+  plan hook already answered to the same charge at its gate;
+  both seats are pinned in test_cost_first_lead.py.

@@ -7951,6 +7951,13 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     this loop, the best reply the loop holds ships as the draft,
     logged — the later stages still judge it, and a stopped
     generation never errors over a line it could have shown.
+    Since Dec 13 2026 the toggled Opening Tools lead binds this
+    loop too (Kasra's order that day): Bundle C held the
+    selection seats to the lead but exempted the draft, and the
+    exempt incumbent shipped his cost-at-the-end line — so a
+    draft that drops the standing lead (cost-first above all)
+    is charged by name and rewritten here like any other hard
+    failure, and exhaustion refuses like the loop's own.
 
     The direction carries the opening-action bookends (ADRs 0187 and
     0223): hook_action is the opening move, already in motion in the
@@ -8334,10 +8341,11 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
         above, at every seat on this page that selects or
         corrects a line — the bake-off's filter and correction,
         the craft correction's acceptance, and the coverage and
-        opening corrections. The draft loop's own list is
-        untouched: the draft is the incumbent the selection
-        seats judge against, never a candidate they refuse.
-        Empty while no lead tool stands."""
+        opening corrections. The draft loop answers to it too
+        (Kasra's order, Dec 13 2026): the draft is a line that
+        can stand, so it is charged and rewritten in its own
+        loop like any candidate. Empty while no lead tool
+        stands."""
         return _opening_lead_issues(hook, hook_tools, shape)
 
     correction = ""
@@ -8379,7 +8387,23 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
         if not reply["hook_line"]:
             issues.append("the hook line is missing")
         else:
-            issues = _line_issues(reply["hook_line"])
+            # The toggled lead binds the draft too (Kasra's
+            # order, Dec 13 2026): Bundle C held every selection
+            # seat to the lead but exempted the draft as the
+            # incumbent the seats judge against — and the
+            # incumbent is a line that can STAND, so a draft
+            # that led with the feeling while the cost-first
+            # opening stood shipped untouched whenever no
+            # candidate outscored it (Kasra's live line: "Flat
+            # again today, am I racing my thoughts before they
+            # fade?" — the cost at the very end, the feeling
+            # leading). The draft now answers to the lead like
+            # every candidate: charged by name here, rewritten
+            # inside this same loop, and refused on exhaustion
+            # like the loop's other hard charges.
+            issues = (
+                _line_issues(reply["hook_line"])
+                + _tool_issues(reply["hook_line"]))
         if not issues:
             draft = reply
             break

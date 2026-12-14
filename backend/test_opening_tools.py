@@ -331,8 +331,13 @@ class TestThePromptsCarryTheTools:
                 kwargs.get("context"), kwargs.get("prompt", ""))
             if kwargs.get("context") == "Hook line":
                 return {
-                    "hook_line": "I'm racing to name this tight "
-                                 "feeling before it slips away.",
+                    # The stub line carries the belief lead: the
+                    # draft answers to the standing lead since
+                    # Dec 13 2026, so a lead-less stub would be
+                    # charged and rewritten before the prompts
+                    # this test reads were ever captured whole.
+                    "hook_line": "You don't need the perfect word "
+                                 "to name this feeling.",
                     "hook_action": "She gestures toward the camera, "
                                    "bringing the notebook up into frame.",
                     "closing_action": "Holds the look.",
@@ -360,8 +365,10 @@ class TestThePromptsCarryTheTools:
                 kwargs.get("context"), kwargs.get("prompt", ""))
             if kwargs.get("context") == "Hook line":
                 return {
-                    "hook_line": "I'm racing to name this tight "
-                                 "feeling before it slips away.",
+                    # The stub line leads with the cost, as the
+                    # cost-first draft must since Dec 13 2026.
+                    "hook_line": "Every day this blank costs me "
+                                 "another word.",
                     "hook_action": "She gestures toward the camera, "
                                    "bringing the notebook up into frame.",
                     "closing_action": "Holds the look.",
