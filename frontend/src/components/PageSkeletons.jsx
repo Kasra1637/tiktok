@@ -97,7 +97,7 @@ export function HookCtaLoading() {
 
 export function ChooserLoading() {
   return (
-    <Frame testId="page-loading-choose" label="Loading Create" className="space-y-6">
+    <Frame testId="page-loading-choose" label="Loading Full Video" className="space-y-6">
       <HeaderMirror />
       {/* The chooser's one row: two equal .surface cards, each with its
           tile-and-title head, subline, three bullet lines and the

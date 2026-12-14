@@ -46,8 +46,8 @@ import { CREATE_ACTION, pickDashboardAction } from "../lib/dashboardNextAction";
 // card here and its link there can never describe the same place two
 // ways; the sidebar stays the owner of that vocabulary.
 const DESTINATIONS = [
-  { to: "/create", label: "Create", icon: Clapperboard, testId: "dashboard-card-create", hint: "Full plan, script, render" },
-  { to: "/hook-cta", label: "HookSnap", icon: Zap, testId: "dashboard-card-hook-cta", hint: "Hook plus demo, done fast" },
+  { to: "/create", label: "Full Video", icon: Clapperboard, testId: "dashboard-card-create", hint: "Full plan, script, render" },
+  { to: "/hook-cta", label: "Quick Hook", icon: Zap, testId: "dashboard-card-hook-cta", hint: "Hook plus demo, done fast" },
   { to: "/history", label: "History", icon: HistoryIcon, testId: "dashboard-card-history", hint: "Renders, exports, results" },
   { to: "/assets", label: "Asset Library", icon: Images, testId: "dashboard-card-assets", hint: "Presenter photos by app" },
   { to: "/analytics", label: "Analytics", icon: TrendingUp, testId: "dashboard-card-analytics", hint: "Views, verdicts, lessons" },

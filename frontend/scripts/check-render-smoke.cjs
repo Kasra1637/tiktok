@@ -19900,13 +19900,15 @@ async function runSidebarNavChecks() {
       if (src.includes('aria-haspopup="menu"') || src.includes('role="menu"')) {
         throw new Error("the sidebar still carries a menu opened by a menu toggle");
       }
-      // The entry itself is the chooser link, one word now. Since
+      // The entry itself is the chooser link. Since
       // Dec 12 2026 it opens the Create chooser at /choose; the
       // wizard keeps /create, so every existing deep link into the
-      // wizard stands where it was.
-      if (!/to: "\/choose", label: "Create", icon: Clapperboard, testId: "create-nav-link"/.test(src)) {
+      // wizard stands where it was. Its label reads Full Video
+      // (Kasra's order, Dec 14 2026: the flow's name replaces
+      // Create wherever Create named the flow).
+      if (!/to: "\/choose", label: "Full Video", icon: Clapperboard, testId: "create-nav-link"/.test(src)) {
         throw new Error(
-          "the Create link changed its label, route, icon or testId. " +
+          "the Full Video link changed its label, route, icon or testId. " +
             "create-nav-link is referenced by convention and /choose is " +
             "the chooser route the entry opens (Dec 12 2026)."
         );
@@ -28589,8 +28591,9 @@ async function runDemoCtaChecks() {
   // face that names the page (Kasra's order, Dec 13 2026): the loading
   // labels and the hook page's load-failure fallback speak the new
   // titles, and the old names stand in none of them. The chooser's own
-  // loading label keeps "Loading Create" — the chooser page itself is
-  // still titled Create.
+  // loading label reads "Loading Full Video" (Kasra's order, Dec 14
+  // 2026, superseding the Dec 13 note that kept "Loading Create");
+  // the chooser page itself is still titled Create.
   await check("the creation pages' loading and failure faces carry the chooser names", async () => {
     const hook = fs.readFileSync(path.join(SRC, "pages", "HookCta.jsx"), "utf8");
     if (!hook.includes('aria-label="Loading Quick Hook"')) throw new Error("the Quick Hook loading face lost its name");
@@ -28599,7 +28602,7 @@ async function runDemoCtaChecks() {
     const skeletons = fs.readFileSync(path.join(SRC, "components", "PageSkeletons.jsx"), "utf8");
     if (!skeletons.includes('testId="page-loading-hook-cta" label="Loading Quick Hook"')) throw new Error("the Quick Hook bundle fallback lost its name");
     if (!skeletons.includes('testId="page-loading-create" label="Loading Full Video"')) throw new Error("the Full Video bundle fallback lost its name");
-    if (!skeletons.includes('testId="page-loading-choose" label="Loading Create"')) throw new Error("the chooser bundle fallback changed its name");
+    if (!skeletons.includes('testId="page-loading-choose" label="Loading Full Video"')) throw new Error("the chooser bundle fallback changed its name");
   });
 
   // One column, one cap. PageFrame's default is the 1150px workspace column

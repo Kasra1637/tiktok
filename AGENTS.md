@@ -3683,3 +3683,14 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   error line is unchanged. Hosts that pass no titleAction
   (Create's Review) render the title exactly as before.
   The render smoke and the editor's Jest tests pin the seat.
+- The two flows carry their chooser names everywhere they
+  show (Dec 14 2026, Kasra's order): HookSnap stands nowhere
+  visible — the Dashboard's door card reads Quick Hook — and
+  Create as a flow name reads Full Video at the sidebar's
+  entry, the Dashboard's door card and the chooser's loading
+  label. The chooser page's own title stays Create: the page
+  offers both flows, so the Full Video name would misname
+  it. Routes, test ids and every internal name are unchanged;
+  plain-verb Create (a video, a profile, an account) is
+  untouched, and the "Create Video" link wording stands as
+  the standing deliberate seat it already was.
