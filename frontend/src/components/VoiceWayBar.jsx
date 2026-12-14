@@ -49,15 +49,40 @@ export default function VoiceWayBar(props) {
   return <VoiceWalk {...props} />;
 }
 
+/**
+ * The plain words for a hearing that cannot happen, by the
+ * failure's own name (Dec 13 2026): a browser with no hearing at
+ * all, a refused microphone, no microphone to open, a microphone
+ * that never opened. Each names the tap as the way through, and
+ * the walk keeps asking while the founder taps — a failure to
+ * hear is never left standing as a Listening face over silence.
+ */
+const NO_HEAR_NOTES = {
+  unsupported: "This browser cannot hear answers — tap your picks and I will keep asking.",
+  refused: "This browser cannot hear answers — tap your picks and I will keep asking.",
+  "audio-capture": "No microphone could be found — tap your picks and I will keep asking.",
+  "not-open": "The microphone did not open — tap your picks and I will keep asking.",
+};
+
 function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
   const queue = buildQuestions(questions);
   const [activeId, setActiveId] = useState(null);
   const [consumed, setConsumed] = useState([]);
   const [phase, setPhase] = useState("idle");
-  const [listening, setListening] = useState(false);
+  // The hearing's two honest states: `hearing` while a listen is
+  // in flight (started, not yet proven), `micLive` only once the
+  // microphone's own start event has proved capture began. The
+  // Listening face and the ears stand on micLive alone — never
+  // on the walk's intention to listen (Dec 13 2026, Kasra's live
+  // report: a standing Listening pill over a mic that never
+  // opened, with nothing heard and nothing said about it).
+  const [hearing, setHearing] = useState(false);
+  const [micLive, setMicLive] = useState(false);
   const [misses, setMisses] = useState(0);
   const [heardLabel, setHeardLabel] = useState("");
-  const [noHearNote, setNoHearNote] = useState(() => !voiceRecognitionSupported());
+  const [noHearKind, setNoHearKind] = useState(() =>
+    voiceRecognitionSupported() ? "" : "unsupported"
+  );
   const [refreshCount, setRefreshCount] = useState(0);
   const [reaskId, setReaskId] = useState(null);
   const sessionRef = useRef({ key: "" });
@@ -94,7 +119,8 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
       stopListenRef.current();
       stopListenRef.current = null;
     }
-    setListening(false);
+    setHearing(false);
+    setMicLive(false);
   };
 
   const advance = (question) => {
@@ -109,7 +135,7 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
   const applyPick = (question, option, alreadyApplied) => {
     stopListening();
     if (!alreadyApplied) handlersRef.current.onApply(question, option);
-    setNoHearNote(false);
+    setNoHearKind("");
     if (question.final) {
       // The Review question ends the walk either way: "Make it" has
       // fired the render through the page's handler, and "Change
@@ -126,15 +152,24 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
   const handleMiss = (question, cycleKey, cycleMisses, kind) => {
     if (sessionRef.current.key !== cycleKey) return;
     stopListening();
-    if (kind === "not-allowed" || kind === "service-not-allowed") {
-      // The browser refused the microphone: nothing was heard at
-      // all, so this is not a miss to count and not the founder's
-      // answer failing. The no-hear note says why, and the walk
-      // keeps asking while the founder taps — the same hand-off a
-      // browser that cannot hear gets from the start. If the
-      // refusal is lifted, the next question hears again on its
-      // own and a landed pick clears the note.
-      setNoHearNote(true);
+    if (
+      kind === "not-allowed" ||
+      kind === "service-not-allowed" ||
+      kind === "audio-capture" ||
+      kind === "not-open"
+    ) {
+      // The microphone could not open: a refusal, no microphone
+      // at all, or a start that never landed. Nothing was heard,
+      // so this is not a miss to count and not the founder's
+      // answer failing. The no-hear note says why in plain
+      // words, at once, and the walk keeps asking while the
+      // founder taps — the same hand-off a browser that cannot
+      // hear gets from the start. If the failure is lifted, the
+      // next question hears again on its own and a landed pick
+      // clears the note.
+      setNoHearKind(
+        kind === "not-allowed" || kind === "service-not-allowed" ? "refused" : kind
+      );
       setPhase("tapwait");
       return;
     }
@@ -238,8 +273,13 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
         return;
       }
       stopListening();
-      setListening(true);
+      setHearing(true);
       stopListenRef.current = listenVoiceOnce({
+        // The ears and the Listening pill stand only from here:
+        // the microphone's own start event, not the request.
+        onOpen: () => {
+          if (sessionRef.current.key === key) setMicLive(true);
+        },
         onResult: (transcripts) => handleAnswer(current, key, misses, transcripts),
         onMiss: (kind) => handleMiss(current, key, misses, kind),
       });
@@ -323,18 +363,20 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
           Kasra's order): a question mark while the app is asking,
           ears while it is listening for the answer — the founder
           can see which half of the turn they are in without
-          reading a word. */}
+          reading a word. Listening here means the microphone has
+          proved itself open (its start event): the ears never
+          stand on the walk's intention alone. */}
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="voice-way-tag">
-        {listening ? (
+        {micLive ? (
           <Ear className="h-3.5 w-3.5 text-[color:var(--brand-indigo)]" aria-hidden="true" data-testid="voice-way-tag-icon-listening" />
         ) : (
           <HelpCircle className="h-3.5 w-3.5 text-[color:var(--brand-indigo)]" aria-hidden="true" data-testid="voice-way-tag-icon-asking" />
         )}
         Now asking
       </div>
-      {noHearNote && (
+      {noHearKind && (
         <p className="text-sm text-muted-foreground" data-testid="voice-way-no-hear">
-          This browser cannot hear answers — tap your picks and I will keep asking.
+          {NO_HEAR_NOTES[noHearKind] || NO_HEAR_NOTES.unsupported}
         </p>
       )}
       <p className="text-base font-semibold">{current.question}</p>
@@ -355,7 +397,15 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
           ))}
         </ol>
       )}
-      {listening && (
+      {hearing && !micLive && (
+        <span
+          className="inline-flex items-center gap-2 rounded-full border border-[color:var(--hairline)] px-3 py-1 text-xs text-muted-foreground"
+          data-testid="voice-way-opening"
+        >
+          Opening the microphone
+        </span>
+      )}
+      {micLive && (
         <span
           className="inline-flex items-center gap-2 rounded-full border border-[color:var(--hairline)] px-3 py-1 text-xs text-muted-foreground"
           data-testid="voice-way-listening"

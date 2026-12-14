@@ -3627,3 +3627,21 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   values, order and the fading-hairline lines untouched;
   narrow cards still stack the fields in one column. The
   render smoke pin follows the three-column template.
+- Voice hearing must prove itself (Dec 13 2026, Kasra's
+  live report and "fix" order): the Listening face and the
+  tag's ears stand only on the microphone's own start event
+  (`onOpen` in `lib/voiceWay.js`) — never on the walk's
+  intention to listen — with an "Opening the microphone"
+  face while a start is unproven. A start that neither
+  opens, errors nor ends inside the open window is stopped
+  and counted; a span in which no session ever opens ends
+  as the named miss "not-open". The whole span is bounded
+  (LISTEN_WINDOW_MS): a session that hangs open over a
+  silent capture is closed and reported as "no-sound",
+  through the standing retry machine. A missing microphone
+  ("audio-capture") ends the hearing at once by name, like
+  a refusal: the bar states the failure in plain words and
+  hands the pick to the tap. The logic checks pin the
+  hearing's bounds with fake timers; the render smoke pins
+  Kasra's exact case (parked angle, spoken "1", first
+  angle picked, no click) and the cannot-open face.

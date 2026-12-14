@@ -1745,11 +1745,170 @@ VW3.listenVoiceOnce({
 });
 for (let i = 0; i < 4; i += 1) {
   const session = VW3_RECOGNITIONS[VW3_RECOGNITIONS.length - 1];
+  // Each session opens (its start event) and then ends in
+  // quiet: an opened mic that hears nothing is a plain miss —
+  // the "not-open" name is only for a span that never opens.
+  if (session && session.onstart) session.onstart();
   if (session && session.onend) session.onend();
 }
 check("a full span of quiet sessions is one plain miss",
   vw3SpanMiss === null && VW3_RECOGNITIONS.length === 4,
   `miss=${JSON.stringify(vw3SpanMiss)} sessions=${VW3_RECOGNITIONS.length}`);
+
+console.log("\nlistenVoiceOnce - the mic must prove itself open, and silence is bounded");
+// The Dec 13 2026 live fault, pinned at the level it lives: the
+// walk showed Listening while the microphone had never opened —
+// the hearing asserted its state instead of earning it from the
+// mic's own start event, and a continuous session the browser
+// accepted could sit open over a silent capture forever, firing
+// no event the miss machine could judge. Fake timers drive the
+// hearing's two bounds (a start must prove itself, a span must
+// end) without waiting on real clocks.
+const VW4_RECOGNITIONS = [];
+class VW4FakeRecognition {
+  constructor() {
+    this.lang = "";
+    this.interimResults = false;
+    this.continuous = false;
+    this.maxAlternatives = 1;
+    this.onstart = null;
+    this.onresult = null;
+    this.onerror = null;
+    this.onend = null;
+    this.stopCalls = 0;
+    VW4_RECOGNITIONS.push(this);
+  }
+  start() {}
+  stop() { this.stopCalls += 1; }
+}
+const vw4Timers = new Map();
+let vw4TimerSeq = 0;
+const vw4SetTimeout = (fn, ms) => {
+  const id = ++vw4TimerSeq;
+  vw4Timers.set(id, { fn, ms });
+  return id;
+};
+const vw4ClearTimeout = (id) => { vw4Timers.delete(id); };
+const vw4FireTimer = (ms) => {
+  for (const [id, t] of vw4Timers) {
+    if (t.ms === ms) {
+      vw4Timers.delete(id);
+      t.fn();
+      return true;
+    }
+  }
+  return false;
+};
+const VW4 = loadModule(path.resolve(__dirname, "..", "src", "lib", "voiceWay.js"), {
+  window: {
+    SpeechRecognition: VW4FakeRecognition,
+    speechSynthesis: { speak: () => {}, cancel: () => {}, getVoices: () => [] },
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
+  },
+  setTimeout: vw4SetTimeout,
+  clearTimeout: vw4ClearTimeout,
+});
+// The mic's start event is what opens the hearing: onOpen fires
+// on the first session's start, and only there.
+VW4_RECOGNITIONS.length = 0;
+vw4Timers.clear();
+let vw4Opened = 0;
+let vw4Miss = "unset";
+VW4.listenVoiceOnce({
+  onResult: () => {},
+  onMiss: (kind) => { vw4Miss = kind; },
+  onOpen: () => { vw4Opened += 1; },
+});
+check("no start event yet, no open hearing",
+  vw4Opened === 0 && VW4_RECOGNITIONS.length === 1,
+  `opened=${vw4Opened} sessions=${VW4_RECOGNITIONS.length}`);
+VW4_RECOGNITIONS[0].onstart();
+check("the first start event opens the hearing, once",
+  vw4Opened === 1, `opened=${vw4Opened}`);
+VW4_RECOGNITIONS[0].onend();
+VW4_RECOGNITIONS[1].onstart();
+check("a reopened session does not open the hearing twice",
+  vw4Opened === 1 && vw4Miss === "unset",
+  `opened=${vw4Opened} miss=${JSON.stringify(vw4Miss)}`);
+VW4_RECOGNITIONS[1].onresult({
+  resultIndex: 0,
+  results: [[{ transcript: "1", confidence: 1 }]],
+});
+// Kasra's exact failing case, at the hearing's level: the angle
+// question stands, the founder says "1", and the first option is
+// the pick the matcher returns — no click anywhere in the chain.
+let vw4Heard = null;
+VW4_RECOGNITIONS.length = 0;
+vw4Timers.clear();
+VW4.listenVoiceOnce({
+  onResult: (transcripts) => { vw4Heard = transcripts; },
+  onMiss: () => {},
+  onOpen: () => {},
+});
+VW4_RECOGNITIONS[0].onstart();
+VW4_RECOGNITIONS[0].onresult({
+  resultIndex: 0,
+  results: [[{ transcript: "1", confidence: 1 }]],
+});
+const VW4_ANGLE_LABELS = ["Too many lists", "One-tap timer", "Quiet focus", "Daily grind"];
+check("a spoken \"1\" at the angle question is heard",
+  Array.isArray(vw4Heard) && vw4Heard[0] === "1", JSON.stringify(vw4Heard));
+check("a spoken \"1\" picks the first angle",
+  VW4.matchOptionIndex(vw4Heard, VW4_ANGLE_LABELS) === 0,
+  `index=${VW4.matchOptionIndex(vw4Heard, VW4_ANGLE_LABELS)}`);
+check("a spoken \"one\" picks the first angle too",
+  VW4.matchOptionIndex(["one"], VW4_ANGLE_LABELS) === 0,
+  `index=${VW4.matchOptionIndex(["one"], VW4_ANGLE_LABELS)}`);
+// A span in which no session ever opens ends named, not silent:
+// each start that proves nothing is stopped and counted, and
+// the fourth empty attempt reports "not-open".
+VW4_RECOGNITIONS.length = 0;
+vw4Timers.clear();
+let vw4NeverMiss = "unset";
+VW4.listenVoiceOnce({
+  onResult: () => {},
+  onMiss: (kind) => { vw4NeverMiss = kind; },
+  onOpen: () => {},
+});
+for (let i = 0; i < 4; i += 1) {
+  if (!vw4FireTimer(3000)) break;
+}
+check("a hearing that never opens is a named miss, not silence",
+  vw4NeverMiss === "not-open" && VW4_RECOGNITIONS.length === 4,
+  `miss=${JSON.stringify(vw4NeverMiss)} sessions=${VW4_RECOGNITIONS.length}`);
+// A session that opens and then hangs — accepted, capturing
+// nothing, firing nothing — is closed by the span's window and
+// reported as the silence it was.
+VW4_RECOGNITIONS.length = 0;
+vw4Timers.clear();
+let vw4HungMiss = "unset";
+VW4.listenVoiceOnce({
+  onResult: () => {},
+  onMiss: (kind) => { vw4HungMiss = kind; },
+  onOpen: () => {},
+  windowMs: 5000,
+});
+VW4_RECOGNITIONS[0].onstart();
+check("the hung session is still open before the window closes",
+  vw4HungMiss === "unset" && VW4_RECOGNITIONS[0].stopCalls === 0,
+  `miss=${JSON.stringify(vw4HungMiss)} stops=${VW4_RECOGNITIONS[0].stopCalls}`);
+vw4FireTimer(5000);
+check("the window closes a hung hearing and names its silence",
+  vw4HungMiss === "no-sound" && VW4_RECOGNITIONS[0].stopCalls === 1,
+  `miss=${JSON.stringify(vw4HungMiss)} stops=${VW4_RECOGNITIONS[0].stopCalls}`);
+// No microphone at all ends the hearing at once, by name, the
+// way a refusal does — it is never retried into silence.
+VW4_RECOGNITIONS.length = 0;
+vw4Timers.clear();
+let vw4NoMicMiss = "unset";
+VW4.listenVoiceOnce({
+  onResult: () => {},
+  onMiss: (kind) => { vw4NoMicMiss = kind; },
+});
+VW4_RECOGNITIONS[0].onerror({ error: "audio-capture" });
+check("a missing microphone is reported by name at once",
+  vw4NoMicMiss === "audio-capture" && VW4_RECOGNITIONS.length === 1,
+  `miss=${JSON.stringify(vw4NoMicMiss)} sessions=${VW4_RECOGNITIONS.length}`);
 
 // ---------------------------------------------------------------------------
 console.log("\n" + "=".repeat(70));

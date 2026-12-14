@@ -1582,6 +1582,104 @@ async function main() {
     }
   });
 
+  await check("Kasra's exact case: a parked angle, the question asked, a spoken \"1\" picks the first angle", async (ctx) => {
+    // The live fault of Dec 13 2026, end to end on the page: a
+    // fresh wizard parks on its first angle, the Voice way asks
+    // "Which angle should lead?", and the founder answers "1"
+    // out loud. The Listening face may stand only once the mic
+    // has proved itself open, and the spoken number must land
+    // the first angle through the standing handler — no click
+    // anywhere in the chain.
+    global.__SMOKE_PARAMS = "";
+    const stub = stubVoiceApis();
+    try {
+      await mount(CreateVideo, {})(ctx);
+      const parkedCard = ctx.container.querySelector('[data-testid="angle-option-a1"]');
+      if (!parkedCard || parkedCard.getAttribute("aria-pressed") !== "true") {
+        throw new Error("the fresh wizard did not park on its first angle — this seat is not Kasra's case");
+      }
+      await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
+      const bar = ctx.container.querySelector('[data-testid="voice-way-bar"]');
+      if (!bar) throw new Error("turning the Voice way on shows no speaking bar");
+      if (!(bar.textContent || "").includes("Which angle should lead?")) {
+        throw new Error("the walk does not ask the angle question over the parked pick");
+      }
+      // While the question is still being spoken the mic has not
+      // opened: no Listening pill, no ears — the walk may not
+      // claim a hearing it has not started.
+      if (ctx.container.querySelector('[data-testid="voice-way-listening"]')) {
+        throw new Error("the Listening pill stands before the microphone opened");
+      }
+      if (bar.querySelector('[data-testid="voice-way-tag-icon-listening"]')) {
+        throw new Error("the ears stand before the microphone opened");
+      }
+      await endSpokenLine(stub, 0);
+      const pill = ctx.container.querySelector('[data-testid="voice-way-listening"]');
+      if (!pill) throw new Error("the bar shows no listening pill once the mic is open");
+      if (!bar.querySelector('[data-testid="voice-way-tag-icon-listening"]')) {
+        throw new Error("the ears do not stand once the mic is open");
+      }
+      await sayToWalk(stub, "1");
+      const heard = ctx.container.querySelector('[data-testid="voice-way-heard"]');
+      if (!heard || (heard.textContent || "").trim() !== "You picked: Too many lists") {
+        throw new Error(`the spoken "1" did not pick the first angle: ${JSON.stringify(heard && heard.textContent)}`);
+      }
+      const angleChip = ctx.container.querySelector('[data-testid="audience-substep-angle"]');
+      if (!angleChip || angleChip.getAttribute("data-state") !== "done") {
+        throw new Error("the spoken \"1\" did not land through the angle pick's own handler");
+      }
+    } finally {
+      stub.restore();
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
+  await check("a microphone that cannot open says so in plain words and hands the pick to the tap", async (ctx) => {
+    // The other half of the Dec 13 2026 fault: a hearing that
+    // fails must end in words, never in a silent Listening face.
+    // The recognition reports no microphone at all; the bar must
+    // name that plainly, drop the Listening face, and carry on
+    // by tap — the founder is never left answering a dead mic.
+    global.__SMOKE_PARAMS = "?project=p1";
+    const stub = stubVoiceApis();
+    try {
+      await withApi({
+        getStudioProject: async () => ({ ...BASE_PROJECT, content_angle_id: "" }),
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
+      await endSpokenLine(stub, 0);
+      if (!ctx.container.querySelector('[data-testid="voice-way-listening"]')) {
+        throw new Error("the bar shows no listening pill once the mic is open");
+      }
+      const recognition = stub.recognitions[stub.recognitions.length - 1];
+      if (!recognition) throw new Error("the walk never started listening");
+      await act(async () => { if (recognition.onerror) recognition.onerror({ error: "audio-capture" }); });
+      await act(async () => {});
+      const note = ctx.container.querySelector('[data-testid="voice-way-no-hear"]');
+      if (!note) throw new Error("a dead microphone earns no plain-words note");
+      if (!(note.textContent || "").includes("No microphone could be found")) {
+        throw new Error(`the note does not name the failure: ${JSON.stringify(note.textContent)}`);
+      }
+      if (ctx.container.querySelector('[data-testid="voice-way-listening"]')) {
+        throw new Error("the Listening pill stands over a microphone that could not open");
+      }
+      const bar = ctx.container.querySelector('[data-testid="voice-way-bar"]');
+      if (!bar || !(bar.textContent || "").includes("Which angle should lead?")) {
+        throw new Error("the walk stopped asking after the microphone failed");
+      }
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-option-a2"]'), "no angle row to tap");
+      const heard = ctx.container.querySelector('[data-testid="voice-way-heard"]');
+      if (!heard || (heard.textContent || "").trim() !== "You picked: One-tap timer") {
+        throw new Error("the tap did not carry the walk on after the microphone failed");
+      }
+      });
+    } finally {
+      stub.restore();
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
   await check("two missed answers light the section and a tap carries the walk on", async (ctx) => {
     // The missed-twice path from the approved mock: one retry, then
     // the strip's exact words and the question's own section lit,
@@ -42481,12 +42579,16 @@ function stubVoiceApis() {
       this.interimResults = false;
       this.maxAlternatives = 1;
       this.continuous = false;
+      this.onstart = null;
       this.onresult = null;
       this.onerror = null;
       this.onend = null;
       recognitions.push(this);
     }
-    start() {}
+    // A real recognition fires its start event when capture
+    // begins; the stub performs it, so a walk that shows its
+    // Listening face before the mic has opened fails here too.
+    start() { if (this.onstart) this.onstart(); }
     stop() { if (this.onend) this.onend(); }
     abort() { if (this.onend) this.onend(); }
   }

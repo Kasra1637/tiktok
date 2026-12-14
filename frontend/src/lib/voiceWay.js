@@ -487,18 +487,47 @@ export function stopVoiceSpeech() {
 const LISTEN_MAX_ATTEMPTS = 4;
 
 /**
- * Listen for one answer. `onResult` receives the recognition's
- * alternatives, best first; `onMiss` fires when the whole span
- * ends with nothing usable — silence across every session, an
- * error, a refusal — because the walk's retry machine, not this
- * layer, decides what a miss earns. `onMiss` receives the
- * recognition's own error name when an error ended the hearing
- * (a microphone refusal is "not-allowed"), or null when the span
- * simply heard nothing: a refusal is not a miss the founder made,
- * and the walk answers it differently. Returns the stop function;
- * stopping never reports a miss.
+ * The outer bound on one answer's whole hearing, across every
+ * session it spans. A continuous session the browser accepts can
+ * sit open indefinitely over a capture that yields no speech —
+ * no result, no error, no end ever fires — and an unbounded
+ * hearing is a Listening face that hears nothing, forever
+ * (Dec 13 2026, Kasra's live report). The window closes that
+ * span deliberately: whatever has not been heard by then is
+ * reported, in kind, and the walk's retry machine takes it
+ * from there.
  */
-export function listenVoiceOnce({ onResult, onMiss } = {}) {
+const LISTEN_WINDOW_MS = 30000;
+
+/**
+ * How long one session's start may take to prove itself. A
+ * session that neither opens (its start event), errors nor ends
+ * inside this span is stopped and counted as an ended attempt:
+ * a start that never lands is not a hearing, and if no session
+ * in the span ever opens, the span's miss says so by name
+ * ("not-open") instead of reading as the founder's silence.
+ */
+const LISTEN_OPEN_MS = 3000;
+
+/**
+ * Listen for one answer. `onResult` receives the recognition's
+ * alternatives, best first; `onOpen` fires once, when a session's
+ * own start event proves the microphone truly opened — the only
+ * moment the walk may call itself listening, because a start
+ * request is an intention, not a fact. `onMiss` fires when the
+ * whole span ends with nothing usable — silence across every
+ * session, an error, a refusal — because the walk's retry
+ * machine, not this layer, decides what a miss earns. `onMiss`
+ * receives the recognition's own error name when an error ended
+ * the hearing (a microphone refusal is "not-allowed", no
+ * microphone at all is "audio-capture"), "not-open" when no
+ * session in the span ever opened, "no-sound" when the window
+ * closed over an opened microphone that yielded nothing, or
+ * null when the span simply heard nothing: a refusal is not a
+ * miss the founder made, and the walk answers it differently.
+ * Returns the stop function; stopping never reports a miss.
+ */
+export function listenVoiceOnce({ onResult, onMiss, onOpen, windowMs } = {}) {
   if (!voiceRecognitionSupported()) {
     if (typeof onMiss === "function") onMiss(null);
     return () => {};
@@ -508,27 +537,81 @@ export function listenVoiceOnce({ onResult, onMiss } = {}) {
   let stopped = false;
   let attempts = 0;
   let live = null;
+  let opened = false;
+  let windowTimer = null;
+  let openTimer = null;
+  const clearOpenTimer = () => {
+    if (openTimer === null) return;
+    try {
+      clearTimeout(openTimer);
+    } catch {
+      // No timer surface: the session guards still bound the span.
+    }
+    openTimer = null;
+  };
+  const clearTimers = () => {
+    clearOpenTimer();
+    if (windowTimer === null) return;
+    try {
+      clearTimeout(windowTimer);
+    } catch {
+      // Same as above: housekeeping only.
+    }
+    windowTimer = null;
+  };
   const settle = (fn) => {
     if (settled || stopped) return;
     settled = true;
+    clearTimers();
     if (typeof fn === "function") fn();
   };
   const miss = (kind) => {
     settle(() => { if (typeof onMiss === "function") onMiss(kind || null); });
   };
+  const stopLive = () => {
+    if (!live?.recognition) return;
+    try {
+      live.recognition.stop();
+    } catch {
+      // Already ended: nothing to stop.
+    }
+  };
+  // The window over the whole span: a session that hangs open
+  // past it — accepted by the browser, capturing nothing the
+  // walk can use — is closed from this side and reported, so
+  // the hearing always ends in a result, a named failure, or
+  // this named silence, never in a face that waits forever.
+  const spanMs =
+    typeof windowMs === "number" && windowMs > 0 ? windowMs : LISTEN_WINDOW_MS;
+  try {
+    windowTimer = setTimeout(() => {
+      windowTimer = null;
+      if (settled || stopped) return;
+      stopLive();
+      miss(opened ? "no-sound" : "not-open");
+    }, spanMs);
+  } catch {
+    windowTimer = null;
+  }
   // One session ended with nothing usable. A microphone refusal
-  // ends the hearing at once — reopening it would only be refused
-  // again — and is reported by name. Anything else (the session's
-  // own quiet timeout, a passing error) reopens the hearing while
-  // attempts remain.
+  // — and a missing microphone — ends the hearing at once:
+  // reopening it would only fail the same way again, and both
+  // are reported by name. Anything else (the session's own
+  // quiet timeout, a passing error) reopens the hearing while
+  // attempts remain. A span in which no session ever opened
+  // does not read as silence: its miss is "not-open".
   const endAttempt = (kind) => {
     if (settled || stopped) return;
-    if (kind === "not-allowed" || kind === "service-not-allowed") {
+    if (
+      kind === "not-allowed" ||
+      kind === "service-not-allowed" ||
+      kind === "audio-capture"
+    ) {
       miss(kind);
       return;
     }
     if (attempts >= LISTEN_MAX_ATTEMPTS) {
-      miss(kind);
+      miss(kind || (opened ? null : "not-open"));
       return;
     }
     startAttempt();
@@ -548,6 +631,7 @@ export function listenVoiceOnce({ onResult, onMiss } = {}) {
     const end = (kind) => {
       if (session.ended) return;
       session.ended = true;
+      clearOpenTimer();
       endAttempt(kind);
     };
     recognition.lang = "en-US";
@@ -561,6 +645,15 @@ export function listenVoiceOnce({ onResult, onMiss } = {}) {
     } catch {
       // A recognition that refuses the count still hears the best one.
     }
+    // The microphone's own word that capture has begun: the
+    // first start event opens the hearing for the whole span,
+    // and only from here may the walk show itself listening.
+    recognition.onstart = () => {
+      clearOpenTimer();
+      if (opened) return;
+      opened = true;
+      if (!settled && !stopped && typeof onOpen === "function") onOpen();
+    };
     recognition.onresult = (event) => {
       const result = event?.results?.[event?.resultIndex || 0];
       const transcripts = [];
@@ -583,6 +676,25 @@ export function listenVoiceOnce({ onResult, onMiss } = {}) {
     recognition.onend = () => {
       end(null);
     };
+    // The start must prove itself inside the open window: a
+    // session that has neither opened, errored nor ended by
+    // then is stopped and counted as an ended attempt, so a
+    // start that never lands burns the span's attempts like
+    // any other empty session instead of hanging it.
+    try {
+      openTimer = setTimeout(() => {
+        openTimer = null;
+        if (session.ended || settled || stopped) return;
+        try {
+          recognition.stop();
+        } catch {
+          // Already ended: the end below still counts the attempt.
+        }
+        end(null);
+      }, LISTEN_OPEN_MS);
+    } catch {
+      openTimer = null;
+    }
     try {
       recognition.start();
     } catch {
@@ -592,11 +704,7 @@ export function listenVoiceOnce({ onResult, onMiss } = {}) {
   startAttempt();
   return () => {
     stopped = true;
-    if (!live?.recognition) return;
-    try {
-      live.recognition.stop();
-    } catch {
-      // Already ended: nothing to stop.
-    }
+    clearTimers();
+    stopLive();
   };
 }
