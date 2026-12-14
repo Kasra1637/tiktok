@@ -123,7 +123,12 @@ export function RecommendationCard({ r, selected, onSelect, index = 0 }) {
       }`}
     >
       <div>
-        <span className="block min-h-12 text-base font-semibold" data-slot="name">
+        {/* Dec 14 2026 (Kasra's order): the template's name takes
+            the app's title face step like the angle and goal cards —
+            at the old face it stood at the outcome line's own size
+            in the default font, separated from it by weight alone.
+            Every slot under it keeps its exact face and words. */}
+        <span className="block min-h-12 font-display text-base font-semibold tracking-tight" data-slot="name">
           {(r.template.name || "").replace(/\.\s*$/, "")}
         </span>
         <span className="mt-1 flex flex-wrap items-center gap-2" data-slot="badges">
@@ -489,11 +494,19 @@ export function AngleSelector({
                   control stands at the right, over the seat the
                   row's widened right padding reserves. */}
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold">
+                {/* Dec 14 2026 (Kasra's order, approved from a mock):
+                    the title takes the app's standing title face —
+                    the chooser cards' step (Space Grotesk, one size
+                    up, tighter tracking, air beneath it) — because at
+                    the old face the title and the basis line shared
+                    size and colour and differed only in weight, so
+                    the two lines blended into one block. The basis
+                    line keeps its exact face and words. */}
+                <span className="block truncate font-display text-base font-semibold tracking-tight">
                   {sentenceCase(a.label).replace(/\.\s*$/, "")}
                 </span>
                 <span
-                  className="mt-0.5 block text-sm leading-relaxed text-muted-foreground"
+                  className="mt-1 block text-sm leading-relaxed text-muted-foreground"
                   data-testid={`angle-row-basis-${a.id}`}
                 >
                   {angleFitBasis}
@@ -845,7 +858,13 @@ export function AngleGoalPicker({
                   : "border-[color:var(--hairline)]"
               }`}
             >
-              <span className="flex items-center justify-between gap-2 text-sm font-semibold">
+              {/* Dec 14 2026 (Kasra's order): the goal card's name
+                  takes the same title face step as the angle cards
+                  above it — at the old face it shared size and
+                  colour with the outcome line under it and differed
+                  only in weight. The outcome and evidence lines keep
+                  their exact faces and words. */}
+              <span className="flex items-center justify-between gap-2 font-display text-base font-semibold tracking-tight">
                 {humanize(goal)}
                 <span className="flex shrink-0 items-center gap-1.5">
                   {fit && <FitBadge score={fit.score} basis={fit.basis} testId={`goal-fit-score-${goal}`} />}
@@ -1133,7 +1152,11 @@ export function MissingRequirements({ identity }) {
           Audience & template step, reached by the segments and the bar.
           It used to point at a step called "Assets" whose only content
           was this same upload. */}
-      <p className="text-base font-semibold">
+      {/* Dec 14 2026 (Kasra's order): the lead line takes the app's
+          title face step like the card titles — at the old face it
+          blended with the explanation line under it. The line under
+          it keeps its exact face and words. */}
+      <p className="font-display text-base font-semibold tracking-tight">
         This template needs a character reference before it can generate
       </p>
       <p className="text-sm text-muted-foreground" data-subtitle="">

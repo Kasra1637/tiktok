@@ -14272,9 +14272,19 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
       if (!name.classList.contains("min-h-12")) {
         throw new Error("the name slot does not reserve its two lines");
       }
+      // Dec 14 2026 (Kasra's order): the name carries the app's
+      // title face step (font-display, tracking tight) and the
+      // outcome line under it does not — the two stood at one size
+      // in the default font, separated by weight alone.
+      if (!name.classList.contains("font-display") || !name.classList.contains("tracking-tight")) {
+        throw new Error("the template name lost the title face step");
+      }
       const outcome = card.querySelector('[data-slot="outcome"]');
       if (!outcome.classList.contains("min-h-12")) {
         throw new Error("the outcome slot does not reserve its two lines");
+      }
+      if (outcome.classList.contains("font-display")) {
+        throw new Error("the template outcome line took the title face");
       }
     }
   });
@@ -14789,9 +14799,18 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
   // angle that basis carries the kind's counts, because counts are
   // the scorer's stated basis, not a score. Pinned on the rendered
   // row, so any of the old chrome drifting back is caught here. The
-  // title reads as a sentence-case 14px semibold name: it is the
-  // thing the founder scans, so it takes reading size rather than
-  // the 12px caps eyebrow token, which is chrome.
+  // title reads as a sentence-case name: it is the thing the founder
+  // scans, so it takes reading size rather than the 12px caps
+  // eyebrow token, which is chrome. Dec 14 2026 (Kasra's order,
+  // approved from a mock): the name takes the app's standing title
+  // face — the chooser cards' step (font-display at text-base,
+  // semibold, tracking tight) — because at the old 14px default-font
+  // face it shared size and colour with the basis line under it and
+  // differed only in weight, so the two lines blended. The basis
+  // keeps its exact face; the pin below follows the title's new
+  // face, and the eyebrow guard keeps its teeth for the caps token
+  // (wide tracking) while the title face's own tight tracking now
+  // stands allowed.
   await check("angle rows show only sentence-case title and the basis line", async (ctx) => {
     const PROVEN = { ...ANGLE, id: "a9", label: "Proven opener", evidence: { wins: 3, flops: 1 } };
     // Every row, not the first: the rule is the list's, and a row that kept
@@ -14815,10 +14834,11 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
           const row = step.querySelector(`[data-testid="angle-option-${id}"]`);
           if (!row) throw new Error(`no row for angle ${id}`);
           // Title plus the one basis line: the title carries the
-          // reading-size semibold name and the basis keeps its testid,
-          // so anything else is chrome.
-          const title = row.querySelector("span.text-sm.font-semibold");
-          if (!title) throw new Error(`angle ${id} lost its sentence-case title`);
+          // title-face semibold name (Dec 14 2026: font-display at
+          // text-base) and the basis keeps its testid, so anything
+          // else is chrome.
+          const title = row.querySelector("span.font-display.text-base.font-semibold");
+          if (!title) throw new Error(`angle ${id} lost its title-face sentence-case title`);
           if (row.querySelector(`[data-testid="angle-row-fit-${id}"]`)) {
             throw new Error(`angle ${id} still carries its fit pill`);
           }
@@ -14830,13 +14850,19 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
           if (!(basis.textContent || "").includes(basisBit)) {
             throw new Error(`angle ${id}'s basis line does not carry the scorer's basis: ${JSON.stringify(basis.textContent)}`);
           }
+          // Dec 14 2026: the basis line's face is byte-identical to
+          // the one it stood at before the title stepped up — the
+          // title's new face must not leak onto it.
+          if (!basis.classList.contains("text-sm") || !basis.classList.contains("text-muted-foreground") || basis.classList.contains("font-display")) {
+            throw new Error(`angle ${id}'s basis line lost its standing face: ${basis.className}`);
+          }
           const stray = [...row.querySelectorAll("span")].filter(
             (el) => el !== title && el !== basis && !basis.contains(el) && !el.contains(basis) && !el.contains(title)
           );
           if (stray.length !== 0) {
             throw new Error(`angle ${id} renders ${stray.length} extra spans beyond title and basis`);
           }
-          if (/\beyebrow\b|\buppercase\b|\btracking-/.test(title.className)) {
+          if (/\beyebrow\b|\buppercase\b|\btracking-(?:wide|wider|widest)\b/.test(title.className)) {
             throw new Error(`angle ${id}'s title drifted back onto the caps eyebrow token: ${title.className}`);
           }
           if (title.textContent.trim() !== label) {
@@ -14972,6 +14998,14 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
         const card = ctx.container.querySelector('[data-testid="recommended-goal-address_user_problem"]');
         if (!card || card.querySelector("details") || card.querySelector("summary")) {
           throw new Error("the goal card still tucks its fit content behind a toggle");
+        }
+        // Dec 14 2026 (Kasra's order): the goal card's name carries
+        // the app's title face step (font-display at text-base) —
+        // it shared size and colour with the outcome line under it
+        // and differed only in weight.
+        const goalTitle = card.querySelector("span");
+        if (!goalTitle || !goalTitle.classList.contains("font-display") || !goalTitle.classList.contains("text-base") || !goalTitle.classList.contains("tracking-tight")) {
+          throw new Error("the goal card's name lost the title face step");
         }
         const order = [...ctx.container.querySelectorAll('[data-testid^="recommended-goal-"]')]
           .map((el) => el.getAttribute("data-testid").replace("recommended-goal-", ""));
@@ -18959,6 +18993,13 @@ async function runAnalyticsChecks() {
     if (!/A good opening/.test(pick.textContent || "")) {
       throw new Error("the recommendation names the wrong clip");
     }
+    // Dec 14 2026 (Kasra's order): the callout's lead line carries
+    // the app's title face step (font-display at text-base) — it
+    // shared size and colour with the line under it.
+    const nextTakeLead = pick.querySelector("p");
+    if (!nextTakeLead || !nextTakeLead.classList.contains("font-display") || !nextTakeLead.classList.contains("text-base") || !nextTakeLead.classList.contains("tracking-tight")) {
+      throw new Error("the next-take lead line lost the title face step");
+    }
     const action = pick.querySelector("a");
     if (!action) throw new Error("the recommendation has no next action");
     if (!/\/create\?project=draft1$/.test(action.getAttribute("href") || "")) {
@@ -20114,6 +20155,20 @@ async function runDashboardChecks() {
       throw new Error(
         `the workflow grid routes ${hrefs.join(" -> ") || "(none)"}, expected ${expected.join(" -> ")}`
       );
+    }
+    // Dec 14 2026 (Kasra's order, approved from a mock): each
+    // destination's name carries the app's title face step
+    // (font-display, tracking tight) and its hint line does not —
+    // the two differed in weight alone at the old face.
+    for (const card of cards) {
+      const label = [...card.querySelectorAll("span")].find((s) => s.classList.contains("text-base"));
+      if (!label || !label.classList.contains("font-display") || !label.classList.contains("tracking-tight")) {
+        throw new Error("a Dashboard destination's name lost the title face step");
+      }
+      const hint = [...card.querySelectorAll("span")].find((s) => s.classList.contains("text-sm"));
+      if (hint && hint.classList.contains("font-display")) {
+        throw new Error("a Dashboard destination's hint took the title face");
+      }
     }
   };
 
@@ -23644,6 +23699,13 @@ async function runHookCtaChecks() {
         if (!group) throw new Error("the runner-up group did not render under the hook line");
         if (!group.textContent.includes("More from this generation")) {
           throw new Error("the runner-up group lost its label");
+        }
+        // Dec 14 2026 (Kasra's order): the group's heading carries
+        // the app's title face step (font-display at text-base) —
+        // it shared size and colour with the alternate lines.
+        const alternatesHeading = group.querySelector("p");
+        if (!alternatesHeading || !alternatesHeading.classList.contains("font-display") || !alternatesHeading.classList.contains("text-base") || !alternatesHeading.classList.contains("tracking-tight")) {
+          throw new Error("the runner-up group's heading lost the title face step");
         }
         const rows = [...group.querySelectorAll('[data-testid="hook-alternate"]')];
         if (rows.length !== 2) throw new Error(`the group shows ${rows.length} runner-ups, not two`);

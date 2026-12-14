@@ -3694,3 +3694,20 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   plain-verb Create (a video, a profile, an account) is
   untouched, and the "Create Video" link wording stands as
   the standing deliberate seat it already was.
+- Card titles take the title face (Dec 14 2026, Kasra's
+  order, approved from a mock, then extended app-wide by
+  his word): a card or container title that stood in the
+  default font at its line's own size — separated from the
+  text under it by weight alone, the app's one text colour
+  being shared by both — now takes the standing title face
+  (the chooser cards' step: font-display at text-base,
+  semibold, tracking tight; the angle title's basis line
+  gains a step of air, mt-1). Seats: the Audience angle
+  cards, the goal cards and the template cards on Create's
+  Audience step, the Dashboard destination cards, the
+  MissingRequirements lead, History's stage notice,
+  Analytics' next-take lead, and HookSnap's "More from
+  this generation" heading. Every word and every face
+  under a treated title is unchanged; the render smoke
+  pins each treated seat and the basis line's untouched
+  face.

@@ -620,7 +620,11 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
     <div className="history-stage-empty">
       <Film aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 space-y-1">
-        <p className="text-base font-semibold">{stageNotice?.title}</p>
+        {/* Dec 14 2026 (Kasra's order): the notice's title takes the
+            app's title face step like the card titles — at the old
+            face it blended with the body line under it. The body
+            keeps its exact face and words. */}
+        <p className="font-display text-base font-semibold tracking-tight">{stageNotice?.title}</p>
         <p className="text-sm leading-relaxed text-muted-foreground">{stageNotice?.body}</p>
       </div>
     </div>

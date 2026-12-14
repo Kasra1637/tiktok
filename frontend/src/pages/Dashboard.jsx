@@ -308,7 +308,13 @@ export default function Dashboard() {
               >
                 <IconTile icon={Icon} size="section" />
                 <span className="flex min-w-0 flex-col">
-                  <span className="truncate text-base font-semibold">{destination.label}</span>
+                  {/* Dec 14 2026 (Kasra's order, approved from a mock):
+                      the destination's name takes the app's standing
+                      title face — the chooser cards' step the hero
+                      above already wears — so it stands apart from
+                      its hint line instead of differing from it in
+                      weight alone. The hint keeps its exact face. */}
+                  <span className="truncate font-display text-base font-semibold tracking-tight">{destination.label}</span>
                   <span className="truncate text-sm text-muted-foreground">{destination.hint}</span>
                 </span>
                 <ArrowRight

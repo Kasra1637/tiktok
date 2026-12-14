@@ -1396,7 +1396,13 @@ export default function HookCta() {
                 {lineRevealed && edits.hook_line === undefined
                   && (project?.hook_alternates || []).length > 0 && (
                   <div className="space-y-2" data-testid="hook-alternates">
-                    <p className="text-sm font-semibold">More from this generation</p>
+                    {/* Dec 14 2026 (Kasra's order): the group's heading
+                        takes the app's title face step like the card
+                        titles — at the old face it shared size and
+                        colour with the alternate lines under it and
+                        differed only in weight. The alternates keep
+                        their exact face and words. */}
+                    <p className="font-display text-base font-semibold tracking-tight">More from this generation</p>
                     {(project.hook_alternates || []).map((alternate) => (
                       <button
                         key={alternate}

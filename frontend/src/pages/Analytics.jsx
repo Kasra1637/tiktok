@@ -435,7 +435,12 @@ function ClipResults({ generations, profileId, pick, draftIds, verdictSummary })
               <ThumbsUp aria-hidden="true" className="h-3 w-3 text-[color:var(--brand-indigo)]" />
             </span>
             <div className="min-w-0 space-y-1">
-            <p className="text-sm font-semibold text-foreground">Suggested next take: {clipName(pick)}</p>
+            {/* Dec 14 2026 (Kasra's order): the callout's lead line
+                takes the app's title face step like the card titles —
+                at the old face it shared size and colour with the
+                line under it and differed only in weight. The line
+                under it keeps its exact face and words. */}
+            <p className="font-display text-base font-semibold tracking-tight text-foreground">Suggested next take: {clipName(pick)}</p>
             <p className="text-sm text-muted-foreground">
               Posted, {pick.tiktok_views.toLocaleString("en-US")} recorded views, rated worked — the highest reach among clips you said worked.
               Past reach does not promise the next take repeats it.{" "}
