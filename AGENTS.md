@@ -3585,3 +3585,12 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   source that is gone or cannot open falls back to
   the export itself; plain renders, the standalone
   route and the wizard's finishing step are unchanged.
+- Page titles match the chooser (Dec 13 2026, Kasra's
+  order): the page the Quick Hook card opens is titled
+  "Quick Hook" and the page the Full Video card opens is
+  titled "Full Video" — PageHeader titles, both pages'
+  loading labels (in-page and bundle fallback) and the
+  hook page's load-failure fallback carry the card names.
+  The chooser's own title stays "Create"; routes, test
+  ids, component names and behaviour are unchanged. The
+  render smoke pins both titles and the renamed faces.

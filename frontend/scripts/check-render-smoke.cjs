@@ -10788,8 +10788,8 @@ async function main() {
     // and every step's content. The title lives inside a masthead, so the task
     // is a sibling of that block rather than a descendant of the h1.
     const title = ctx.container.querySelector("h1");
-    if (!title || title.textContent.trim() !== "Create") {
-      throw new Error("the Create title is gone");
+    if (!title || title.textContent.trim() !== "Full Video") {
+      throw new Error("the Full Video title is gone");
     }
     const headerBlock = title.closest("div[class*='flex']")?.parentElement || title.parentElement;
     const documentOrder = Array.from(ctx.container.querySelectorAll("*"));
@@ -28060,8 +28060,8 @@ async function runDemoCtaChecks() {
     const pages = [
       ["BrandSetup.jsx", "Profile", ["Lock in your product facts once — every video starts from here."]],
       ["DemoCtaStudio.jsx", "Demo + CTA", ["Style a finished clip: phone or full-frame, then add CTA.", "Style any clip: phone mockup or full-frame for History."]],
-      ["CreateVideo.jsx", "Create", []],
-      ["HookCta.jsx", "HookSnap", ["A short hook that flows straight into your demo and call to action."]],
+      ["CreateVideo.jsx", "Full Video", []],
+      ["HookCta.jsx", "Quick Hook", ["A short hook that flows straight into your demo and call to action."]],
       ["AssetLibrary.jsx", "Assets", []],
       ["GenerationHistory.jsx", "History", ["Review finished clips, copy post kits, and log real results."]],
       ["Analytics.jsx", "Analytics", ["Your recent renders and how they performed."]],
@@ -28080,6 +28080,23 @@ async function runDemoCtaChecks() {
         }
       }
     }
+  });
+
+  // The two creation pages carry their chooser cards' names in every
+  // face that names the page (Kasra's order, Dec 13 2026): the loading
+  // labels and the hook page's load-failure fallback speak the new
+  // titles, and the old names stand in none of them. The chooser's own
+  // loading label keeps "Loading Create" — the chooser page itself is
+  // still titled Create.
+  await check("the creation pages' loading and failure faces carry the chooser names", async () => {
+    const hook = fs.readFileSync(path.join(SRC, "pages", "HookCta.jsx"), "utf8");
+    if (!hook.includes('aria-label="Loading Quick Hook"')) throw new Error("the Quick Hook loading face lost its name");
+    if (!hook.includes('"Quick Hook could not load."')) throw new Error("the Quick Hook failure fallback lost its name");
+    if (/Loading HookSnap|HookSnap could not load/.test(hook)) throw new Error("the hook page still names itself HookSnap in a loading or failure face");
+    const skeletons = fs.readFileSync(path.join(SRC, "components", "PageSkeletons.jsx"), "utf8");
+    if (!skeletons.includes('testId="page-loading-hook-cta" label="Loading Quick Hook"')) throw new Error("the Quick Hook bundle fallback lost its name");
+    if (!skeletons.includes('testId="page-loading-create" label="Loading Full Video"')) throw new Error("the Full Video bundle fallback lost its name");
+    if (!skeletons.includes('testId="page-loading-choose" label="Loading Create"')) throw new Error("the chooser bundle fallback changed its name");
   });
 
   // One column, one cap. PageFrame's default is the 1150px workspace column

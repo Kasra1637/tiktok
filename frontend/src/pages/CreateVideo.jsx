@@ -4286,9 +4286,13 @@ export default function CreateVideo() {
 
   return (
     <PageFrame className="space-y-6">
+      {/* The page carries its chooser card's name (Kasra's order,
+          Dec 13 2026): the Full Video card opens this page, so the
+          page is titled Full Video. Route, steps and behaviour
+          unchanged. */}
       <PageHeader
         icon={Clapperboard}
-        title="Create"
+        title="Full Video"
       />
       {/* The step task, directly under the title: the pills below show state
           per step, and this names the one thing to do on the screen in view.

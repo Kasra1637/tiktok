@@ -81,7 +81,7 @@ export function DashboardLoading() {
 
 export function HookCtaLoading() {
   return (
-    <Frame testId="page-loading-hook-cta" label="Loading HookSnap" className="space-y-6">
+    <Frame testId="page-loading-hook-cta" label="Loading Quick Hook" className="space-y-6">
       <HeaderMirror />
       {/* The page's own loading card, block for block. */}
       <div className="surface" aria-hidden="true">
@@ -130,7 +130,7 @@ export function ChooserLoading() {
 
 export function CreateLoading() {
   return (
-    <Frame testId="page-loading-create" label="Loading Create" className="space-y-4">
+    <Frame testId="page-loading-create" label="Loading Full Video" className="space-y-4">
       {/* The wizard's own loading face: the rail's four segments over
           one step card. (The page's loading state carries no masthead,
           so neither does its fallback.) */}

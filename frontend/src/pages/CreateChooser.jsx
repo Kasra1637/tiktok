@@ -16,8 +16,11 @@ import { Button } from "../components/ui/button";
  * what its flow does, and a button into that flow.
  *
  * The left card is the HookSnap flow under the name this page gives
- * it — Quick Hook. The rename lives on this card alone: the page it
- * opens keeps its name, its route (/hook-cta) and its behaviour. The
+ * it — Quick Hook. The rename lived on this card alone at first; the
+ * page it opens now carries the card's name as its own title too
+ * (Kasra's order, Dec 13 2026) — its route (/hook-cta) and its
+ * behaviour are unchanged, and the wizard's page is titled Full
+ * Video the same way. The
  * right card is the full video flow exactly as it stands today at
  * /create — the wizard keeps its route, so every existing deep link
  * (the Dashboard's cards and checklist, History's reopen, Analytics'

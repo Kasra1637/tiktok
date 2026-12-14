@@ -878,9 +878,13 @@ export default function HookCta() {
 
   return (
     <PageFrame className="space-y-6">
+      {/* The page carries its chooser card's name (Kasra's order,
+          Dec 13 2026): the Quick Hook card opens this page, so the
+          page is titled Quick Hook — superseding the chooser round's
+          card-only rename. Route, test ids and behaviour unchanged. */}
       <PageHeader
         icon={Zap}
-        title="HookSnap"
+        title="Quick Hook"
         description="A short hook that flows straight into your demo and call to action."
         data-testid="hook-cta-header"
       />
@@ -892,7 +896,7 @@ export default function HookCta() {
       )}
 
       {loadState === "loading" && (
-        <div className="surface" role="status" aria-label="Loading HookSnap" data-testid="hook-cta-loading">
+        <div className="surface" role="status" aria-label="Loading Quick Hook" data-testid="hook-cta-loading">
           <div className="space-y-3">
             <Skeleton className="h-4 w-1/3" />
             <Skeleton className="h-10 w-full rounded-xl" />
@@ -905,7 +909,7 @@ export default function HookCta() {
       {loadState === "failed" && (
         <div className="surface space-y-4" data-testid="hook-cta-load-failed">
           <p role="alert" className="text-sm text-destructive-text">
-            {loadError || "HookSnap could not load."}
+            {loadError || "Quick Hook could not load."}
           </p>
           <Button variant="secondary" onClick={loadPage}>
             Try again
