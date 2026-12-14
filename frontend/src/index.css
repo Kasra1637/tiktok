@@ -673,10 +673,10 @@ body {
     .generated-highlight, .generated-highlight-field { animation: generated-wash-in 450ms cubic-bezier(0.16, 1, 0.3, 1) 0.5s backwards; }
 }
 
-/* The wizard rail carries no line (ADR 0322, the founder's
- * ruling, superseding ADR 0315's progress fill and the active
- * segment's underline): progress reads from the check badges
- * alone. What remains of ADR 0283 here is the done badge: a
+/* The wizard rail carries no progress fill (ADR 0322, the
+ * founder's ruling, superseding ADR 0315's fill): progress
+ * reads from the check badges and each segment's own share.
+ * What remains of ADR 0283 here is the done badge: a
  * done step's filled badge settles with one soft indigo pulse
  * as it lands — an entrance on the app's signature ease,
  * declared only inside the no-preference gate; under reduced
@@ -688,6 +688,37 @@ body {
 }
 @media (prefers-reduced-motion: no-preference) {
     .rail-done-badge { animation: rail-done-pulse 900ms cubic-bezier(0.16, 1, 0.3, 1); }
+}
+
+/* The rail's polish (Dec 13 2026, Kasra's order on his
+ * approved mock): the segments stand divided by the app's
+ * fading hairline in its vertical spelling — the section-pair
+ * geometry (left edge of the following area, 0.25rem insets,
+ * the 20% / 80% stops) — and the active segment carries a
+ * thin accent underline at its foot, superseding ADR 0322's
+ * no-underline half. The rail's total readout is gone whole:
+ * no digit stands to the right of the last segment. */
+.rail-segment {
+    position: relative;
+}
+.rail-segment + .rail-segment::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.25rem;
+    bottom: 0.25rem;
+    width: 1px;
+    background: linear-gradient(to bottom, transparent, var(--hairline) 20%, var(--hairline) 80%, transparent);
+}
+.rail-active-line::after {
+    content: "";
+    position: absolute;
+    left: 0.625rem;
+    right: 0.625rem;
+    bottom: 0;
+    height: 2px;
+    border-radius: 9999px;
+    background: var(--brand-indigo);
 }
 
 @media (min-width: 640px) {

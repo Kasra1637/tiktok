@@ -2266,18 +2266,6 @@ export default function CreateVideo() {
   // it still carries.
   const barStandsDown =
     isLastStep && !footerHint && !barAction && !showContinueArrow;
-  // The rail score, derived per segment so the bar, the quarters and the
-  // number can never disagree: a done step claims its full quarter, the step
-  // in view claims half until it is done, the rest claim nothing.
-  const railPct = Math.round(
-    (stepStates.reduce(
-      (sum, s, i) => sum + (s.state === "done" ? 1 : i === step ? 0.5 : 0),
-      0
-    ) /
-      STEPS.length) *
-      100
-  );
-
   /* The Voice way (Dec 4 2026, Kasra's order): one switch walks this
      whole flow by voice — the app asks each question out loud with
      the same choices the screen shows, the founder answers out
@@ -4366,40 +4354,41 @@ export default function CreateVideo() {
           pills already announce it. */}
       {/* Progress rail: one navigable bar — the pills were a second nav with
           the same labels, so the bar owns step navigation now. Each segment
-          states its step's cumulative quarter (25 / 50 / 75 / 100%) and the live
-          score sits at the end; all of it derives from the same step states,
-          so the readouts can never disagree. It scrolls with the page — a
-          pinned bar over the plan form read as a second, floating layer.
+          states its own share of the work beside its label, and nothing
+          stands after the last segment: the rail's total readout is
+          removed whole (Dec 13 2026, Kasra's order — no digit to the
+          right of Demo + CTA), so the segments take the bar's whole
+          width in equal shares, divided by the app's fading hairline.
+          It scrolls with the page — a pinned bar over the plan form
+          read as a second, floating layer.
           On phones the rail sheds what the screen cannot carry (ADR 0285):
           below sm each segment is badge and label only — its percentage
-          steps aside for the live score at the end, and its state line
-          steps aside for the section header's chip below, which says the
-          same words; the aria-label keeps both at every width. Below sm
-          the segment also stacks — badge over label, centered — and the
-          label is one word (Profile / Audience / Review / Demo), because
-          the full names truncated to stubs in a quarter of a phone's
-          width (ADR 0319); the full names return at sm. The
-          segments wear no button chrome (ADR 0298): no border, no card,
-          no resting fill — flat tabs, so the page's filled shapes
-          belong to its actions only. And the rail carries no line at
-          all (ADR 0322, the founder's ruling, superseding ADR 0315's
-          progress fill and half-length underline): progress reads
-          from the check badges alone as the founder advances, and
-          the active step is marked by its indigo label alone. */}
+          steps aside, and its state line steps aside for the section
+          header's chip below, which says the same words; the aria-label
+          keeps both at every width. Below sm the segment also stacks —
+          badge over label, centered — and the label is one word
+          (Profile / Audience / Review / Demo), because the full names
+          truncated to stubs in a quarter of a phone's width (ADR 0319);
+          the full names return at sm. The segments wear no button
+          chrome (ADR 0298): no border, no card, no resting fill — flat
+          tabs, so the page's filled shapes belong to its actions only.
+          The rail still carries no progress fill (ADR 0322 stands on
+          that half), but the active segment now wears a thin accent
+          underline under its indigo label (Dec 13 2026, Kasra's order
+          on his approved mock, superseding ADR 0322's no-line half). */}
       <div data-testid="studio-progress-rail" className="space-y-2">
-        <div className="flex min-w-0 items-center gap-2">
-        <nav aria-label="Progress" className="flex min-w-0 flex-1 items-stretch gap-1 sm:gap-1.5">
+        <nav aria-label="Progress" className="flex min-w-0 items-stretch gap-1 sm:gap-1.5">
         {stepStates.map((s, i) => {
           const active = i === step;
           // The segment's own share of the work (Dec 5 2026): a done
           // step claims its whole share, the step in view half of it,
-          // the rest nothing — the same per-segment derivation the
-          // rail total (railPct above) is the mean of, so the number
-          // beside a step, its aria line and the total can never
-          // disagree. (The segments used to print cumulative
-          // quarters, so an untouched last step read "100%
-          // complete" and the step in view called itself done at
-          // 75% while the founder stood on it.)
+          // the rest nothing — the number beside a step and its aria
+          // line are the same derivation, so they can never disagree.
+          // (The segments used to print cumulative quarters, so an
+          // untouched last step read "100% complete" and the step in
+          // view called itself done at 75% while the founder stood
+          // on it. The rail's total readout — once the mean of these
+          // shares — is removed whole, Dec 13 2026.)
           const share = s.state === "done" ? 100 : active ? 50 : 0;
           // Resolved once per segment: the tick, the label, and the pick below
           // must all agree on the same selection.
@@ -4430,9 +4419,9 @@ export default function CreateVideo() {
               data-state={isLocked ? "locked" : s.state}
               data-locked={isLocked ? "true" : "false"}
               data-testid={`studio-progress-segment-${s.step.key}`}
-              className={`tap-chip flex min-w-0 flex-1 flex-col items-center gap-1 px-1 py-2 text-center transition-colors duration-300 sm:flex-row sm:gap-2 sm:px-2.5 sm:text-left ${
-                isLocked ? "opacity-70" : ""
-              }`}
+              className={`tap-chip rail-segment flex min-w-0 flex-1 flex-col items-center gap-1 px-1 py-2 text-center transition-colors duration-300 sm:flex-row sm:items-center sm:gap-2 sm:px-2.5 sm:text-left ${
+                active ? "rail-active-line" : ""
+              } ${isLocked ? "opacity-70" : ""}`}
             >
               <span
                 aria-hidden="true"
@@ -4475,18 +4464,6 @@ export default function CreateVideo() {
           );
         })}
         </nav>
-          <span
-            role="progressbar"
-            aria-label="Studio progress"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={railPct}
-            data-testid="studio-progress-pct"
-            className="shrink-0 text-xs tabular-nums text-foreground/70"
-          >
-            {railPct}%
-          </span>
-        </div>
       </div>
 
       {error && (

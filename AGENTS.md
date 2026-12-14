@@ -3605,3 +3605,17 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   missed strip's border hugs its text (w-fit). The Now asking
   tag's icon follows the turn: question mark while asking,
   ears while listening.
+- Stepper bar polished, total removed (Dec 13 2026,
+  Kasra's order on his approved mock): the Create rail's
+  standalone total readout (studio-progress-pct, the
+  railPct mean of the segment shares) is removed whole —
+  no digit stands to the right of Demo + CTA, and railPct
+  itself is gone. The four segments take the bar's whole
+  width in equal shares, divided by the fading hairline
+  in its vertical spelling (.rail-segment), their
+  percentages centred on one shared line, and the active
+  segment wears a thin accent underline
+  (.rail-active-line), superseding ADR 0322's
+  no-underline half; the progress-fill ban stands. Every
+  word, per-step share, lock and behaviour is unchanged;
+  the smoke pins the total's absence and the new faces.

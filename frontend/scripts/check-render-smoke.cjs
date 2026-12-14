@@ -9196,12 +9196,13 @@ async function main() {
     }
   });
 
-  // The rail is orientation, not an overlay: the segmented bar is the nav and
-  // the score at its end states completion — both derived from the same step
-  // states, so they can never disagree. It scrolls with the canvas (a pinned
-  // bar over the plan form read as a floating second layer) and the chrome is
-  // transparent, never a dark panel.
-  await check("the progress rail rides the canvas with a live percentage", async (ctx) => {
+  // The rail is orientation, not an overlay: the segmented bar is the nav,
+  // each segment states its own share, and nothing stands after the last
+  // segment — the rail's total readout is removed whole (Dec 13 2026,
+  // Kasra's order: no digit to the right of Demo + CTA). It scrolls with
+  // the canvas (a pinned bar over the plan form read as a floating second
+  // layer) and the chrome is transparent, never a dark panel.
+  await check("the progress rail rides the canvas with no total readout", async (ctx) => {
     global.__SMOKE_PARAMS = "";
     await withApi({ getAppProfiles: async () => ({ profiles: [{ ...PROFILE, status: "approved" }] }) }, () =>
       mount(CreateVideo, {})(ctx)
@@ -9216,41 +9217,73 @@ async function main() {
     }
     const nav = ctx.container.querySelector('[aria-label="Progress"]');
     if (!nav || !rail.contains(nav)) throw new Error("the segmented nav is not in the rail");
-    const pct = () =>
-      (ctx.container.querySelector('[data-testid="studio-progress-pct"]')?.textContent || "").trim();
-    if (!/^\d+%$/.test(pct())) throw new Error("the rail carries no percentage readout");
-    // Profile done plus the step in view = 1.5 of 4 = 38%.
-    if (pct() !== "38%") throw new Error(`the mounted rail does not state 38%: ${JSON.stringify(pct())}`);
-    // Walking back to a done step holds its quarter whole: 1 of 4 = 25%.
+    // The total is gone: its seat stands nowhere in the page, and the
+    // nav is the rail's last element — nothing renders after it.
+    if (ctx.container.querySelector('[data-testid="studio-progress-pct"]')) {
+      throw new Error("the rail still carries its total percentage readout");
+    }
+    if (rail.lastElementChild !== nav) {
+      throw new Error("something renders in the rail after the segmented nav");
+    }
+    const segments = [...nav.querySelectorAll('[data-testid^="studio-progress-segment-"]')];
+    if (segments.length !== 4) throw new Error(`expected four rail segments, saw ${segments.length}`);
+    if (nav.lastElementChild !== segments[segments.length - 1]) {
+      throw new Error("something renders in the nav after the last segment");
+    }
+    // Walking the steps moves the active mark and still deals no total.
+    const activeKey = () =>
+      ctx.container
+        .querySelector('[data-testid^="studio-progress-segment-"][aria-current="step"]')
+        ?.getAttribute("data-testid");
+    if (activeKey() !== "studio-progress-segment-angle") {
+      throw new Error(`the mounted rail does not stand on the angle step: ${activeKey()}`);
+    }
     await clickEl(
       ctx,
       ctx.container.querySelector('[data-testid="wizard-back-button"]'),
       "Back to the profile step"
     );
-    if (pct() !== "25%") throw new Error(`the rail ignores the completed step: ${JSON.stringify(pct())}`);
+    if (activeKey() !== "studio-progress-segment-profile") {
+      throw new Error(`the rail did not walk back with the step: ${activeKey()}`);
+    }
+    if (ctx.container.querySelector('[data-testid="studio-progress-pct"]')) {
+      throw new Error("the rail grew its total percentage readout back");
+    }
     await clickEl(
       ctx,
       ctx.container.querySelector('[data-testid="wizard-continue-button"]'),
       "Continue to the angle step"
     );
-    if (pct() !== "38%") throw new Error(`the rail did not move with the step: ${JSON.stringify(pct())}`);
+    if (activeKey() !== "studio-progress-segment-angle") {
+      throw new Error(`the rail did not move with the step: ${activeKey()}`);
+    }
   });
 
-  // ADR 0283's pulse, ADR 0322's bare rail (Kasra's ruling, Nov 24
-  // 2026): the rail carries NO line at all — no progress fill under
-  // the segments, no underline under the active one. Progress reads
-  // from the check badges alone as the founder advances; the active
-  // step is marked by its indigo label, and a done step's badge
-  // still settles with the one-shot completion pulse.
-  await check("the rail carries no line and a done badge pulses once", async (ctx) => {
+  // ADR 0283's pulse, ADR 0322's fill ban, and the rail's polish
+  // (Dec 13 2026, Kasra's order on his approved mock): the rail
+  // carries no progress fill, the segments stand divided by the
+  // fading hairline, and the active segment wears a thin accent
+  // underline under its indigo label — superseding ADR 0322's
+  // no-underline half. Progress still reads from the check badges
+  // as the founder advances, and a done step's badge still settles
+  // with the one-shot completion pulse.
+  await check("the rail is polished, fill-free, and a done badge pulses once", async (ctx) => {
     global.__SMOKE_PARAMS = "";
     await withApi({ getAppProfiles: async () => ({ profiles: [{ ...PROFILE, status: "approved" }] }) }, () =>
       mount(CreateVideo, {})(ctx)
     );
     const active = ctx.container.querySelector('[data-testid^="studio-progress-segment-"][aria-current="step"]');
     if (!active) throw new Error("the rail has no active segment");
-    if (active.classList.contains("rail-segment-active")) {
-      throw new Error("the active rail segment still wears a line accent (ADR 0322)");
+    if (!active.classList.contains("rail-active-line")) {
+      throw new Error("the active rail segment wears no accent underline");
+    }
+    for (const segment of ctx.container.querySelectorAll('[data-testid^="studio-progress-segment-"]')) {
+      if (!segment.classList.contains("rail-segment")) {
+        throw new Error("a rail segment lost its divider seat");
+      }
+      if (segment !== active && segment.classList.contains("rail-active-line")) {
+        throw new Error("a resting rail segment wears the active underline");
+      }
     }
     if (ctx.container.querySelector(".rail-progress-fill")) {
       throw new Error("the rail still carries its progress fill line (ADR 0322)");
@@ -9263,8 +9296,11 @@ async function main() {
       throw new Error("the done step's badge carries no completion pulse");
     }
     const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
-    if (css.includes(".rail-segment-active") || css.includes(".rail-progress-fill")) {
-      throw new Error("index.css still carries a rail line rule (ADR 0322)");
+    if (css.includes(".rail-progress-fill")) {
+      throw new Error("index.css still carries the rail's progress fill rule (ADR 0322)");
+    }
+    if (!css.includes(".rail-segment + .rail-segment::before") || !css.includes(".rail-active-line::after")) {
+      throw new Error("index.css carries no divider or active underline rule for the rail");
     }
     if (!css.includes("@keyframes rail-done-pulse") || !css.includes(".rail-done-badge")) {
       throw new Error("index.css carries no completion pulse for the rail's done badge");
@@ -10555,9 +10591,9 @@ async function main() {
     // complete" and the Review step called itself "done, 75%
     // complete" while the founder stood on it. One set of numbers:
     // each segment carries its OWN share (done 100, the step in
-    // view 50, anything else 0), the same derivation the rail's
-    // total is the mean of, so the segment, its aria line and the
-    // total can never disagree.
+    // view 50, anything else 0), so the segment and its aria line
+    // can never disagree. The rail's total — once the mean of the
+    // shares — is removed whole (Dec 13 2026, Kasra's order).
     global.__SMOKE_PARAMS = "?project=p1";
     try {
       await withApi(
@@ -10587,10 +10623,10 @@ async function main() {
             }
             shares.push(share);
           }
-          const total = ctx.container.querySelector('[data-testid="studio-progress-pct"]');
-          const expectedTotal = Math.round(shares.reduce((a, b) => a + b, 0) / shares.length);
-          if (!total || (total.textContent || "").trim() !== `${expectedTotal}%`) {
-            throw new Error(`the rail total does not equal the mean of the segment shares: ${total?.textContent} vs ${expectedTotal}%`);
+          // No total stands anywhere: the shares are the only numbers
+          // the rail deals (Dec 13 2026, Kasra's order).
+          if (ctx.container.querySelector('[data-testid="studio-progress-pct"]')) {
+            throw new Error("the rail still carries a total readout beside the segment shares");
           }
           // The last step, untouched, must not claim the whole work:
           const finish = segments.find((s) => s.dataset.testid === "studio-progress-segment-finish");
