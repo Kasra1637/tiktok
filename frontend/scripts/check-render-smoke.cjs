@@ -40670,8 +40670,8 @@ await check(
       // record is genuinely wide. The paired sections rules are
       // gone from the stylesheet whole.
       const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
-      if (!/@container \(min-width: 1080px\)[\s\S]{0,300}?\.history-context-fields\s*\{\s*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/.test(css)) {
-        throw new Error("the plan context fields do not form their one row at the card container breakpoint");
+      if (!/@container \(min-width: 1080px\)[\s\S]{0,300}?\.history-context-fields\s*\{\s*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\);/.test(css)) {
+        throw new Error("the plan context fields do not form their one row of three at the card container breakpoint");
       }
       if (/\.history-record-sections/.test(css.replace(/\/\*[\s\S]*?\*\//g, ""))) {
         throw new Error("the paired sections rules still stand in the stylesheet — the seats merged Dec 10 2026");

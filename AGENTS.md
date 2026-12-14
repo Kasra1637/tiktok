@@ -3619,3 +3619,11 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   no-underline half; the progress-fill ban stands. Every
   word, per-step share, lock and behaviour is unchanged;
   the smoke pins the total's absence and the new faces.
+- Plan context row (Dec 13 2026, Kasra's order): in the
+  History record's Plan context, Wardrobe moves up beside
+  Audience and Location — the wide-card fields grid now
+  runs three columns, so the three stand on one row and
+  any further fields wrap under them. Layout only: words,
+  values, order and the fading-hairline lines untouched;
+  narrow cards still stack the fields in one column. The
+  render smoke pin follows the three-column template.

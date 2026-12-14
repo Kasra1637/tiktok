@@ -1069,7 +1069,9 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                       </div>
                       {/* The context stands as ONE ROW of its fields
                           under the post copy (Kasra's order, Dec 10
-                          2026): Audience and Location lead it, each
+                          2026): Audience, Location and Wardrobe
+                          stand side by side on that row (Kasra's
+                          order, Dec 13 2026), each
                           part carrying a divider line above and
                           below, and the row wraps to stacked parts
                           on a narrow card — never a stretched panel
