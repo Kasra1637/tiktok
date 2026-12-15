@@ -289,9 +289,9 @@ class TestTemperatureIsDataDriven:
         # (The shipped slug moved to Ember 1.1 on Dec 8 2026; this pin
         # names the shipped slug, as it did when it named Ember.)
         monkeypatch.setitem(
-            ai_service._TEMPERATURE_SUPPORT, "meta/muse-ember-1.1:free", True)
+            ai_service._TEMPERATURE_SUPPORT, "meta/muse-ember-1.1", True)
         assert ai_service._temperature_param(
-            "meta/muse-ember-1.1:free", 0.4) == {"temperature": 0.4}
+            "meta/muse-ember-1.1", 0.4) == {"temperature": 0.4}
         # A family the fallback sends to, declared as refusing it.
         monkeypatch.setitem(ai_service._TEMPERATURE_SUPPORT, "z-ai/glm-5.3-flash", False)
         assert ai_service._temperature_param("z-ai/glm-5.3-flash", 0.4) == {}
@@ -374,7 +374,7 @@ class TestChatModelRequestShape:
 
     Superseded in part on Dec 8 2026 (Kasra's order): the shipped
     slug is now Muse Ember 1.1's free listing
-    (meta/muse-ember-1.1:free), successor to the meta/muse-ember
+    (meta/muse-ember-1.1), successor to the meta/muse-ember
     these pins named until then. The request-shape consequences
     above carry over — 1.1 declares temperature and
     reasoning_effort like Ember did.
@@ -382,11 +382,11 @@ class TestChatModelRequestShape:
 
     def test_chat_models_point_at_muse_ember(self):
         import ai_service
-        assert ai_service.TEXT_MODEL == "meta/muse-ember-1.1:free"
-        assert ai_service.VISION_MODEL == "meta/muse-ember-1.1:free"
-        assert ai_service.ANGLE_MODEL == "meta/muse-ember-1.1:free"
-        assert ai_service.DEFAULT_TEXT_MODEL == "meta/muse-ember-1.1:free"
-        assert ai_service.DEFAULT_VISION_MODEL == "meta/muse-ember-1.1:free"
+        assert ai_service.TEXT_MODEL == "meta/muse-ember-1.1"
+        assert ai_service.VISION_MODEL == "meta/muse-ember-1.1"
+        assert ai_service.ANGLE_MODEL == "meta/muse-ember-1.1"
+        assert ai_service.DEFAULT_TEXT_MODEL == "meta/muse-ember-1.1"
+        assert ai_service.DEFAULT_VISION_MODEL == "meta/muse-ember-1.1"
         assert ai_service.REASONING_EFFORT == "xhigh"
 
     def test_the_shipped_default_gets_temperature_and_medium(self, monkeypatch):
@@ -399,7 +399,7 @@ class TestChatModelRequestShape:
         import ai_service
         rec = _patch_client(monkeypatch, [_completion('{"a": 1}')])
         assert _run(ai_service._chat_json("sys", "prompt", "Ctx")) == {"a": 1}
-        assert rec.payloads[0]["model"] == "meta/muse-ember-1.1:free"
+        assert rec.payloads[0]["model"] == "meta/muse-ember-1.1"
         assert rec.payloads[0]["temperature"] == 0.4
         assert rec.payloads[0]["reasoning_effort"] == "xhigh"
 
@@ -419,10 +419,10 @@ class TestChatModelRequestShape:
     def test_an_explicit_temperature_reaches_a_model_that_takes_it(self, monkeypatch):
         import ai_service
         monkeypatch.setitem(
-            ai_service._TEMPERATURE_SUPPORT, "meta/muse-ember-1.1:free", True)
+            ai_service._TEMPERATURE_SUPPORT, "meta/muse-ember-1.1", True)
         rec = _patch_client(monkeypatch, [_completion('{"a": 1}')])
         assert _run(ai_service._chat_json(
-            "sys", "prompt", "Ctx", model="meta/muse-ember-1.1:free",
+            "sys", "prompt", "Ctx", model="meta/muse-ember-1.1",
             temperature=0.5)) == {"a": 1}
         assert rec.payloads[0]["temperature"] == 0.5
 
@@ -438,7 +438,7 @@ class TestChatModelRequestShape:
         assert ai_service._temperature_param(
             "z-ai/glm-5.3-flash", 0.4) == {"temperature": 0.4}
         assert ai_service._temperature_param(
-            "meta/muse-ember-1.1:free", 0.4) == {"temperature": 0.4}
+            "meta/muse-ember-1.1", 0.4) == {"temperature": 0.4}
 
     def test_a_refused_temperature_is_retried_without_it(self, monkeypatch):
         """
@@ -448,12 +448,12 @@ class TestChatModelRequestShape:
         """
         import ai_service
         monkeypatch.setitem(
-            ai_service._TEMPERATURE_SUPPORT, "meta/muse-ember-1.1:free", True)
+            ai_service._TEMPERATURE_SUPPORT, "meta/muse-ember-1.1", True)
         refusal = _Response(
             {"error": {"message": "Unsupported value: temperature"}}, status=400)
         rec = _patch_client(monkeypatch, [refusal, _completion('{"a": 1}')])
         assert _run(ai_service._chat_json(
-            "sys", "prompt", "Ctx", model="meta/muse-ember-1.1:free",
+            "sys", "prompt", "Ctx", model="meta/muse-ember-1.1",
             temperature=0.4)) == {"a": 1}
         assert len(rec.payloads) == 2
         assert rec.payloads[0]["temperature"] == 0.4
@@ -477,7 +477,7 @@ class TestChatModelRequestShape:
         with pytest.raises(RuntimeError):
             _run(ai_service._chat_json("sys", "prompt", "Ctx", temperature=0.4, attempts=1))
         assert len(rec.payloads) == 2
-        assert rec.payloads[0]["model"] == "meta/muse-ember-1.1:free"
+        assert rec.payloads[0]["model"] == "meta/muse-ember-1.1"
         assert rec.payloads[1]["model"] == "meta/muse-ember"
         assert rec.payloads[1]["temperature"] == 0.4
 
@@ -601,14 +601,35 @@ class TestEmber11FreeTierFallback:
     failure ever falls back. (The first build of this round gated
     the fallback to the free listing's 429 / no-endpoints shape
     only; Kasra's confirmed words widened it to any failure the
-    same day, and these pins carry the wider condition.) Remove
-    the fallback when a paid Ember 1.1 listing exists.
+    same day, and these pins carry the wider condition.) The
+    fallback stands even now that 1.1 rides the paid listing
+    (Kasra's standing rule, reaffirmed Dec 12 2026).
     """
 
     def test_the_fallback_constant_is_the_previous_ember(self):
         import ai_service
-        assert ai_service.EMBER_1_1_MODEL == "meta/muse-ember-1.1:free"
+        assert ai_service.EMBER_1_1_MODEL == "meta/muse-ember-1.1"
         assert ai_service.EMBER_FALLBACK_MODEL == "meta/muse-ember"
+
+    def test_the_free_variant_string_appears_nowhere_in_the_backend(self):
+        # Dec 12 2026 (Kasra's order): the writers ride the PAID
+        # Ember 1.1 listing, so the free variant's id survives
+        # nowhere in the backend — code, tests, fixtures, docs.
+        # The string is built here, never written, so this pin
+        # does not trip over its own text.
+        import ai_service
+        free_variant = ai_service.EMBER_1_1_MODEL + ":free"
+        offenders = []
+        for path in sorted(BACKEND_DIR.rglob("*")):
+            if not path.is_file() or "__pycache__" in path.parts:
+                continue
+            try:
+                text = path.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            if free_variant in text:
+                offenders.append(str(path.relative_to(BACKEND_DIR)))
+        assert offenders == []
 
     def test_a_429_retries_once_on_the_previous_ember(self, monkeypatch, caplog):
         import logging
@@ -620,7 +641,7 @@ class TestEmber11FreeTierFallback:
             assert _run(ai_service._chat_json(
                 "sys", "prompt", "Ctx")) == {"a": 1}
         assert len(rec.payloads) == 2
-        assert rec.payloads[0]["model"] == "meta/muse-ember-1.1:free"
+        assert rec.payloads[0]["model"] == "meta/muse-ember-1.1"
         # Identical parameters apart from the model itself.
         assert rec.payloads[1] == {
             **rec.payloads[0], "model": "meta/muse-ember"}
@@ -632,7 +653,7 @@ class TestEmber11FreeTierFallback:
         import ai_service
         down = _Response(
             {"error": {"code": 404,
-                       "message": "No endpoints found for meta/muse-ember-1.1:free"}},
+                       "message": "No endpoints found for meta/muse-ember-1.1"}},
             status=404)
         rec = _patch_client(monkeypatch, [down, _completion('{"a": 1}')])
         assert _run(ai_service._chat_json("sys", "prompt", "Ctx")) == {"a": 1}
@@ -714,7 +735,7 @@ class TestEmber11FreeTierFallback:
         assert _run(ai_service._chat_json(
             "sys", "prompt", "Ctx", attempts=1)) == {"a": 1}
         assert len(client.payloads) == 2
-        assert client.payloads[0]["model"] == "meta/muse-ember-1.1:free"
+        assert client.payloads[0]["model"] == "meta/muse-ember-1.1"
         assert client.payloads[1] == {
             **client.payloads[0], "model": "meta/muse-ember"}
 
@@ -792,7 +813,7 @@ class TestEmber11FreeTierFallback:
         rec = _patch_client(monkeypatch, [_completion('{"a": 1}')])
         assert _run(ai_service._chat_json("sys", "prompt", "Ctx")) == {"a": 1}
         assert len(rec.payloads) == 1
-        assert rec.payloads[0]["model"] == "meta/muse-ember-1.1:free"
+        assert rec.payloads[0]["model"] == "meta/muse-ember-1.1"
 
 
 class TestLiveAngleGoals:

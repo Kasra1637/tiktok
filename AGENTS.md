@@ -3804,3 +3804,16 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   The last try now carries the whole ladder; the refusal
   itself stands word for word (no convicted line ships),
   pinned in test_plan_wait.py.
+- Paid Ember 1.1 switch (Dec 12 2026): EMBER_1_1_MODEL now
+  names the paid Ember 1.1 listing (meta/muse-ember-1.1;
+  $0.07 in / $0.35 out per million, Meta's published list
+  price, verified on the live OpenRouter listing the same
+  day) ahead of the free window's Dec 15 close; every writer
+  seat follows the one constant, so nothing else about
+  generation moves. The Dec 8 fallback stands untouched by
+  Kasra's standing rule — 1.1 first, always; the old Ember
+  only as the one failure retry — superseding the Dec 8
+  build's "remove when paid exists" notes. Pinned in
+  test_ai_json_calls: the paid slug asserted at every seat,
+  and the free variant's string scanned for across the
+  whole backend (built in the pin, never written).

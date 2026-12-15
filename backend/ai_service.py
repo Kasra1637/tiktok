@@ -153,9 +153,9 @@ logger = logging.getLogger(__name__)
 #   rather than a guarantee.
 #
 # Dec 8 2026 (Kasra's order): the shipped model is now Muse Ember
-# 1.1, Meta's successor to Ember, released that day. It exists on
-# OpenRouter ONLY as a free listing (meta/muse-ember-1.1:free; no
-# paid 1.1 slug is listed), with the same shape the app depends on:
+# 1.1, Meta's successor to Ember, released that day. At its release
+# it existed on OpenRouter only as a free listing (no paid 1.1 slug
+# was listed then), with the same shape the app depends on:
 # text+image input, temperature and reasoning_effort declared, the
 # 1M context. Its completion cap is 524,288 tokens against Ember's
 # 943,718; the largest budget any seat asks for is 32,768 (doubled
@@ -165,10 +165,20 @@ logger = logging.getLogger(__name__)
 # ANY failed 1.1 call — the free listing's daily cap among them —
 # and nothing else: 1.1 first, always; the old Ember only ever as
 # the one failure retry.
-EMBER_1_1_MODEL = "meta/muse-ember-1.1:free"
+#
+# Dec 12 2026 (Kasra's order): the writers switch to the PAID
+# Ember 1.1 listing (meta/muse-ember-1.1 — Meta's published list
+# price $0.07 in / $0.35 out per million, verified against the
+# live OpenRouter listing the same day) ahead of the free
+# window's close on Dec 15. Same model, same shape; only the
+# variant id changes. The fallback stands exactly as settled on
+# Dec 8 — Kasra kept it in this round too, superseding the
+# "remove when paid exists" notes the Dec 8 build left behind.
+EMBER_1_1_MODEL = "meta/muse-ember-1.1"
 # The previous Ember, kept for exactly one job: the fallback target
-# in _post_chat while 1.1 is free-only. Remove the fallback (and
-# this constant) when a paid Ember 1.1 listing exists.
+# in _post_chat. Kasra's standing rule keeps it now that 1.1 is
+# paid (Dec 12 2026): 1.1 first, always; the old Ember only ever
+# as the one failure retry.
 EMBER_FALLBACK_MODEL = "meta/muse-ember"
 DEFAULT_TEXT_MODEL = EMBER_1_1_MODEL
 DEFAULT_VISION_MODEL = EMBER_1_1_MODEL
@@ -809,7 +819,8 @@ async def _post_chat(client, payload: dict, timeout=None):
     failure falls back. (This round's first build gated the
     fallback to the free listing's 429 / no-endpoints shape only;
     Kasra's confirmed words widened it to any failure the same
-    day.) Remove this when a paid Ember 1.1 listing exists.
+    day.) It stands unchanged now that 1.1 rides the paid
+    listing (Kasra's standing rule, reaffirmed Dec 12 2026).
 
     Every post below is charged to the active generation's call
     budget first (Dec 9 2026, the call-budget round): the initial
