@@ -3759,6 +3759,21 @@ h1,
     top: auto;
     bottom: calc(100% + 6px);
 }
+/* One menu width for Create's direction section (Dec 15 2026,
+   Kasra's live report): every pick in that section renders
+   this one menu, but the menu sizes itself to its widest
+   option (width: max-content above), so Energy's menu stood
+   narrow, Backdrop's wide and Location's between — three
+   widths for one design. Inside that section the menu stands
+   at one fixed width whatever the pick, so all seven picks
+   open the same menu; the shared rule's min-width and
+   viewport cap still stand, and every other surface keeps
+   the shared sizing untouched. (The rule stands here, after
+   the shared menu rules it narrows, so the stylesheet's
+   first .pick-select-menu rule stays the shared one.) */
+[data-testid="visual-audio-direction"] .pick-select-menu {
+    width: 18rem;
+}
 .pick-select-option {
     display: flex;
     align-items: center;

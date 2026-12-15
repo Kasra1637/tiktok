@@ -3943,3 +3943,19 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   stands between two fills. The picked face, the closed
   button, every word, order and pick behaviour are
   untouched; the render smoke pins the gap on both menus.
+- Pick row in two rows + one menu width (Dec 15 2026,
+  Kasra's orders, the split approved from a mock): Create's
+  direction groups crowded on the one seven-group row —
+  five of the seven values stood cut off and the Clothing
+  for heading wrapped — so they stand on two rows of the
+  quad (Camera setup, Voice, Energy, Backdrop above;
+  Location, Clothing for, Wardrobe below, fourth seat
+  open), the section's space-y-7 rung between them, no row
+  names. The sept/quint spellings stand in the stylesheet
+  unworn, like the sext. And every pick in the section
+  opens the same menu: the shared menu sized itself to its
+  widest option, so the picks' menus stood at three
+  widths — a rule scoped to the section now fixes its
+  menus at 18rem. Words, order and pick behaviour are
+  untouched; the render smoke pins the two rows, the
+  seats and the one menu width.

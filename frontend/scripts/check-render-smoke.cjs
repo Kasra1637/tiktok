@@ -2594,6 +2594,14 @@ async function main() {
     // the place stands (the sept) and five while the demo
     // stands (the quint), and this check now round-trips the
     // camera pick through the hide alongside the place.
+    // Superseded in part by the two-row split (Kasra's order,
+    // Dec 15 2026): the groups stand on two rows of the quad —
+    // Camera setup, Voice, Energy and Backdrop above, Location,
+    // Clothing for and Wardrobe below — so the place mode
+    // stands at four groups over three, and the demo mode,
+    // which takes the Camera setup and Location groups out,
+    // at three over two. The hides and the round-trips this
+    // check drives are unchanged.
     global.__SMOKE_PARAMS = "?project=p1";
     let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld", location: "Location one" };
     try {
@@ -2616,13 +2624,17 @@ async function main() {
         const section = ctx.container.querySelector('[data-testid="visual-audio-direction"]');
         if (!section) throw new Error("the direction section is gone");
         // The place stands: the Location group is on the
-        // seven-group row (the Energy group joined beside Voice
-        // on Dec 9 2026, Kasra's order; the Clothing for block
-        // unstacked into its own group later the same day, the
-        // combined round), showing the saved pick.
-        let row = section.querySelector(".section-trio.section-sept");
-        if (!row) throw new Error("the direction row lost its seven-group spelling while the place stands");
-        if ([...row.children].length !== 7) throw new Error("the direction row does not hold seven groups while the place stands");
+        // second of the section's two rows (the two-row split,
+        // Dec 15 2026 — the seven groups stood on one
+        // seven-group row before: the Energy group joined
+        // beside Voice on Dec 9 2026, Kasra's order, and the
+        // Clothing for block unstacked into its own group
+        // later the same day, the combined round), showing
+        // the saved pick.
+        let rows = section.querySelectorAll(".section-trio.section-quad");
+        if (rows.length !== 2) throw new Error("the direction section does not stand its two rows while the place stands");
+        if ([...rows[0].children].length !== 4) throw new Error("the direction section's first row does not hold four groups while the place stands");
+        if ([...rows[1].children].length !== 3) throw new Error("the direction section's second row does not hold three groups while the place stands");
         let locationGroup = ctx.container.querySelector('[data-testid="review-location-direction"]');
         if (!locationGroup) throw new Error("the Location group is missing while the place stands");
         if (locationGroup.dataset.value !== "Location one") {
@@ -2641,9 +2653,10 @@ async function main() {
         await pickPairButton(ctx, "camera-setup", "fixed");
         await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
         if (saved.camera_setup !== "fixed") throw new Error("the camera pick did not save before the hide");
-        // Flip the demo on: the Location group leaves the row
-        // whole, the row re-spells to five groups and Wardrobe
-        // closes it — no empty cell where Location stood.
+        // Flip the demo on: the Location group leaves the
+        // second row whole and the Camera setup group leaves
+        // the first — the rows stand at three groups over two
+        // and Wardrobe still closes the second row.
         await pickPairButton(ctx, "backdrop-mode", "demo");
         if (ctx.container.querySelector('[data-testid="review-location-direction"]')) {
           throw new Error("the Location group still stands while the demo is behind the character");
@@ -2651,12 +2664,14 @@ async function main() {
         if (ctx.container.querySelector('[data-testid="camera-setup"]')) {
           throw new Error("the Camera setup group still stands while the demo is behind the character");
         }
-        row = section.querySelector(".section-trio.section-quint");
-        if (!row) throw new Error("the direction row does not re-spell to five groups while the demo stands");
-        const cells = [...row.children];
-        if (cells.length !== 5) throw new Error(`the direction row holds ${cells.length} groups while the demo stands, not five`);
-        if (!cells[4].querySelector('[data-testid="review-wardrobe"]')) {
-          throw new Error("the row's last group is not Wardrobe while the demo stands");
+        rows = section.querySelectorAll(".section-trio.section-quad");
+        if (rows.length !== 2) throw new Error("the direction section lost its two rows while the demo stands");
+        const firstCells = [...rows[0].children];
+        if (firstCells.length !== 3) throw new Error(`the first row holds ${firstCells.length} groups while the demo stands, not three`);
+        const cells = [...rows[1].children];
+        if (cells.length !== 2) throw new Error(`the second row holds ${cells.length} groups while the demo stands, not two`);
+        if (!cells[1].querySelector('[data-testid="review-wardrobe"]')) {
+          throw new Error("the second row's last group is not Wardrobe while the demo stands");
         }
         await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
         if (saved.backdrop_mode !== "demo") throw new Error("flipping the toggle on did not save backdrop_mode=demo");
@@ -2679,8 +2694,9 @@ async function main() {
         if (cameraGroup.dataset.value !== "fixed") {
           throw new Error(`the Camera setup group returned showing ${cameraGroup.dataset.value}, not its pick`);
         }
-        if (!section.querySelector(".section-trio.section-sept")) {
-          throw new Error("the direction row did not return to its seven-group spelling");
+        rows = section.querySelectorAll(".section-trio.section-quad");
+        if (rows.length !== 2 || [...rows[0].children].length !== 4 || [...rows[1].children].length !== 3) {
+          throw new Error("the direction rows did not return to four groups over three when the place came back");
         }
         await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
         if (saved.location !== "Location two") {
@@ -3107,8 +3123,8 @@ async function main() {
       if (!section.querySelector("#video-goal-label")) {
         throw new Error("the goal group lost its Video goal heading inside the section");
       }
-      const row = section.querySelector(".section-trio.section-sept");
-      if (!row) throw new Error("the direction section lost its seven-group row");
+      const row = section.querySelector(".section-trio.section-quad");
+      if (!row) throw new Error("the direction section lost its direction rows");
       if (!(goal.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)) {
         throw new Error("the goal does not lead the direction section — the direction row stands above it");
       }
@@ -3125,33 +3141,35 @@ async function main() {
     }
   });
 
-  await check("the seven direction groups stand on one row inside the direction section", async (ctx) => {
-    // The direction row (Dec 2 2026, Kasra's order): inside
-    // Create's Visual & audio direction section — the section
-    // itself untouched, no new section or container card — the
-    // direction groups stand on one line as the reusable
-    // .section-trio spellings: five equal columns on the quint —
-    // Camera setup, Voice, Backdrop, Location and Wardrobe in
-    // that order, five equal columns divided by hairlines on
-    // wide widths and stacked on narrow ones. The Energy pick
-    // joined beside Voice on Dec 9 2026 (Kasra's order), so the
-    // place mode now stands on the sext — six groups, six
-    // columns — and the demo mode on the quint. The Moment pick
-    // stood between Location and Wardrobe from Dec 4 2026 until
-    // Kasra removed it from Create the next day (the row wore
-    // the sext in between); it stands on HookSnap's direction
-    // row still, untouched there. The groups stood as two
-    // .section-pairs before (ADRs 0360/0362); their picks,
-    // their wiring and their order are exactly as the pairs
-    // held them, and this check supersedes the pair-composition
-    // pin those ADRs carried here.
-    // Superseded in part by the combined round (Kasra's order,
-    // later on Dec 9 2026): the Clothing for block unstacked
-    // from the wardrobe column into its own group, so the place
-    // mode stands on the sept — seven groups, seven columns —
-    // and the demo mode keeps the quint (the Camera setup group
-    // leaves the row in that mode, the Location group with it).
-    // This check's name and pins follow the new counts.
+  await check("the seven direction groups stand on two rows inside the direction section (Dec 15 2026)", async (ctx) => {
+    // The direction groups (Dec 2 2026, Kasra's order) stood
+    // on one row inside Create's Visual & audio direction
+    // section — the section itself untouched, no new section
+    // or container card — on the .section-trio spellings, most
+    // recently the sept: seven equal columns divided by
+    // hairlines on wide widths, stacked on narrow ones (the
+    // Energy pick joined beside Voice and the Clothing for
+    // block unstacked into its own group on Dec 9 2026; the
+    // Moment pick stood in the row Dec 4–5 2026 and stands on
+    // HookSnap's row still, untouched there).
+    // The two-row split (Dec 15 2026, Kasra's order, approved
+    // from a mock): the one row crowded — five of the seven
+    // values stood cut off on his screen and the Clothing for
+    // heading wrapped to two lines — so the groups stand on
+    // TWO rows of the quad now: Camera setup, Voice, Energy
+    // and Backdrop on the first; Location, Clothing for and
+    // Wardrobe on the second, its fourth seat open, so both
+    // rows share the one column width and every value stands
+    // whole. No row wears a name (Kasra's ruling on the mock):
+    // the section's one heading stands over both rows. The
+    // Clothing for heading's room is pinned by construction:
+    // its group stands in a quarter-width quad cell here, not
+    // the sept's seventh it wrapped in — jsdom lays nothing
+    // out, so the seat IS the geometry this suite can pin.
+    // Every pick in the section also opens the same menu
+    // (Kasra's live report, the same day): the one fixed
+    // menu width stands scoped to this section in the
+    // stylesheet, pinned below.
     global.__SMOKE_PARAMS = "?project=p1";
     let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld" };
     try {
@@ -3167,36 +3185,54 @@ async function main() {
         await clickEl(ctx, stepPill(ctx, "Audience & template"));
         const section = ctx.container.querySelector('[data-testid="visual-audio-direction"]');
         if (!section) throw new Error("the direction section is gone");
-        const row = section.querySelector(".section-trio.section-sept");
-        if (!row) throw new Error("the direction section does not stand its seven groups on one row");
-        const cells = [...row.children];
-        if (cells.length !== 7) throw new Error(`the direction row holds ${cells.length} groups, not seven`);
-        const seats = [
+        const rows = section.querySelectorAll(".section-trio.section-quad");
+        if (rows.length !== 2) throw new Error("the direction section does not stand its groups on two rows (Dec 15 2026)");
+        const firstSeats = [
           ["camera-setup", "Camera setup"],
           ["voice-mode", "Voice"],
           ["energy", "Energy"],
           ["backdrop-mode", "Backdrop"],
+        ];
+        const firstCells = [...rows[0].children];
+        if (firstCells.length !== 4) throw new Error(`the first row holds ${firstCells.length} groups, not four`);
+        firstSeats.forEach(([testId, name], i) => {
+          if (!firstCells[i].querySelector(`[data-testid="${testId}"]`)) {
+            throw new Error(`the first row's ${name} seat does not carry its pick — group ${i + 1} is wrong`);
+          }
+        });
+        const secondSeats = [
           ["review-location-direction", "Location"],
           ["review-wardrobe-wearer", "Clothing for"],
           ["review-wardrobe", "Wardrobe"],
         ];
-        seats.forEach(([testId, name], i) => {
-          if (!cells[i].querySelector(`[data-testid="${testId}"]`)) {
-            throw new Error(`the row's ${name} seat does not carry its pick — group ${i + 1} is wrong`);
+        const secondCells = [...rows[1].children];
+        if (secondCells.length !== 3) throw new Error(`the second row holds ${secondCells.length} groups, not three — its fourth seat stands open`);
+        secondSeats.forEach(([testId, name], i) => {
+          if (!secondCells[i].querySelector(`[data-testid="${testId}"]`)) {
+            throw new Error(`the second row's ${name} seat does not carry its pick — group ${i + 1} is wrong`);
           }
         });
         if (section.querySelector('[data-testid="create-moment"]')) {
-          throw new Error("the Moment group still stands in the direction row");
+          throw new Error("the Moment group still stands in the direction rows");
         }
         const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
-        const septAt = css.indexOf(".section-trio.section-sept");
-        if (septAt < 0) throw new Error("index.css carries no .section-sept layout (Dec 9 2026)");
-        const septCss = css.slice(septAt, septAt + 1200);
-        if (!septCss.includes("grid-template-columns: repeat(7, minmax(0, 1fr))")) {
-          throw new Error("the sept never stands seven columns on a wide width (Dec 9 2026)");
+        const quadAt = css.indexOf(".section-trio.section-quad");
+        if (quadAt < 0) throw new Error("index.css carries no .section-quad layout");
+        const quadCss = css.slice(quadAt, quadAt + 1200);
+        if (!quadCss.includes("grid-template-columns: repeat(4, minmax(0, 1fr))")) {
+          throw new Error("the quad never stands four columns on a wide width");
         }
         if (!css.includes(".pick-row") || !css.includes("linear-gradient(to bottom, transparent, var(--hairline")) {
-          throw new Error("the direction row's groups are not divided by the polished fading hairline (Dec 11 2026)");
+          throw new Error("the direction rows' groups are not divided by the polished fading hairline (Dec 11 2026)");
+        }
+        // One menu width for the whole section (Dec 15 2026):
+        // the scoped rule stands in the stylesheet, so every
+        // pick here opens the same menu whatever its options.
+        const menuAt = css.indexOf('[data-testid="visual-audio-direction"] .pick-select-menu');
+        if (menuAt < 0) throw new Error("index.css carries no one-width menu rule for the direction section (Dec 15 2026)");
+        const menuCss = css.slice(menuAt, menuAt + 300);
+        if (!menuCss.includes("width: 18rem")) {
+          throw new Error("the direction section's menus do not share the one fixed width (Dec 15 2026)");
         }
       });
     } finally {
@@ -3908,22 +3944,26 @@ async function main() {
         await clickEl(ctx, stepPill(ctx, "Audience & template"));
         const section = ctx.container.querySelector('[data-testid="visual-audio-direction"]');
         if (!section) throw new Error("the direction section is gone");
-        // The seven groups stand on the one row, in order (the
-        // Energy group joined beside Voice on Dec 9 2026,
-        // Kasra's order; the Clothing for block unstacked into
-        // its own group later the same day, the combined round).
-        const row = section.querySelector(".section-trio.section-sept");
-        if (!row) throw new Error("the direction section does not stand its seven-group row (Dec 2 2026)");
-        const cells = [...row.children];
-        if (cells.length !== 7) throw new Error(`the direction row holds ${cells.length} groups, not seven`);
-        if (!cells[4].querySelector('[data-testid="review-location-direction"]')) {
-          throw new Error("the row's fifth group is not Location");
+        // The seven groups stand on the section's two rows, in
+        // order (the two-row split, Dec 15 2026 — they stood
+        // on one seven-group row before: the Energy group
+        // joined beside Voice on Dec 9 2026, Kasra's order,
+        // and the Clothing for block unstacked into its own
+        // group later the same day, the combined round).
+        const rows = section.querySelectorAll(".section-trio.section-quad");
+        if (rows.length !== 2) throw new Error("the direction section does not stand its two rows (Dec 15 2026)");
+        const firstCells = [...rows[0].children];
+        if (firstCells.length !== 4) throw new Error(`the first row holds ${firstCells.length} groups, not four`);
+        const cells = [...rows[1].children];
+        if (cells.length !== 3) throw new Error(`the second row holds ${cells.length} groups, not three`);
+        if (!cells[0].querySelector('[data-testid="review-location-direction"]')) {
+          throw new Error("the second row's first group is not Location");
         }
-        if (!cells[5].querySelector('[data-testid="review-wardrobe-wearer"]')) {
-          throw new Error("the row's sixth group is not Clothing for");
+        if (!cells[1].querySelector('[data-testid="review-wardrobe-wearer"]')) {
+          throw new Error("the second row's second group is not Clothing for");
         }
-        if (!cells[6].querySelector('[data-testid="review-wardrobe"]')) {
-          throw new Error("the row's seventh group is not Wardrobe");
+        if (!cells[2].querySelector('[data-testid="review-wardrobe"]')) {
+          throw new Error("the second row's third group is not Wardrobe");
         }
         // One heading face for all seven groups: the shared eyebrow,
         // an icon at its left — and the umbrella heading is gone.
@@ -3940,12 +3980,15 @@ async function main() {
         if (byText.has("Location & wardrobe")) {
           throw new Error("the umbrella Location & wardrobe heading still stands");
         }
-        // One title-to-toggle gap for all five groups: the row's
-        // eyebrows carry no bottom margin of their own, so the one
-        // space-y-2 rhythm owns the gap everywhere in the row.
+        // One title-to-toggle gap for all seven groups: the
+        // rows' eyebrows carry no bottom margin of their own,
+        // so the one space-y-2 rhythm owns the gap everywhere
+        // in the rows. (The rows wear the quad since the
+        // two-row split, Dec 15 2026; the pin follows the
+        // spelling the rows actually wear.)
         const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
-        if (!/\.section-sept \.eyebrow\s*\{[^}]*margin-bottom:\s*0/.test(css)) {
-          throw new Error("the sext's headings still carry their own bottom margin — the title-to-toggle gap varies by group (Dec 2 2026)");
+        if (!/\.section-quad \.eyebrow\s*\{[^}]*margin-bottom:\s*0/.test(css)) {
+          throw new Error("the rows' headings still carry their own bottom margin — the title-to-toggle gap varies by group (Dec 2 2026)");
         }
         // Every descriptive line is out of the section, in the face
         // the untouched project renders.
@@ -22558,8 +22601,11 @@ async function runHookCtaChecks() {
     // widening it — pinned here as stylesheet facts, the form
     // the pair-divider check establishes, since jsdom lays
     // nothing out. The sept channel pin stands from the Dec 9
-    // round: Create's seven-group row keeps its narrower 1rem
-    // channel.
+    // round: the sept spelling stands in the stylesheet with
+    // its narrower 1rem channel — unworn since the two-row
+    // split (Dec 15 2026) stood Create's groups on two quad
+    // rows, kept for the record like the sext, and this pin
+    // follows the stylesheet fact.
     const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
     const buttonAt = css.indexOf(".pick-select-button {");
     if (buttonAt < 0) throw new Error("index.css carries no pick-select button face");
@@ -22625,6 +22671,21 @@ async function runHookCtaChecks() {
     const appMenuRule = css.slice(appMenuAt, css.indexOf("}", appMenuAt));
     if (!appMenuRule.includes("flex-direction: column") || !appMenuRule.includes("gap: 4px")) {
       throw new Error("the app menu's rows do not stand apart — the hover highlight can still collide with the picked option (Dec 14 2026)");
+    }
+    // No glide on the pick menu's rows (Kasra's live report,
+    // Dec 15 2026: the hover still seemed to slide into the
+    // picked option): the option rows carry no transition and
+    // no animation at all — the hover fill steps discretely
+    // from row to row as the mouse moves, and the 4px gap
+    // above is what stands between the fills in both menu
+    // placements (the up spelling only re-anchors the same
+    // flex column). A transition here would let a fill drift
+    // across the gap, so its absence is pinned by name.
+    const optionAt = css.indexOf(".pick-select-option {");
+    if (optionAt < 0) throw new Error("index.css carries no pick-select option face");
+    const optionRule = css.slice(optionAt, css.indexOf("}", optionAt));
+    if (optionRule.includes("transition") || optionRule.includes("animation")) {
+      throw new Error("the pick menu's rows glide — a fill can drift into the picked option's fill instead of stepping (Dec 15 2026)");
     }
     // The row itself: five areas, in order, on the quint.
     await inHookCta(

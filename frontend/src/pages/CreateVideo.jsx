@@ -3099,14 +3099,35 @@ export default function CreateVideo() {
                   groups with the place (the sept) and five with
                   the demo (the quint), at the unified smaller
                   toggle size the same round sets, with no
-                  overlap at the row's widths. */}
+                  overlap at the row's widths.
+                  The two-row split (Dec 15 2026, Kasra's order,
+                  approved from a mock): the one row crowded —
+                  seven groups on the sept left five of the seven
+                  values cut off on his screen and the Clothing
+                  for heading wrapped to two lines — so the
+                  groups now stand on TWO rows of the quad, the
+                  section's own space-y-7 ladder rung between
+                  them: Camera setup, Voice, Energy and Backdrop
+                  on the first row; Location, Clothing for and
+                  Wardrobe on the second, its fourth seat open,
+                  so both rows share the one column width and
+                  every value stands whole. No row wears a name —
+                  the section's one heading stands over both
+                  (Kasra's ruling on the mock). In the demo mode
+                  the same two rows stand with the groups that
+                  mode carries: Voice, Energy and Backdrop above,
+                  Clothing for and Wardrobe below. The sept and
+                  quint spellings stand in the stylesheet for the
+                  record, like the sext; no row here wears them
+                  now. The picks, their wiring and their order
+                  are exactly as the one row held them. */}
               {/* The unified selection design (Dec 11 2026):
                   the row stands inside PickRow, whose polished
                   fading dividers separate the columns. No line
                   stands under the row (Kasra's order, Dec 12
                   2026): a pick's value lives only inside its
                   own drop-down. */}
-              <PickRow rowClassName={backdropModeValue === "demo" ? "section-trio section-quint" : "section-trio section-sept"}>
+              <PickRow rowClassName="section-trio section-quad">
               {backdropModeValue !== "demo" && (
               <div className="space-y-2">
                 <GroupLabel icon={Camera} className="pick-head">Camera setup</GroupLabel>
@@ -3237,6 +3258,13 @@ export default function CreateVideo() {
                   note="What stands behind the presenter — the place itself, or your app demo playing behind her."
                 />
               </div>
+              </PickRow>
+              {/* The second row of the split (Dec 15 2026,
+                  Kasra's order): Location, Clothing for and
+                  Wardrobe stand here on the same quad, the
+                  fourth seat open, under the section's one
+                  heading — the row wears no name of its own. */}
+              <PickRow rowClassName="section-trio section-quad">
               {/* Location stands fourth in the row and Wardrobe
                   closes it (Moment between them since Dec 4
                   2026): each group wears the
