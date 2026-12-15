@@ -4967,8 +4967,12 @@ async function main() {
     // reset and the run later surfaced as a failure. The flight belongs to
     // the click (ADR 0122), not to the section on screen: leaving must not
     // discard it, returning must show it still running with the countdown
-    // where the wait actually is (never a restarted 50s), no second call
-    // may fire, and the plan must land from the one call already running.
+    // where the wait actually is (never a restarted countdown), no second
+    // call may fire, and the plan must land from the one call already
+    // running. The countdown's full length is the busyEta table's
+    // planStrategy value, read from that table's own source here so this
+    // pin follows the table (60 since Kasra's Dec 14 2026 one-minute
+    // cap), never a second copy of the number.
     let releasePass;
     const passGate = new Promise((resolve) => { releasePass = resolve; });
     let passes = 0;
@@ -5005,8 +5009,12 @@ async function main() {
         if (!ctx.container.querySelector('[data-testid="plan-progress-button"]')) {
           throw new Error("the click did not put Review into its generating state");
         }
+        const etaSource = fs.readFileSync(path.join(SRC, "lib", "busyEta.js"), "utf8");
+        const etaMatch = /\bplanStrategy:\s*(\d+)/.exec(etaSource);
+        if (!etaMatch) throw new Error("the busyEta table carries no planStrategy wait to declare");
+        const declaredEta = Number(etaMatch[1]);
         const firstEta = etaOf();
-        if (firstEta === null || firstEta < 49) {
+        if (firstEta === null || firstEta < declaredEta - 1) {
           throw new Error(`the generating button opens without its full countdown (saw ${firstEta})`);
         }
         if (passes !== 1) throw new Error(`the click fired ${passes} passes, not one`);
@@ -5023,7 +5031,7 @@ async function main() {
         if (returnedEta === null) {
           throw new Error("the returned generating button shows no countdown");
         }
-        if (returnedEta > 47) {
+        if (returnedEta > declaredEta - 3) {
           throw new Error(`the countdown restarted on return (saw ${returnedEta}s after 3+ seconds away)`);
         }
         if (passes !== 1) throw new Error(`stepping away and back fired a second pass (${passes})`);
@@ -10556,11 +10564,15 @@ async function main() {
     // the founder can track the write. The declared number is the
     // busyEta table's plan value, read from that table's own source
     // here so this pin follows the table, never a second copy. The
-    // timer counts UP from the flight's start and keeps counting past
-    // the declared wait; the Button's countdown (which counts down
-    // and holds at 0s) stays off this face, as the standing calm-face
-    // check above pins. When the flight lands, the face — and its
-    // timer — leave with it.
+    // timer counts UP from the flight's start; the Button's countdown
+    // (which counts down and holds at 0s) stays off this face, as the
+    // standing calm-face check above pins. When the flight lands, the
+    // face — and its timer — leave with it.
+    // Dec 14 2026: the declared wait is the one-minute cap and the
+    // elapsed reading now holds at that cap instead of counting
+    // past it (the pass answers by its cap) — the declared value
+    // still comes from the table dynamically, so this pin follows
+    // it unchanged; only the past-the-wait behaviour is gone.
     global.__SMOKE_PARAMS = "?project=p1";
     let releasePlan;
     try {
@@ -22595,6 +22607,25 @@ async function runHookCtaChecks() {
     if (menuRule.includes("max-height") || menuRule.includes("overflow")) {
       throw new Error("the pick menu still carries a cap or a scroller — three options at most ever stand in it (Dec 11 2026)");
     }
+    // The rows stand apart (Kasra's order, Dec 14 2026): the
+    // picked option's indigo fill and the hovered option's
+    // highlight are both full-bleed row fills, so stacked with
+    // no gap between rows the two fills touched edge to edge
+    // and read as one collided highlight whenever the mouse
+    // rested on the row beside the picked one. Both shared
+    // menus — this pick menu and the app menu every other
+    // dropdown in the app draws — lay their rows out as a
+    // column with a 4px gap, so the panel surface always
+    // stands between two fills.
+    if (!menuRule.includes("flex-direction: column") || !menuRule.includes("gap: 4px")) {
+      throw new Error("the pick menu's rows do not stand apart — the hover highlight can still collide with the picked option (Dec 14 2026)");
+    }
+    const appMenuAt = css.indexOf(".app-select-menu {");
+    if (appMenuAt < 0) throw new Error("index.css carries no app-select menu face");
+    const appMenuRule = css.slice(appMenuAt, css.indexOf("}", appMenuAt));
+    if (!appMenuRule.includes("flex-direction: column") || !appMenuRule.includes("gap: 4px")) {
+      throw new Error("the app menu's rows do not stand apart — the hover highlight can still collide with the picked option (Dec 14 2026)");
+    }
     // The row itself: five areas, in order, on the quint.
     await inHookCta(
       ctx,
@@ -27244,8 +27275,12 @@ async function runIconChecks() {
     // strategy's ~30 summed. angles is the founder's dictated 40
     // (Nov 20 2026, ADR 0230) for the four-angle set (ADR 0226): the
     // one entry drives both the Generate and Regenerate countdowns.
+    // Dec 14 2026: plan and planStrategy declare 60 — Kasra's
+    // one-minute cap on the plan+strategy pass; the two entries
+    // name the cap the server now holds the pass to, superseding
+    // the measured and dictated 50s above.
     const etaPairs = Object.fromEntries([...etaValuesBlock[1].matchAll(/(\w+):\s*(\d+)/g)].map((m) => [m[1], Number(m[2])]));
-    if (etaPairs.angles !== 40 || etaPairs.templates !== 20 || etaPairs.plan !== 50 || etaPairs.planStrategy !== 50) throw new Error("busyEta countdowns drifted from the founder's times (angles 40, templates 20, plan 50, planStrategy 50)");
+    if (etaPairs.angles !== 40 || etaPairs.templates !== 20 || etaPairs.plan !== 60 || etaPairs.planStrategy !== 60) throw new Error("busyEta countdowns drifted from the founder's times (angles 40, templates 20, plan 60, planStrategy 60)");
     if ("goals" in etaPairs) throw new Error("goals carries a countdown estimate; it completes under 10s and must show the sweep alone");
     const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
     for (const token of ['.btn-studio[data-busy="true"]::before', '.btn-studio[data-busy="true"][data-progress="true"]::before', "@keyframes busy-sweep", "--busy-progress"]) {
