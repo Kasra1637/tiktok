@@ -289,13 +289,27 @@ export function voiceRecognitionSupported() {
  * machine once stood a man's name first among the locals, and
  * a marked man's voice is never the guide's). Where the
  * default is a man's — or none stands — the marked woman's
- * voice stands in, a local one ahead of a remote one; behind
- * her, an English voice with no male marker at all. When
+ * voice stands in (her own ladder is the Dec 15 paragraph
+ * below); behind her, an English voice with no male marker
+ * at all. When
  * nothing else stands, the utterance keeps the platform
  * default rather than a voice known to be a man's. And the
  * pick, once made, is kept while that voice still stands in
  * the browser's list, so every turn of the walk speaks in the
  * same voice — the list growing around it changes nothing.
+ *
+ * One rung of the stand-in ladder moved on Dec 15 2026
+ * (Kasra's order — the guide must sound much more human):
+ * where the default cannot serve, the woman who stands in
+ * is a natural-class one first — a voice whose name carries
+ * the providers' own human-grade class word ("Natural",
+ * "Neural") — ahead of the standard local woman, who spoke
+ * in the robotic standard voice even while a natural voice
+ * stood on the machine, because the ladder preferred local
+ * over remote with the class unseen. The app's own voice
+ * still stands first of all: this rung only chooses among
+ * the stand-ins, so the guide and the Listen playback keep
+ * the one voice wherever the default can serve.
  */
 const FEMALE_VOICE_MARKERS = [
   "female", "zira", "samantha", "aria", "jenny", "michelle",
@@ -308,6 +322,24 @@ const MALE_VOICE_MARKERS = [
   "male", "david", "mark", "alex", "daniel", "guy",
   "christopher", "eric", "roger", "steffan", "george",
   "james", "fred", "albert", "reed", "bruce", "thomas",
+];
+
+/**
+ * The natural class (Dec 15 2026, Kasra's order): the voice
+ * providers name their human-grade engines apart from their
+ * standard ones — Microsoft's neural voices carry "Natural"
+ * in the name itself ("Microsoft Aria Online (Natural)"),
+ * where the standard desktop voices (Zira, David) carry no
+ * class word at all. When the app's own voice cannot serve
+ * (a man's default, or none), the woman who stands in is a
+ * natural-class one ahead of a standard one: the standard
+ * local voice is the robotic sound the founder reported,
+ * and she stood ahead of the natural voices only because
+ * the old stand-in rung preferred a local voice over a
+ * remote one, class unseen.
+ */
+const NATURAL_VOICE_MARKERS = [
+  "natural", "neural",
 ];
 
 function voiceNameTokens(voice) {
@@ -362,12 +394,18 @@ function pickSpeechVoice() {
     // word carries the other inside it, and a woman's voice
     // must never be sorted as a man's.
     const female = english.filter((voice) => voiceMarked(voice, FEMALE_VOICE_MARKERS));
+    // The natural class stands ahead of the standard class
+    // among the women (Dec 15 2026, Kasra's order): a woman
+    // whose name carries the providers' human-grade class
+    // word is the stand-in before a standard local voice,
+    // who is only ever reached when no natural woman stands.
+    const natural = female.filter((voice) => voiceMarked(voice, NATURAL_VOICE_MARKERS));
     const unmarked = english.filter(
       (voice) =>
         !voiceMarked(voice, FEMALE_VOICE_MARKERS) &&
         !voiceMarked(voice, MALE_VOICE_MARKERS)
     );
-    pinnedSpeechVoice = firstOf(female) || firstOf(unmarked) || null;
+    pinnedSpeechVoice = firstOf(natural) || firstOf(female) || firstOf(unmarked) || null;
     return pinnedSpeechVoice;
   } catch {
     return null;

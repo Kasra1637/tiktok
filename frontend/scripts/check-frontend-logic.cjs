@@ -2027,6 +2027,68 @@ check("the app's own voice speaks every turn of the walk",
   VW10_SPOKEN.length === 2 && VW10_SPOKEN[0].voice === VW10_SPOKEN[1].voice,
   VW10_SPOKEN.map((u) => u.voice && u.voice.name).join(" | "));
 
+console.log("\nspeakVoiceLines - the stand-in woman is the natural-class one");
+// The Dec 15 2026 order, pinned at the level it lives: the
+// guide must sound much more human. On this stub's machine
+// the default is a man's (he cannot serve), and two women
+// stand in the list: the standard local voice (Zira — the
+// robotic class, no class word in her name) and the
+// provider's natural-class voice (Aria Online (Natural) —
+// the neural engine, named as such by its provider). The
+// old ladder took the local woman on localService alone and
+// never saw the class; the natural woman now stands in, and
+// she speaks every turn.
+const VW13_SPOKEN = [];
+const VW13 = loadModule(path.resolve(__dirname, "..", "src", "lib", "voiceWay.js"), {
+  window: {
+    speechSynthesis: {
+      speak: (utterance) => { VW13_SPOKEN.push(utterance); },
+      cancel: () => {},
+      getVoices: () => [
+        { name: "Microsoft David - English (United States)", lang: "en-US", localService: true, default: true },
+        { name: "Microsoft Zira - English (United States)", lang: "en-US", localService: true, default: false },
+        { name: "Microsoft Aria Online (Natural) - English (United States)", lang: "en-US", localService: false, default: false },
+      ],
+    },
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
+  },
+  setTimeout,
+  clearTimeout,
+});
+VW13.speakVoiceLines(["Which angle should lead?"], () => {});
+VW13.speakVoiceLines(["You picked: Too many lists."], () => {});
+check("the natural-class woman stands in ahead of the standard local woman",
+  VW13_SPOKEN.length === 2 && VW13_SPOKEN[0].voice && VW13_SPOKEN[0].voice.name.includes("Aria"),
+  VW13_SPOKEN.map((u) => u.voice && u.voice.name).join(" | "));
+check("the natural-class woman speaks every turn, never a switch mid-walk",
+  VW13_SPOKEN.length === 2 && VW13_SPOKEN[0].voice === VW13_SPOKEN[1].voice,
+  VW13_SPOKEN.map((u) => u.voice && u.voice.name).join(" | "));
+// A natural-class MAN's voice is never the stand-in: the
+// class rung reads the women's names only, so a machine
+// whose only natural voice is a man's still lands on the
+// standard woman.
+const VW14_SPOKEN = [];
+const VW14 = loadModule(path.resolve(__dirname, "..", "src", "lib", "voiceWay.js"), {
+  window: {
+    speechSynthesis: {
+      speak: (utterance) => { VW14_SPOKEN.push(utterance); },
+      cancel: () => {},
+      getVoices: () => [
+        { name: "Microsoft David - English (United States)", lang: "en-US", localService: true, default: true },
+        { name: "Microsoft Zira - English (United States)", lang: "en-US", localService: true, default: false },
+        { name: "Microsoft Christopher Online (Natural) - English (United States)", lang: "en-US", localService: false, default: false },
+      ],
+    },
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
+  },
+  setTimeout,
+  clearTimeout,
+});
+VW14.speakVoiceLines(["Which angle should lead?"], () => {});
+check("a natural-class man's voice is never the stand-in",
+  VW14_SPOKEN.length === 1 && VW14_SPOKEN[0].voice && VW14_SPOKEN[0].voice.name.includes("Zira"),
+  VW14_SPOKEN.map((u) => u.voice && u.voice.name).join(" | "));
+
 console.log("\nrequestVoiceMicrophone - the walk asks for the microphone itself");
 // The other half of the Dec 14 2026 report: no permission ask
 // ever appeared on the founder's machine, because nothing in

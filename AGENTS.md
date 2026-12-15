@@ -3990,3 +3990,23 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   the link and its page agree again. Route, icon, testId,
   hint and every other label stand; the render smoke pin
   moves with the label.
+- The stand-in woman is the natural-class one (Dec 15
+  2026, Kasra's order): the guide must sound much more
+  human. The made voice already runs Fish Audio's
+  flagship engine (S3 Pro — the provider's own top tier,
+  above S2.1 Pro and S2 Pro), and its voice library is
+  untiered community uploads, so no library swap could be
+  named more human on the provider's own evidence; the
+  Sheila pin stands. The device fallback was the seat
+  passing over the human grade: where the platform
+  default cannot serve (a man's, or none), the stand-in
+  ladder preferred a local voice over a remote one, class
+  unseen, so the standard desktop woman (Zira's class —
+  no class word in the name) spoke ahead of the
+  providers' named natural/neural class ("Microsoft Aria
+  Online (Natural)"). The stand-in ladder now reads the
+  class: a natural-class woman first, then the standard
+  women local-first, then an unmarked English voice; the
+  app's own default voice still stands first of all, and
+  a marked man's voice is still never the pick. Pinned
+  in check-frontend-logic.cjs (VW13/VW14 beside VW5/VW10).
