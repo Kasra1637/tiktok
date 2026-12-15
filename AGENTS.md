@@ -3723,3 +3723,84 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   Camera setup and Backdrop keep their standing notes —
   this round did not name them. DirectionSelect's seat
   prop is `info` now, not `note`.
+- Mic ask + the guide's one female voice (Dec 14 2026,
+  Kasra's live report): the walk asks the browser for
+  microphone access itself the moment it stands
+  (`requestVoiceMicrophone` — getUserMedia, audio only, the
+  grant released at once), because the hearing's reliance on
+  the recognition's start never surfaced a prompt on the
+  founder's machine and nothing was heard. A refused or
+  missing microphone is read from the ask before any hearing
+  opens: the no-hear note names it, the pick goes to the tap,
+  no Listening face stands. The guide's voice is a woman's on
+  both speech paths: the made voice names one library voice
+  by default (`VOICE_SPEECH_DEFAULT_VOICE`, Sheila — English
+  (US), female; env still wins), and the device pick reads
+  the voice names' own markers — a marked woman's voice
+  first, an unmarked English voice behind her, a marked
+  man's never — and keeps the one pick for the whole walk.
+- The reading bar leaves, the section lights (Dec 14 2026,
+  Kasra's order): the Voice way shows no top bar — no
+  "Now asking" strip stands over the step. The current
+  question's own section wears the indigo outline
+  (`.voice-now`, the missed light's treatment) while the
+  guide reads or asks it, one section at a time, moving
+  with the walk, and the walk's faces — the no-hear note,
+  Opening the microphone, Listening, Working on it, the
+  heard line and the missed strip, every word unchanged —
+  stand in a small strip inside that section; tapping the
+  strip takes control of the turn and hands the pick to
+  the tap. The Shape question's target names its standing
+  seat again (`plan-shape`; the slider name it carried
+  matched nothing since the toggle sweep). The guide's
+  device voice is the app's own playback voice — the
+  Listen pick, the platform-default English voice — never
+  a marked man's: where the default is a man's, the
+  marked woman's voice stands in as before. The made
+  voice's Sheila pin is the app's one named voice and
+  stands unchanged.
+- Voice pause toggle (Dec 14 2026, Kasra's order): a Pause
+  toggle stands beside the Voice way switch while the way
+  is on — the drop-down's own face, sized to its word —
+  and holds the guide's playback where it stands: the
+  made voice's audio pauses, the device voice's queue
+  pauses, and a turn still being made when the pause
+  lands stands loaded and silent until Resume starts it
+  from its first sound. While the hold stands the walk
+  freezes — no new speaking, no hearing opens — and the
+  current question keeps its light. The hold binds one
+  turn: a landed pick, a finished turn, a fresh turn, a
+  stop, a new step and switching the way off each clear
+  it, so no later sound inherits an earlier question's
+  pause.
+- Judges reason at high (Dec 14 2026, Kasra's order):
+  the verdict-only calls — every `_judge_*` judgment and
+  the Craft evaluation — think at high instead of medium
+  (JUDGE_REASONING_EFFORT), raised from the depth his
+  Dec 9 2026 call-budget order set. The writers and the
+  plan chain keep extra high, the temperature keeps 0.4,
+  and no judge's prompt, charges, standards, attempt
+  count or budget moves — only the depth it thinks at.
+  The call-budget pins and the payload sequences in
+  test_ai_json_calls.py pin the new depth and the
+  untouched seats beside it.
+- One pass, one budget + the ladder's top rung (Dec 14
+  2026, Kasra's order): the plan+strategy pass ran its two
+  stages under two separate plan budgets (48 requests and
+  ten minutes apiece) behind one tap whose client timeout
+  is ten minutes whole — the 5:38 screenshot's wait. A
+  budget scope now joins a live scope of the same label,
+  and the one-pass endpoint opens the plan budget around
+  both stages: one ceiling, one deadline, the plan stage's
+  closing craft evaluation inside it too, and a strategy
+  stage the budget stops answers with the settled plan
+  (the strategy panel's rebuild is the recovery).
+  Standalone stages keep their own fresh budgets. The
+  same day's coverage refusal: the gate's Dec 7 ladder
+  composes three rungs but the Dec 9 two-try bound handed
+  the writer one rung per try, so the strongest rung —
+  the hook as the problem itself — was dropped whenever
+  all three stood, the freshest missing piece with it.
+  The last try now carries the whole ladder; the refusal
+  itself stands word for word (no convicted line ships),
+  pinned in test_plan_wait.py.

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Ear, HelpCircle } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Check } from "lucide-react";
 import {
   buildQuestions,
   heardSpeechText,
@@ -7,7 +8,10 @@ import {
   listenVoiceOnce,
   matchOptionIndex,
   missVerdict,
+  pauseVoiceSpeech,
   questionSpeechText,
+  requestVoiceMicrophone,
+  resumeVoiceSpeech,
   setVoiceSpeechProvider,
   speakVoiceLines,
   stopVoiceSpeech,
@@ -17,19 +21,27 @@ import {
 import { api } from "../lib/api";
 
 /**
- * The Voice way's speaking bar (Dec 4 2026, Kasra's order, approved
- * from the tightened mock).
+ * The Voice way's walk (Dec 4 2026, Kasra's order; the reading
+ * bar removed Dec 14 2026, Kasra's order).
  *
- * It stands at the top of the step in view while the way is on. The
- * page feeds it the step's questions as descriptors — live options,
- * the standing pick, the section each question lives in — and the
- * walk applies every answer through the page's own handlers
- * (`onApply`), so a spoken pick and a tapped pick are the same pick
- * as far as the draft, the autosave and the green check know. The
- * bar itself owns only the conversation: asking, hearing, saying
- * the pick back, the one retry, and the missed-twice hand-off to
- * the founder's tap on the standing control, whose landing it
- * watches for in the question's own value.
+ * No top bar stands over the step any more: the founder never
+ * sees a section the voice reads from. While the walk stands
+ * on a question, that question's own section on the page wears
+ * the indigo outline, and the walk's faces — the no-hear note,
+ * the opening and listening pills, the working line, the heard
+ * line, the missed strip — stand in a small strip inside that
+ * section. The page feeds the walk the step's questions as
+ * descriptors — live options, the standing pick, the section
+ * each question lives in — and the walk applies every answer
+ * through the page's own handlers (`onApply`), so a spoken pick
+ * and a tapped pick are the same pick as far as the draft, the
+ * autosave and the green check know. The walk itself owns only
+ * the conversation: asking, hearing, saying the pick back, the
+ * one retry, and the missed-twice hand-off to the founder's tap
+ * on the standing control, whose landing it watches for in the
+ * question's own value. Tapping the strip takes control of the
+ * turn the same way: the speaking and hearing stop, and the
+ * pick goes to the founder's tap.
  *
  * Nothing is recorded: a recognition result drives one pick and is
  * gone, and no transcript is kept anywhere.
@@ -64,7 +76,7 @@ const NO_HEAR_NOTES = {
   "not-open": "The microphone did not open — tap your picks and I will keep asking.",
 };
 
-function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
+function VoiceWalk({ questions, onApply, onExhausted, onStop, paused, onPauseChange }) {
   const queue = buildQuestions(questions);
   const [activeId, setActiveId] = useState(null);
   const [consumed, setConsumed] = useState([]);
@@ -106,6 +118,50 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
     return () => setVoiceSpeechProvider(null);
   }, []);
 
+  // The pause hold (Dec 14 2026, Kasra's order): the page's
+  // toggle beside the switch speaks through the `paused` prop.
+  // While it stands, the engine holds the turn's sound where
+  // it is — on whichever path is playing — and the ask cycle
+  // below starts nothing new, because the turn's end, which
+  // the whole walk waits on, cannot land while its sound is
+  // held. Clearing it resumes the very sound that was playing.
+  // The hold belongs to the turn it was tapped in: a landed
+  // pick and a finished turn clear it through `clearPause`, so
+  // the next question never inherits a pause from the last.
+  useEffect(() => {
+    if (paused) pauseVoiceSpeech();
+    else resumeVoiceSpeech();
+  }, [paused]);
+
+  const clearPause = () => {
+    if (typeof onPauseChange === "function") onPauseChange(false);
+  };
+
+  // The microphone ask (Dec 14 2026, Kasra's live report): the
+  // walk asks the browser for microphone access the moment it
+  // stands — the browser's own prompt, answered knowingly —
+  // instead of leaving the first hearing to discover a refusal
+  // the founder never saw asked. The answer is kept on this ref
+  // for the ask cycle below: a refusal or a missing microphone
+  // names itself in the no-hear note the moment it is known,
+  // and no question's hearing ever opens over it. A browser
+  // that cannot hear at all is never asked — it already carries
+  // its own plain statement.
+  const micAskRef = useRef(null);
+  useEffect(() => {
+    if (!voiceRecognitionSupported()) return;
+    let live = true;
+    const ask = requestVoiceMicrophone();
+    micAskRef.current = ask;
+    ask.then((kind) => {
+      if (!live) return;
+      if (kind === "refused" || kind === "audio-capture") setNoHearKind(kind);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
   const active = queue.find((q) => q.id === activeId) || null;
   const reask = reaskId ? queue.find((q) => q.id === reaskId) : null;
   const current =
@@ -124,6 +180,7 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
   };
 
   const advance = (question) => {
+    clearPause();
     sessionRef.current.key = "";
     setConsumed((prev) => (prev.includes(question.id) ? prev : [...prev, question.id]));
     setMisses(0);
@@ -134,6 +191,10 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
 
   const applyPick = (question, option, alreadyApplied) => {
     stopListening();
+    // A landed pick ends the asking turn: the pause hold was
+    // that turn's, and the say-back below is the walk's next
+    // breath — it speaks unpaused, and the toggle agrees.
+    clearPause();
     if (!alreadyApplied) handlersRef.current.onApply(question, option);
     setNoHearKind("");
     if (question.final) {
@@ -181,6 +242,9 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
     setMisses(next);
     cycleBaseRef.current = { value: question.currentValue, satisfied: question.satisfied };
     setPhase("missed");
+    // The missed line is a new breath, like the say-back: a
+    // hold tapped in during the hearing does not carry into it.
+    clearPause();
     speakVoiceLines(["I did not catch that — tap your pick."], () => {});
   };
 
@@ -248,6 +312,11 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
       return;
     }
     if (phase === "heard" || phase === "missed" || phase === "tapwait") return;
+    // The pause hold freezes the walk between turns too: no
+    // new cycle — no speaking, no hearing — starts while it
+    // stands. The session key is still unset, so clearing the
+    // hold re-runs this cycle and the question is asked then.
+    if (paused) return;
     const key = `${current.id}|${misses}|${refreshCount}`;
     if (sessionRef.current.key === key) return;
     sessionRef.current.key = key;
@@ -272,23 +341,47 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
         setPhase("tapwait");
         return;
       }
-      stopListening();
-      setHearing(true);
-      stopListenRef.current = listenVoiceOnce({
-        // The ears and the Listening pill stand only from here:
-        // the microphone's own start event, not the request.
-        onOpen: () => {
-          if (sessionRef.current.key === key) setMicLive(true);
-        },
-        onResult: (transcripts) => handleAnswer(current, key, misses, transcripts),
-        onMiss: (kind) => handleMiss(current, key, misses, kind),
+      const beginHearing = () => {
+        if (sessionRef.current.key !== key) return;
+        stopListening();
+        setHearing(true);
+        stopListenRef.current = listenVoiceOnce({
+          // The ears and the Listening pill stand only from here:
+          // the microphone's own start event, not the request.
+          onOpen: () => {
+            if (sessionRef.current.key === key) setMicLive(true);
+          },
+          onResult: (transcripts) => handleAnswer(current, key, misses, transcripts),
+          onMiss: (kind) => handleMiss(current, key, misses, kind),
+        });
+      };
+      // The microphone ask made when the walk mounted is read
+      // before any hearing opens (Dec 14 2026): a microphone the
+      // founder already refused — or one that is not there — is
+      // not discovered again by a dead hearing. The note names
+      // it, the pick goes to the tap, and no Listening face
+      // stands over it. A grant (or a browser with no ask to
+      // make) hears exactly as the walk always has.
+      const ask = micAskRef.current;
+      if (!ask) {
+        beginHearing();
+        return;
+      }
+      ask.then((kind) => {
+        if (sessionRef.current.key !== key) return;
+        if (kind === "refused" || kind === "audio-capture") {
+          setNoHearKind(kind);
+          setPhase("tapwait");
+          return;
+        }
+        beginHearing();
       });
     });
     // The cycle's inputs are the question's identity, its readiness,
     // the miss count and the refresh count; the phase gate and the
     // session key keep every other render out of the conversation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current?.id, current?.ready, misses, refreshCount, phase]);
+  }, [current?.id, current?.ready, misses, refreshCount, phase, paused]);
 
   // The tap watch: in the missed and tap-wait states — and while a
   // question is being asked, if the founder simply taps — a pick
@@ -333,6 +426,67 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
     };
   }, [phase, current?.id, current?.sectionTarget]);
 
+  // The current question's light (Dec 14 2026, Kasra's order):
+  // while the walk stands on a question — reading it, hearing
+  // its answer, saying the pick back, waiting on the tap — the
+  // question's own section wears the same indigo outline, so
+  // the founder sees where the voice is without any bar over
+  // the step. One section is lit at a time: the light is the
+  // current question's, and the cleanup takes it off the old
+  // section the moment the walk moves on. The effect re-runs
+  // on every render because a section's node can be replaced
+  // while its question stands (the Review panels re-render as
+  // the plan lands): the light belongs on the node now in the
+  // page, not the one that stood when the question opened. In
+  // the missed state both classes stand on the one outline;
+  // the missed effect above still adds and removes its own,
+  // untouched.
+  useEffect(() => {
+    if (!current?.sectionTarget) return undefined;
+    const el = document.querySelector(current.sectionTarget);
+    if (!el) return undefined;
+    el.classList.add("voice-now");
+    return () => {
+      el.classList.remove("voice-now");
+    };
+  });
+
+  // The strip's host: the current question's own section. The
+  // walk's faces render into it through the portal below — a
+  // small strip standing inside the section the voice is
+  // reading, never a bar over the step. The host is re-read on
+  // every render for the same reason the light is: a replaced
+  // section node takes the strip with it, and the strip must
+  // stand in the node now in the page. A question whose
+  // section is not on the page (a step the wizard has not
+  // mounted) simply has no strip until it stands.
+  const [stripHost, setStripHost] = useState(null);
+  // No dependency list, deliberately: the re-read must happen
+  // on every render, and the guard inside keeps it from
+  // looping — the state only moves when the node does.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const el = current?.sectionTarget
+      ? document.querySelector(current.sectionTarget)
+      : null;
+    if (el !== stripHost) setStripHost(el);
+  });
+
+  // Taking control of the turn (Dec 14 2026, Kasra's order):
+  // a tap on the strip stops the turn where it stands — the
+  // speaking is cut, the hearing closes — and the pick goes
+  // to the founder's tap on the standing control, which the
+  // tap watch below already reads as the walk's answer. Only
+  // the asking half of a turn can be taken over: the heard
+  // say-back finishes on its own, and the missed state is
+  // already waiting on the tap.
+  const takeControl = () => {
+    if (phase !== "asking") return;
+    stopListening();
+    stopVoiceSpeech();
+    setPhase("tapwait");
+  };
+
   // The step's questions are all answered: hand the walk back to
   // the page, which owns moving to the next step.
   useEffect(() => {
@@ -356,46 +510,27 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
   );
 
   if (!current) return null;
+  if (!stripHost) return null;
 
-  return (
-    <div className="surface rounded-2xl space-y-3" data-testid="voice-way-bar">
-      {/* The tag's icon follows the walk's own state (Dec 13 2026,
-          Kasra's order): a question mark while the app is asking,
-          ears while it is listening for the answer — the founder
-          can see which half of the turn they are in without
-          reading a word. Listening here means the microphone has
-          proved itself open (its start event): the ears never
-          stand on the walk's intention alone. */}
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="voice-way-tag">
-        {micLive ? (
-          <Ear className="h-3.5 w-3.5 text-[color:var(--brand-indigo)]" aria-hidden="true" data-testid="voice-way-tag-icon-listening" />
-        ) : (
-          <HelpCircle className="h-3.5 w-3.5 text-[color:var(--brand-indigo)]" aria-hidden="true" data-testid="voice-way-tag-icon-asking" />
-        )}
-        Now asking
-      </div>
+  // The walk's faces, standing in the current question's own
+  // section (Dec 14 2026, Kasra's order): the no-hear note, the
+  // opening and listening pills, the working line, the heard
+  // line and the missed strip — every word the old top bar
+  // carried, in the section the voice is reading, under the
+  // section's own heading and controls, which stay the
+  // question's face. The strip is the tap seat for taking
+  // control of the turn.
+  return createPortal(
+    <div
+      className="mt-3 w-full basis-full space-y-3"
+      data-testid="voice-way-strip"
+      onClick={takeControl}
+      title="Click to take control"
+    >
       {noHearKind && (
         <p className="text-sm text-muted-foreground" data-testid="voice-way-no-hear">
           {NO_HEAR_NOTES[noHearKind] || NO_HEAR_NOTES.unsupported}
         </p>
-      )}
-      <p className="text-base font-semibold">{current.question}</p>
-      {current.options.length > 0 && (
-        <ol className="space-y-1">
-          {current.options.map((option, index) => (
-            <li key={String(option.value)} className="flex items-baseline gap-2 text-sm">
-              <span className="text-muted-foreground">{index + 1}</span>
-              <span className="min-w-0">
-                <span className={option.value === current.currentValue ? "font-semibold" : ""}>
-                  {option.label}
-                </span>
-                {option.detail && (
-                  <span className="block text-muted-foreground">{option.detail}</span>
-                )}
-              </span>
-            </li>
-          ))}
-        </ol>
       )}
       {hearing && !micLive && (
         <span
@@ -435,13 +570,14 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop }) {
         <div
           // The strip hugs its words (Dec 13 2026, Kasra's order):
           // the border surrounds the text it carries and never
-          // stretches the bar's full width around a short line.
+          // stretches the section's full width around a short line.
           className="w-fit max-w-full rounded-xl border border-dashed border-[color:var(--brand-indigo)] px-3 py-2 text-sm"
           data-testid="voice-way-missed"
         >
           I did not catch that — tap your pick.
         </div>
       )}
-    </div>
+    </div>,
+    stripHost
   );
 }

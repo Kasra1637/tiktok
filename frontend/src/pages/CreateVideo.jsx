@@ -9,6 +9,7 @@ import RefreshIconButton from "../components/studio/RefreshIconButton";
 import { HookShapeSelect } from "../components/studio/HookPicksControl";
 import { PickDropDown, PickRow } from "../components/studio/PickSelect";
 import VoiceWayBar from "../components/VoiceWayBar";
+import { voiceSpeechSupported } from "../lib/voiceWay";
 import { BackdropDemoPicker } from "../components/studio/BackdropDemoPicker";
 import CoverTextEditor from "../components/studio/CoverTextEditor";
 import ScriptRewrite from "../components/studio/ScriptRewrite";
@@ -75,7 +76,7 @@ import { useDesktopWidth } from "../lib/desktopWidth";
 import { readPieceSeconds } from "../lib/videoLength";
 // FileText was the "Creative plan" step's icon. That step held nothing but a
 // button and is now the top of Review, so the icon went with it.
-import { Clapperboard, TriangleAlert as AlertTriangle, Briefcase, Target, Check, Sparkles, RefreshCw, Save, CircleCheck as CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, FileText, AudioLines, ListChecks, ShieldCheck, Smartphone, X, Lock, Play, Camera, MapPin, Shirt, PenLine, Ruler, Layers } from "lucide-react";
+import { Clapperboard, TriangleAlert as AlertTriangle, Briefcase, Target, Check, Sparkles, RefreshCw, Save, CircleCheck as CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, FileText, AudioLines, ListChecks, ShieldCheck, Smartphone, X, Lock, Play, Pause, Camera, MapPin, Shirt, PenLine, Ruler, Layers } from "lucide-react";
 // toast left with AttachedPhoto, the only place on this page that raised one.
 // Detaching now happens inside the photo section, which reports its own
 // outcome.
@@ -2322,6 +2323,22 @@ export default function CreateVideo() {
   const [voiceWayOn, setVoiceWayOn] = useState(false);
   const voiceStepKey = STEPS[step].key;
 
+  // The Voice way's pause hold (Dec 14 2026, Kasra's order):
+  // the toggle beside the switch holds the guide's playback
+  // where it stands, and Resume plays it on. The page owns the
+  // hold because the toggle stands here, in the switch's row;
+  // the walk owns what the hold does to the sound. The hold
+  // belongs to the walk it was tapped in — a new step starts
+  // unpaused, and switching the way off clears it — so no
+  // later walk can inherit a pause from an earlier one.
+  const [voicePaused, setVoicePaused] = useState(false);
+  useEffect(() => {
+    setVoicePaused(false);
+  }, [voiceStepKey]);
+  useEffect(() => {
+    if (!voiceWayOn) setVoicePaused(false);
+  }, [voiceWayOn]);
+
   // The photo and demo lists the walk names as choices. Both are
   // the reads their sections already make — the library's faces for
   // the photo, the picker's screen recordings for the demo — read
@@ -2621,7 +2638,12 @@ export default function CreateVideo() {
         ],
         currentValue: editValue("hook_shape", "question"),
         satisfied: voiceShapeAnswered,
-        sectionTarget: '[data-testid="plan-shape-slider"]',
+        // The shape control's own seat: it was named for the
+        // slider the pick used to wear (plan-shape-slider); the
+        // toggle sweep made the pick a drop-down and the seat
+        // is plan-shape now. The walk's light and strip stand
+        // on this target, so it must name the standing seat.
+        sectionTarget: '[data-testid="plan-shape"]',
       },
       {
         id: "review",
@@ -4530,9 +4552,15 @@ export default function CreateVideo() {
 
       {/* The Voice way's switch, over the steps it walks: its name
           is the whole information, like every switch in the app —
-          no line stands under it. The speaking bar stands under
-          the switch while the way is on, at the top of the step in
-          view, and leaves with the switch. */}
+          no line stands under it. The walk itself stands under
+          the switch while the way is on and leaves with it, but
+          shows no bar of its own (Dec 14 2026, Kasra's order):
+          the current question's section wears its light, and the
+          walk's faces stand in a strip inside that section. The
+          Pause toggle stands beside the switch while the way is
+          on (Dec 14 2026, Kasra's order): it holds the guide's
+          playback where it stands, and reads Resume while the
+          hold stands. */}
       <div className="space-y-3">
         <div className="flex items-center gap-2" data-testid="voice-way-row">
           <span
@@ -4558,6 +4586,23 @@ export default function CreateVideo() {
               ariaLabel="Voice way — the app asks each step's questions out loud and saves the answers you say"
             />
           </div>
+          {voiceWayOn && voiceStepKey !== "finish" && voiceSpeechSupported() && (
+            <button
+              type="button"
+              className="pick-select-button focus-ring voice-pause-button"
+              data-testid="voice-way-pause"
+              aria-pressed={voicePaused}
+              aria-label={voicePaused ? "Resume the voice guide" : "Pause the voice guide"}
+              onClick={() => setVoicePaused((value) => !value)}
+            >
+              {voicePaused ? (
+                <Play className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Pause className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>{voicePaused ? "Resume" : "Pause"}</span>
+            </button>
+          )}
         </div>
         {voiceWayOn && voiceStepKey !== "finish" && (
           <VoiceWayBar
@@ -4566,6 +4611,8 @@ export default function CreateVideo() {
             onApply={handleVoiceApply}
             onExhausted={handleVoiceExhausted}
             onStop={() => setVoiceWayOn(false)}
+            paused={voicePaused}
+            onPauseChange={setVoicePaused}
           />
         )}
       </div>

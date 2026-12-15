@@ -194,14 +194,15 @@ REASONING_EFFORT = "xhigh"
 # _chat_json's per-call override.
 PLAN_CHAIN_REASONING_EFFORT = "xhigh"
 # The verdict-only calls — every `_judge_*` judgment and the Craft
-# evaluation — reason at medium (Kasra's order, Dec 9 2026, the
-# call-budget round): a verdict is a bounded question with a strict
+# evaluation — reason at high (Kasra's order, Dec 14 2026, raising
+# the medium his Dec 9 2026 call-budget order set): a verdict is a
+# bounded question with a strict
 # schema, not a draft, and the judges are most of a generation's
 # calls, so their depth is most of its wait. The writers keep the
 # extra-high pin above; no judge's prompt, charges or standards
 # change — only the depth it thinks at and the single attempt it
 # gets (see the `_judge_*` call sites).
-JUDGE_REASONING_EFFORT = "medium"
+JUDGE_REASONING_EFFORT = "high"
 # One user generation's call budget (Kasra's order, Dec 9 2026):
 # a raw-request ceiling and a wall-clock deadline per generation,
 # counted at _post_chat under the scope the generation entry
@@ -381,7 +382,18 @@ def _headers():
 # ---------------------------------------------------------------------------
 
 VOICE_SPEECH_MODEL = os.environ.get("VOICE_WAY_SPEECH_MODEL", "fish-audio/s3-pro:free")
-VOICE_SPEECH_VOICE = os.environ.get("VOICE_WAY_SPEECH_VOICE", "")
+# The guide's voice is a woman's, always (Dec 14 2026, Kasra's
+# order). With no voice named, the speech model chose its own on
+# every call, and the walk's turns came back in more than one
+# voice — a man's among them — sometimes inside one sitting. The
+# pin names one voice from the model's own public library:
+# Sheila, English (US), female. The env may still name another
+# voice; what it may no longer do is leave the choice to the
+# model. A failure with the named voice raises like any other,
+# and the client falls back to the device voice — pinned female
+# on its side too — so the pin can never silence the walk.
+VOICE_SPEECH_DEFAULT_VOICE = "f3a2b90078d54a65af4b95f63bc7798e"
+VOICE_SPEECH_VOICE = os.environ.get("VOICE_WAY_SPEECH_VOICE", VOICE_SPEECH_DEFAULT_VOICE)
 VOICE_SPEECH_MAX_CHARS = 1200
 
 
@@ -672,7 +684,25 @@ _ACTIVE_GENERATION_BUDGET: contextvars.ContextVar = contextvars.ContextVar(
 @contextlib.contextmanager
 def _generation_budget_scope(label: str, max_requests: int,
                              deadline_seconds: float):
-    """Open one generation's budget for everything it calls."""
+    """Open one generation's budget for everything it calls.
+
+    A scope opened inside a live scope of the SAME label joins
+    it instead of replacing it (Dec 14 2026): the one-pass plan
+    endpoint opens the plan budget around both its stages, and
+    each stage's own scoped entry then charges the one budget
+    the founder's single tap opened — one generation, one
+    ceiling, one deadline — rather than the second stage
+    starting a fresh ten minutes on top of the first stage's.
+    The joining scope's own numbers are the same constants
+    read the same way, so nothing about the budget itself
+    moves; a scope of a different label, and every scope
+    opened with nothing live, behaves exactly as it always
+    has.
+    """
+    active = _ACTIVE_GENERATION_BUDGET.get()
+    if active is not None and active.label == label:
+        yield active
+        return
     budget = _GenerationBudget(label, max_requests, deadline_seconds)
     token = _ACTIVE_GENERATION_BUDGET.set(budget)
     try:
@@ -2974,7 +3004,7 @@ async def _judge_direction_relevance(profile: dict, field: str, options: list,
     Since the call-budget round (Kasra's order, Dec 9 2026)
     every judge call in the codebase follows the same economy:
     ONE attempt (a flaky reply means the subject stands
-    unjudged — the contract above, not a retry) and medium
+    unjudged — the contract above, not a retry) and high
     reasoning (JUDGE_REASONING_EFFORT), because verdicts are
     most of a generation's calls and most of its wait.
 
@@ -12541,10 +12571,11 @@ async def _enforce_plan_hook_coverage(
     rewritten as the angle's recorded problem itself. Exhaustion
     still raises, word for word as before. The tries run two
     deep since Kasra's Dec 9 2026 call-budget order (the aims
-    keep their order; the last aim is reached only when the
-    earlier ones are absent), and the generation budget is the
-    standing exception to the raise: when it stops this loop,
-    the settled plan ships as it stands, logged.
+    keep their order; since Dec 14 2026 the last try carries
+    every rung, so no rung the ladder composes is dropped),
+    and the generation budget is the standing exception to
+    the raise: when it stops this loop, the settled plan
+    ships as it stands, logged.
     """
     summary = _hook_coverage_summary(facts)
     if not summary:
@@ -12593,7 +12624,10 @@ async def _enforce_plan_hook_coverage(
     # composed in that order before each try (the missing piece
     # is re-read from the latest verdict), and a try takes the
     # next aim in line; when the list runs short the strongest
-    # aim stands for the remaining tries.
+    # aim stands for the remaining tries. Since Dec 14 2026
+    # the last try takes every rung still in line at once —
+    # two tries cannot visit three rungs one at a time, and
+    # the strongest rung was the one the bound kept dropping.
     doubts = _audience_doubt_texts(facts)
     icp = str(facts.get("ideal_customer_profile") or "").strip()
     if icp == "(unstated)":
@@ -12648,7 +12682,30 @@ async def _enforce_plan_hook_coverage(
             aims.append(audience_aim)
         if problem_aim:
             aims.append(problem_aim)
-        aim = aims[min(attempt, len(aims) - 1)] if aims else ""
+        if not aims:
+            aim = ""
+        elif attempt == 1:
+            # The last try carries the whole ladder (Dec 14
+            # 2026): one rung per try left the ladder's top
+            # rung — the hook rewritten as the problem itself,
+            # the rung Kasra's Dec 7 2026 order built for the
+            # body-signal-only line — composed and then dropped
+            # whenever all three rungs stood (a named missing
+            # piece, the audience's words, a recorded problem),
+            # because two tries cannot visit three rungs one
+            # at a time; the freshest missing piece, re-read
+            # from the latest verdict into the first rung, was
+            # dropped the same way. Kasra's Dec 14 2026 live
+            # failure was that exact shape — a tight chest and
+            # no words, the problem never named, refused after
+            # two tries that never carried the strongest aim.
+            # The tries stay two (the Dec 9 2026 call-budget
+            # order stands) and the rungs keep their order; the
+            # last try is simply steered by all of them at
+            # once instead of only its own.
+            aim = "".join(aims)
+        else:
+            aim = aims[min(attempt, len(aims) - 1)]
         block = (
             "\n\nCOVERAGE CORRECTION: The draft is complete and "
             f"fits, but {charge}. Rewrite the complete plan so "

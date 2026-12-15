@@ -74,8 +74,20 @@ def test_synthesize_speech_posts_one_turn_to_the_speech_endpoint(monkeypatch):
     assert calls[0]["json"]["model"] == ai_service.VOICE_SPEECH_MODEL
     assert calls[0]["json"]["input"] == "Which angle should lead?"
     assert calls[0]["json"]["response_format"] == "mp3"
-    if not ai_service.VOICE_SPEECH_VOICE:
-        assert "voice" not in calls[0]["json"]
+    # Dec 14 2026: the voice is named on every call now — the
+    # guard this replaces asserted its absence while the default
+    # stood empty, which is the state that let the model choose.
+    assert calls[0]["json"]["voice"] == ai_service.VOICE_SPEECH_VOICE
+
+
+def test_the_made_voice_is_pinned_to_one_named_female_voice():
+    # Dec 14 2026 (Kasra's order): the guide speaks in a woman's
+    # voice on every turn. The default names one voice from the
+    # speech model's public library — Sheila, English (US),
+    # female — instead of leaving the choice to the model, whose
+    # per-call default spoke in more than one voice.
+    assert ai_service.VOICE_SPEECH_DEFAULT_VOICE == "f3a2b90078d54a65af4b95f63bc7798e"
+    assert ai_service.VOICE_SPEECH_VOICE
 
 
 def test_synthesize_speech_unwraps_a_json_audio_envelope(monkeypatch):

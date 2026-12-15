@@ -268,21 +268,107 @@ export function voiceRecognitionSupported() {
 }
 
 /**
- * The best English voice the device already has: a local,
- * natural-sounding one first, then the platform's default English
- * voice, then any English voice. Free by construction — these are
- * the voices the browser ships, never a service.
+ * The guide speaks with the app's own voice (Dec 14 2026,
+ * Kasra's order): the woman's voice that already plays in the
+ * app's other parts — the Listen playback (lib/listen.js),
+ * which reads the app's words aloud in the platform-default
+ * English voice. The guide's old pick read the names' markers
+ * alone and took the first marked woman's voice on the machine
+ * — a woman, but not necessarily HER: on a machine where a
+ * local woman's voice stands beside the default the app plays,
+ * the guide and the Listen playback spoke in two different
+ * women's voices, and the founder heard a stranger reading his
+ * questions. And before that pick, the first local English
+ * voice, re-picked fresh on every turn, could be a man's.
+ *
+ * The pick now takes the app's own voice first: the
+ * platform-default English voice, the very pick the Listen
+ * playback makes — with one guard the Listen pick does not
+ * need and the guide does: a default marked as a man's is
+ * never taken (the platform default on the founder's own
+ * machine once stood a man's name first among the locals, and
+ * a marked man's voice is never the guide's). Where the
+ * default is a man's — or none stands — the marked woman's
+ * voice stands in, a local one ahead of a remote one; behind
+ * her, an English voice with no male marker at all. When
+ * nothing else stands, the utterance keeps the platform
+ * default rather than a voice known to be a man's. And the
+ * pick, once made, is kept while that voice still stands in
+ * the browser's list, so every turn of the walk speaks in the
+ * same voice — the list growing around it changes nothing.
  */
+const FEMALE_VOICE_MARKERS = [
+  "female", "zira", "samantha", "aria", "jenny", "michelle",
+  "karen", "moira", "tessa", "fiona", "veena", "victoria",
+  "allison", "ava", "susan", "catherine", "serena", "nova",
+  "paula", "sheila", "delia", "google us english",
+];
+
+const MALE_VOICE_MARKERS = [
+  "male", "david", "mark", "alex", "daniel", "guy",
+  "christopher", "eric", "roger", "steffan", "george",
+  "james", "fred", "albert", "reed", "bruce", "thomas",
+];
+
+function voiceNameTokens(voice) {
+  return String(voice?.name || "")
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter(Boolean);
+}
+
+function voiceMarked(voice, markers) {
+  const tokens = voiceNameTokens(voice);
+  const joined = tokens.join(" ");
+  return markers.some((marker) =>
+    marker.includes(" ") ? joined.includes(marker) : tokens.includes(marker)
+  );
+}
+
+let pinnedSpeechVoice = null;
+
 function pickSpeechVoice() {
   try {
     const voices = window.speechSynthesis.getVoices() || [];
+    // The kept pick stands while its voice still stands in the
+    // list (by name and tongue — the browser may hand back
+    // fresh objects for the same voices as the list grows).
+    if (
+      pinnedSpeechVoice &&
+      voices.some(
+        (voice) =>
+          voice.name === pinnedSpeechVoice.name &&
+          voice.lang === pinnedSpeechVoice.lang
+      )
+    ) {
+      return pinnedSpeechVoice;
+    }
     const english = voices.filter((voice) => /^en/i.test(voice.lang || ""));
-    return (
-      english.find((voice) => voice.localService) ||
-      english.find((voice) => voice.default) ||
-      english[0] ||
-      null
+    const firstOf = (list) =>
+      list.find((voice) => voice.localService) ||
+      list.find((voice) => voice.default) ||
+      list[0] ||
+      null;
+    // The app's own playback voice first: the platform-default
+    // English voice, the Listen playback's pick — unless her
+    // name marks her a man's, in which case she is never taken
+    // and the marked woman below stands in her place.
+    const appVoice = english.find((voice) => voice.default) || null;
+    if (appVoice && !voiceMarked(appVoice, MALE_VOICE_MARKERS)) {
+      pinnedSpeechVoice = appVoice;
+      return pinnedSpeechVoice;
+    }
+    // "female" is read before "male" is ever consulted: the
+    // word carries the other inside it, and a woman's voice
+    // must never be sorted as a man's.
+    const female = english.filter((voice) => voiceMarked(voice, FEMALE_VOICE_MARKERS));
+    const unmarked = english.filter(
+      (voice) =>
+        !voiceMarked(voice, FEMALE_VOICE_MARKERS) &&
+        !voiceMarked(voice, MALE_VOICE_MARKERS)
     );
+    pinnedSpeechVoice = firstOf(female) || firstOf(unmarked) || null;
+    return pinnedSpeechVoice;
   } catch {
     return null;
   }
@@ -313,6 +399,16 @@ const MADE_VOICE_TIMEOUT_MS = 6000;
 
 let turnAudio = null;
 
+// The pause hold (Dec 14 2026, Kasra's order): while it stands,
+// the live turn's playback holds where it is — the made voice's
+// audio paused, the device voice's queue paused — and a turn
+// still being made when the hold lands stands loaded and
+// silent, so the resume speaks it from its first sound. The
+// hold binds one turn only: a new turn (speakVoiceLines) and a
+// stop both clear it, so no later sound can inherit a pause
+// the founder tapped during an earlier question.
+let speechPaused = false;
+
 function stopTurnAudio() {
   if (!turnAudio) return;
   const { audio, url } = turnAudio;
@@ -326,6 +422,28 @@ function stopTurnAudio() {
     URL.revokeObjectURL(url);
   } catch {
     // Revoking is housekeeping; the browser reclaims the URL regardless.
+  }
+}
+
+/**
+ * Start a loaded turn's audio. A failed start answers through
+ * the record's own failure path — the speak call's fallback —
+ * whether the start was tried when the turn landed or later,
+ * when a resume starts a turn the hold kept silent.
+ */
+function startTurnAudio(record) {
+  record.started = true;
+  let played;
+  try {
+    played = record.audio.play();
+  } catch {
+    if (typeof record.onPlayError === "function") record.onPlayError();
+    return;
+  }
+  if (played && typeof played.catch === "function") {
+    played.catch(() => {
+      if (typeof record.onPlayError === "function") record.onPlayError();
+    });
   }
 }
 
@@ -354,6 +472,19 @@ function speakBuiltinLines(texts, run, done) {
       if (run === speakRun && last) done();
     }
   });
+  // A pause tapped while this turn was still on its way — the
+  // made voice being fetched, most often — holds the queue
+  // before its first sound: the hold is the founder's, and it
+  // lands on whichever path ended up speaking the turn.
+  if (speechPaused) {
+    try {
+      if (typeof window.speechSynthesis.pause === "function") {
+        window.speechSynthesis.pause();
+      }
+    } catch {
+      // A pause failure cannot matter: the resume clears the hold regardless.
+    }
+  }
 }
 
 /**
@@ -375,6 +506,9 @@ export function speakVoiceLines(lines, onDone) {
     return;
   }
   const run = ++speakRun;
+  // A new turn starts unpaused: the hold bound the turn it was
+  // tapped in, never the walk (Dec 14 2026, Kasra's order).
+  speechPaused = false;
   stopTurnAudio();
   if (!speechProvider) {
     speakBuiltinLines(texts, run, done);
@@ -420,7 +554,7 @@ export function speakVoiceLines(lines, onDone) {
       fallBack();
       return;
     }
-    turnAudio = { audio, url };
+    turnAudio = { audio, url, started: false, onPlayError: fallBack };
     audio.onended = () => {
       if (turnAudio && turnAudio.audio === audio) stopTurnAudio();
       if (settled || run !== speakRun) return;
@@ -431,19 +565,16 @@ export function speakVoiceLines(lines, onDone) {
     audio.onerror = () => {
       fallBack();
     };
-    let played;
-    try {
-      played = audio.play();
-    } catch {
-      fallBack();
-      return;
-    }
     // The wait is over: the timeout guards only the provider's
     // answer, never the playback — a long turn may play past it.
     clearTimer();
-    if (played && typeof played.catch === "function") {
-      played.catch(() => fallBack());
+    if (speechPaused) {
+      // The founder paused while this turn was still being
+      // made: it stands loaded and silent, and the resume
+      // starts it from its first sound (resumeVoiceSpeech).
+      return;
     }
+    startTurnAudio(turnAudio);
   };
   try {
     timer = setTimeout(fallBack, MADE_VOICE_TIMEOUT_MS);
@@ -467,6 +598,7 @@ export function speakVoiceLines(lines, onDone) {
 /** Stop whatever the walk is saying, at once. */
 export function stopVoiceSpeech() {
   speakRun += 1;
+  speechPaused = false;
   stopTurnAudio();
   if (!voiceSpeechSupported()) return;
   try {
@@ -474,6 +606,136 @@ export function stopVoiceSpeech() {
   } catch {
     // Cancel on an idle engine is a no-op on every browser we target.
   }
+}
+
+/**
+ * Pause the guide's playback where it stands (Dec 14 2026,
+ * Kasra's order): the made voice's audio pauses, the device
+ * voice's queue pauses, and a turn still being made when the
+ * pause lands stands loaded and silent instead of sounding
+ * when it arrives. The walk freezes on the hold — nothing new
+ * is spoken and no hearing opens — because the turn's end,
+ * which every next step of the walk waits on, cannot arrive
+ * while its sound is held.
+ */
+export function pauseVoiceSpeech() {
+  speechPaused = true;
+  if (turnAudio) {
+    try {
+      turnAudio.audio.pause();
+    } catch {
+      // A pause failure cannot matter: the hold stands on the flag.
+    }
+  }
+  if (!voiceSpeechSupported()) return;
+  try {
+    if (typeof window.speechSynthesis.pause === "function") {
+      window.speechSynthesis.pause();
+    }
+  } catch {
+    // Same as above: the flag carries the hold.
+  }
+}
+
+/**
+ * Resume what pauseVoiceSpeech held: a loaded turn that never
+ * started starts from its first sound, a paused one plays on
+ * from where it held, and the device voice's queue resumes.
+ * With no hold standing this is a no-op, so a resume can never
+ * restart a sound that was never paused.
+ */
+export function resumeVoiceSpeech() {
+  if (!speechPaused) return;
+  speechPaused = false;
+  if (turnAudio) {
+    if (turnAudio.started) {
+      try {
+        const played = turnAudio.audio.play();
+        if (played && typeof played.catch === "function") {
+          played.catch(() => {});
+        }
+      } catch {
+        // A resume that fails leaves the turn where it held;
+        // its own end events still guard the walk.
+      }
+    } else {
+      startTurnAudio(turnAudio);
+    }
+  }
+  if (!voiceSpeechSupported()) return;
+  try {
+    if (typeof window.speechSynthesis.resume === "function") {
+      window.speechSynthesis.resume();
+    }
+  } catch {
+    // Housekeeping only: the hold is already cleared.
+  }
+}
+
+/**
+ * Ask the browser for the microphone, out loud (Dec 14 2026,
+ * Kasra's live report). The hearing used to rely on the
+ * recognition's own start to surface the browser's permission
+ * ask — and on the founder's machine no ask ever appeared: the
+ * walk went through its Listening faces over a microphone that
+ * had never been granted, and nothing was heard, twice over.
+ * The walk now asks for access itself, the moment it stands,
+ * through the browser's own prompt (getUserMedia, audio only):
+ * the founder grants or refuses knowingly, before the first
+ * question is heard for.
+ *
+ * Resolves "granted" (the captured stream is released at once —
+ * the recognition does its own capture; this ask is for the
+ * permission, not the feed), "refused" (the founder, or the
+ * browser for them, said no), "audio-capture" (no microphone
+ * could be opened at all), or "unavailable" (this browser has
+ * no getUserMedia surface to ask with — the hearing then stands
+ * on the recognition's own start, exactly as before). Never
+ * rejects: every answer the walk needs is one of those words.
+ */
+export function requestVoiceMicrophone() {
+  const media =
+    typeof window !== "undefined" ? window.navigator?.mediaDevices : null;
+  if (!media || typeof media.getUserMedia !== "function") {
+    return Promise.resolve("unavailable");
+  }
+  let attempt;
+  try {
+    attempt = media.getUserMedia({ audio: true });
+  } catch {
+    return Promise.resolve("unavailable");
+  }
+  if (!attempt || typeof attempt.then !== "function") {
+    return Promise.resolve("unavailable");
+  }
+  return attempt.then(
+    (stream) => {
+      try {
+        const tracks =
+          stream && typeof stream.getTracks === "function"
+            ? stream.getTracks()
+            : [];
+        tracks.forEach((track) => {
+          try {
+            track.stop();
+          } catch {
+            // A track that will not stop is the browser's to
+            // reclaim; the grant is what this ask was for.
+          }
+        });
+      } catch {
+        // Same as above: releasing is housekeeping.
+      }
+      return "granted";
+    },
+    (error) => {
+      const name = error?.name || "";
+      if (name === "NotAllowedError" || name === "SecurityError") {
+        return "refused";
+      }
+      return "audio-capture";
+    }
+  );
 }
 
 /**

@@ -3517,27 +3517,67 @@ async def generate_plan_and_strategy(
     nothing extra happens here: the App Profile approval gate and the
     template gate are the stages' own, applied in the same order as when
     the founder called them one at a time.
+
+    One budget binds the whole pass (Dec 14 2026, see the scope opened
+    below): the generation budget stopping the strategy stage is the one
+    exception to the error surface — a stopped generation ships what it
+    holds, so the pass answers with the settled plan instead of an error
+    over work that landed.
     """
-    await generate_plan(
-        project_id,
-        GeneratePlanRequest(
-            objective=payload.objective,
-            duration_seconds=payload.duration_seconds,
-            tone=payload.tone,
-            audience=payload.audience,
-        ),
-        user_id,
-    )
-    return await generate_project_strategy(
-        project_id,
-        GenerateStrategyRequest(
-            objective=payload.objective,
-            duration_seconds=payload.duration_seconds,
-            tone=payload.tone,
-            hook_seconds=payload.hook_seconds,
-        ),
-        user_id,
-    )
+    # ONE generation, one budget (Dec 14 2026): the pass used
+    # to run its two stages under two separate plan budgets —
+    # each stage's own 48 requests and ten minutes — so one tap
+    # could hold the founder for the better part of twenty
+    # minutes of server work while the client's own timeout
+    # for the flight is ten. The plan budget opens here, around
+    # both stages; each stage's scoped entry joins it (see
+    # _generation_budget_scope), so every raw post in the pass
+    # — the plan's chain, the plan stage's own closing craft
+    # evaluation, the strategy's writes — charges the one
+    # budget and is capped at its one remaining wall clock, and
+    # the pass answers by the plan deadline with its best
+    # settled work. The standalone plan and strategy endpoints
+    # open their own budgets exactly as before.
+    from ai_service import GenerationBudgetExhausted
+
+    with ai_service._generation_budget_scope(
+            "plan", ai_service.PLAN_GENERATION_MAX_REQUESTS,
+            ai_service.PLAN_GENERATION_DEADLINE_SECONDS):
+        plan_payload = await generate_plan(
+            project_id,
+            GeneratePlanRequest(
+                objective=payload.objective,
+                duration_seconds=payload.duration_seconds,
+                tone=payload.tone,
+                audience=payload.audience,
+            ),
+            user_id,
+        )
+        try:
+            return await generate_project_strategy(
+                project_id,
+                GenerateStrategyRequest(
+                    objective=payload.objective,
+                    duration_seconds=payload.duration_seconds,
+                    tone=payload.tone,
+                    hook_seconds=payload.hook_seconds,
+                ),
+                user_id,
+            )
+        except GenerationBudgetExhausted:
+            # The one budget stopped the strategy stage: the
+            # plan it was building from stands written, and a
+            # stopped generation ships what it holds — the pass
+            # answers with the plan, and the strategy panel's
+            # own rebuild is the standing recovery for the
+            # strategy that never landed, exactly as after a
+            # strategy-stage refusal. Any other strategy failure
+            # still surfaces as its own error, as before.
+            logger.warning(
+                f"Plan+strategy pass for project {project_id}: "
+                "the generation budget stopped the strategy "
+                "stage; answering with the settled plan.")
+            return plan_payload
 
 
 async def _require_renderable_project(project_id: str, user_id: str) -> tuple:

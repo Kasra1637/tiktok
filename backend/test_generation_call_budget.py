@@ -20,7 +20,7 @@ These pin the round's four parts:
     charge at _post_chat raises before the request is spent,
     counting every raw post (first try, temperature retry and
     the Ember fallback alike);
-(c) judge calls go out with attempts=1 and medium reasoning
+(c) judge calls go out with attempts=1 and high reasoning
     while writer calls keep their attempts and extra-high;
 (d) every generation correction loop runs two attempts.
 """
@@ -276,10 +276,11 @@ class TestBudgetNumbers:
         assert ai_service.HOOK_GENERATION_DEADLINE_SECONDS == 300
         assert ai_service.PLAN_GENERATION_DEADLINE_SECONDS == 600
 
-    def test_judges_reason_at_medium_and_writers_stay_extra_high(self):
-        assert ai_service.JUDGE_REASONING_EFFORT == "medium"
+    def test_judges_reason_at_high_and_writers_stay_extra_high(self):
+        assert ai_service.JUDGE_REASONING_EFFORT == "high"
         assert ai_service.REASONING_EFFORT == "xhigh"
         assert ai_service.PLAN_CHAIN_REASONING_EFFORT == "xhigh"
+        assert ai_service.CHAT_TEMPERATURE == 0.4
 
 
 class TestBudgetStopsCalls:
@@ -322,7 +323,7 @@ class TestBudgetStopsCalls:
 
 
 class TestJudgeEconomy:
-    """Every verdict-only call: one attempt, medium reasoning."""
+    """Every verdict-only call: one attempt, high reasoning."""
 
     def _judge_kwargs(self, monkeypatch, invoke):
         calls = _stub_chat(monkeypatch, {})
@@ -334,55 +335,55 @@ class TestJudgeEconomy:
         kwargs = self._judge_kwargs(monkeypatch, lambda: ai_service._judge_direction_relevance(
             PROFILE, "location", ["A quiet bedroom", "A busy airport"]))
         assert kwargs["attempts"] == 1
-        assert kwargs["reasoning_effort"] == "medium"
+        assert kwargs["reasoning_effort"] == "high"
 
     def test_outcome_coverage_judge(self, monkeypatch):
         kwargs = self._judge_kwargs(monkeypatch, lambda: ai_service._judge_outcome_coverage(
             ["A line"], PROFILE))
         assert kwargs["attempts"] == 1
-        assert kwargs["reasoning_effort"] == "medium"
+        assert kwargs["reasoning_effort"] == "high"
 
     def test_script_shift_judge(self, monkeypatch):
         kwargs = self._judge_kwargs(monkeypatch, lambda: ai_service._judge_script_shift(
             HOOK, SCRIPT))
         assert kwargs["attempts"] == 1
-        assert kwargs["reasoning_effort"] == "medium"
+        assert kwargs["reasoning_effort"] == "high"
 
     def test_script_answer_judge(self, monkeypatch):
         kwargs = self._judge_kwargs(monkeypatch, lambda: ai_service._judge_script_answer(
             HOOK, SCRIPT))
         assert kwargs["attempts"] == 1
-        assert kwargs["reasoning_effort"] == "medium"
+        assert kwargs["reasoning_effort"] == "high"
 
     def test_script_lock_in_judge(self, monkeypatch):
         kwargs = self._judge_kwargs(monkeypatch, lambda: ai_service._judge_script_lock_in(
             HOOK, SCRIPT, PROFILE))
         assert kwargs["attempts"] == 1
-        assert kwargs["reasoning_effort"] == "medium"
+        assert kwargs["reasoning_effort"] == "high"
 
     def test_hook_coverage_judge(self, monkeypatch):
         kwargs = self._judge_kwargs(monkeypatch, lambda: ai_service._judge_hook_coverage(
             [ON_COVERAGE], PROFILE, ""))
         assert kwargs["attempts"] == 1
-        assert kwargs["reasoning_effort"] == "medium"
+        assert kwargs["reasoning_effort"] == "high"
 
     def test_hook_opening_judge(self, monkeypatch):
         kwargs = self._judge_kwargs(monkeypatch, lambda: ai_service._judge_hook_opening(
             [ON_COVERAGE], "feeling"))
         assert kwargs["attempts"] == 1
-        assert kwargs["reasoning_effort"] == "medium"
+        assert kwargs["reasoning_effort"] == "high"
 
     def test_angle_title_judge(self, monkeypatch):
         kwargs = self._judge_kwargs(monkeypatch, lambda: ai_service._judge_angle_titles(
             [{"label": "Naming a feeling at night"}]))
         assert kwargs["attempts"] == 1
-        assert kwargs["reasoning_effort"] == "medium"
+        assert kwargs["reasoning_effort"] == "high"
 
     def test_craft_evaluation(self, monkeypatch):
         kwargs = self._judge_kwargs(monkeypatch, lambda: ai_service.assess_spoken_quality_with_model(
             HOOK, SCRIPT))
         assert kwargs["attempts"] == 1
-        assert kwargs["reasoning_effort"] == "medium"
+        assert kwargs["reasoning_effort"] == "high"
 
     def test_a_judge_whose_one_attempt_is_unusable_stands_down(
             self, monkeypatch):

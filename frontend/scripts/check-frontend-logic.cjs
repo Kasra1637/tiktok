@@ -1910,6 +1910,322 @@ check("a missing microphone is reported by name at once",
   vw4NoMicMiss === "audio-capture" && VW4_RECOGNITIONS.length === 1,
   `miss=${JSON.stringify(vw4NoMicMiss)} sessions=${VW4_RECOGNITIONS.length}`);
 
+console.log("\nspeakVoiceLines - the device voice is a woman's, and the same one every turn");
+// The Dec 14 2026 live report, pinned at the level it lives:
+// the guide's voice changed between a man's and a woman's
+// inside one sitting. The old pick took the first local
+// English voice on every turn — on this stub's machine that is
+// the man's (he stands first, local and default), and a list
+// still arriving could hand a later turn a different voice
+// again. The pick now reads the names' own markers, takes the
+// woman's voice, and keeps her for every turn after.
+const VW5_SPOKEN = [];
+const VW5 = loadModule(path.resolve(__dirname, "..", "src", "lib", "voiceWay.js"), {
+  window: {
+    speechSynthesis: {
+      speak: (utterance) => { VW5_SPOKEN.push(utterance); },
+      cancel: () => {},
+      getVoices: () => [
+        { name: "Microsoft David - English (United States)", lang: "en-US", localService: true, default: true },
+        { name: "Microsoft Zira - English (United States)", lang: "en-US", localService: true, default: false },
+        { name: "Google UK English Male", lang: "en-GB", localService: false, default: false },
+      ],
+    },
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
+  },
+  setTimeout,
+  clearTimeout,
+});
+VW5.speakVoiceLines(["Which angle should lead?"], () => {});
+VW5.speakVoiceLines(["You picked: Too many lists."], () => {});
+check("the device voice is the woman's, not the man's standing first",
+  VW5_SPOKEN.length === 2 && VW5_SPOKEN[0].voice && VW5_SPOKEN[0].voice.name.includes("Zira"),
+  VW5_SPOKEN.map((u) => u.voice && u.voice.name).join(" | "));
+check("the same voice speaks every turn, never a switch mid-walk",
+  VW5_SPOKEN.length === 2 && VW5_SPOKEN[0].voice === VW5_SPOKEN[1].voice,
+  VW5_SPOKEN.map((u) => u.voice && u.voice.name).join(" | "));
+// With no woman's voice on the machine, an English voice with
+// no male marker speaks — a man's voice is never the pick.
+const VW6_SPOKEN = [];
+const VW6 = loadModule(path.resolve(__dirname, "..", "src", "lib", "voiceWay.js"), {
+  window: {
+    speechSynthesis: {
+      speak: (utterance) => { VW6_SPOKEN.push(utterance); },
+      cancel: () => {},
+      getVoices: () => [
+        { name: "Microsoft David - English (United States)", lang: "en-US", localService: true, default: true },
+        { name: "Plain English Voice", lang: "en-US", localService: true, default: false },
+      ],
+    },
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
+  },
+  setTimeout,
+  clearTimeout,
+});
+VW6.speakVoiceLines(["Which angle should lead?"], () => {});
+check("an unmarked voice speaks before a marked man's ever does",
+  VW6_SPOKEN.length === 1 && VW6_SPOKEN[0].voice && VW6_SPOKEN[0].voice.name === "Plain English Voice",
+  VW6_SPOKEN.map((u) => u.voice && u.voice.name).join(" | "));
+// With only men's voices on the machine, no voice is forced:
+// the utterance keeps the platform default rather than a voice
+// known to be a man's.
+const VW7_SPOKEN = [];
+const VW7 = loadModule(path.resolve(__dirname, "..", "src", "lib", "voiceWay.js"), {
+  window: {
+    speechSynthesis: {
+      speak: (utterance) => { VW7_SPOKEN.push(utterance); },
+      cancel: () => {},
+      getVoices: () => [
+        { name: "Microsoft David - English (United States)", lang: "en-US", localService: true, default: true },
+        { name: "Google UK English Male", lang: "en-GB", localService: false, default: false },
+      ],
+    },
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
+  },
+  setTimeout,
+  clearTimeout,
+});
+VW7.speakVoiceLines(["Which angle should lead?"], () => {});
+check("a man's voice is never picked, even standing alone",
+  VW7_SPOKEN.length === 1 && !VW7_SPOKEN[0].voice,
+  VW7_SPOKEN.map((u) => u.voice && u.voice.name).join(" | "));
+
+console.log("\nspeakVoiceLines - the guide's voice is the app's own playback voice");
+// The second Dec 14 2026 order, pinned at the level it lives:
+// the guide must speak in the woman's voice that already plays
+// in the app's other parts — the Listen playback's pick
+// (lib/listen.js), the platform-default English voice. On this
+// stub's machine a local woman (Zira) stands beside the
+// default the app plays (Google US English, remote): the
+// marker-first pick took the local woman, and the guide and
+// the Listen playback read in two different women's voices.
+// The guide now takes the app's own voice — the default,
+// exactly — and keeps her for every turn.
+const VW10_SPOKEN = [];
+const VW10 = loadModule(path.resolve(__dirname, "..", "src", "lib", "voiceWay.js"), {
+  window: {
+    speechSynthesis: {
+      speak: (utterance) => { VW10_SPOKEN.push(utterance); },
+      cancel: () => {},
+      getVoices: () => [
+        { name: "Microsoft David - English (United States)", lang: "en-US", localService: true, default: false },
+        { name: "Microsoft Zira - English (United States)", lang: "en-US", localService: true, default: false },
+        { name: "Google US English", lang: "en-US", localService: false, default: true },
+      ],
+    },
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
+  },
+  setTimeout,
+  clearTimeout,
+});
+VW10.speakVoiceLines(["Which angle should lead?"], () => {});
+VW10.speakVoiceLines(["You picked: Too many lists."], () => {});
+check("the guide speaks in the app's own playback voice, not another woman's",
+  VW10_SPOKEN.length === 2 && VW10_SPOKEN[0].voice && VW10_SPOKEN[0].voice.name === "Google US English",
+  VW10_SPOKEN.map((u) => u.voice && u.voice.name).join(" | "));
+check("the app's own voice speaks every turn of the walk",
+  VW10_SPOKEN.length === 2 && VW10_SPOKEN[0].voice === VW10_SPOKEN[1].voice,
+  VW10_SPOKEN.map((u) => u.voice && u.voice.name).join(" | "));
+
+console.log("\nrequestVoiceMicrophone - the walk asks for the microphone itself");
+// The other half of the Dec 14 2026 report: no permission ask
+// ever appeared on the founder's machine, because nothing in
+// the walk ever asked — the hearing relied on the recognition's
+// start to surface it. The ask itself is pinned here (it is
+// made once, for audio only, the moment the helper is called);
+// what each answer earns the walk is pinned on the page in the
+// render smoke, where the bar lives.
+const VW8_CALLS = [];
+const VW8 = loadModule(path.resolve(__dirname, "..", "src", "lib", "voiceWay.js"), {
+  window: {
+    navigator: {
+      mediaDevices: {
+        getUserMedia: (constraints) => {
+          VW8_CALLS.push(constraints);
+          return Promise.resolve({ getTracks: () => [{ stop: () => {} }] });
+        },
+      },
+    },
+    speechSynthesis: { speak: () => {}, cancel: () => {}, getVoices: () => [] },
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
+  },
+  setTimeout,
+  clearTimeout,
+});
+const vw8Ask = VW8.requestVoiceMicrophone();
+check("the ask is made once, for audio only",
+  VW8_CALLS.length === 1 && VW8_CALLS[0] && VW8_CALLS[0].audio === true && !("video" in VW8_CALLS[0]),
+  JSON.stringify(VW8_CALLS));
+check("the ask answers as a promise of one of its words",
+  vw8Ask && typeof vw8Ask.then === "function");
+const VW9 = loadModule(path.resolve(__dirname, "..", "src", "lib", "voiceWay.js"), {
+  window: {
+    navigator: {},
+    speechSynthesis: { speak: () => {}, cancel: () => {}, getVoices: () => [] },
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
+  },
+  setTimeout,
+  clearTimeout,
+});
+const vw9Ask = VW9.requestVoiceMicrophone();
+check("a browser with no ask to make still answers, never throws",
+  vw9Ask && typeof vw9Ask.then === "function");
+
+console.log("\npauseVoiceSpeech / resumeVoiceSpeech - the playback holds, on both paths");
+// The pause hold's engine contract (Dec 14 2026, Kasra's
+// order), pinned at the level it lives: pausing holds
+// whichever path is playing — the made voice's audio element
+// pauses, the device voice's queue pauses — resuming plays
+// the very sound on, and a turn still being made when the
+// pause lands stands loaded and silent until the resume
+// starts it. The hold binds one turn: a fresh speak starts
+// unpaused, and a stop clears it, so no later sound can
+// inherit an earlier question's pause.
+const VW11_SPOKEN = [];
+const VW11_AUDIOS = [];
+let vw11SynthPauses = 0;
+let vw11SynthResumes = 0;
+class VW11FakeAudio {
+  constructor(url) {
+    this.url = url;
+    this.onended = null;
+    this.onerror = null;
+    this.plays = 0;
+    this.pauses = 0;
+    VW11_AUDIOS.push(this);
+  }
+  play() { this.plays += 1; return Promise.resolve(); }
+  pause() { this.pauses += 1; }
+}
+const VW11 = loadModule(path.resolve(__dirname, "..", "src", "lib", "voiceWay.js"), {
+  window: {
+    speechSynthesis: {
+      speak: (utterance) => { VW11_SPOKEN.push(utterance); },
+      cancel: () => {},
+      pause: () => { vw11SynthPauses += 1; },
+      resume: () => { vw11SynthResumes += 1; },
+      getVoices: () => [{ lang: "en-US", localService: true, default: true }],
+    },
+    SpeechSynthesisUtterance: class {
+      constructor(text) { this.text = text; }
+    },
+  },
+  setTimeout,
+  clearTimeout,
+  URL: { createObjectURL: () => "blob:turn", revokeObjectURL: () => {} },
+  Audio: VW11FakeAudio,
+});
+// The device path: a spoken turn holds at its queue.
+let vw11Done1 = 0;
+VW11.speakVoiceLines(["A device turn"], () => { vw11Done1 += 1; });
+VW11.pauseVoiceSpeech();
+check("pausing holds the device voice's queue", vw11SynthPauses === 1, vw11SynthPauses);
+VW11.resumeVoiceSpeech();
+check("resuming releases the device voice's queue", vw11SynthResumes === 1, vw11SynthResumes);
+VW11_SPOKEN[0].onend();
+check("the resumed device turn still ends", vw11Done1 === 1, vw11Done1);
+// The made path: a playing turn's audio pauses and plays on.
+VW11.setVoiceSpeechProvider(() => ({ size: 2048 }));
+let vw11Done2 = 0;
+VW11.speakVoiceLines(["A made turn"], () => { vw11Done2 += 1; });
+check("the made turn starts unpaused",
+  VW11_AUDIOS.length === 1 && VW11_AUDIOS[0].plays === 1 && VW11_AUDIOS[0].pauses === 0,
+  VW11_AUDIOS.map((a) => `${a.plays}/${a.pauses}`).join(" | "));
+VW11.pauseVoiceSpeech();
+check("pausing pauses the made voice's audio", VW11_AUDIOS[0].pauses === 1, VW11_AUDIOS[0].pauses);
+// A fresh turn spoken over the hold starts unpaused: the
+// hold bound the turn it was tapped in, never the walk.
+let vw11Done3 = 0;
+VW11.speakVoiceLines(["The next turn"], () => { vw11Done3 += 1; });
+check("a new turn starts unpaused",
+  VW11_AUDIOS.length === 2 && VW11_AUDIOS[1].plays === 1 && VW11_AUDIOS[1].pauses === 0,
+  VW11_AUDIOS.map((a) => `${a.plays}/${a.pauses}`).join(" | "));
+VW11_AUDIOS[1].onended();
+check("the new turn ends on its own sound", vw11Done3 === 1, vw11Done3);
+// A pause that lands while the turn is still being made: the
+// provider's answer (delivered by hand through a thenable, so
+// the moment is exact) arrives under the hold, and the turn
+// stands loaded and silent until the resume starts it.
+let vw11Deliver = null;
+VW11.setVoiceSpeechProvider(() => ({
+  then: (onOk) => { vw11Deliver = () => onOk({ size: 2048 }); },
+}));
+let vw11Done4 = 0;
+VW11.speakVoiceLines(["A slow made turn"], () => { vw11Done4 += 1; });
+VW11.pauseVoiceSpeech();
+vw11Deliver();
+check("a turn made under the hold stands silent",
+  VW11_AUDIOS.length === 3 && VW11_AUDIOS[2].plays === 0,
+  VW11_AUDIOS.map((a) => `${a.plays}/${a.pauses}`).join(" | "));
+VW11.resumeVoiceSpeech();
+check("the resume starts the held turn from its first sound",
+  VW11_AUDIOS[2].plays === 1, VW11_AUDIOS[2].plays);
+VW11_AUDIOS[2].onended();
+check("the held turn still ends after its resume", vw11Done4 === 1, vw11Done4);
+// A stop clears the hold: the next turn is never held by an
+// earlier question's pause.
+VW11.setVoiceSpeechProvider(null);
+VW11.speakVoiceLines(["A turn to stop"], () => {});
+VW11.pauseVoiceSpeech();
+const vw11PausesAtStop = vw11SynthPauses;
+VW11.stopVoiceSpeech();
+VW11.speakVoiceLines(["A turn after the stop"], () => {});
+check("a stop clears the hold for the next turn",
+  vw11SynthPauses === vw11PausesAtStop, `${vw11SynthPauses} vs ${vw11PausesAtStop}`);
+
+console.log("\npauseVoiceSpeech - a hold lands on the fallback turn too");
+// The made voice's wait runs out under a pause (fake timers
+// drive the wait, the way the hearing's bounds are driven
+// above): the turn falls back to the device voice, and the
+// hold the founder tapped in lands on that queue too, before
+// its first sound.
+const VW12_SPOKEN = [];
+let vw12SynthPauses = 0;
+const vw12Timers = new Map();
+let vw12TimerSeq = 0;
+const vw12SetTimeout = (fn, ms) => {
+  const id = ++vw12TimerSeq;
+  vw12Timers.set(id, { fn, ms });
+  return id;
+};
+const vw12ClearTimeout = (id) => { vw12Timers.delete(id); };
+const VW12 = loadModule(path.resolve(__dirname, "..", "src", "lib", "voiceWay.js"), {
+  window: {
+    speechSynthesis: {
+      speak: (utterance) => { VW12_SPOKEN.push(utterance); },
+      cancel: () => {},
+      pause: () => { vw12SynthPauses += 1; },
+      resume: () => {},
+      getVoices: () => [{ lang: "en-US", localService: true, default: true }],
+    },
+    SpeechSynthesisUtterance: class {
+      constructor(text) { this.text = text; }
+    },
+  },
+  setTimeout: vw12SetTimeout,
+  clearTimeout: vw12ClearTimeout,
+  URL: { createObjectURL: () => "blob:turn", revokeObjectURL: () => {} },
+  Audio: class { play() { return Promise.resolve(); } pause() {} },
+});
+VW12.setVoiceSpeechProvider(() => new Promise(() => {}));
+let vw12Done = 0;
+VW12.speakVoiceLines(["A turn the made voice never answers"], () => { vw12Done += 1; });
+VW12.pauseVoiceSpeech();
+const vw12PausesAtTap = vw12SynthPauses;
+for (const [id, t] of [...vw12Timers]) {
+  if (t.ms === 6000) {
+    vw12Timers.delete(id);
+    t.fn();
+  }
+}
+check("the turn falls back to the device voice when the made voice never answers",
+  VW12_SPOKEN.length === 1, VW12_SPOKEN.length);
+check("the hold lands on the fallback's queue before its first sound",
+  vw12SynthPauses === vw12PausesAtTap + 1, `${vw12SynthPauses} vs ${vw12PausesAtTap}`);
+VW12.resumeVoiceSpeech();
+VW12_SPOKEN[0].onend();
+check("the resumed fallback turn still ends", vw12Done === 1, vw12Done);
+
 // ---------------------------------------------------------------------------
 console.log("\n" + "=".repeat(70));
 if (failures.length === 0) {

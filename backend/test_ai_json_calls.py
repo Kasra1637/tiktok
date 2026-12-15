@@ -579,9 +579,10 @@ class TestChatModelRequestShape:
         # ADR 0297 retired the one-level-under structure (ADR 0349).
         # The verdict-only calls in the run — the angle title
         # judgment and the script shift and answer checks — reason
-        # at medium since Kasra's Dec 9 2026 call-budget order.
+        # at high since Kasra's Dec 14 2026 order (medium before,
+        # his Dec 9 2026 call-budget order).
         assert [p["reasoning_effort"] for p in rec.payloads] == [
-            "xhigh", "xhigh", "medium", "xhigh", "xhigh", "xhigh", "medium", "medium"]
+            "xhigh", "xhigh", "high", "xhigh", "xhigh", "xhigh", "high", "high"]
 
 
 class TestEmber11FreeTierFallback:
@@ -2231,8 +2232,8 @@ class TestPlanChainReasoningEffort:
             reasoning_effort="high")) == {"a": 1}
         assert "reasoning_effort" not in rec.payloads[0]
 
-    def test_the_plan_chain_carries_medium_on_every_call(self, monkeypatch):
-        """Draft, doubled retry, candidates, craft correction — medium throughout."""
+    def test_the_plan_chain_carries_its_efforts_on_every_call(self, monkeypatch):
+        """Writers at extra high throughout; the closing judges at high."""
         import ai_service
         half = '{"hook_line": "I couldn\'t name what I was feeling.', \
             '"script": "The sugg'
@@ -2250,10 +2251,11 @@ class TestPlanChainReasoningEffort:
         # the script shift and answer checks (Dec 1 / Dec 5 2026).
         assert [p["max_tokens"] for p in rec.payloads] == [32768, 65536, 6000, 32768, 2500, 2500]
         # The writers reason at extra high; the two verdict-only
-        # checks at the end (shift, answer) reason at medium
-        # since Kasra's Dec 9 2026 call-budget order.
+        # checks at the end (shift, answer) reason at high
+        # since Kasra's Dec 14 2026 order (medium before, his
+        # Dec 9 2026 call-budget order).
         assert [p["reasoning_effort"] for p in rec.payloads] == (
-            ["xhigh"] * 4 + ["medium", "medium"])
+            ["xhigh"] * 4 + ["high", "high"])
 
     def test_the_bake_off_correction_call_carries_medium(self, monkeypatch):
         """When every candidate breaks a gate, its correction is chained too."""
