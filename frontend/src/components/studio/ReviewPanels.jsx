@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GroupLabel } from "../SectionCard";
 import { PickDropDown } from "./PickSelect";
+import { PickInfoHint } from "./HookPicksControl";
 import RefreshIconButton from "./RefreshIconButton";
 
 /**
@@ -107,10 +108,12 @@ export function DirectionSelect({
   // only as the menu's set: a press of New options still earns
   // the full set, which the menu then carries whole.
   asSlider = false,
-  // The standing explanation note (Kasra's order, Dec 12
-  // 2026): the host names what this pick means in one or two
-  // short lines, and it stands under the drop-down.
-  note,
+  // The pick's explanation (Kasra's order, Dec 12 2026; the
+  // seat moved Dec 14 2026, Kasra's order): the host names
+  // what this pick means in one or two short lines, and the
+  // words live behind the eye beside the title — on hover,
+  // focus or tap — never standing under the drop-down.
+  info,
 }) {
   // The options stand side by side wearing the resolution
   // treatment (ADR 0331): the shared Button in a thumb-pair row,
@@ -173,6 +176,9 @@ export function DirectionSelect({
         ) : (
           <span id={`${id}-label`} className="text-sm font-semibold">{label}</span>
         )}
+        {info ? (
+          <PickInfoHint label={label} text={info} testId={`${testId}-info`} />
+        ) : null}
         {refresh && (
           <RefreshIconButton
             label={`New ${label} options`}
@@ -208,7 +214,6 @@ export function DirectionSelect({
           disabled={disabled}
           testId={testId}
           ariaLabel={label}
-          note={note}
         />
       ) : (
         <div data-testid={testId} data-value={value || ""}>
@@ -371,6 +376,14 @@ export function momentNamedPlace(moment) {
  * it onto Create's direction row too — the same component, the
  * same face, on both surfaces.
  */
+// The Moment pick's explanation (Kasra's words, Dec 12 2026),
+// carried in the hint beside the title since Dec 14 2026
+// (Kasra's order): the eye the other picks wear, on demand
+// only — the standing line that stood under this toggle
+// since Dec 12 2026 is removed, the words unchanged.
+const MOMENT_INFO =
+  "The situation the viewer is in when they reach for the app — the hook speaks to that moment.";
+
 export function MomentSelect({
   id,
   testId,
@@ -400,6 +413,7 @@ export function MomentSelect({
         ) : (
           <span id={`${id}-label`} className="text-sm font-semibold">{label}</span>
         )}
+        <PickInfoHint label={label} text={MOMENT_INFO} testId={`${testId}-info`} />
         {refresh && (
           <RefreshIconButton
             label={`New ${label} options`}
@@ -430,7 +444,6 @@ export function MomentSelect({
           disabled={disabled}
           testId={testId}
           ariaLabel={label}
-          note="The situation the viewer is in when they reach for the app — the hook speaks to that moment."
         />
       ) : (
         <div data-testid={testId} data-value={value || ""} />

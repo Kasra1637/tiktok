@@ -3248,7 +3248,7 @@ export default function CreateVideo() {
                   disabled={busy}
                   refresh={refreshProps("location", "review-location-refresh")}
                   asSlider
-                  note="Where the presenter is filmed — the scene is built around the place you pick."
+                  info="Where the presenter is filmed — the scene is built around the place you pick."
                 />
                 {directionLocationIneligible && (
                   <p className="text-sm text-muted-foreground" data-testid="direction-location-ineligible">
@@ -3293,7 +3293,7 @@ export default function CreateVideo() {
                   disabled={busy}
                   refresh={refreshProps("wardrobe", "review-wardrobe-refresh")}
                   asSlider
-                  note="What the presenter wears — the options are offered against the place you picked."
+                  info="What the presenter wears — the options are offered against the place you picked."
                 />
               </div>
               </PickRow>

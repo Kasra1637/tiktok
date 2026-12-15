@@ -1,6 +1,7 @@
 import { PersonStanding } from "lucide-react";
 import { GroupLabel } from "../SectionCard";
 import { PickDropDown } from "./PickSelect";
+import { PickInfoHint } from "./HookPicksControl";
 
 /**
  * The wardrobe wearer pick (Kasra's order, Dec 8 2026; the
@@ -45,6 +46,14 @@ import { PickDropDown } from "./PickSelect";
  * outfit chosen under the other setting can never reach
  * filming.
  */
+// The pick's explanation (Kasra's words, Dec 12 2026),
+// carried in the hint beside the title since Dec 14 2026
+// (Kasra's order): the eye the other picks wear, on demand
+// only — the standing line that stood under this toggle
+// since Dec 12 2026 is removed, the words unchanged.
+const WEARER_INFO =
+  "Who the clothing is picked for — it steers the wardrobe options and nothing else.";
+
 const OPTIONS = [
   { value: "woman", label: "Woman" },
   { value: "man", label: "Man" },
@@ -59,7 +68,10 @@ export default function WardrobeWearerControl({
   const current = OPTIONS.some((option) => option.value === value) ? value : "";
   return (
     <div className="space-y-2">
-      <GroupLabel icon={PersonStanding} className="pick-head">Clothing for</GroupLabel>
+      <div className="flex items-center gap-1.5 pick-head">
+        <GroupLabel icon={PersonStanding}>Clothing for</GroupLabel>
+        <PickInfoHint label="Clothing for" text={WEARER_INFO} testId={`${testId}-info`} />
+      </div>
       <PickDropDown
         options={OPTIONS}
         current={current}
@@ -68,7 +80,6 @@ export default function WardrobeWearerControl({
         disabled={disabled}
         testId={testId}
         ariaLabel="Clothing for"
-        note="Who the clothing is picked for — it steers the wardrobe options and nothing else."
       />
     </div>
   );

@@ -89,4 +89,19 @@ describe("WardrobeWearerControl — the drop-down face (Dec 11 2026)", () => {
     expect(view.q("wardrobe-wearer-button").textContent).toContain("Not set");
     await view.unmount();
   });
+
+  test("the pick's words live behind the eye beside the title, and no line stands under the toggle", async () => {
+    // Kasra's order (Dec 14 2026): the standing explanation
+    // note under this toggle is removed; the eye the other
+    // picks wear stands beside the Clothing for title, its
+    // aria-label carrying the same words the note carried.
+    const view = await mount({ testId: "wardrobe-wearer" });
+    const eye = view.q("wardrobe-wearer-info");
+    expect(eye).not.toBeNull();
+    expect(eye.getAttribute("aria-label")).toBe(
+      "Clothing for: Who the clothing is picked for — it steers the wardrobe options and nothing else.");
+    expect(view.q("wardrobe-wearer-note")).toBeNull();
+    expect(view.container.querySelector(".pick-note")).toBeNull();
+    await view.unmount();
+  });
 });

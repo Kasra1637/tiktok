@@ -45,9 +45,12 @@ export function PickInfoHint({ label, text, testId }) {
 
 // The picks' one-line overviews, in the app's voice: what each
 // steering pick means, short enough to read at a glance inside
-// a tooltip.
+// a tooltip. The Result line is the words its standing note
+// carried until Dec 14 2026 (Kasra's order): the note under
+// the toggle is removed and its words live behind the eye
+// alone, like Shape's and Opening's always have.
 const PICK_INFO = {
-  focus: "What the hook aims at — the outcome it works toward.",
+  focus: "The outcome the hook aims at — the line is written to work toward it.",
   shape: "The hook's form — a question, a statement or a command.",
   opening: "How the hook starts — mid-action, on a feeling or on a reaction.",
 };
@@ -210,8 +213,9 @@ export function HookShapeSelect({ shape = "question", onShapeChange, disabled = 
       {/* The unified selection design (Dec 11 2026): the pick
           is one drop-down button like every pick in its row —
           the slider it wore since Nov 27 2026 is gone. The
-          standing explanation note (Kasra's order, Dec 12
-          2026) stands under it like every pick in its row. */}
+          standing explanation note that stood under it (Dec 12
+          2026) is removed (Dec 14 2026, Kasra's order): its
+          words are the hint's own, behind the eye above. */}
       <PickDropDown
         options={SHAPE_OPTIONS}
         current={shapeValue}
@@ -219,7 +223,6 @@ export function HookShapeSelect({ shape = "question", onShapeChange, disabled = 
         disabled={disabled}
         testId={testId}
         ariaLabel="Hook shape"
-        note="The hook's form — a question, a statement or a command."
       />
     </div>
   );
@@ -538,7 +541,6 @@ export default function HookPicksControl({
             disabled={disabled}
             testId={`${testId}-focus`}
             ariaLabel="Result"
-            note="The outcome the hook aims at — the line is written to work toward it."
           />
         )}
       </div>
@@ -592,7 +594,6 @@ export default function HookPicksControl({
                 disabled={disabled}
                 testId={`${testId}-focus`}
                 ariaLabel="Result"
-                note="The outcome the hook aims at — the line is written to work toward it."
               />
             )}
           </div>
@@ -616,7 +617,6 @@ export default function HookPicksControl({
               disabled={disabled}
               testId={`${testId}-opening`}
               ariaLabel="Hook opening"
-              note="How the hook starts — mid-action, on a feeling or on a reaction."
             />
           </div>
 

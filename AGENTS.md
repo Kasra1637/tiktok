@@ -3711,3 +3711,15 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   under a treated title is unchanged; the render smoke
   pins each treated seat and the basis line's untouched
   face.
+- Explanations live behind the eye (Dec 14 2026, Kasra's
+  order): the standing notes under Result, Shape, Opening,
+  Opening Tools, Moment, Clothing for, Wardrobe (each page
+  its own words) and Location are removed; every one of
+  those words now sits behind the PickInfoHint eye beside
+  its title, Result's eye speaking its note's sentence.
+  The Opening Tools link line rides the hint's text while
+  a lead tool stands on, and no link note stands. Energy's
+  eye already carried its line and stands unchanged.
+  Camera setup and Backdrop keep their standing notes —
+  this round did not name them. DirectionSelect's seat
+  prop is `info` now, not `note`.

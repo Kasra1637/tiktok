@@ -3123,12 +3123,16 @@ async function main() {
       throw new Error("the Demo + CTA number chip or the first card's lead face is missing from index.css (Dec 12 2026)");
     }
 
-    // The explanation notes: the shared note face stands in
-    // PickSelect, and every named pick area carries its line.
+    // The explanations (Dec 12 2026; the seats moved Dec 14
+    // 2026, Kasra's order): every named pick area carries its
+    // line — behind the eye beside its title for the seats
+    // this round names, standing under the toggle only for
+    // the seats it does not (Camera setup, Backdrop). The
+    // shared note face stands in PickSelect for those two.
     if (!pickSelect.includes('className="pick-note"') || !css.includes(".pick-note")) {
       throw new Error("the standing explanation note's face is missing (Dec 12 2026)");
     }
-    const noteSeats = [
+    const hoverSeats = [
       [picks, "The outcome the hook aims at", "Result"],
       [picks, "The hook's form", "Shape"],
       [picks, "How the hook starts", "Opening"],
@@ -3138,12 +3142,33 @@ async function main() {
       [read("components/studio/WardrobeWearerControl.jsx"), "Who the clothing is picked for", "Clothing for"],
       [create, "Where the presenter is filmed", "Location"],
       [create, "What the presenter wears", "Wardrobe"],
+      [read("pages/HookCta.jsx"), "What the presenter wears", "Wardrobe on HookSnap"],
+    ];
+    for (const [src, text, name] of hoverSeats) {
+      if (!src.includes(text)) {
+        throw new Error(`the ${name} pick carries no explanation behind its eye (Dec 14 2026)`);
+      }
+      if (src.includes(`note="${text}`)) {
+        throw new Error(`the ${name} explanation still stands under its toggle — it lives behind the eye now (Dec 14 2026)`);
+      }
+    }
+    if (review.includes("note=")) {
+      throw new Error("a standing note still rides a direction or Moment pick — both live behind the eye now (Dec 14 2026)");
+    }
+    const toolsSrc = read("components/studio/OpeningToolsControl.jsx");
+    if (toolsSrc.includes("-link-note") || toolsSrc.includes("${testId}-note")) {
+      throw new Error("a line still stands under the Opening Tools — the explanation and the link live behind the eye now (Dec 14 2026)");
+    }
+    if (!toolsSrc.includes("only one can be on at a time")) {
+      throw new Error("the Opening Tools hint lost the leads' link line (Dec 14 2026)");
+    }
+    const standingSeats = [
       [create, "How the shot is held", "Camera setup"],
       [create, "What stands behind the presenter", "Backdrop"],
     ];
-    for (const [src, text, name] of noteSeats) {
-      if (!src.includes(text)) {
-        throw new Error(`the ${name} pick carries no standing explanation note (Dec 12 2026)`);
+    for (const [src, text, name] of standingSeats) {
+      if (!src.includes(`note="${text}`)) {
+        throw new Error(`the ${name} pick lost its standing explanation note — this round did not move it (Dec 14 2026)`);
       }
     }
 
@@ -21661,13 +21686,15 @@ async function runHookCtaChecks() {
     // because this page has no script middle to charge.
     // Belief-breaking hook and Cost-first opening are linked:
     // both lead the hook, so turning one on turns the other
-    // off, and the note saying why stands while a lead is on.
+    // off, and the eye beside the title says why while a lead
+    // is on — no line stands under the row (Dec 14 2026,
+    // Kasra's order: the link lives behind the eye alone).
     // The start (Kasra's order, Dec 12 2026): a fresh project is
     // born with Cost-first opening and First-frame match on —
     // the create path writes them, so the created row this check
     // stands in for carries both, the button counts the two
-    // standing tools, and the link note stands from the start
-    // because a lead (cost) is on. A default, not a lock: the
+    // standing tools, and the link line rides the eye's text
+    // from the start because a lead (cost) is on. A default, not a lock: the
     // flips below save and clear exactly as they always have.
     // The seat (Kasra's order, Dec 11 2026, from his live
     // screenshots): the tools stand INSIDE the picks row as its
@@ -21751,19 +21778,26 @@ async function runHookCtaChecks() {
         if (tools.querySelector('[data-testid="hook-cta-opening-tools-charges"]')) {
           throw new Error("the Charged middle beats toggle stands on HookSnap, which has no script middle");
         }
-        if (!tools.querySelector('[data-testid="hook-cta-opening-tools-link-note"]')) {
-          throw new Error("the link note does not stand while the cost lead stands on from birth");
+        if (tools.querySelector('[data-testid="hook-cta-opening-tools-link-note"]')) {
+          throw new Error("the link line stands under the tools — it lives behind the eye now (Dec 14 2026)");
+        }
+        const toolsEye = tools.querySelector('[data-testid="hook-cta-opening-tools-info"]');
+        if (!toolsEye || !(toolsEye.getAttribute("aria-label") || "").includes("only one can be on at a time")) {
+          throw new Error("the tools' eye does not carry the link line while the cost lead stands on from birth");
         }
         // The default is not a lock: turning the standing cost
-        // lead off takes the link note with it, and the row then
-        // rests on the frame match alone.
+        // lead off takes the link line out of the eye's text
+        // with it, and the row then rests on the frame match alone.
         const costFirst = tools.querySelector('[data-testid="hook-cta-opening-tools-cost"]');
         await clickEl(ctx, costFirst, "turn the cost tool off");
         if (costFirst.getAttribute("aria-pressed") !== "false") {
           throw new Error("turning Cost-first opening off from the birth set did not take");
         }
         if (tools.querySelector('[data-testid="hook-cta-opening-tools-link-note"]')) {
-          throw new Error("the link note stands while both leads are off");
+          throw new Error("the link line stands while both leads are off — it lives behind the eye now (Dec 14 2026)");
+        }
+        if ((toolsEye.getAttribute("aria-label") || "").includes("only one can be on at a time")) {
+          throw new Error("the tools' eye carries the link line while both leads are off");
         }
         const belief = tools.querySelector('[data-testid="hook-cta-opening-tools-belief"]');
         await clickEl(ctx, belief, "turn the belief tool on");
@@ -21780,8 +21814,11 @@ async function runHookCtaChecks() {
         if (ctx.container.querySelector('[data-testid="hook-picks-info-line"]')) {
           throw new Error("an info line stands under the picks row naming the tool just turned on — it is removed whole (Dec 12 2026)");
         }
-        if (!tools.querySelector('[data-testid="hook-cta-opening-tools-link-note"]')) {
-          throw new Error("the link note does not stand while a lead tool is on");
+        if (tools.querySelector('[data-testid="hook-cta-opening-tools-link-note"]')) {
+          throw new Error("the link line stands under the tools while a lead is on — it lives behind the eye now (Dec 14 2026)");
+        }
+        if (!(toolsEye.getAttribute("aria-label") || "").includes("only one can be on at a time")) {
+          throw new Error("the tools' eye does not carry the link line while a lead tool is on");
         }
         const cost = tools.querySelector('[data-testid="hook-cta-opening-tools-cost"]');
         await clickEl(ctx, cost, "turn the cost tool on");
@@ -21911,8 +21948,12 @@ async function runHookCtaChecks() {
     // short overview line in the shared tooltip. Nothing stands
     // under the toggle: the explainer lines Kasra ordered
     // removed stay removed — the overview lives only in the tip.
+    // The standing notes these picks carried since Dec 12 2026
+    // moved behind the same eyes on Dec 14 2026 (Kasra's
+    // order): Result's eye now speaks its note's words, and
+    // Shape's and Opening's eyes already spoke theirs.
     const PICKS = [
-      { key: "focus", name: "Result", icon: "lucide-focus", line: "What the hook aims at — the outcome it works toward." },
+      { key: "focus", name: "Result", icon: "lucide-focus", line: "The outcome the hook aims at — the line is written to work toward it." },
       { key: "shape", name: "Shape", icon: "lucide-shapes", line: "The hook's form — a question, a statement or a command." },
       { key: "opening", name: "Opening", icon: "lucide-sparkles", line: "How the hook starts — mid-action, on a feeling or on a reaction." },
     ];
@@ -21949,6 +21990,12 @@ async function runHookCtaChecks() {
             throw new Error(`the ${pick.name} hint still wears the Info glyph Kasra replaced`);
           }
         }
+        // No standing explanation note stands anywhere in the
+        // hook card (Dec 14 2026): Result, Shape, Opening and
+        // the Opening Tools all speak through their eyes alone.
+        if (card.querySelector(".pick-note")) {
+          throw new Error("a standing explanation note stands in the hook card — every one lives behind its eye now (Dec 14 2026)");
+        }
         // No Tone group stands (Nov 30 2026): neither its label
         // nor any of its elements renders anywhere in the card.
         if (labels.some((el) => el.textContent.trim() === "Tone")) {
@@ -21971,6 +22018,110 @@ async function runHookCtaChecks() {
         }
       }
     );
+  });
+
+  await check("the direction picks speak through the eye beside each title, and no explanation stands under their toggles (Dec 14 2026)", async (ctx) => {
+    // Kasra's order (Dec 14 2026): the standing explanation
+    // notes under Moment, Clothing for, Wardrobe and Location
+    // are removed, and each pick's words live behind the same
+    // eye the hook picks wear, beside its title — the eye's
+    // aria-label carries the words, and hover, focus or tap
+    // shows them in the shared tooltip. Each page's Wardrobe
+    // keeps its own words. Energy's words already lived
+    // behind its eye (Dec 9 2026) and still do, with no
+    // standing note. The seats this round does not name keep
+    // theirs: Camera setup and Backdrop on Create still stand
+    // under their toggles.
+    const eyeWords = (seatRoot, eyeTestId, line, name) => {
+      const eye = seatRoot.querySelector(`[data-testid="${eyeTestId}"]`);
+      if (!eye) throw new Error(`the ${name} title carries no eye`);
+      if (!(eye.getAttribute("aria-label") || "").includes(line)) {
+        throw new Error(`the ${name} eye does not carry its words: ${JSON.stringify(eye.getAttribute("aria-label"))}`);
+      }
+      const svg = eye.querySelector("svg");
+      if (!svg || !(svg.getAttribute("class") || "").includes("lucide-eye")) {
+        throw new Error(`the ${name} hint does not wear the Eye glyph`);
+      }
+    };
+    const seatOf = (root, testId, name) => {
+      const pick = root.querySelector(`[data-testid="${testId}"]`);
+      if (!pick) throw new Error(`the ${name} pick did not render`);
+      return pick.parentElement;
+    };
+    const noNoteUnder = (seatRoot, name) => {
+      if (seatRoot.querySelector(".pick-note")) {
+        throw new Error(`a standing explanation note stands under the ${name} toggle — it lives behind the eye now (Dec 14 2026)`);
+      }
+    };
+    // HookSnap's Place and wardrobe card.
+    const row = hookRow({ id: "hook-cta-1", hook_line: HOOK });
+    await inHookCta(
+      ctx,
+      {
+        createHookCtaProject: async () => row,
+        updateStudioProject: async (_id, patch) => ({ ...row, ...patch }),
+        getGenerations: async () => ({ generations: [] }),
+        getAppProfile: async () => ({ ...PROFILE, usage_moments: ["Lying awake at night", "Right after a hard conversation"] }),
+      },
+      "",
+      async () => {
+        const card = ctx.container.querySelector('[data-testid="hook-cta-direction-card"]');
+        if (!card) throw new Error("the Place and wardrobe card did not render");
+        const momentSeat = seatOf(card, "hook-cta-moment", "Moment");
+        eyeWords(momentSeat, "hook-cta-moment-info", "The situation the viewer is in when they reach for the app", "Moment");
+        noNoteUnder(momentSeat, "Moment");
+        const wearerSeat = seatOf(card, "hook-cta-wardrobe-wearer", "Clothing for");
+        eyeWords(wearerSeat, "hook-cta-wardrobe-wearer-info", "Who the clothing is picked for", "Clothing for");
+        noNoteUnder(wearerSeat, "Clothing for");
+        const wardrobeSeat = seatOf(card, "hook-cta-wardrobe", "Wardrobe");
+        eyeWords(wardrobeSeat, "hook-cta-wardrobe-info", "What the presenter wears — the options follow the moment's place.", "Wardrobe");
+        noNoteUnder(wardrobeSeat, "Wardrobe");
+        const energySeat = seatOf(card, "hook-cta-energy", "Energy");
+        eyeWords(energySeat, "hook-cta-energy-info", "How alive she is on screen", "Energy");
+        noNoteUnder(energySeat, "Energy");
+      }
+    );
+    // Create's direction section.
+    global.__SMOKE_PARAMS = "?project=p1";
+    let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld" };
+    try {
+      await withApi({
+        getStudioProject: async () => saved,
+        getAppProfile: async () => ({ ...PROFILE, usage_moments: ["Lying awake at night", "Right after a hard conversation"] }),
+        updateStudioProject: async (_id, patch) => {
+          saved = { ...saved, ...patch };
+          return saved;
+        },
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await clickEl(ctx, stepPill(ctx, "Audience & template"));
+        const section = ctx.container.querySelector('[data-testid="visual-audio-direction"]');
+        if (!section) throw new Error("the direction section is gone");
+        const locationSeat = seatOf(section, "review-location-direction", "Location");
+        eyeWords(locationSeat, "review-location-direction-info", "Where the presenter is filmed — the scene is built around the place you pick.", "Location");
+        noNoteUnder(locationSeat, "Location");
+        const wearerSeat = seatOf(section, "review-wardrobe-wearer", "Clothing for");
+        eyeWords(wearerSeat, "review-wardrobe-wearer-info", "Who the clothing is picked for", "Clothing for");
+        noNoteUnder(wearerSeat, "Clothing for");
+        const wardrobeSeat = seatOf(section, "review-wardrobe", "Wardrobe");
+        eyeWords(wardrobeSeat, "review-wardrobe-info", "What the presenter wears — the options are offered against the place you picked.", "Wardrobe");
+        noNoteUnder(wardrobeSeat, "Wardrobe");
+        const energySeat = seatOf(section, "energy", "Energy");
+        eyeWords(energySeat, "energy-info", "How alive she is on screen", "Energy");
+        noNoteUnder(energySeat, "Energy");
+        // The unnamed seats keep their standing notes.
+        const cameraNote = section.querySelector('[data-testid="camera-setup-note"]');
+        if (!cameraNote || !(cameraNote.textContent || "").includes("How the shot is held")) {
+          throw new Error("the Camera setup pick lost its standing note — this round did not move it (Dec 14 2026)");
+        }
+        const backdropNote = section.querySelector('[data-testid="backdrop-mode-note"]');
+        if (!backdropNote || !(backdropNote.textContent || "").includes("What stands behind the presenter")) {
+          throw new Error("the Backdrop pick lost its standing note — this round did not move it (Dec 14 2026)");
+        }
+      });
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
   });
 
   await check("pick sliders glide on a switch and never lag a drag (Nov 27 2026)", async (ctx) => {

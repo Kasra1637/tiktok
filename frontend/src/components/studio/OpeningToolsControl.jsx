@@ -28,7 +28,7 @@ import { PickInfoHint } from "./HookPicksControl";
  * cannot lead with both, so turning one on turns the other
  * off — the link lives in nextOpeningTools below, the one
  * place both pages share — and while either stands on, the
- * note under the row says why, so the pair can never be
+ * hint beside the title says why, so the pair can never be
  * picked by accident. The other two tools stand free.
  *
  * The face is the unified selection design (Kasra's order,
@@ -46,10 +46,10 @@ import { PickInfoHint } from "./HookPicksControl";
  * own line standing alone) is removed whole by Kasra's
  * order of Dec 12 2026: all the information belongs to
  * its designated UI and toggle, not sitting outside
- * anywhere else. Same labels, same link note, same
- * per-tool testids, all-off allowed; nextOpeningTools is
- * untouched. The face this replaces: a vertical stack of
- * switches (Dec 10), then one row of toggle pills (earlier
+ * anywhere else. Same labels, same per-tool testids,
+ * all-off allowed; nextOpeningTools is untouched. The
+ * face this replaces: a vertical stack of switches
+ * (Dec 10), then one row of toggle pills (earlier
  * the same Dec 11 round).
  *
  * The control is presentational like its neighbours: the
@@ -63,10 +63,8 @@ import { PickInfoHint } from "./HookPicksControl";
  * Shape, Opening and Opening Tools; Create's row of Shape
  * and Opening Tools), so the two containers read as one
  * unified design. The head wears the row's one fixed head
- * height, and the link note stands in the column under the
- * button, exactly as visible as it stood under the old
- * block. The button, the panel, the tools and the link are
- * otherwise untouched.
+ * height. The button, the panel, the tools and the link
+ * are otherwise untouched.
  */
 export const OPENING_TOOL_OPTIONS = [
   { key: "belief", label: "Belief-breaking hook" },
@@ -77,6 +75,15 @@ export const OPENING_TOOL_OPTIONS = [
 
 const TOOLS_INFO =
   "Extra ways to open the video. Each one steers the writing only while it is on.";
+
+// The leads' link, in the hint's own words (Dec 14 2026,
+// Kasra's order): while a lead tool stands on, the hint
+// beside the title carries this line after the overview —
+// the standing link note that stood under the row is
+// removed, and the standing explanation note under the
+// toggle went with it; both live behind the eye alone.
+const TOOLS_LINK =
+  "Belief-breaking hook and Cost-first opening both lead the hook, so only one can be on at a time.";
 
 /**
  * The next tools set after one toggle flips — the 1–3 link
@@ -147,7 +154,11 @@ export default function OpeningToolsControl({
     <div className="space-y-2" data-testid={testId}>
       <div className={`flex items-center gap-1.5${inRow ? " pick-head" : ""}`}>
         <GroupLabel icon={Wrench}>Opening Tools</GroupLabel>
-        <PickInfoHint label="Opening Tools" text={TOOLS_INFO} testId={`${testId}-info`} />
+        <PickInfoHint
+          label="Opening Tools"
+          text={aLeadStands ? `${TOOLS_INFO} ${TOOLS_LINK}` : TOOLS_INFO}
+          testId={`${testId}-info`}
+        />
       </div>
       <div className="pick-select" ref={wrapRef}>
         <button
@@ -196,26 +207,11 @@ export default function OpeningToolsControl({
           </div>
         )}
       </div>
-      {/* The standing explanation note (Kasra's order, Dec 12
-          2026): what these tools are, in this note's own face —
-          the link note below keeps its words and its rule, and
-          stands only while a lead tool is on, as before. */}
-      <p
-        className="text-xs text-muted-foreground"
-        data-testid={`${testId}-note`}
-      >
-        Extra ways to open the video. Each one steers the writing
-        only while it is on.
-      </p>
-      {aLeadStands ? (
-        <p
-          className="text-xs text-muted-foreground"
-          data-testid={`${testId}-link-note`}
-        >
-          Belief-breaking hook and Cost-first opening both lead the
-          hook, so only one can be on at a time.
-        </p>
-      ) : null}
+      {/* No line stands under the button (Kasra's order,
+          Dec 14 2026): the explanation and the leads' link
+          both live behind the eye beside the title — the link
+          in the hint's text while a lead tool stands on, the
+          rule it always kept. */}
     </div>
   );
 }

@@ -117,17 +117,28 @@ describe("OpeningToolsControl", () => {
     await view.unmount();
   });
 
-  test("the link note stands only while a lead tool is on, and says why", async () => {
+  test("the link line rides the eye's text only while a lead tool is on, and no line stands", async () => {
+    // Kasra's order (Dec 14 2026): the standing link note is
+    // removed — while a lead tool stands on, the eye beside
+    // the title carries the link line after the overview;
+    // while both leads are off, it does not. The standing
+    // explanation note under the toggle went the same day:
+    // its words are the eye's overview, and no note element
+    // renders in either state.
     const off = await mount({ testId: "create-opening-tools" });
     expect(off.q("create-opening-tools-link-note")).toBeNull();
+    expect(off.q("create-opening-tools-note")).toBeNull();
+    expect(off.q("create-opening-tools-info").getAttribute("aria-label")).toBe(
+      "Opening Tools: Extra ways to open the video. Each one steers the writing only while it is on.");
     await off.unmount();
     const on = await mount({
       testId: "create-opening-tools",
       tools: { ...ALL_OFF, belief: true },
     });
-    const note = on.q("create-opening-tools-link-note");
-    expect(note).not.toBeNull();
-    expect(note.textContent).toContain("only one can be on at a time");
+    expect(on.q("create-opening-tools-link-note")).toBeNull();
+    expect(on.q("create-opening-tools-note")).toBeNull();
+    expect(on.q("create-opening-tools-info").getAttribute("aria-label")).toContain(
+      "only one can be on at a time");
     await on.unmount();
   });
 
@@ -138,8 +149,8 @@ describe("OpeningToolsControl", () => {
     // 2026): no info line anywhere — not the control's own,
     // not a shared line under the row; the button's summary
     // face names what stands. The head wears the row's one
-    // fixed head height, and the link note still stands in
-    // the column while a lead is on.
+    // fixed head height, and the link line rides the eye's
+    // text while a lead is on (Dec 14 2026).
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -172,7 +183,7 @@ describe("OpeningToolsControl", () => {
     container.remove();
   });
 
-  test("the row form's link note stands in the column while a lead is on", async () => {
+  test("the row form's eye carries the link line while a lead is on, and no line stands in the column", async () => {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -189,9 +200,10 @@ describe("OpeningToolsControl", () => {
         </PickRow>
       );
     });
-    const note = container.querySelector('[data-testid="hook-cta-opening-tools-link-note"]');
-    expect(note).not.toBeNull();
-    expect(note.textContent).toContain("only one can be on at a time");
+    expect(container.querySelector('[data-testid="hook-cta-opening-tools-link-note"]')).toBeNull();
+    const eye = container.querySelector('[data-testid="hook-cta-opening-tools-info"]');
+    expect(eye).not.toBeNull();
+    expect(eye.getAttribute("aria-label")).toContain("only one can be on at a time");
     await act(async () => root.unmount());
     container.remove();
   });
@@ -243,14 +255,16 @@ describe("the fresh-project default face (Dec 12 2026)", () => {
     // First-frame match stored on (the create paths write them);
     // the control renders that stored set: the button counts the
     // two standing tools, both wear the pressed face in the
-    // panel, belief rests off, and the link note stands because
-    // a lead (cost) is on.
+    // panel, belief rests off, and the eye carries the link
+    // line because a lead (cost) is on (Dec 14 2026).
     const view = await mount({
       testId: "create-opening-tools",
       tools: { belief: false, cost: true, charges: false, frame: true },
     });
     expect(view.q("create-opening-tools-button").textContent).toContain("2 tools on");
-    expect(view.q("create-opening-tools-link-note")).not.toBeNull();
+    expect(view.q("create-opening-tools-link-note")).toBeNull();
+    expect(view.q("create-opening-tools-info").getAttribute("aria-label")).toContain(
+      "only one can be on at a time");
     await view.open();
     expect(view.q("create-opening-tools-cost").getAttribute("aria-pressed")).toBe("true");
     expect(view.q("create-opening-tools-frame").getAttribute("aria-pressed")).toBe("true");
