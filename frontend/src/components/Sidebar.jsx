@@ -85,7 +85,7 @@ const NAV_ITEMS = [
      /create, which the chooser's Full Video card routes to; the draft
      shortcut below keys on this entry's testId rather than its route,
      so it survives the move. */
-  { to: "/choose", label: "Full Video", icon: Clapperboard, testId: "create-nav-link", hint: "Quick hook or full video", alsoActive: "/create" },
+  { to: "/choose", label: "Create", icon: Clapperboard, testId: "create-nav-link", hint: "Quick hook or full video", alsoActive: "/create" },
   { to: "/history", label: "History", icon: HistoryIcon, testId: "history-nav-link", hint: "Renders, exports, results" },
   /* Assets sits with the working pages, directly above Analytics: it holds
      the presenter photos the renders above are generated from, and the

@@ -20400,12 +20400,14 @@ async function runSidebarNavChecks() {
       // The entry itself is the chooser link. Since
       // Dec 12 2026 it opens the Create chooser at /choose; the
       // wizard keeps /create, so every existing deep link into the
-      // wizard stands where it was. Its label reads Full Video
-      // (Kasra's order, Dec 14 2026: the flow's name replaces
-      // Create wherever Create named the flow).
-      if (!/to: "\/choose", label: "Full Video", icon: Clapperboard, testId: "create-nav-link"/.test(src)) {
+      // wizard stands where it was. Its label reads Create
+      // (Kasra's order, Dec 15 2026, restoring ADR 0324's one-word
+      // label after the Dec 14 2026 flow-name round had it read
+      // Full Video for a day; the chooser's own title already read
+      // Create throughout, so the link and its page agree again).
+      if (!/to: "\/choose", label: "Create", icon: Clapperboard, testId: "create-nav-link"/.test(src)) {
         throw new Error(
-          "the Full Video link changed its label, route, icon or testId. " +
+          "the Create link changed its label, route, icon or testId. " +
             "create-nav-link is referenced by convention and /choose is " +
             "the chooser route the entry opens (Dec 12 2026)."
         );

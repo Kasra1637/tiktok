@@ -3982,3 +3982,11 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   frame, History's record rhythm, and every labelled
   block's own stack. design_guidelines.md's scale table
   names the widened grids.
+- Sidebar chooser link reads Create again (Dec 15 2026,
+  Kasra's order): the /choose entry's label returns to
+  Create, restoring ADR 0324's one-word label after the
+  Dec 14 2026 flow-name round had it read Full Video for
+  a day. The chooser's own title already read Create, so
+  the link and its page agree again. Route, icon, testId,
+  hint and every other label stand; the render smoke pin
+  moves with the label.
