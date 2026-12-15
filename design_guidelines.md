@@ -326,7 +326,7 @@ Spacing, in these steps and no others:
 | Gap | Token | Job |
 |---|---|---|
 | 28px | `space-y-7` / `gap-7` | between page sections — every sidebar page's `PageFrame` — and between blocks: the labelled groups inside a panel or a wizard step (the unified spacing scale, Dec 14 2026, Kasra's order) |
-| 20px | `space-y-5` / `gap-5` | between blocks inside a card (`SectionCard`); between cards in a grid (the goal and template grids); a pick card's own padding (`p-5` on the goal and template cards) |
+| 20px | `space-y-5` / `gap-5` | between blocks inside a card (`SectionCard`); between cards in a grid (every card grid — goal, template, angle, chooser and Dashboard destinations alike, since the scale's second pass, Dec 15 2026); a pick card's own padding (`p-5` on the goal and template cards) |
 | 16px | `space-y-4` / `gap-4` | between cards in a list; flush accordion bodies; a labelled group's own heading over its content |
 | 12px | `space-y-3` / `gap-3` | inside one block: related parts of a single group that are not one stack |
 | 8px | `space-y-2` / `gap-2` | items in a list; a label to its control; a field's own stack (label, hint, control) |

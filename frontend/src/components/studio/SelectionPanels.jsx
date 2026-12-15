@@ -439,8 +439,11 @@ export function AngleSelector({
           between the title and its meta stranded at its far right.
           The cards stand in the same two-up grid rule as the step's
           template cards, each keeping its own height. Below lg the
-          stack stands. */}
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2" data-testid="angle-card-grid">
+          stack stands. The grid's gap is the ladder's card-grid 20px
+          like those template cards (Dec 15 2026, Kasra's order — the
+          spacing scale's second pass: the 16px grids round one left
+          standing rise to the one ladder). */}
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2" data-testid="angle-card-grid">
       {angles.map((a, i) => {
         const picked = angleId === a.id;
         const angleVerdicts =

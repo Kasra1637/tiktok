@@ -3959,3 +3959,26 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   menus at 18rem. Words, order and pick behaviour are
   untouched; the render smoke pins the two rows, the
   seats and the one menu width.
+- Spacing scale, second pass (Dec 15 2026, Kasra's order):
+  the first pass left the 16px card grids standing by
+  name, and the founder's eye still found the sections
+  tight — his seat the angle cards, crowded at 16px
+  under their own heading. Measured against the ladder,
+  the seats below it were few: the angle cards grid,
+  the chooser's two cards and the Dashboard destinations
+  (all card grids, so the ladder's 20px grid rung, not
+  its 16px list rung) rise gap-4 → gap-5, their loading
+  mirrors in PageSkeletons with them; and the Create
+  angle step's outer stack — the one step stack the
+  first pass missed, standing at the inside-one-block
+  12px between the step's blocks — rises space-y-3 →
+  space-y-7 like its sibling steps. The separation he
+  named between the angle cards and the direction panel
+  under them already stood at the ladder's 28px inside
+  the audience-goal block; it does not move. Everything
+  else measured at or above its rung, or inside one
+  block, and stands: the pick rows' divider channel,
+  the Demo + CTA preview column and its two-column
+  frame, History's record rhythm, and every labelled
+  block's own stack. design_guidelines.md's scale table
+  names the widened grids.

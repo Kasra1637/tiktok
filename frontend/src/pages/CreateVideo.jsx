@@ -2923,7 +2923,11 @@ export default function CreateVideo() {
       const substepsDone = substeps.filter((s) => s.done).length;
 
       return (
-        <div className="space-y-3">
+        /* The step's blocks stand at the ladder's 28px like every
+           other step's stack (Dec 15 2026, Kasra's order — the
+           spacing scale's second pass; this stack alone still
+           stood at the inside-one-block 12px). */
+        <div className="space-y-7">
           <div className="space-y-7" data-testid="audience-goal-step">
             {/* The caption names the scope the nav cannot: these four are one
                 screen, not four more steps. No eyebrow — the section heading

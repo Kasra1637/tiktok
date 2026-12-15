@@ -295,7 +295,7 @@ export default function Dashboard() {
         {/* grid-cols-1 names the single narrow column as minmax(0, 1fr): an
             implicit auto column is floored by the cards' longest hint and
             pushed the page wider than a phone (ADR 0394). */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="dashboard-destinations">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3" data-testid="dashboard-destinations">
           {DESTINATIONS.map((destination, index) => {
             const Icon = destination.icon;
             return (

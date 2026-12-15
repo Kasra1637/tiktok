@@ -121,7 +121,7 @@ export default function CreateChooser() {
           hold them; the grid stretches both to the row's height and each
           card's button rides its bottom (mt-auto above), so the two
           cards read as one pair at any content length. */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2" data-testid="create-chooser-cards">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2" data-testid="create-chooser-cards">
         {CHOICES.map((choice, index) => (
           <ChoiceCard key={choice.testId} choice={choice} index={index} />
         ))}

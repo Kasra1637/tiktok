@@ -63,7 +63,7 @@ export function DashboardLoading() {
       </div>
       <div className="space-y-4" aria-hidden="true">
         <Skeleton className="h-4 w-44" />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <div key={i} className="surface-compact flex items-center gap-4">
               <Skeleton className="h-8 w-8 rounded-lg" />
@@ -102,7 +102,7 @@ export function ChooserLoading() {
       {/* The chooser's one row: two equal .surface cards, each with its
           tile-and-title head, subline, three bullet lines and the
           bottom-riding button bar. */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2" aria-hidden="true">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2" aria-hidden="true">
         {[0, 1].map((i) => (
           <div key={i} className="surface flex flex-col">
             <div className="flex items-center gap-3">
