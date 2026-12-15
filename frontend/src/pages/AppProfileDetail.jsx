@@ -373,7 +373,7 @@ export default function AppProfileDetail() {
     // skeleton blocks shaped like the header and the group cards, so nothing
     // reflows when the profile arrives. Never a bare spinner line.
     return (
-      <PageFrame className="space-y-6">
+      <PageFrame className="space-y-7">
         <div className="flex items-start gap-3" aria-label="Loading profile" data-testid="profile-loading">
           <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
           <div className="flex-1 space-y-2">
@@ -392,7 +392,7 @@ export default function AppProfileDetail() {
 
   if (error && !profile) {
     return (
-      <PageFrame className="space-y-6">
+      <PageFrame className="space-y-7">
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
           <AlertTitle>Could not load this profile</AlertTitle>
@@ -535,7 +535,7 @@ export default function AppProfileDetail() {
   ];
   const listenContext = () => [...listenMoments(), ...listenObjections()];
 return (
-    <PageFrame className="page-content-enter space-y-6">
+    <PageFrame className="page-content-enter space-y-7">
       <Button variant="secondary" size="sm" asChild className="-ml-2">
         {/* Was "All profiles" -> /app-profiles. There is no list page any
             more, and the editor is where an app is created, approved and
@@ -718,7 +718,7 @@ return (
           no gap above. Accordion-exclusive with persisted single-open state;
           Essentials open by default, the rest collapsed; no bulk
           expand/collapse. */}
-      <div className="min-w-0 space-y-4">
+      <div className="min-w-0 space-y-7">
         {hasEssentials && (
         <SectionGroup id="essentials" label="Essentials" icon={Layers} summary={essentialsSummary} open={openGroup === "essentials"} onToggle={toggleGroup} listen={{ id: "essentials", label: "Essentials", getBlocks: listenEssentials }}>
         {basics.some(Boolean) ? (

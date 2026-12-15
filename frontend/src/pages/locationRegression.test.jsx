@@ -127,6 +127,45 @@ test("a wardrobe refresh sends the current location pick; other refreshes send n
   }
 });
 
+test("a wardrobe refresh sends the resolved Moment; other refreshes send none", async () => {
+  // Kasra's order (Dec 14 2026): the Moment dictates the scene, so its
+  // wardrobe must be generated for that situation — a family-funeral
+  // moment earns dark formal clothing, never a pink hoodie. The hook
+  // reads the host's resolved Moment through the ref at refresh time,
+  // the location ref's pattern; the moment rides only on the wardrobe
+  // refresh, and a host that passes no ref (Create — the server
+  // resolves its angle's moment) sends nothing.
+  api.getDirectionOptions.mockResolvedValue({ location: ["Park"], lighting: [], wardrobe: ["Plain navy blouse"], voice: [], tone: [] });
+  api.refreshDirectionOptions.mockResolvedValue({ field: "wardrobe", options: ["Black formal dress"] });
+  const dispatchDraft = jest.fn();
+  let direction;
+  function Harness() {
+    direction = useWizardDirections({
+      profileId: "TEST_profile", project: { id: "TEST_project" },
+      angle: null, dispatchDraft,
+      wardrobeMomentRef: { current: "Attending my family's funeral, held in the park" },
+    });
+    return null;
+  }
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => { root.render(<Harness />); });
+    await act(async () => { await direction.refreshDirectionField("wardrobe")(); });
+    expect(api.refreshDirectionOptions).toHaveBeenLastCalledWith("TEST_profile", expect.objectContaining({
+      field: "wardrobe", moment: "Attending my family's funeral, held in the park",
+    }));
+    await act(async () => { await direction.refreshDirectionField("location")(); });
+    expect(api.refreshDirectionOptions).toHaveBeenLastCalledWith("TEST_profile", expect.objectContaining({
+      field: "location", moment: "",
+    }));
+  } finally {
+    await act(async () => { root.unmount(); });
+    container.remove();
+  }
+});
+
 test("a refresh that returns no options names the failure instead of dying silently", async () => {
   // Kasra's dead button (Nov 21 2026): "New options" for the location
   // produced nothing and said nothing. The endpoint now fails loudly

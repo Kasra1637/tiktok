@@ -411,11 +411,14 @@ body {
 }
 
 /* Wizard density: a step's blocks sit inside TWO 20px gutters — the step
-   card's own padding plus the inset panel's — which is 40px of air before
-   any content. Scoped to the wizard so the global tokens, and the design
-   guidelines that pin them, stay untouched. */
+   card's own padding plus the inset panel's. The inset panels inside a
+   step card once tightened to 16px against the double gutter; the unified
+   spacing scale (Dec 14 2026, Kasra's order) raises the card step app-wide
+   instead, so the step's inset panels stand at the same 20px as every
+   other inset panel. Scoped to the wizard so the global tokens, and the
+   design guidelines that pin them, stay untouched. */
 .surface-step .inset-panel {
-    padding: 16px;
+    padding: 20px;
 }
 
 /* One tightened step (ADR 0328): the Audience & template step's cards
@@ -3589,6 +3592,13 @@ h1,
     border-radius: 0.75rem;
     box-shadow: var(--shadow-lg), inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
     padding: 4px;
+    /* The rows stand apart, the .pick-select-menu rule
+       (Kasra's order, Dec 14 2026): a 4px gap between rows
+       keeps the hover highlight from ever touching the
+       picked option's indigo fill beside it. */
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
 }
 .app-select-menu-end {
     left: auto;
@@ -3725,6 +3735,29 @@ h1,
     border-radius: 0.75rem;
     box-shadow: var(--shadow-lg), inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
     padding: 4px;
+    /* The rows stand apart (Kasra's order, Dec 14 2026): the
+       picked option's indigo fill and the hovered option's
+       highlight are both full-bleed row fills, so stacked with
+       no gap they touched edge to edge and read as one
+       collided highlight whenever the mouse rested on the row
+       beside the picked one. The menu lays its rows out as a
+       column with the padding's own 4px between them, so the
+       panel surface always stands between two fills. The same
+       rule stands on .app-select-menu above. */
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+/* The menu opens upward (Dec 14 2026, Kasra's live report): when the
+   room below the button cannot hold the list — the Create wizard's
+   sticky bottom bar stands in that room — the drop-down flips and
+   stands above its button instead, so no choice ever opens hidden
+   under the bar. PickDropDown measures the room at open and wears
+   this spelling only when the flip is earned; every other menu
+   keeps the downward spelling above, byte for byte. */
+.pick-select-menu-up {
+    top: auto;
+    bottom: calc(100% + 6px);
 }
 .pick-select-option {
     display: flex;

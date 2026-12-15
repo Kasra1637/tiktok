@@ -110,7 +110,7 @@ function ChoiceCard({ choice, index }) {
 
 export default function CreateChooser() {
   return (
-    <PageFrame className="space-y-6">
+    <PageFrame className="space-y-7">
       <PageHeader
         icon={Clapperboard}
         title="Create"

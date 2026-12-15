@@ -804,7 +804,7 @@ export default function BrandSetup() {
   const audienceSummary = form.target_audience.trim() || "Who it's for";
 
   return (
-    <PageFrame className="space-y-6">
+    <PageFrame className="space-y-7">
       <PageHeader
         icon={Briefcase}
         title="Profile"
@@ -1146,7 +1146,7 @@ export default function BrandSetup() {
           The "App Profile Details" display heading went with the box — the
           PageHeader title already says it. */}
       {brand?.id && (
-      <div ref={manualCardRef} className={`min-w-0 space-y-4${loadingActive ? "" : " page-content-enter"}`} data-testid="brand-manual-card">
+      <div ref={manualCardRef} className={`min-w-0 space-y-7${loadingActive ? "" : " page-content-enter"}`} data-testid="brand-manual-card">
         {loadingActive ? (
           <div className="surface surface-flush space-y-2 rounded-2xl px-4 py-3 md:px-6" aria-label="Loading your app profile">
             <Skeleton className="h-10 w-full rounded-xl" />
@@ -1155,7 +1155,7 @@ export default function BrandSetup() {
           </div>
         ) : (
           <>
-            <div className="space-y-4">
+            <div className="space-y-7">
               {/* ── Basics ── */}
               <SectionGroup id="basics" label="Basics" icon={Package} summary={basicsSummary} open={openGroup === "basics"} onToggle={toggleGroup}>
               <div className="space-y-2">
@@ -1435,7 +1435,8 @@ export default function BrandSetup() {
                 it. The pair sits in its own stack with a 21px gap: the wizard
                 CTA sits 21px above its panel edge (20px inset gutter + 1px
                 border), so this is the same distance without the panel. The
-                parent stays space-y-4, so the groups above keep their 16px. */}
+                parent stack and the groups above it ride the unified block
+                step (space-y-7, Dec 14 2026) like every page's blocks. */}
             <div className="space-y-[21px]">
             {/* The manual path's own Save. Rendered only when research has not
                 run, because the research row above owns saving for a researched

@@ -58,6 +58,18 @@ import { Check, ChevronDown } from "lucide-react";
  * where the seat names one ("Not set") — and no option
  * reads as chosen.
  *
+ * The menu's direction is measured, never assumed (Dec 14
+ * 2026, Kasra's live report): a list that opens near the
+ * page bottom opened downward into the Create wizard's
+ * sticky bottom bar, and a choice sat hidden under the bar.
+ * At open the control measures the room below its button —
+ * bounded by the sticky bar's top edge wherever that bar
+ * stands — and when that room cannot hold the list while
+ * the room above is larger, the menu opens upward instead
+ * (.pick-select-menu-up in index.css). The options, their
+ * order, their words and the pick wiring are untouched:
+ * only the side the list stands on ever changes.
+ *
  * PickRow is the row shell: it carries the columns and the
  * dividers (through its CSS) — nothing else stands under
  * it. The Opening Tools stand inside the hook picks rows
@@ -81,6 +93,7 @@ export function PickDropDown({
   note,
 }) {
   const [open, setOpen] = useState(false);
+  const [dropUp, setDropUp] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const wrapRef = useRef(null);
   const buttonRef = useRef(null);
@@ -92,8 +105,32 @@ export function PickDropDown({
     ? options[found].label
     : restLabel ?? (restFound >= 0 ? options[restFound].label : "");
 
+  // Whether the list must open upward: the room below the
+  // button — the viewport's height, cut at the sticky bottom
+  // bar's top edge wherever that bar stands, since no list
+  // may open underneath it — cannot hold the menu, and the
+  // room above the button is the larger side. Measured at
+  // open with an estimate (an option row stands 32px at its
+  // one-line height, plus the menu's own padding and border),
+  // then corrected with the menu's real height once it stands.
+  const measureDropUp = (menuHeight) => {
+    const button = buttonRef.current;
+    if (!button || typeof window === "undefined") return false;
+    const rect = button.getBoundingClientRect();
+    let floor = window.innerHeight || 0;
+    const bar = document.querySelector('[data-testid="wizard-arrows"]');
+    if (bar) {
+      const barRect = bar.getBoundingClientRect();
+      if (barRect.top > rect.bottom) floor = Math.min(floor, barRect.top - 8);
+    }
+    const below = floor - rect.bottom - 6;
+    const above = rect.top - 6;
+    return below < menuHeight && above > below;
+  };
+
   const openMenu = () => {
     if (disabled) return;
+    setDropUp(measureDropUp(options.length * 40 + 10));
     setOpen(true);
     setActiveIndex(found >= 0 ? found : restFound >= 0 ? restFound : 0);
     buttonRef.current?.focus();
@@ -176,6 +213,17 @@ export function PickDropDown({
         ?.scrollIntoView?.({ block: "nearest" });
     }
   }, [open, activeIndex]);
+  // The open-time estimate is corrected with the menu's real
+  // height once it stands (a wrapped option row stands taller
+  // than the estimate's one line), so the side the list stands
+  // on is settled by the list itself, not the guess.
+  useEffect(() => {
+    if (!open) return;
+    const menu = listRef.current;
+    if (!menu || menu.offsetHeight <= 0) return;
+    setDropUp(measureDropUp(menu.offsetHeight));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open ]);
 
   return (
     <div
@@ -204,9 +252,10 @@ export function PickDropDown({
       </button>
       {open && (
         <div
-          className="pick-select-menu"
+          className={dropUp ? "pick-select-menu pick-select-menu-up" : "pick-select-menu"}
           role="listbox"
           aria-label={ariaLabel}
+          data-placement={dropUp ? "up" : "down"}
           data-testid={testId ? `${testId}-menu` : undefined}
           ref={listRef}
         >

@@ -10,6 +10,38 @@ const OPTIONS = [
   { value: "command", label: "Command" },
 ];
 
+// The stage the flip is measured against (Dec 14 2026): jsdom
+// hands every element a zero rect, so the button's place in the
+// viewport, the viewport's height and the sticky bar's seat are
+// stubbed per test and restored after it. The bar is a plain div
+// wearing the wizard bar's testid, exactly the element the
+// control looks for.
+function stubStage({ innerHeight, buttonTop, buttonBottom, barTop = null }) {
+  const originalRect = Element.prototype.getBoundingClientRect;
+  const originalHeight = window.innerHeight;
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: innerHeight });
+  let bar = null;
+  if (barTop !== null) {
+    bar = document.createElement("div");
+    bar.setAttribute("data-testid", "wizard-arrows");
+    document.body.appendChild(bar);
+  }
+  Element.prototype.getBoundingClientRect = function () {
+    if (this.getAttribute && this.getAttribute("data-testid") === "wizard-arrows") {
+      return { top: barTop, bottom: barTop + 60, left: 0, right: 0, width: 0, height: 60, x: 0, y: barTop, toJSON: () => ({}) };
+    }
+    if (this.tagName === "BUTTON") {
+      return { top: buttonTop, bottom: buttonBottom, left: 0, right: 200, width: 200, height: buttonBottom - buttonTop, x: 0, y: buttonTop, toJSON: () => ({}) };
+    }
+    return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) };
+  };
+  return () => {
+    Element.prototype.getBoundingClientRect = originalRect;
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: originalHeight });
+    if (bar) bar.remove();
+  };
+}
+
 async function mount(ui) {
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -97,6 +129,56 @@ describe("the unified selection design (Dec 11 2026)", () => {
     expect(view.q("shape-button").textContent).toContain("Statement");
     expect(view.container.querySelector(".pick-row-info")).toBeNull();
     await view.unmount();
+  });
+
+  test("a list with room below opens downward, as it always has", async () => {
+    const restore = stubStage({ innerHeight: 768, buttonTop: 20, buttonBottom: 60 });
+    const view = await mount(
+      <PickDropDown
+        options={OPTIONS}
+        current="statement"
+        onChange={() => {}}
+        testId="shape"
+        ariaLabel="Hook shape"
+      />
+    );
+    await act(async () => {
+      view.q("shape-button").click();
+    });
+    const menu = view.q("shape-menu");
+    expect(menu.getAttribute("data-placement")).toBe("down");
+    expect(menu.classList.contains("pick-select-menu-up")).toBe(false);
+    await view.unmount();
+    restore();
+  });
+
+  test("a list near the page bottom opens upward instead of under the sticky bar", async () => {
+    // Kasra's live report (Dec 14 2026): the Backdrop list opened
+    // downward near the Create page's foot and its second choice
+    // sat hidden under the wizard's sticky bottom bar. The bar
+    // stands in the room below the button, so the list flips.
+    const restore = stubStage({ innerHeight: 768, buttonTop: 460, buttonBottom: 500, barTop: 560 });
+    const view = await mount(
+      <PickDropDown
+        options={OPTIONS}
+        current="statement"
+        onChange={() => {}}
+        testId="shape"
+        ariaLabel="Hook shape"
+      />
+    );
+    await act(async () => {
+      view.q("shape-button").click();
+    });
+    const menu = view.q("shape-menu");
+    expect(menu.getAttribute("data-placement")).toBe("up");
+    expect(menu.classList.contains("pick-select-menu-up")).toBe(true);
+    // The flip changes no option, order or word.
+    expect(view.q("shape-question")).not.toBeNull();
+    expect(view.q("shape-statement").getAttribute("aria-selected")).toBe("true");
+    expect(view.q("shape-command")).not.toBeNull();
+    await view.unmount();
+    restore();
   });
 
   test("an unset pick rests on its named face and chooses nothing", async () => {

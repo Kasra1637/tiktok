@@ -2739,7 +2739,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
         <div
           ref={settingsRef}
           inert={recording ? true : undefined}
-          className="flex flex-col gap-3"
+          className="flex flex-col gap-7"
         >
         {/* The file input lives outside the collapsible section content on
             purpose. The preview frame's Upload button drives it by ref from

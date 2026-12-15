@@ -155,7 +155,7 @@ Composite classes in `index.css`; prefer them over ad-hoc borders and shadows.
 | `.surface-glass` | Blurred chrome that sits over content (sidebar, top bar) |
 | `.surface-sunken` | Inset wells (code panels, empty slots) |
 | `.surface-interactive` | Adds hover lift; respects `prefers-reduced-motion` |
-| `.inset-panel` | The one bordered aside allowed **inside** a card (12px radius, 20px gutter; 16px inside `.surface-step`) |
+| `.inset-panel` | The one bordered aside allowed **inside** a card (12px radius, 20px gutter — inside `.surface-step` too since the unified spacing scale, Dec 14 2026) |
 | `.inset-panel-strong` | The same aside, one step louder, for a group that carries a state the reader must not miss |
 | `.surface-flush` | A card that owns its own inner padding — accordion groups and list rows |
 | `.row-pad` | The row rhythm inside a card: 16px gutter, 12px block |
@@ -164,7 +164,7 @@ Composite classes in `index.css`; prefer them over ad-hoc borders and shadows.
 | `.border-gradient` | Masked pseudo-element for a lit top-left edge |
 | `.pill-studio` | Raised beveled pill (`Chip`, `AppPicker`) with top specular rim + `-1px` hover lift + icon scale |
 | `.filter-control` | The one filter treatment (ADR 0161): every filter dropdown, search input, toggle and disclosure states rest/hover from the pill, focus from `.focus-ring`, open from `aria-expanded` (indigo border), and active — a non-default value (`data-active`) or a pressed toggle (`aria-pressed`) — in the selection treatment: indigo border + tint + lit top rim, so which filters are on reads without opening one |
-| `.app-select-menu` | The app-drawn dropdown menu (ADRs 0162/0163, `AppSelect` — every dropdown in the app, filter and form field alike): a panel in the card surface language — popover surface, hairline, 12px radius, large shadow — because a native select's open menu belongs to the browser and ignores the treatment. The chosen option wears the selection treatment inside the menu (indigo tint + a check); the highlighted option is one plain step up from the panel, so chosen reads stronger than highlighted |
+| `.app-select-menu` | The app-drawn dropdown menu (ADRs 0162/0163, `AppSelect` — every dropdown in the app, filter and form field alike): a panel in the card surface language — popover surface, hairline, 12px radius, large shadow — because a native select's open menu belongs to the browser and ignores the treatment. The chosen option wears the selection treatment inside the menu (indigo tint + a check); the highlighted option is one plain step up from the panel, so chosen reads stronger than highlighted. The rows stand 4px apart (flex column with a gap, the same rule on `.pick-select-menu`) so the highlight never touches the chosen option's fill beside it (Kasra's order, Dec 14 2026) |
 | `.tap-chip` | Touch target for a chip-shaped control: 44×44 minimum under `pointer: coarse` only, so desktop density is untouched. Carried by the shared `Chip`, `PILL_SELECT_CLASS` (every filter bar includes `AppPicker`), the wizard progress segments and in-step picks. A new chip control that is not already 44px tall takes it rather than opting out |
 | `.card-pickable` | Selectable option card (`aria-pressed`) with lit indigo top rim when selected |
 | `.input-well` | Recessed studio field (`Input`, `Textarea`, the `CONTROL_CLASS` dropdown button) with inner top shadow and 3px indigo focus aura |
@@ -207,7 +207,7 @@ forgotten utility produced a square card.
 Card padding is unified in `index.css`: `.surface` / `.surface-solid` are
 `20px` on phones and `28px` from 768px up; `.surface-compact` (cards that are
 items in a grid) stays `16px`; `.inset-panel` is `20px`; `.surface-flush` is `0` for a card whose first
-child is a full-bleed row. `.surface-step` is the Create Video canvas's step card — one per step, `16px` on phones and `20px` from 768px up (ADR 0285) — and its own `.inset-panel` asides tighten to `16px` (the wizard-density override) so a step reads denser than the global 20px-plus-20px stack. One step tightens further under `.surface-step-tight` (ADR 0328): the Audience & template step card and its inset panels go to `12px`, trimming the double gutter its cards ended short of the section's edge by; the class spreads to other steps only as the founder approves each one. The Demo + CTA trim timeline's tracks tighten under `.trim-timeline` instead (12px vertical, 14px horizontal), so two tracks fit the preview column's height budget beside the 9:16 frame. Wizard cards and containers carry no hover state (ADR 0328) — `.card-pickable` answers selection through its pressed state alone. A control with two or three options stands side by side as selectable buttons; a dropdown is used only at four or more options (ADR 0329). Do not add `p-*` to card JSX.
+child is a full-bleed row. `.surface-step` is the Create Video canvas's step card — one per step, `16px` on phones and `20px` from 768px up (ADR 0285) — and its own `.inset-panel` asides stand at the global `20px` since the unified spacing scale (Dec 14 2026, Kasra's order), which raised the inside of panels app-wide instead of tightening against the double gutter. One step tightens further under `.surface-step-tight` (ADR 0328): the Audience & template step card and its inset panels go to `12px`, trimming the double gutter its cards ended short of the section's edge by; the class spreads to other steps only as the founder approves each one. The Demo + CTA trim timeline's tracks tighten under `.trim-timeline` instead (12px vertical, 14px horizontal), so two tracks fit the preview column's height budget beside the 9:16 frame. Wizard cards and containers carry no hover state (ADR 0328) — `.card-pickable` answers selection through its pressed state alone. A control with two or three options stands side by side as selectable buttons; a dropdown is used only at four or more options (ADR 0329). Do not add `p-*` to card JSX.
 
 **Never nest `.surface` inside `.surface`.** A card inside an identical card
 is a box in a box: same fill, same border, same gutter. The level inside a
@@ -221,7 +221,7 @@ card is `.inset-panel`.
 | Section card | `SectionCard` + `SectionHeading` | 16px outline glyph, no tile | `h2`, 14px/600 uppercase, tracked 0.08em, muted |
 | Wizard step | one `.surface surface-step` section per step in the studio canvas (at `lg` and up only the active step's section stands — a page, not a rung of the stack; ADR 0141); the header row is the step toggle — number, filled indigo glyph disc (the step's own icon in every state), `text-sm` label, state chip | the state chip names done/blocked; the disc carries identity, never state |
 | Group inside a card | `GroupLabel` + hairline divider, never a nested box | 16px glyph on the bar, 12px on the card's own `.eyebrow` | `.eyebrow` (all caps) |
-| Aside inside a card | `.inset-panel` (12px radius, 20px gutter; 16px in a wizard step) | none | 14px semibold, or an `.eyebrow` |
+| Aside inside a card | `.inset-panel` (12px radius, 20px gutter, in a wizard step too) | none | 14px semibold, or an `.eyebrow` |
 | Disclosure row | `.row-pad` inside one `.surface surface-flush` card, hairline between rows | none, or 16px on an accordion bar | 14px semibold label, or uppercase tracked on the bar |
 | Pickable option | its own frame — `rounded-xl border bg-card/70`, bar is `px-4 py-3`, `space-y-2` between them | 16px, its own | `text-sm font-semibold`, sentence case (angle rows) |
 | Field / detail row | label + control | none | 14px semibold label |
@@ -325,10 +325,10 @@ Spacing, in these steps and no others:
 
 | Gap | Token | Job |
 |---|---|---|
-| 24px | `space-y-6` / `gap-6` | between page sections — every sidebar page's `PageFrame` |
-| 20px | `space-y-5` | between blocks inside a card (`SectionCard`) |
-| 16px | `space-y-4` / `gap-4` | between cards in a list; flush accordion bodies; every block of a wizard step (`StepShell`, the gate) |
-| 12px | `space-y-3` / `gap-3` | between related blocks that are not one stack |
+| 28px | `space-y-7` / `gap-7` | between page sections — every sidebar page's `PageFrame` — and between blocks: the labelled groups inside a panel or a wizard step (the unified spacing scale, Dec 14 2026, Kasra's order) |
+| 20px | `space-y-5` / `gap-5` | between blocks inside a card (`SectionCard`); between cards in a grid (the goal and template grids); a pick card's own padding (`p-5` on the goal and template cards) |
+| 16px | `space-y-4` / `gap-4` | between cards in a list; flush accordion bodies; a labelled group's own heading over its content |
+| 12px | `space-y-3` / `gap-3` | inside one block: related parts of a single group that are not one stack |
 | 8px | `space-y-2` / `gap-2` | items in a list; a label to its control; a field's own stack (label, hint, control) |
 | 6px | `gap-1.5` | inline clusters only — a glyph beside its label, two controls in a row |
 | 4px | `space-y-1` / `mt-1` | a label to its value; text under a title inside a card |
@@ -346,12 +346,12 @@ switchers use `AppPicker`; generation status uses `StatusBadge`. All caps is
 used on `.eyebrow` group labels and `.section-heading` workspace sections;
 page titles, descriptions and user content retain normal case.
 
-**The wizard's blocks share one 16px rhythm.** The "what's missing" panel a
-step opens with — a group label, one helper line, and the red action that jumps
-to the missing choice — is `space-y-4` on every step, so the same ask reads as
-the same control wherever the founder meets it. It is related blocks, not a
-field's own stack: the action is a CTA that navigates, not a control the label
-belongs to. Every step sits in its own `.surface-step` section card on the
+**The wizard's blocks share one 28px rhythm** (the unified spacing scale,
+Dec 14 2026). The "what's missing" panel a step opens with — a group label,
+one helper line, and the action that names the missing choice — stacks its
+groups at `space-y-7` like every panel's blocks, so the same ask reads as
+the same control wherever the founder meets it. It is blocks, not a field's
+own stack: the action is a CTA, not a control the label belongs to. Every step sits in its own `.surface-step` section card on the
 canvas, and every aside in it is `.inset-panel`, so the padding is identical on
 every canvas step. `frontend/scripts/check-render-smoke.cjs` asserts the shared
 token. One aside is a deliberate exception: Review's render panel is a full

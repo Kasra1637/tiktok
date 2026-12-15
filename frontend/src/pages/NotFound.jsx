@@ -11,7 +11,7 @@ import { Button } from "../components/ui/button";
  */
 export default function NotFound() {
   return (
-    <PageFrame className="space-y-6">
+    <PageFrame className="space-y-7">
       <PageHeader
         icon={Compass}
         title="Page not found"

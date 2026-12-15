@@ -603,6 +603,17 @@ class RefreshDirectionOptionsRequest(BaseModel):
     # app's audience. Unset (or any other field's refresh) sends
     # nothing and the grounding is exactly as it was.
     wearer: Optional[str] = None
+    # The resolved Moment, sent on a wardrobe refresh only
+    # (Dec 14 2026, Kasra's order): Quick Hook's picked Moment,
+    # carried by the page the way the Result refresh carries it
+    # (Dec 13 2026). Create carries no Moment pick — its angle's
+    # own moment leads the plan — so Create sends nothing here
+    # and the endpoint resolves the angle's moment from the
+    # angle it already reads. With a moment standing, the fresh
+    # outfits are written for that situation and the relevance
+    # judge holds them to its setting and its customs; with
+    # none resolved anywhere, the grounding is exactly as it was.
+    moment: Optional[str] = None
 
 
 class RefreshOutcomesRequest(BaseModel):

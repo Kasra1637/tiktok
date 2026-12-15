@@ -478,7 +478,7 @@ function AssetSearchList({ assets, query, onQueryChange, renderRow }) {
       )
     : assets;
   return (
-    <div className="space-y-4">
+    <div className="space-y-7">
       {(assets.length > 1 || q) && (
         // Layout reset: the search row starts at its area's
         // inset like everything else in the app; the field keeps
@@ -1122,7 +1122,7 @@ export default function AssetLibrary({
     const { approved, unapproved } = partitionProfiles(profiles);
     const waiting = unapproved.length > 0;
     return (
-      <PageFrame className="space-y-6">
+      <PageFrame className="space-y-7">
         {!embedded && (
           <PageHeader
             data-testid="asset-library-header"
@@ -1197,7 +1197,7 @@ export default function AssetLibrary({
   }
 
   return (
-    <PageFrame className="space-y-6">
+    <PageFrame className="space-y-7">
       {/* Only the standalone route owns a title. Embedded, the wizard step
           header above already says this. */}
       {!embedded && (

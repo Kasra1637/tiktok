@@ -223,12 +223,15 @@ test("an export without a resolved owner does not start an upload", async () => 
 describe("AI generation calls carry a timeout sized to their server chain", () => {
   const configOf = (callIndex = 0) => mockPost.mock.calls[callIndex][2];
 
-  test("the plan pass and its chained forms get the chain limit", async () => {
+  test("the plan pass gets its one-minute limit and its chained forms keep the chain limit", async () => {
     await api.generatePlan("p1");
     expect(configOf()).toEqual({ timeout: 600000 });
     mockPost.mockClear();
+    // The pass is capped at sixty seconds server-side (Dec 14
+    // 2026), so its client limit sits just past the cap instead
+    // of at the chain's ten minutes.
     await api.generatePlanAndStrategy("p1");
-    expect(configOf()).toEqual({ timeout: 600000 });
+    expect(configOf()).toEqual({ timeout: 75000 });
     mockPost.mockClear();
     await api.suggestStrategyRefresh("p1");
     expect(configOf()).toEqual({ timeout: 600000 });
@@ -284,11 +287,24 @@ describe("AI generation calls carry a timeout sized to their server chain", () =
     expect(configOf()).toEqual({ timeout: 300000 });
   });
 
+  test("a wardrobe refresh carries the resolved Moment; without one it sends none", async () => {
+    // Kasra's order (Dec 14 2026): the Moment dictates the scene, so a
+    // wardrobe refresh carries the resolved Moment and the fresh outfits
+    // are written and judged for that situation. No moment standing —
+    // the body carries no moment value, exactly as before this round.
+    await api.refreshDirectionOptions("b1", { field: "wardrobe", moment: "Attending my family's funeral, held in the park" });
+    expect(mockPost.mock.calls[0][1]).toEqual(expect.objectContaining({
+      field: "wardrobe", moment: "Attending my family's funeral, held in the park",
+    }));
+    mockPost.mockClear();
+    await api.refreshDirectionOptions("b1", { field: "wardrobe" });
+    expect(mockPost.mock.calls[0][1].moment).toBeUndefined();
+  });
+
   test("ordinary calls keep the client default — no override is sent", async () => {
     await api.markProjectReady("p1");
     expect(configOf()).toBeUndefined();
-    mockPost.mockClear();
-    // The render submit stays on the default too: its wait is the polling
+    mockPost.mockClear();    // The render submit stays on the default too: its wait is the polling
     // progress bar with real position, not this request.
     await api.generateVideo("p1", {});
     expect(configOf()).toBeUndefined();

@@ -900,6 +900,21 @@ def location_setting(location: Optional[str]) -> Optional[str]:
     return None
 
 
+def indoor_location_signals() -> tuple:
+    """The indoor signal words `location_setting` recognises.
+
+    The generation half of the fixed camera's indoor rule: a
+    prompt that holds the model to indoor places names these
+    words, so the offers it writes are places the classifier
+    can see. The two halves of the rule share this one list and
+    cannot drift apart (Dec 15 2026: Kasra's fixed-camera
+    location refresh failed live twice because the prose rule
+    alone let the model answer in indoor words the classifier
+    does not carry — a couch, a bed, a window seat).
+    """
+    return _INDOOR_LOCATION_SIGNALS
+
+
 # Home-only wardrobe classification (Nov 29 2026, Kasra's order).
 #
 # Wardrobe reads the location now: an outfit someone wears to bed or

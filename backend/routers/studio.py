@@ -3172,6 +3172,22 @@ async def generate_project_strategy(
             template_id=template.get("id"),
         )
     except Exception as e:
+        from ai_service import GenerationBudgetExhausted
+
+        if isinstance(e, GenerationBudgetExhausted) and (
+                ai_service._ACTIVE_GENERATION_BUDGET.get() is not None):
+            # A budget stop is not this endpoint's failure to
+            # convert (Dec 14 2026): when a generation budget is
+            # live at this handler, an outer caller owns the
+            # signal — the one-pass plan+strategy endpoint,
+            # whose standing answer to a stopped strategy stage
+            # is the settled plan. Converting it here would
+            # bury that answer under a 502 before the pass
+            # could give it. With no budget live the stop is
+            # this endpoint's own scoped generation running
+            # out, and it converts to the standing 502 below
+            # exactly as before.
+            raise
         # Distinguish a truncated response from every other failure, because
         # they need different fixes: truncation means the token budget is wrong,
         # anything else means the model or the request is. Both are already
@@ -3534,15 +3550,18 @@ async def generate_plan_and_strategy(
     # _generation_budget_scope), so every raw post in the pass
     # — the plan's chain, the plan stage's own closing craft
     # evaluation, the strategy's writes — charges the one
-    # budget and is capped at its one remaining wall clock, and
-    # the pass answers by the plan deadline with its best
+    # budget and is capped at its one remaining wall clock.
+    # The pass's clock is Kasra's one-minute cap (his later
+    # Dec 14 2026 order: "It should take a minute. Fucking
+    # only."): the scope opens with PLAN_PASS_DEADLINE_SECONDS,
+    # so the pass answers inside a minute with its best
     # settled work. The standalone plan and strategy endpoints
     # open their own budgets exactly as before.
     from ai_service import GenerationBudgetExhausted
 
     with ai_service._generation_budget_scope(
             "plan", ai_service.PLAN_GENERATION_MAX_REQUESTS,
-            ai_service.PLAN_GENERATION_DEADLINE_SECONDS):
+            ai_service.PLAN_PASS_DEADLINE_SECONDS):
         plan_payload = await generate_plan(
             project_id,
             GeneratePlanRequest(

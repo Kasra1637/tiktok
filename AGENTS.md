@@ -3817,3 +3817,129 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   test_ai_json_calls: the paid slug asserted at every seat,
   and the free variant's string scanned for across the
   whole backend (built in the pin, never written).
+- Unified spacing + drop-down reach (Dec 14 2026, Kasra's
+  order, mockup waived — "Just do it"): inside panels the
+  blocks sat squeezed (his seat: the Visual & audio
+  direction panel's blocks at 12px, the pick row crowded
+  12px under the goal cards) while page sections breathed
+  at 24px. One scale now, app-wide: page sections and the
+  stacks between blocks (labelled groups inside a panel or
+  step) stand at 28px; cards in a grid stand 20px apart;
+  a pick card's own padding is 20px; stacks inside one
+  block (a label over its field, a title over its line)
+  never move. The seats: PageFrame space-y-6 → space-y-7
+  on every page (Analytics, AppProfileDetail, AssetLibrary,
+  BrandSetup, CreateChooser, CreateVideo, Dashboard,
+  DemoCtaStudio, GenerationHistory, HookCta, NotFound —
+  the content wrappers and the loading PageFrames and
+  PageSkeletons frames with them); CreateVideo's step-0
+  stack space-y-3 → space-y-7, audience-goal-step
+  space-y-4 → space-y-7, the Visual & audio direction
+  Disclosure space-y-3 → space-y-7, step-2 stack
+  space-y-3 → space-y-7, the plan-failed and still-missing
+  panels space-y-4 → space-y-7, the plan stack space-y-4
+  → space-y-7, the templates grid gap-3 → gap-5 — and
+  the gate family moves with the still-missing panel:
+  the angle gate's body (SelectionPanels) and the render
+  gate's two panels (CreateVideo) take space-y-7 too, so
+  every gate keeps the one shared spacing the gate check
+  pins;
+  SelectionPanels' goals grid gap-3 → gap-5 and the goal
+  and template cards p-4 → p-5; Dashboard's checklist
+  tiles gap-3 → gap-5; AppProfileDetail's and BrandSetup's
+  section-group stacks space-y-4 → space-y-7;
+  AssetLibrary's search list stack space-y-4 → space-y-7;
+  HookPicksControl's picks stack space-y-4 → space-y-7;
+  HookSnap's hook editors area space-y-4 → space-y-7;
+  Demo + CTA's settings column gap-3 → gap-7; and
+  index.css's .surface-step .inset-panel padding 16px →
+  20px (.surface-step's own 20px, the global .inset-panel
+  20px and the tight 12px .surface-step-tight step all
+  stand). design_guidelines.md's scale table moves with
+  it. The same report's reach fault: a drop-down opening
+  near the page bottom opened downward under the wizard's
+  sticky bottom bar and hid a choice. PickDropDown now
+  measures at open — the room below its button, cut at
+  the bar's top edge wherever the bar stands — and opens
+  upward (.pick-select-menu-up, data-placement on the
+  menu) when that room cannot hold the list and the room
+  above is larger; options, order, words and wiring are
+  untouched, pinned in PickSelect.test.jsx. The wizard
+  canvas gains pb-24 so a step's last block — the
+  presenter photo section's lower rows — can always
+  scroll fully above the bar. Left standing by name: the
+  pick rows' divider channel (ADR 0364's geometry), the
+  Demo + CTA preview column (its height is budgeted), the
+  gap-4 card grids (angle cards, chooser, Dashboard
+  destinations — the ladder names the 12px grids), and
+  every stack inside one labelled block.
+- Camera owns the scene's framing (Dec 14 2026, Kasra's
+  order): a Fixed strategy the writer composed against the
+  pick — "Fixed medium close-up framing … full head with
+  headroom", the setup's own words wrapped around a
+  close-up the setup forbids — reached the founder as the
+  render guard's refusal, for a line the app itself wrote.
+  The scene's camera_angle and framing schema seats stood
+  empty; they now carry the picked setup's own framing
+  terms (Fixed: head-to-mid-thigh, full head with
+  headroom; Handheld selfie: waist up, hair never
+  cropped), switched on the resolved pick the way the
+  mechanism block's camera rows already switch. At
+  generation a Fixed strategy's two scene camera fields
+  are reconciled to the setup's own statements before
+  the guard runs — judged field by field with the
+  guard's own matcher, no model call spent — while every
+  other field keeps ADR 0317's one repair, and hand
+  edits still meet the guard itself at review and
+  render, its message word for word. Pinned in
+  test_fixed_camera_strategy_repair.py.
+- Direction refresh vocabulary bind (Dec 15 2026): a fixed
+  camera's location refresh failed live twice — the ADR
+  0257 steering stated the indoor rule in prose while the
+  endpoint's filter is lexical, and natural indoor offers
+  (a couch, a bed, a window seat) carry no signal word, so
+  both attempts filtered to nothing. The steering now
+  names the classifier's own indoor vocabulary
+  (template_library.indoor_location_signals) and the
+  format examples turn indoor under a fixed camera; the
+  filter itself is unchanged. Pinned in
+  test_direction_options_refresh_fixed.py.
+- Moment drives the wardrobe (Dec 14 2026, Kasra's order):
+  the resolved Moment now reaches wardrobe generation as a
+  binding input on both pages — Quick Hook's picked Moment
+  rides the refresh request, Create's angle-led moment is
+  resolved by the endpoint from the angle it already reads —
+  so the writer's prompt names the situation and holds every
+  outfit to its setting and customs, and the standing
+  relevance gate judges the set against it too (a funeral
+  moment takes dark formal clothing; his live case was
+  offered a pink hoodie with leggings). No moment resolved,
+  the prompts and the gate are byte-identical to before;
+  a hand-picked wardrobe is never overridden. Pinned in
+  test_wardrobe_moment_fit.py.
+- One-minute plan cap (Dec 14 2026, Kasra's order): the
+  plan+strategy pass opens its budget at
+  PLAN_PASS_DEADLINE_SECONDS = 60 — one tap answers inside
+  a minute with its best settled work; the standalone plan
+  and strategy budgets stand. Two repairs ride with it:
+  the coverage gate's Dec 9 budget exception is removed
+  (a convicted hook never ships, at any deadline — the
+  gate raises), and the strategy handler re-raises a
+  budget stop unconverted while a budget is live, so the
+  pass's settled-plan answer reaches it instead of a 502.
+  The pass's client timeout is 75s; the busy faces declare
+  60 and the bar's elapsed reading holds at the cap.
+  Pinned in test_plan_cap.py.
+- Drop-down rows stand apart (Dec 14 2026, Kasra's order):
+  in an open drop-down the picked option's indigo fill and
+  the hovered option's highlight are both full-bleed row
+  fills, and the menus stacked their rows with no gap, so
+  the two fills touched edge to edge and read as one
+  collided highlight whenever the mouse rested beside the
+  picked option. Both shared menus — .pick-select-menu
+  (the pick rows) and .app-select-menu (every other
+  drop-down in the app) — now lay their rows out as a
+  flex column with a 4px gap, so the panel surface always
+  stands between two fills. The picked face, the closed
+  button, every word, order and pick behaviour are
+  untouched; the render smoke pins the gap on both menus.

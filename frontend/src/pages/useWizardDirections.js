@@ -20,7 +20,7 @@ import { api, getErrorMessage } from "../lib/api";
  * saved tone or voice on an existing project still rides into plan and
  * strategy generation untouched.
  */
-export function useWizardDirections({ profileId, project, angle, dispatchDraft, cameraSetup = "", backdropMode = "", onLocationPick = null, wardrobeLocationRef = null, locationPickRef = null, wearer = "" }) {
+export function useWizardDirections({ profileId, project, angle, dispatchDraft, cameraSetup = "", backdropMode = "", onLocationPick = null, wardrobeLocationRef = null, locationPickRef = null, wearer = "", wardrobeMomentRef = null }) {
   const [directionOptions, setDirectionOptions] = useState(null);
   // Whether the options read for the current profile has settled —
   // landed OR failed (ADR 0356). HookSnap's section cascade reads
@@ -218,6 +218,14 @@ export function useWizardDirections({ profileId, project, angle, dispatchDraft, 
         // or any other field — sends nothing and the grounding
         // is exactly as it was.
         wearer: field === "wardrobe" ? wearer : "",
+        // The resolved Moment (Dec 14 2026): a wardrobe refresh is
+        // written and judged for the situation the video happens
+        // in — its setting and its customs. HookSnap passes its
+        // resolved Moment pick through the ref; Create passes none
+        // (it carries no Moment pick) and the server resolves the
+        // angle's moment instead. No moment — or any other field —
+        // sends nothing and the grounding is exactly as it was.
+        moment: field === "wardrobe" ? (wardrobeMomentRef?.current || "") : "",
       });
       const fresh = (data?.options || []).filter(Boolean);
       if (fresh.length > 0) {

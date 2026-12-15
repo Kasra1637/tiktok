@@ -15,7 +15,11 @@ spend the day too.
 
 These pin the round's four parts:
 (a) a generation stopped by its budget SHIPS the best settled
-    draft it holds instead of raising — on both pages' paths;
+    draft it holds instead of raising — on both pages' paths
+    (one exception since Kasra's Dec 14 2026 ruling: the plan
+    coverage gate no longer ships a hook its judge convicted
+    when the budget stops its corrections — it raises, pinned
+    at the end of TestShipOnBudgetStop and in test_plan_cap);
 (b) the budget actually stops further calls once hit — the
     charge at _post_chat raises before the request is spent,
     counting every raw post (first try, temperature retry and
@@ -702,8 +706,15 @@ class TestShipOnBudgetStop:
         result, hook, script = _run(drive())
         assert (hook, script) == (HOOK, SCRIPT)
 
-    def test_the_plan_coverage_gate_ships_the_settled_plan(
+    def test_the_plan_coverage_gate_raises_on_a_budget_stop(
             self, monkeypatch):
+        # This seat pinned the opposite until Dec 14 2026: the
+        # Dec 9 exception shipped the settled plan when the
+        # budget stopped the coverage gate's corrections.
+        # Kasra's one-minute-cap ruling removed the exception —
+        # a hook the coverage judge convicted never ships, at
+        # any deadline — so a spent budget now meets the gate's
+        # standing refusal, exactly as loop exhaustion does.
         async def convict(lines, facts, picked_moment="", **kwargs):
             return [(False, "a plumbing problem", "")]
 
@@ -724,5 +735,8 @@ class TestShipOnBudgetStop:
                     hook_budget=60, middle_budget=1000,
                     allows_question=False, script_band=None)
 
-        result, hook, script = _run(drive())
-        assert (hook, script) == (OFF_COVERAGE, SCRIPT)
+        with pytest.raises(
+                RuntimeError,
+                match="could not write a hook line inside the "
+                      "app's coverage"):
+            _run(drive())

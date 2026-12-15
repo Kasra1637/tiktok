@@ -21,6 +21,11 @@
 // - templates: founder-measured 20s for 3 structures (Nov 2026).
 // - plan: founder-measured 50s typical (Nov 2026; up to 3 editorial
 //   attempts against the 120s timeout can still run past it, holding at 0s).
+//   Dec 14 2026: the entry now declares the one-pass plan cap —
+//   Kasra's one-minute order — because the bar's Regenerating plan
+//   face reads THIS entry as the wait it names, and the pass it
+//   flies on is capped at sixty seconds server-side; the standalone
+//   plan's measured 50s stands in the history above.
 // - hook: 50s for the Hook + CTA page's one hook write (Dec 13 2026):
 //   the chain is a draft, a bake-off and the two closing judges —
 //   the front half of the plan's chain, against the plan's measured
@@ -31,7 +36,9 @@
 //   the whole plan-generation wait — plan and strategy behind the one
 //   button — is declared at 50s, superseding the summed estimate (the
 //   plan's 50s plus the strategy's ~30s). A run past it holds at 0s,
-//   like every estimate here.
+//   like every estimate here. Dec 14 2026: the declared wait follows
+//   the pass's one-minute cap, 60s — the same order that moved the
+//   plan entry above.
 // - strategy: 8192 tokens → ~30s typical.
 // - research: page fetches (15s timeout each, sequential) + 8000-token draft
 //   (timeout 90) → ~40s; refresh variants that also regenerate angles → ~45s.
@@ -45,8 +52,8 @@ export const BUSY_ETA_SECONDS = {
   angles: 40,
   templates: 20,
   hook: 50,
-  plan: 50,
-  planStrategy: 50,
+  plan: 60,
+  planStrategy: 60,
   strategy: 30,
   research: 40,
   refresh: 45,

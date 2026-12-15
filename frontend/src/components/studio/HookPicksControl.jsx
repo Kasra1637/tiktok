@@ -521,7 +521,7 @@ export default function HookPicksControl({
     // inset like everything else in the app; each group's own
     // rows keep their internal order (the Buffet still stands
     // beside its label).
-    <div className="space-y-4">
+    <div className="space-y-7">
       {!picksAsSliders && (
       <div className="space-y-2">
         {focusHeader}

@@ -44,6 +44,7 @@ from template_library import (
     resolve_energy,
     direction_options_for_profile,
     location_setting,
+    indoor_location_signals,
     OBJECTIVE_OUTCOMES,
     clamp_duration,
 )
@@ -231,6 +232,16 @@ HOOK_GENERATION_MAX_REQUESTS = 24
 HOOK_GENERATION_DEADLINE_SECONDS = 300
 PLAN_GENERATION_MAX_REQUESTS = 48
 PLAN_GENERATION_DEADLINE_SECONDS = 600
+# The one-pass plan+strategy endpoint's own deadline (Kasra's
+# order, Dec 14 2026: "It should take a minute. Fucking
+# only."): the pass that writes the plan and builds the
+# strategy behind ONE tap answers inside a minute, so the
+# budget it opens carries sixty seconds, not the standalone
+# plan's ten minutes. The 48-request ceiling is shared with
+# the standalone plan — only the clock differs, and only at
+# the pass's seat: the standalone plan and strategy endpoints
+# keep their own budgets exactly as before.
+PLAN_PASS_DEADLINE_SECONDS = 60
 
 
 def _model_from_env(var: str, default: str) -> str:
@@ -2990,7 +3001,7 @@ def _similar_line(candidate, other) -> bool:
 
 
 async def _judge_direction_relevance(profile: dict, field: str, options: list,
-                                     wearer: str = ""):
+                                     wearer: str = "", moment: str = ""):
     """Judge one fresh location or wardrobe set against the app
     profile (Kasra's orders, Dec 5 2026).
 
@@ -3005,7 +3016,14 @@ async def _judge_direction_relevance(profile: dict, field: str, options: list,
     standing (Kasra's order, Dec 8 2026) the wardrobe measure
     holds each item to the wearer as well — the other wearer's
     clothing fails however well it fits the audience; with no
-    pick the measure is the audience measure, unchanged.
+    pick the measure is the audience measure, unchanged. With a
+    resolved Moment standing (Kasra's order, Dec 14 2026) the
+    wardrobe measure holds each item to that moment as well —
+    the situation the video happens in, its setting and its
+    customs: his live case was a family-funeral moment offered a
+    pink hoodie and leggings, where the moment takes dark formal
+    clothing. No moment resolved, the measure is exactly what it
+    was.
 
     The judge pattern is the codebase's standing one (the angle
     title check): one call judging the whole set together, a
@@ -3057,6 +3075,7 @@ async def _judge_direction_relevance(profile: dict, field: str, options: list,
         noun = "place"
     else:
         wearer = normalize_wardrobe_wearer(wearer) if field == "wardrobe" else ""
+        moment = " ".join(str(moment or "").split()).strip() if field == "wardrobe" else ""
         if wearer:
             measure = (
                 "Judge each CLOTHING item below against this app's POTENTIAL USERS — the "
@@ -3075,6 +3094,17 @@ async def _judge_direction_relevance(profile: dict, field: str, options: list,
                 "wear it in their daily life and in the app's use moments: clothing matched "
                 "to the app's potential users. An item they would not wear fails, however "
                 "ordinary the item is on its own. Judge fit to those people only."
+            )
+        if moment:
+            measure += (
+                " Judge each item against the founder's picked MOMENT too — the "
+                f"situation this video happens in: \"{moment}\". An item FITS the "
+                "moment only when it is clothing someone would actually wear in "
+                "that situation, in its setting and under its customs: a solemn "
+                "occasion (a funeral, a memorial) takes dark, formal clothing, and "
+                "bright or casual wear fails there however ordinary it is "
+                "elsewhere. An item that fights the moment fails, however well it "
+                "fits the audience and the wearer."
             )
         noun = "item"
     prompt = (
@@ -3119,7 +3149,8 @@ async def _judge_direction_relevance(profile: dict, field: str, options: list,
 
 async def refresh_direction_options(profile: dict, field: str, avoid: Optional[list] = None,
                                     angle: Optional[dict] = None, camera_setup: str = "",
-                                    location: str = "", wearer: str = "") -> list:
+                                    location: str = "", wearer: str = "",
+                                    moment: str = "") -> list:
     """Three fresh dropdown options for one direction field, profile-shaped.
 
     (Three, not four, since Kasra's universal three cap, Dec 11
@@ -3141,7 +3172,13 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
     replaces the angle's place as the constraint (ADR 0257): the model is
     told the camera is FIXED and placed indoors, so it stops proposing
     the angle's outdoor place the endpoint would only discard. The
-    angle's time of day still binds.
+    angle's time of day still binds. Dec 15 2026: the telling now names
+    the classifier's indoor vocabulary (template_library.
+    indoor_location_signals) and the format examples turn indoor —
+    Kasra's refresh failed live twice when the model obeyed the prose
+    in words the lexical filter does not carry (a couch, a bed, a
+    window seat) and both of the endpoint's attempts filtered to
+    nothing; the prose and the filter now share one word list.
 
     For a wardrobe refresh the founder's current location pick rides
     along (`location`): the prompt names the place and holds every
@@ -3152,6 +3189,19 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
     outfit to them, and the relevance gate judges against the
     wearer as well as the audience; with no pick, both the prompt
     and the gate are exactly what they were.
+
+    The resolved Moment rides the same way again (`moment`,
+    Kasra's order, Dec 14 2026): Quick Hook's picked Moment, or
+    Create's angle-led moment — the situation the video happens
+    in. His live case: a family-funeral moment was offered a pink
+    hoodie with leggings and jeans with a T-shirt, clothing that
+    ignores the moment completely. With a moment standing the
+    prompt names it and holds every outfit to its setting and its
+    customs, and the relevance gate judges against it as well —
+    the Result-to-Moment gate's pattern (Dec 13 2026) carried to
+    this seat through the gate this seat already runs. With no
+    moment resolved, both the prompt and the gate are exactly
+    what they were.
 
     The "moment" field (Kasra's own idea, Nov 30 2026) is the
     HookSnap Moment pick's refresh: three fresh usage moments for
@@ -3180,6 +3230,7 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
     fixed_location = field == "location" and (camera_setup or "").strip().lower() == "fixed"
     current_location = (location or "").strip() if field == "wardrobe" else ""
     wearer = normalize_wardrobe_wearer(wearer) if field == "wardrobe" else ""
+    current_moment = " ".join(str(moment or "").split()).strip() if field == "wardrobe" else ""
 
     def _list(name):
         val = profile.get(name)
@@ -3200,6 +3251,24 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
                      if isinstance(s, dict) and str(s.get("outcome") or "").strip()][:6],
         "must_not_show": _list("must_not_show"),
     }
+    # The filter's half of the fixed camera's indoor rule is
+    # lexical (ADR 0219): it keeps only places carrying one of
+    # its indoor signal words, so the prose rule alone did not
+    # hold — Kasra's refresh failed live twice (Dec 14 2026) on
+    # offers like "On the couch" and "In bed", indoor in every
+    # word a person would use and invisible to the classifier,
+    # and both of the endpoint's attempts filtered to nothing.
+    # The steering now names the classifier's own vocabulary,
+    # read from the classifier itself, so the two halves of the
+    # rule cannot drift apart.
+    fixed_vocabulary = ""
+    if fixed_location:
+        fixed_vocabulary = (
+            " Name each place with the room words the app itself "
+            "recognises — "
+            + ", ".join(indoor_location_signals())
+            + " — so the place reads as the room it is."
+        )
     angle_block = ""
     if isinstance(angle, dict) and angle:
         if fixed_location:
@@ -3208,6 +3277,7 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
                 "but the camera is FIXED and placed indoors: every location must be an indoor "
                 "place, whatever place the moment names. Keep its time of day — never offer a "
                 "time that contradicts it (no morning when it opens at night)."
+                + fixed_vocabulary
             )
         else:
             fit_sentence = (
@@ -3226,6 +3296,7 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
     elif fixed_location:
         angle_block = (
             "\n\nThe camera is FIXED and placed indoors: every location must be an indoor place."
+            + fixed_vocabulary
         )
     location_block = ""
     if current_location:
@@ -3243,6 +3314,16 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
             f"garments a {wearer} actually wears, cut and styled for a {wearer}. An "
             "outfit for the other wearer is not an option, however ordinary it is."
         )
+    moment_block = ""
+    if current_moment:
+        moment_block = (
+            f"\n\nTHE MOMENT (the situation this video happens in): {current_moment}\n"
+            "Every outfit must suit that moment — clothing someone would actually wear "
+            "in that situation, in its setting and under its customs: a solemn occasion "
+            "(a funeral, a memorial) takes dark formal clothing, never bright casual "
+            "wear; an everyday moment takes everyday clothes. An outfit that fights "
+            "the moment is not an option, however ordinary it is."
+        )
     # The full shown history, deduped in the order shown — no
     # cap, no trimming (Kasra's order, Nov 30 2026).
     avoid_list = []
@@ -3251,11 +3332,22 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
         if text and text not in avoid_list:
             avoid_list.append(text)
 
-    place_rule = (
-        "For location, name only the place itself, in two or three words — no adjectives, "
-        "no extra wording ('Garden bench', 'In the car'; never 'Calm living room with a plant'). "
-        if field == "location" else ""
-    )
+    if field == "location" and fixed_location:
+        # The format examples turn indoor under a fixed camera:
+        # the standing pair ('Garden bench', 'In the car') models
+        # exactly the answers the indoor filter discards — one
+        # outdoor, one unclassifiable — in the same prompt that
+        # states the indoor rule (Dec 15 2026).
+        place_rule = (
+            "For location, name only the place itself, in two or three words — no adjectives, "
+            "no extra wording ('Kitchen table', 'Library corner'; never 'Calm living room with a plant'). "
+        )
+    else:
+        place_rule = (
+            "For location, name only the place itself, in two or three words — no adjectives, "
+            "no extra wording ('Garden bench', 'In the car'; never 'Calm living room with a plant'). "
+            if field == "location" else ""
+        )
     # The relevance rule the writer itself is held to (Kasra's
     # orders, Dec 5 2026): locations fit the app profile,
     # wardrobe fits the app's potential users. The judge gate
@@ -3272,6 +3364,11 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
             "actually wear in their daily life and in the app's use moments. "
             "An item they would not wear is not an option, however ordinary it is. "
         )
+        if current_moment:
+            relevance_rule += (
+                "Every item must also suit the picked moment named above — "
+                "its setting and its customs. "
+            )
     else:
         relevance_rule = ""
     if field == "moment":
@@ -3298,7 +3395,7 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
             "Each option is at most 25 characters and stands complete on its own — never ending in a, an, the, with, or a describing word still waiting for what it describes. "
         )
     prompt_head = (
-        f"APP PROFILE:\n{json.dumps(context, indent=2)}{angle_block}{location_block}{wearer_block}"
+        f"APP PROFILE:\n{json.dumps(context, indent=2)}{angle_block}{location_block}{wearer_block}{moment_block}"
     )
     prompt_tail = (
         f"Propose exactly 3 DISTINCT options for the video's {field}: {_DIRECTION_FIELD_BRIEFS[field]}. "
@@ -3357,7 +3454,7 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
             # the set still lands at three — all relevant. A
             # wholly convicted reply is a wholly unusable one.
             irrelevant = await _judge_direction_relevance(
-                profile, field, cleaned, wearer=wearer)
+                profile, field, cleaned, wearer=wearer, moment=current_moment)
             if irrelevant:
                 if len(irrelevant) == len(cleaned):
                     raise RuntimeError("Direction refresh response contained no usable options.")
@@ -3375,7 +3472,10 @@ async def refresh_direction_options(profile: dict, field: str, avoid: Optional[l
                        if field == "location" else
                        " — clothing matched to the app's potential users."
                        + (f" Every replacement is {wearer}'s clothing."
-                          if wearer else ""))
+                          if wearer else "")
+                       + (f" Every replacement must suit the picked moment: "
+                          f"\"{current_moment}\"."
+                          if current_moment else ""))
                 )
                 continue
         if not convicted:
@@ -12583,10 +12683,21 @@ async def _enforce_plan_hook_coverage(
     still raises, word for word as before. The tries run two
     deep since Kasra's Dec 9 2026 call-budget order (the aims
     keep their order; since Dec 14 2026 the last try carries
-    every rung, so no rung the ladder composes is dropped),
-    and the generation budget is the standing exception to
-    the raise: when it stops this loop, the settled plan
-    ships as it stands, logged.
+    every rung, so no rung the ladder composes is dropped).
+
+    Kasra's later Dec 14 2026 ruling removes the exception
+    this gate used to carry: from Dec 9 2026 a generation
+    budget stop shipped the settled plan as it stood, even
+    when the judge had convicted its hook and no correction
+    had ever passed — a convicted line reached the founder
+    whenever the clock, not the loop, ran out. That exception
+    is gone. When the loop ends with no candidate passed —
+    whether it ended on its tries or the budget stopped it —
+    the gate raises, word for word as on ordinary exhaustion:
+    a hook the coverage judge convicted is never stored, at
+    any deadline. (A judge that cannot speak still stands
+    the gate down before the loop, above — a line that was
+    never convicted is untouched by this ruling.)
     """
     summary = _hook_coverage_summary(facts)
     if not summary:
@@ -12787,13 +12898,11 @@ async def _enforce_plan_hook_coverage(
         charge = (
             f"the hook line \"{corrected_hook}\" falls outside "
             f"the app's coverage — {reason}")
-    if _generation_budget_exhausted():
-        # The generation budget stopped this gate (Dec 9 2026):
-        # the settled plan ships as it stands.
-        logger.warning(
-            "Plan coverage gate stopped by the generation budget; "
-            "shipping the settled plan (%s).", last_failure)
-        return result, hook, script
+    # No budget exception stands here any more (Kasra's
+    # ruling, Dec 14 2026): the loop ending — on its tries
+    # or on the generation budget's stop — with the hook
+    # still convicted raises, word for word. A convicted
+    # line never ships, at any deadline.
     raise RuntimeError(
         "Creative plan could not write a hook line inside the "
         f"app's coverage ({last_failure}). Please regenerate "
@@ -14590,6 +14699,78 @@ def _strategy_direction_limit(field: str) -> int:
     return _STRATEGY_TEXT_LIMITS.get(field, 600)
 
 
+# The Fixed setup's own statements for the scene's two camera
+# fields (Kasra's order, Dec 14 2026). Framing and camera movement
+# belong to the setup, so a generated scene has nothing of its own
+# to say in these fields beyond the setup's terms: the words are
+# FIXED_STARTING_SHOT's, standing alone as the field's whole text.
+_FIXED_SCENE_FRAMING = (
+    "Stationary phone, eye-level and straight-on; the standing "
+    "presenter framed head-to-mid-thigh, full head with headroom, "
+    "both hands inside frame."
+)
+_FIXED_SCENE_CAMERA_ANGLE = (
+    "Eye-level and straight-on from the stationary phone."
+)
+_FIXED_SCENE_CAMERA_FIELDS = (
+    ("framing", _FIXED_SCENE_FRAMING),
+    ("camera_angle", _FIXED_SCENE_CAMERA_ANGLE),
+)
+
+
+def _scene_camera_field_conflicts(field: str, value: str) -> bool:
+    """Would the Fixed guard convict this one scene camera field,
+    judged alone? The probe strategy carries only the field under
+    test, so a raise can name nothing else; the guard's own matcher
+    decides — never a copy of it that could drift (ADR 0317's rule).
+    """
+    try:
+        require_camera_setup_directions(
+            {"camera_setup": "fixed", "scene": {field: value}})
+    except ValueError as error:
+        match = _FIXED_CONFLICT_MESSAGE.match(str(error))
+        return bool(match and match.group(1) == f"scene.{field}")
+    return False
+
+
+def _reconcile_fixed_scene_camera_fields(strategy: dict) -> None:
+    """Reconcile a freshly generated Fixed strategy's scene camera
+    fields against the pick, before the guard runs (Kasra's order,
+    Dec 14 2026).
+
+    The live failure: the strategy writer, handed a framing field
+    with no instruction at its seat, wrote "Fixed medium close-up
+    framing … full head with headroom" under a Fixed pick — the
+    setup's own headroom words around a close-up the setup forbids
+    — and the one-repair net either failed or kept the convicted
+    phrase, so the founder met the guard's refusal for the app's
+    own writing. The prompt now steers the field at its seat (see
+    generate_video_strategy); this is the deterministic backstop
+    for the same class: a scene framing or camera angle the guard
+    would convict is replaced with the setup's own statement for
+    that field — the field's only lawful content under Fixed,
+    since the setup owns framing outright. A field the guard
+    passes is left byte-for-byte as written, and every other field
+    keeps the standing guard-plus-one-repair path below.
+
+    Generated strategies only: this runs on
+    generate_video_strategy's return path, which a founder's hand
+    edits never pass through — their directions still meet the
+    guard itself at review and render, message unchanged.
+    """
+    scene = strategy.get("scene")
+    if not isinstance(scene, dict):
+        return
+    for field, canonical in _FIXED_SCENE_CAMERA_FIELDS:
+        value = str(scene.get(field) or "")
+        if value and _scene_camera_field_conflicts(field, value):
+            scene[field] = canonical
+            logger.info(
+                "Video strategy Fixed-camera scene.%s reconciled to "
+                "the setup before save", field,
+            )
+
+
 async def _ensure_fixed_camera_strategy(strategy: dict) -> dict:
     """Run the submit-time Fixed check over a freshly generated
     strategy, with ONE automatic repair (ADR 0317).
@@ -14604,9 +14785,17 @@ async def _ensure_fixed_camera_strategy(strategy: dict) -> dict:
     never handed back to be stored, and no field is ever silently
     stripped (the guard's own rule: a mixed direction may carry
     reviewed details that must not be thrown away).
+
+    Before that flow, the scene's camera fields are reconciled
+    against the pick (Dec 14 2026): those two fields belong to the
+    setup outright, so a generated framing the guard would convict
+    is restated in the setup's own terms deterministically — no
+    repair call is spent on them, and the repair keeps the class
+    it was built for (a direction, like the Nov 24 2026 lean).
     """
     if (strategy or {}).get("camera_setup") != "fixed":
         return strategy
+    _reconcile_fixed_scene_camera_fields(strategy)
     try:
         require_camera_setup_directions(strategy)
         return strategy
@@ -14975,6 +15164,46 @@ async def generate_video_strategy(
         "through the last frame.\n"
     )
 
+    # The scene's two camera fields carry the picked setup's own
+    # framing terms at the seat where they are written (Kasra's
+    # order, Dec 14 2026). They stood with EMPTY descriptions —
+    # every neighbouring scene field carries its instruction —
+    # so the writer filled framing with stock cinematography
+    # prose: live that day a Fixed strategy came back with
+    # "Fixed medium close-up framing … full head with headroom",
+    # the setup's own headroom words wrapped around a close-up
+    # the Fixed setup forbids (its framing is head-to-mid-thigh),
+    # and the founder met the render guard's refusal for a line
+    # the app itself had written. The mechanism block already
+    # switches visual_style and camera_pacing on the setup; the
+    # framing and angle descriptions now switch the same way, so
+    # the writer composes both fields inside the pick from the
+    # start. The wording is the setups' own (generation_planning's
+    # starting shots), restated as the field's instruction.
+    if camera_setup == "fixed":
+        scene_camera_angle_description = (
+            "the angle the FIXED camera setup owns: eye-level and straight-on "
+            "from the stationary phone — name no other angle and no camera movement"
+        )
+        scene_framing_description = (
+            "the framing the FIXED camera setup owns: the standing presenter "
+            "framed head-to-mid-thigh, full head with headroom, both hands "
+            "inside frame — write the framing in those terms only; never a "
+            "closer framing (no close-up), never a held or selfie framing, "
+            "never camera movement"
+        )
+    else:
+        scene_camera_angle_description = (
+            "the angle the HANDHELD SELFIE setup owns: eye-level and "
+            "straight-on, the phone held at arm's length — no orbit, no "
+            "diagonal or off-centre angle"
+        )
+        scene_framing_description = (
+            "the framing the HANDHELD SELFIE setup owns: waist up, full "
+            "head and all hair in frame with clear headroom, room at the "
+            "sides for hand gestures — never crop the hair, forehead or chin"
+        )
+
     prompt = (
         f"VERIFIED APP FACTS:\n{json.dumps(facts, indent=2)}\n\n"
         f"HOOK MECHANISM (the selected template must be honoured, not replaced):\n{json.dumps(mechanism, indent=2)}\n\n"
@@ -15012,8 +15241,8 @@ async def generate_video_strategy(
         '  "payoff_beat": "what the viewer is left with, in their own terms (draw on the outcome_statements outcome above) -- the last thing said before the reach for the phone",\n'
         '  "differentiation_beat": "how this app differs from what the viewer would otherwise reach for",\n'
         '  "scene": {\n'
-        f'    "camera_angle": "",\n'
-        f'    "framing": "",\n'
+        f'    "camera_angle": "{scene_camera_angle_description}",\n'
+        f'    "framing": "{scene_framing_description}",\n'
         f'    "lighting": "light direction, quality and colour temperature AND the time of day (morning, afternoon, evening, night)",\n'
         f'    "location": "the physical place and visible surroundings only - never a lighting word and never a time of day; those belong in lighting",\n'
         f'    "visual_style": "the overall look — natural amateur handheld camera footage (UGC), never polished",\n'

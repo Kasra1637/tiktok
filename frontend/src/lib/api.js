@@ -93,6 +93,13 @@ const client = axios.create({ baseURL: API, timeout: 120000 });
 // their waits are short, or are the polling progress, not this request.
 const AI_CALL_TIMEOUT = 300000;
 const AI_CHAIN_TIMEOUT = 600000;
+// The one-pass plan+strategy flight's own limit (Dec 14 2026): the
+// server caps that pass at a one-minute generation budget, so the
+// client waits just past the cap (75s) instead of the chain's ten
+// minutes — a stuck pass frees its button right after the minute,
+// not ten minutes later. The standalone plan and strategy calls
+// keep the chain limit above.
+const PLAN_PASS_TIMEOUT = 75000;
 
 // The generation poll gets the save's own limit (ADR 0395): the poll
 // that notices a finished render now runs the durable save inside its
@@ -328,12 +335,17 @@ export const api = {
   // location pick — wardrobe reads the location — and the backdrop pick:
   // with the demo behind her, magenta-family wardrobe is filtered out. A
   // wardrobe refresh also carries the wearer pick (Dec 8 2026): with it
-  // standing, the fresh outfits are written and judged for that wearer.
-  refreshDirectionOptions: (profileId, { field, avoid = [], angleId = "", cameraSetup = "", location = "", currentPick = "", backdropMode = "", wearer = "" } = {}) =>
+  // standing, the fresh outfits are written and judged for that wearer. A
+  // wardrobe refresh also carries the resolved Moment (Dec 14 2026): with
+  // it standing, the fresh outfits are written and judged for that
+  // situation — its setting and its customs. Create carries no Moment
+  // pick, so it sends none and the server resolves the angle's moment.
+  refreshDirectionOptions: (profileId, { field, avoid = [], angleId = "", cameraSetup = "", location = "", currentPick = "", backdropMode = "", wearer = "", moment = "" } = {}) =>
     client.post(`/app-profiles/${profileId}/direction-options/refresh`, {
       field, avoid, angle_id: angleId || undefined, camera_setup: cameraSetup || undefined,
       location: location || undefined, current_pick: currentPick || undefined,
       backdrop_mode: backdropMode || undefined, wearer: wearer || undefined,
+      moment: moment || undefined,
     }, { timeout: AI_CALL_TIMEOUT }).then((r) => r.data),
 
   // The Voice way's made voice (Dec 5 2026, Kasra's order): one
@@ -407,7 +419,7 @@ export const api = {
   // call the Review step's generate action makes; generatePlan and
   // generateStrategy stay for the strategy panel's own rebuild, which is a
   // repair of one half, not the pass that writes both.
-  generatePlanAndStrategy: (id, payload = {}) => client.post(`/studio/projects/${id}/plan-and-strategy`, payload, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
+  generatePlanAndStrategy: (id, payload = {}) => client.post(`/studio/projects/${id}/plan-and-strategy`, payload, { timeout: PLAN_PASS_TIMEOUT }).then((r) => r.data),
   rewriteHook: (id, hookLine) => client.post(`/studio/projects/${id}/rewrite-hook`, { hook_line: hookLine }, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
   rewriteLine: (id, payload) => client.post(`/studio/projects/${id}/rewrite-line`, payload, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
   // A fresh cover text for the opening (ADR 0145): a suggestion only —

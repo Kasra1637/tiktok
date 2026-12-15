@@ -1497,7 +1497,7 @@ export default function GenerationHistory() {
   }, [hashId, rows, safePage]);
 
   return (
-    <PageFrame className="space-y-6">
+    <PageFrame className="space-y-7">
       <PageHeader
         data-testid="history-header"
         icon={HistoryIcon}

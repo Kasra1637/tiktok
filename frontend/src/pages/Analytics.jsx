@@ -185,7 +185,7 @@ export default function Analytics() {
   const hasAnything = hasFeedback || signals.length > 0 || reasons.length > 0 || (renders?.length || 0) > 0;
 
   return (
-    <PageFrame className="space-y-6">
+    <PageFrame className="space-y-7">
       <PageHeader
         icon={TrendingUp}
         title="Analytics"
@@ -266,7 +266,7 @@ export default function Analytics() {
           }
         />
       ) : (
-        <div className="page-content-enter space-y-6">
+        <div className="page-content-enter space-y-7">
           <p data-testid="analytics-scope" className="text-sm text-muted-foreground">
             Your {renders?.length ?? 0} newest renders{selectedId ? " for this app" : " across all apps, unassigned exports included"}. Everything below uses this same set.
           </p>

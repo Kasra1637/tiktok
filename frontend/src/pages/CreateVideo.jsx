@@ -302,7 +302,16 @@ function stepCompletion({ profileId, objective, angleId, templateId, project, mi
    counts up and keeps counting past the declared wait — it tracks,
    it never counts down and never holds at a floor. It ticks once a
    second while it stands and its interval dies with the face: when
-   the flight lands, the bar's action changes and this leaves with it. */
+   the flight lands, the bar's action changes and this leaves with it.
+
+   Dec 14 2026 (Kasra's one-minute order): the declared wait is now
+   the pass's cap — the table's plan entry declares the sixty
+   seconds the server gives the whole plan+strategy pass — and the
+   elapsed reading caps at that same minute. The pass answers by
+   its cap with its best settled work, so a face counting past
+   1:00 would be timing a wait the server no longer runs; the
+   reading holds at the cap for the flight's last moments instead
+   of climbing past it the way it did in Kasra's 5:38 screenshot. */
 function PlanFlightWait({ startedAt }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -311,9 +320,10 @@ function PlanFlightWait({ startedAt }) {
   }, []);
   const started = Number(startedAt);
   const elapsedMs = Number.isFinite(started) ? now - started : 0;
+  const shownMs = Math.min(elapsedMs, BUSY_ETA_SECONDS.plan * 1000);
   return (
     <span data-testid="plan-flight-wait" className="font-normal tabular-nums opacity-80">
-      {` in ${BUSY_ETA_SECONDS.plan}s · ${formatBusyElapsed(elapsedMs)}`}
+      {` in ${BUSY_ETA_SECONDS.plan}s · ${formatBusyElapsed(shownMs)}`}
     </span>
   );
 }
@@ -2770,7 +2780,7 @@ export default function CreateVideo() {
            rail's own sentence names the one thing to do here, and a second
            sentence restating it is the duplication step 3's title-only shell
            already avoids. */
-        <div className="space-y-3">
+        <div className="space-y-7">
           {approved.length === 0 ? (
             <EmptyState
               icon={Briefcase}
@@ -2914,7 +2924,7 @@ export default function CreateVideo() {
 
       return (
         <div className="space-y-3">
-          <div className="space-y-4" data-testid="audience-goal-step">
+          <div className="space-y-7" data-testid="audience-goal-step">
             {/* The caption names the scope the nav cannot: these four are one
                 screen, not four more steps. No eyebrow — the section heading
                 directly above is already an uppercase kicker, and two stacked
@@ -3002,7 +3012,7 @@ export default function CreateVideo() {
                 old standalone goal panel once made). */}
             <Disclosure
               testId="visual-audio-direction"
-              detailsClassName="group inset-panel space-y-3"
+              detailsClassName="group inset-panel space-y-7"
               summaryClassName="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"
               summary={
                 <GroupLabel icon={AudioLines}>Visual &amp; audio direction</GroupLabel>
@@ -3501,7 +3511,7 @@ export default function CreateVideo() {
                 )}
                 {/* Exactly three template cards (ADR 0096): one row, no "show
                     more", and the grid matches the count. */}
-                <div id="substep-template" className="grid scroll-mt-4 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="templates-grid">
+                <div id="substep-template" className="grid scroll-mt-4 grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" data-testid="templates-grid">
                 {visibleRecommendations.slice(0, 3).map((r, i) => (
                   <div key={r.template.id} className="min-w-0">
                     <RecommendationCard
@@ -3559,7 +3569,7 @@ export default function CreateVideo() {
 
     if (step === 2) {
       return (
-        <div className="space-y-3">
+        <div className="space-y-7">
         {/* The two halves of this step, once a plan exists to read. Before
             that the plan states below (failed / generating / missing) are the
             whole step and there is nothing to render yet, so no tabs. */}
@@ -3637,7 +3647,7 @@ export default function CreateVideo() {
              this offers the retry. Manual and enabled: nothing fires on its
              own (ADR 0122), so the retry is the only way forward from here.
              The photo is not listed: it is required to render, never to plan. */
-          <div className="inset-panel space-y-4">
+          <div className="inset-panel space-y-7">
             {/* The named gap leads and the retry follows it: one line
                 naming the single gap (ADR 0229: in words — the panel
                 carries no jump of its own), then the goal list (which
@@ -3735,7 +3745,7 @@ export default function CreateVideo() {
           /* No plan and a profile, a template or the goal is missing. Name
              it and fix it here — picking the goal below readies this step's
              Generate button; the plan still waits for that click. */
-          <div className="inset-panel space-y-4">
+          <div className="inset-panel space-y-7">
             {/* One line naming the first missing choice, in flow order
                 (ADR 0229: in words — the panel carries no jump of its
                 own; the rail segments and the sticky bar do the
@@ -3779,7 +3789,7 @@ export default function CreateVideo() {
             )}
           </div>
         ) : (
-          <div className={effectiveReviewTab === "plan" ? "space-y-4" : "hidden"}>
+          <div className={effectiveReviewTab === "plan" ? "space-y-7" : "hidden"}>
             {/* Layout reset: the plan stack's groups start at the
                 step's inset like everything else in the app — the
                 regenerate row, the section labels, the paragraphs
@@ -4179,13 +4189,13 @@ export default function CreateVideo() {
                  lives. Only once a plan exists: before that the missing
                  panel above already names the gap, and a second identical
                  ask below would split one decision in two. */
-              <div className="inset-panel space-y-4">
+              <div className="inset-panel space-y-7">
                 <p className="text-base text-muted-foreground" data-testid="first-gap-name">
                   Pick an audience angle on the Audience & template step to continue.
                 </p>
               </div>
             ) : !canGenerate && project?.script_version ? (
-              <div className="inset-panel space-y-4">
+              <div className="inset-panel space-y-7">
                 {/* Names what is actually missing, read from the same two
                     values that gated this panel. It used to spell out the
                     whole chain ("choose an App Profile, goal, and template,
@@ -4348,7 +4358,7 @@ export default function CreateVideo() {
 
   if (loading) {
     return (
-      <PageFrame className="space-y-4">
+      <PageFrame className="space-y-7">
         <div className="flex items-center gap-2">
           {STEPS.map((s) => (
             <Skeleton key={s.key} className="h-7 w-24 shrink-0 rounded-full" />
@@ -4372,7 +4382,7 @@ export default function CreateVideo() {
   }
 
   return (
-    <PageFrame className="space-y-6">
+    <PageFrame className="space-y-7">
       {/* The page carries its chooser card's name (Kasra's order,
           Dec 13 2026): the Full Video card opens this page, so the
           page is titled Full Video. Route, steps and behaviour
@@ -4629,8 +4639,15 @@ export default function CreateVideo() {
           walks there exactly like its segment — one state machine, one
           gate set, at either width. Disclosure queues no request of any
           kind (ADR 0098), and paging queues none either (ADR 0122). */}
+      {/* The canvas keeps its own bottom clearance (Dec 14 2026,
+          Kasra's live report): the sticky bar below overlays the
+          page's foot, and a step's last block — the presenter
+          photo section's lower photo rows are the named seat —
+          must always be able to scroll fully above the bar, so
+          the canvas ends with a full bar's worth of room under
+          its last section, on top of the frame's own clearance. */}
       <div
-        className="page-content-enter space-y-2 lg:space-y-3"
+        className="page-content-enter space-y-2 pb-24 lg:space-y-3"
         data-testid="wizard-canvas"
         data-layout={desktopPages ? "pages" : "canvas"}
       >

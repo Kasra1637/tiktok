@@ -2390,7 +2390,10 @@ async def refresh_profile_direction_options(
     The static category lists repeat themselves across videos; a refresh
     spends one text model call for three new options for ONE field, grounded
     in the profile and the selected angle, avoiding the options already
-    shown. (Three since Kasra's universal three cap, Dec 11 2026.)
+    shown. (Three since Kasra's universal three cap, Dec 11 2026.) A wardrobe
+    refresh also reads the resolved Moment (Dec 14 2026): the page's carried
+    pick, or the angle's own moment when none is carried — the fresh outfits
+    are written for that situation and judged against its setting and customs.
     Pre-vetted by instruction like the static lists — and saving
     still runs the normal claim check, since the dropdown is a UX
     constraint, not a trust boundary. A location refresh for a fixed
@@ -2453,6 +2456,22 @@ async def refresh_profile_direction_options(
         template_library.normalize_wardrobe_wearer(payload.wearer)
         if field == "wardrobe" else ""
     )
+    # Wardrobe reads the moment too (Kasra's order, Dec 14 2026):
+    # the Moment dictates the video's scene, so the fresh outfits
+    # are written for that situation and judged against its
+    # setting and its customs — his live case was a family-funeral
+    # moment offered a pink hoodie and leggings. The page's
+    # carried pick wins (Quick Hook sends its resolved Moment and
+    # no angle); with none carried, the angle's own moment
+    # resolves it — the same moment that leads Create's plan, so
+    # the wardrobe relevance and the plan read one situation. Any
+    # other field — or no moment anywhere — resolves to nothing
+    # and the grounding is exactly as it was.
+    moment = ""
+    if field == "wardrobe":
+        moment = " ".join(str(payload.moment or "").split()).strip()
+        if not moment and angle:
+            moment = angle_scene.angle_moment(angle)
     outdoor_wardrobe = (
         field == "wardrobe"
         and template_library.location_setting(current_location) == "outdoor"
@@ -2526,7 +2545,8 @@ async def refresh_profile_direction_options(
                     profile, field, avoid, angle,
                     camera_setup=payload.camera_setup or "",
                     location=current_location,
-                    wearer=wearer),
+                    wearer=wearer,
+                    moment=moment),
                 user_id,
                 brand_profile_id=profile_id,
             )

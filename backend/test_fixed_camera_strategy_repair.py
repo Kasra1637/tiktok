@@ -163,3 +163,147 @@ class TestFixedCameraRepairAtGeneration:
         result = _generate(camera_setup="handheld")
         assert result["hook_action"] == LEANING_HOOK_ACTION
         assert len(calls) == 1
+
+
+# Kasra's live failure, Dec 14 2026, verbatim: the strategy writer
+# handed a framing field with no instruction at its seat wrote the
+# setup's own headroom words around a close-up the Fixed setup
+# forbids, and the founder met the guard's refusal for the app's
+# own writing.
+KASRA_FRAMING = (
+    "Fixed medium close-up framing with clean uncluttered "
+    "background and full head with headroom"
+)
+AGREEING_FRAMING = (
+    "Stationary phone framing, the person head-to-mid-thigh "
+    "with full head and headroom."
+)
+
+
+class TestFixedSceneCameraReconciliation:
+    """Dec 14 2026 (Kasra's order): the picked Camera setup owns
+    framing, so a generated strategy's scene camera fields are
+    composed inside the pick — steered at the schema seat in the
+    picked setup's own terms, and reconciled to those terms before
+    the guard runs when the writer still writes against the pick.
+    The guard itself is untouched and still judges hand edits."""
+
+    def test_kasras_exact_framing_is_reconciled_before_the_check(
+            self, monkeypatch):
+        calls = _patch_chat(
+            monkeypatch,
+            _raw_strategy(scene={
+                "framing": KASRA_FRAMING, "location": "A kitchen."}),
+            {"rewritten": "unused"},
+        )
+        result = _generate(camera_setup="fixed")
+        # The stored strategy passes the submit-time guard as
+        # written, and the framing now states the setup's own
+        # framing — the field's only lawful content under Fixed.
+        require_camera_setup_directions(result)
+        assert result["scene"]["framing"] == (
+            ai_service._FIXED_SCENE_FRAMING)
+        # The scene's non-camera content is untouched.
+        assert result["scene"]["location"] == "A kitchen."
+        # No repair call was spent on the reconciled field.
+        assert len(calls) == 1
+
+    def test_a_conflicting_camera_angle_is_reconciled_the_same_way(
+            self, monkeypatch):
+        calls = _patch_chat(
+            monkeypatch,
+            _raw_strategy(scene={
+                "camera_angle": "Close-up from a low angle",
+                "framing": AGREEING_FRAMING}),
+            {"rewritten": "unused"},
+        )
+        result = _generate(camera_setup="fixed")
+        require_camera_setup_directions(result)
+        assert result["scene"]["camera_angle"] == (
+            ai_service._FIXED_SCENE_CAMERA_ANGLE)
+        # The agreeing framing beside it stands byte-for-byte.
+        assert result["scene"]["framing"] == AGREEING_FRAMING
+        assert len(calls) == 1
+
+    def test_an_agreeing_framing_stands_byte_for_byte(
+            self, monkeypatch):
+        calls = _patch_chat(
+            monkeypatch,
+            _raw_strategy(scene={"framing": AGREEING_FRAMING}),
+            {"rewritten": "unused"},
+        )
+        result = _generate(camera_setup="fixed")
+        assert result["scene"]["framing"] == AGREEING_FRAMING
+        assert len(calls) == 1
+
+    def test_reconciliation_leaves_directions_to_the_one_repair(
+            self, monkeypatch):
+        calls = _patch_chat(
+            monkeypatch,
+            _raw_strategy(
+                hook_action=LEANING_HOOK_ACTION,
+                scene={"framing": KASRA_FRAMING}),
+            {"rewritten": STATIONARY_HOOK_ACTION},
+        )
+        result = _generate(camera_setup="fixed")
+        require_camera_setup_directions(result)
+        # The framing was reconciled without a call; the lean —
+        # the repair's own class — still took the one repair.
+        assert result["scene"]["framing"] == (
+            ai_service._FIXED_SCENE_FRAMING)
+        assert result["hook_action"] == STATIONARY_HOOK_ACTION
+        assert len(calls) == 2
+
+    def test_a_handheld_strategy_keeps_its_framing_untouched(
+            self, monkeypatch):
+        calls = _patch_chat(
+            monkeypatch,
+            _raw_strategy(scene={"framing": KASRA_FRAMING}),
+            {"rewritten": "unused"},
+        )
+        result = _generate(camera_setup="handheld")
+        assert result["scene"]["framing"] == KASRA_FRAMING
+        assert len(calls) == 1
+
+    def test_the_prompt_steers_framing_in_the_picks_own_terms(
+            self, monkeypatch):
+        calls = _patch_chat(
+            monkeypatch,
+            _raw_strategy(hook_action=STATIONARY_HOOK_ACTION),
+            {"rewritten": "unused"},
+        )
+        _generate(camera_setup="fixed")
+        fixed_prompt = calls[0]["prompt"]
+        assert "the framing the FIXED camera setup owns" in fixed_prompt
+        assert "head-to-mid-thigh" in fixed_prompt
+        assert "the angle the FIXED camera setup owns" in fixed_prompt
+
+        calls = _patch_chat(
+            monkeypatch,
+            _raw_strategy(hook_action=STATIONARY_HOOK_ACTION),
+            {"rewritten": "unused"},
+        )
+        _generate(camera_setup="handheld")
+        handheld_prompt = calls[0]["prompt"]
+        assert "the framing the HANDHELD SELFIE setup owns" in (
+            handheld_prompt)
+        assert "the framing the FIXED camera setup owns" not in (
+            handheld_prompt)
+
+    def test_a_hand_edited_framing_still_raises_word_for_word(self):
+        # The founder's own directions never pass through the
+        # generation-time reconciliation: the guard meets them
+        # itself, with its standing message unchanged.
+        with pytest.raises(ValueError) as caught:
+            require_camera_setup_directions({
+                "camera_setup": "fixed",
+                "scene": {"framing": KASRA_FRAMING},
+            })
+        assert str(caught.value) == (
+            "Fixed camera conflicts with scene.framing: "
+            f"{KASRA_FRAMING!r}. "
+            "Camera setup owns framing and camera movement. Edit "
+            "this direction or rebuild the strategy on Hook + Story "
+            "for a stationary head-to-mid-thigh shot, then review "
+            "it again. No render was submitted."
+        )

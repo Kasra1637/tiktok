@@ -136,7 +136,7 @@ export function DemoCtaGenerationEditor({ generationId }) {
 export function DemoCtaStudio() {
   const { generationId } = useParams();
   return (
-    <PageFrame className="space-y-6">
+    <PageFrame className="space-y-7">
       {/* The page scrolls end to end on every width: the grid below is plain
           flow, and neither column scrolls inside itself (Nov 28 2026) — the
           settings column stands in the page's flow and the preview column

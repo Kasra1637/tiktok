@@ -48,7 +48,7 @@ function HeaderMirror({ description = true }) {
 
 export function DashboardLoading() {
   return (
-    <Frame testId="page-loading-dashboard" label="Loading the dashboard" className="space-y-6">
+    <Frame testId="page-loading-dashboard" label="Loading the dashboard" className="space-y-7">
       <HeaderMirror />
       {/* The next-step hero, in the page's own HeroLoading shape. */}
       <div className="surface" aria-hidden="true">
@@ -81,7 +81,7 @@ export function DashboardLoading() {
 
 export function HookCtaLoading() {
   return (
-    <Frame testId="page-loading-hook-cta" label="Loading Quick Hook" className="space-y-6">
+    <Frame testId="page-loading-hook-cta" label="Loading Quick Hook" className="space-y-7">
       <HeaderMirror />
       {/* The page's own loading card, block for block. */}
       <div className="surface" aria-hidden="true">
@@ -97,7 +97,7 @@ export function HookCtaLoading() {
 
 export function ChooserLoading() {
   return (
-    <Frame testId="page-loading-choose" label="Loading Full Video" className="space-y-6">
+    <Frame testId="page-loading-choose" label="Loading Full Video" className="space-y-7">
       <HeaderMirror />
       {/* The chooser's one row: two equal .surface cards, each with its
           tile-and-title head, subline, three bullet lines and the
@@ -130,7 +130,7 @@ export function ChooserLoading() {
 
 export function CreateLoading() {
   return (
-    <Frame testId="page-loading-create" label="Loading Full Video" className="space-y-4">
+    <Frame testId="page-loading-create" label="Loading Full Video" className="space-y-7">
       {/* The wizard's own loading face: the rail's four segments over
           one step card. (The page's loading state carries no masthead,
           so neither does its fallback.) */}
@@ -207,7 +207,7 @@ function HistoryCardMirror() {
 
 export function HistoryLoading() {
   return (
-    <Frame testId="page-loading-history" label="Loading History" className="space-y-6">
+    <Frame testId="page-loading-history" label="Loading History" className="space-y-7">
       <HeaderMirror />
       {/* The filter row's pills: search, app picker, sort, more. */}
       <div className="flex flex-wrap items-center gap-2" aria-hidden="true">
@@ -229,7 +229,7 @@ export function HistoryLoading() {
 
 export function ProfileDetailLoading() {
   return (
-    <Frame testId="page-loading-profile-detail" label="Loading the profile" className="space-y-6">
+    <Frame testId="page-loading-profile-detail" label="Loading the profile" className="space-y-7">
       {/* The page's own loading face: header row, one group bar, two
           group cards. */}
       <div className="flex items-start gap-3" aria-hidden="true">
@@ -250,7 +250,7 @@ export function ProfileDetailLoading() {
 
 export function AssetsLoading() {
   return (
-    <Frame testId="page-loading-assets" label="Loading Assets" className="space-y-6">
+    <Frame testId="page-loading-assets" label="Loading Assets" className="space-y-7">
       <HeaderMirror description={false} />
       {/* The presenter photos card: heading, the upload row, the
           rights line. */}
@@ -276,7 +276,7 @@ export function AssetsLoading() {
 
 export function BrandLoading() {
   return (
-    <Frame testId="page-loading-brand" label="Loading the App Profile" className="space-y-6">
+    <Frame testId="page-loading-brand" label="Loading the App Profile" className="space-y-7">
       <HeaderMirror />
       {/* The research card: heading over the URL form. */}
       <div className="surface space-y-5" aria-hidden="true">
@@ -299,7 +299,7 @@ export function BrandLoading() {
 
 export function AnalyticsLoading() {
   return (
-    <Frame testId="page-loading-analytics" label="Loading Analytics" className="space-y-6">
+    <Frame testId="page-loading-analytics" label="Loading Analytics" className="space-y-7">
       <HeaderMirror />
       {/* The page's own skeleton card, block for block. */}
       <div className="surface space-y-4" aria-hidden="true">

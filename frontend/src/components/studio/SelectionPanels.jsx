@@ -116,7 +116,7 @@ export function RecommendationCard({ r, selected, onSelect, index = 0 }) {
       }}
       aria-pressed={selected}
       style={{ animationDelay: `${Math.min(index, 8) * 70}ms` }}
-      className={`card-pickable animate-fade-up flex h-full w-full flex-col rounded-xl border p-4 text-left ${
+      className={`card-pickable animate-fade-up flex h-full w-full flex-col rounded-xl border p-5 text-left ${
         selected
           ? "border-[color:var(--indigo-35)] bg-[color:var(--indigo-6)]"
           : "border-[color:var(--hairline)]"
@@ -343,7 +343,7 @@ export function AngleSelector({
     // here made the same ask read as a different control two steps later.
     // The action leads: the copy explains the button, so the button comes
     // first and the explanation follows it.
-    <div className="space-y-4">
+    <div className="space-y-7">
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
@@ -832,7 +832,7 @@ export function AngleGoalPicker({
         {generationError} The suggested goals below are unchanged.
       </p>
     )}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" role="group" aria-label={`Recommended video goals for ${angle.label}`} data-testid="goals-grid">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" role="group" aria-label={`Recommended video goals for ${angle.label}`} data-testid="goals-grid">
         {featured.map((goal, index) => {
           const selected = value === goal;
           // 0–10 fit for this goal under the selected angle: annotates the
@@ -852,7 +852,7 @@ export function AngleGoalPicker({
               data-testid={`recommended-goal-${goal}`}
               onClick={() => onPick(goal)}
               style={{ animationDelay: `${Math.min(index, 8) * 70}ms` }}
-              className={`card-pickable animate-fade-up w-full rounded-xl border p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--indigo-35)] ${
+              className={`card-pickable animate-fade-up w-full rounded-xl border p-5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--indigo-35)] ${
                 selected
                   ? "border-[color:var(--indigo-35)] bg-[color:var(--indigo-6)]"
                   : "border-[color:var(--hairline)]"

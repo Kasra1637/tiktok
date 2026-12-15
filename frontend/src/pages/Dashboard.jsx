@@ -189,7 +189,7 @@ function FirstVideoChecklist({ hasApprovedProfile, hasCompletedRender, hasDemoEx
           {doneCount} of {steps.length} complete
         </span>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-5 sm:grid-cols-3">
         {steps.map((step, index) => (
           <Link
             key={step.to}
@@ -272,7 +272,7 @@ export default function Dashboard() {
   );
 
   return (
-    <PageFrame className="space-y-6">
+    <PageFrame className="space-y-7">
       <PageHeader
         icon={LayoutDashboard}
         title="Dashboard"

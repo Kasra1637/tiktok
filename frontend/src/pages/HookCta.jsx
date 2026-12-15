@@ -639,6 +639,11 @@ export default function HookCta() {
   // place, computed below once dirSel stands, and read through
   // the ref at refresh time.
   const wardrobeLocationRef = useRef("");
+  // The Wardrobe refresh's Moment grounding (Dec 14 2026):
+  // wardrobe reads the resolved Moment too — the situation the
+  // video happens in, assigned beside the location below once
+  // momentValue stands, and read through the ref at refresh time.
+  const wardrobeMomentRef = useRef("");
   const {
     directionOptions,
     dirSel,
@@ -652,6 +657,7 @@ export default function HookCta() {
     dispatchDraft,
     cameraSetup: "handheld",
     wardrobeLocationRef,
+    wardrobeMomentRef,
     // The wearer pick (Dec 8 2026): the standing lists re-deal
     // to the pick, and a wardrobe refresh is grounded in it.
     wearer: editValue("wardrobe_wearer", ""),
@@ -673,6 +679,10 @@ export default function HookCta() {
   wardrobeLocationRef.current = momentPlace
     ? qualifyLocationLabel(momentPlace, momentValue)
     : dirSel.location || "";
+  // The Wardrobe refresh reads the same resolved Moment (Dec 14
+  // 2026): the situation itself, not only the place it names —
+  // the outfits are written and judged for the moment whole.
+  wardrobeMomentRef.current = momentValue;
 
   const refreshProject = useCallback(async () => {
     if (!project?.id) return;
@@ -966,7 +976,7 @@ export default function HookCta() {
     : picksStale);
 
   return (
-    <PageFrame className="space-y-6">
+    <PageFrame className="space-y-7">
       {/* The page carries its chooser card's name (Kasra's order,
           Dec 13 2026): the Quick Hook card opens this page, so the
           page is titled Quick Hook — superseding the chooser round's
@@ -1361,7 +1371,7 @@ export default function HookCta() {
                   .hook-editors-area (Kasra's order, Nov 29 2026)
                   — bare, it stood flush at the page's edge
                   before, proud of the presenter photo row. */}
-              <div className="hook-editors-area space-y-4" data-testid="hook-editors">
+              <div className="hook-editors-area space-y-7" data-testid="hook-editors">
 
                 {lineRevealed && (
                   <HookLineEditor
