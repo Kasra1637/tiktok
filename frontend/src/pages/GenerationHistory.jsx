@@ -57,7 +57,6 @@ import {
   Film,
   Smartphone,
   CopyPlus,
-  Target,
   Clapperboard,
   MessageSquareText,
   ListChecks,
@@ -596,6 +595,67 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
   const isHookCta = row.project_surface === "hook_cta";
   const showEmptyKit = !isStory && !row.post_kit && (row.status === "completed" || row.status === "archived");
   const showEmptyStoryKit = isStory && !row.story_kit && (row.status === "completed" || row.status === "archived");
+  // The record's Plan context fields (Kasra's orders, Dec 15
+  // 2026): the fields stand as ONE ROW under the post copy —
+  // Audience, Location and Wardrobe side by side on that row
+  // (Dec 13 2026), each part carrying a divider line above and
+  // below, the row wrapping to stacked parts on a narrow card.
+  // No listen control stands here (ADR 0159); the fields read
+  // label above value, exactly as Post copy's do. And the
+  // fields now stand in ONE NEST with the copy: when the kit's
+  // fields box stands, the context fields close that same box
+  // under the caption and the hashtags/cover pair — no second
+  // box of their own, and no "Plan context" heading or target
+  // icon over them in either seat; the fields name themselves.
+  // When no kit stands (a context-only or kit-less row), the
+  // fields keep their own box below, heading-less the same
+  // way. Both seats render this one cells fragment, so the
+  // fields' labels, values and layout are the same in both.
+  // `kitFieldsStand` mirrors PostKitSection's own rule for
+  // when its fields box renders (a caption, a hashtag or a
+  // cover line standing), so the context is handed into the
+  // box exactly when the box will stand.
+  const hasContextFields = !!(row.audience || row.demo_brief || row.location || row.wardrobe || row.goal);
+  const kitFieldsStand = !!(
+    (typeof row.post_kit?.caption === "string" && row.post_kit.caption.trim())
+    || (Array.isArray(row.post_kit?.captions) && row.post_kit.captions.some((c) => String(c || "").trim()))
+    || (Array.isArray(row.post_kit?.hashtags) && row.post_kit.hashtags.some((t) => String(t || "").trim()))
+    || (typeof row.post_kit?.cover_text === "string" && row.post_kit.cover_text.trim())
+  );
+  const contextCells = (
+    <>
+      {row.audience && (
+        <div className="history-context-cell">
+          <dt className="eyebrow">Audience</dt>
+          <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">{row.audience}</dd>
+        </div>
+      )}
+      {row.location && (
+        <div className="history-context-cell" data-testid={`history-location-${row.id}`}>
+          <dt className="eyebrow">Location</dt>
+          <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">{row.location}</dd>
+        </div>
+      )}
+      {row.wardrobe && (
+        <div className="history-context-cell" data-testid={`history-wardrobe-${row.id}`}>
+          <dt className="eyebrow">Wardrobe</dt>
+          <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">{row.wardrobe}</dd>
+        </div>
+      )}
+      {row.demo_brief && (
+        <div className="history-context-cell">
+          <dt className="eyebrow">Your demo brief</dt>
+          <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90"><span className="generated-highlight">{row.demo_brief}</span></dd>
+        </div>
+      )}
+      {row.goal && (
+        <div className="history-context-cell" data-testid={`history-goal-${row.id}`}>
+          <dt className="eyebrow">Goal</dt>
+          <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">{row.goal}</dd>
+        </div>
+      )}
+    </>
+  );
   // The journey line's kit item walks to the control that owns it:
   // the kit itself when one is written (scrolling to its solid section),
   // the generate prompt when none is. One click from the state to the
@@ -1057,71 +1117,45 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                         <span>Post copy</span>
                       </div>
                       <div className="divider-fade py-3">
-                        <PostKitSection postKit={row.post_kit} generationId={row.id} onUpdated={(kit) => onUpdated(row.id, { post_kit: kit })} />
+                        {/* The record's post copy pairs its hashtags
+                            and cover text on one row under the
+                            caption (Kasra's order, Dec 15 2026): the
+                            wide pair is this seat's alone. The
+                            record's context fields close the kit's
+                            one box under that pair (Kasra's order,
+                            Dec 15 2026): one nest for the copy and
+                            its context, handed in here exactly when
+                            the kit's fields box stands. */}
+                        <PostKitSection
+                          postKit={row.post_kit}
+                          generationId={row.id}
+                          onUpdated={(kit) => onUpdated(row.id, { post_kit: kit })}
+                          pairHashtagsCoverWide
+                          contextFields={hasContextFields && kitFieldsStand ? (
+                            <div className="history-context-fields" data-testid="history-context">
+                              {contextCells}
+                            </div>
+                          ) : null}
+                        />
                       </div>
                     </div>
                   )}
 
-                  {(row.audience || row.demo_brief || row.location || row.wardrobe || row.goal) && (
+                  {hasContextFields && !kitFieldsStand && (
                     <div
                       className={(row.post_kit || row.story_kit || showEmptyKit || showEmptyStoryKit) ? "divider-fade" : undefined}
                       data-testid="history-context"
                     >
-                      <div className="flex items-center gap-2 py-1 text-sm font-semibold text-muted-foreground">
-                        <Target aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                        <span>Plan context</span>
-                      </div>
-                      {/* The context stands as ONE ROW of its fields
-                          under the post copy (Kasra's order, Dec 10
-                          2026): Audience, Location and Wardrobe
-                          stand side by side on that row (Kasra's
-                          order, Dec 13 2026), each
-                          part carrying a divider line above and
-                          below, and the row wraps to stacked parts
-                          on a narrow card — never a stretched panel
-                          beside the copy again. No listen control
-                          stands here (ADR 0159); the fields read
-                          label above value, exactly as Post copy's
-                          do. The fields wear the same nested
-                          container as the post copy's fields above
-                          (Kasra's order, Dec 15 2026): the shared
-                          `.inset-panel` box, so the two stacked
-                          sections read as one family — the copy
-                          keeps its container exactly as it stands,
-                          and the context rises to match it. The
-                          row's own divider lines stand as they
-                          were; only the box is new. */}
+                      {/* The context's fields keep their own nested
+                          box only when no kit fields box stands to
+                          take them in (the one-nest seat above,
+                          Kasra's order, Dec 15 2026); the "Plan
+                          context" heading and its target icon are
+                          gone in both seats — the fields name
+                          themselves. The row's own divider lines
+                          stand as they were. */}
                       <dl className="inset-panel history-context-fields">
-                    {row.audience && (
-                      <div className="history-context-cell">
-                        <dt className="eyebrow">Audience</dt>
-                        <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">{row.audience}</dd>
-                      </div>
-                    )}
-                    {row.location && (
-                      <div className="history-context-cell" data-testid={`history-location-${row.id}`}>
-                        <dt className="eyebrow">Location</dt>
-                        <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">{row.location}</dd>
-                      </div>
-                    )}
-                    {row.wardrobe && (
-                      <div className="history-context-cell" data-testid={`history-wardrobe-${row.id}`}>
-                        <dt className="eyebrow">Wardrobe</dt>
-                        <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">{row.wardrobe}</dd>
-                      </div>
-                    )}
-                    {row.demo_brief && (
-                      <div className="history-context-cell">
-                        <dt className="eyebrow">Your demo brief</dt>
-                        <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90"><span className="generated-highlight">{row.demo_brief}</span></dd>
-                      </div>
-                    )}
-                    {row.goal && (
-                      <div className="history-context-cell" data-testid={`history-goal-${row.id}`}>
-                        <dt className="eyebrow">Goal</dt>
-                        <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">{row.goal}</dd>
-                      </div>
-                    )}
+                        {contextCells}
                       </dl>
                     </div>
                   )}

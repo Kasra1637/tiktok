@@ -41330,9 +41330,15 @@ await check(
     // Goal, in plain language, as the closing row under Location,
     // read from the payload's goal (the plan's own stored goal —
     // the backend reads it from the project's stored objective).
-    // A row with no goal stored shows no Goal row. jsdom runs no
-    // layout, so the pins are the structure the rules act on; the
-    // visual equality is the served-page check.
+    // A row with no goal stored shows no Goal row. The two
+    // nested boxes the Dec 15 2026 match round left standing
+    // then merged into ONE nest (Kasra's order, later on
+    // Dec 15 2026): the context fields close the kit's own
+    // fields box under the pair, the second box is gone, and
+    // the "Plan context" heading and its target icon are
+    // removed whole — the fields name themselves. jsdom runs
+    // no layout, so the pins are the structure the rules act
+    // on; the visual equality is the served-page check.
     const GenerationHistory = load("pages/GenerationHistory.jsx").default;
     const previousParams = global.__SMOKE_PARAMS;
     try {
@@ -41354,16 +41360,69 @@ await check(
         const postCopy = panel.querySelector('[data-testid="history-post-copy-goal-1"]');
         const context = panel.querySelector('[data-testid="history-context"]');
         if (!postCopy || !context) throw new Error("the container lost a section");
-        const contextList = context.querySelector("dl.history-context-fields");
-        if (!contextList) throw new Error("Plan context's fields do not stand in the one-row fields seat");
-        // The two stacked sections wear the one container (Kasra's
-        // order, Dec 15 2026): the post copy's fields stand in the
-        // shared `.inset-panel` box, and Plan context's fields stand
-        // in the same box — neither section stands flat beside a
-        // boxed sibling again.
+        const contextList = panel.querySelector(".history-context-fields");
+        if (!contextList || contextList !== context) throw new Error("Plan context's fields do not stand in the one-row fields seat");
+        // One nest (Kasra's order, Dec 15 2026): the record's
+        // copy and its context stand in ONE `.inset-panel` box —
+        // the kit's fields box holds the caption, the hashtags/
+        // cover pair and the context fields as its closing
+        // group; the context carries no box of its own, and the
+        // kit's box is the panel's only nested box.
         const kitFields = postCopy.querySelector('[data-testid="post-kit-fields"]');
         if (!kitFields || !kitFields.classList.contains("inset-panel")) throw new Error("Post copy's fields lost their nested container");
-        if (!contextList.classList.contains("inset-panel")) throw new Error("Plan context's fields do not stand in the nested container matching Post copy's");
+        if (!kitFields.contains(contextList)) throw new Error("Plan context's fields do not stand inside the post copy's one box");
+        if (contextList.classList.contains("inset-panel")) throw new Error("Plan context's fields still carry a second box of their own");
+        if (panel.querySelectorAll(".inset-panel").length !== 1) throw new Error("the record panel does not hold its copy and context in one single nested box");
+        if (panel.textContent.includes("Plan context")) throw new Error("the Plan context heading still stands in the record panel");
+        // The record's post copy pairs its hashtags and cover
+        // text on one row under the caption (Kasra's order,
+        // Dec 15 2026): the caption keeps its own full-width row
+        // at the head, the pair stands under it wearing the wide
+        // stage's class, the hashtags stand first in the pair and
+        // the cover text second, and the stylesheet's wide rule
+        // gives the hashtags two thirds against the cover's
+        // third with the ladder's 20px between the seats.
+        const headRows = [...kitFields.querySelectorAll(":scope > .post-kit-row")];
+        if (headRows.length !== 1 || !headRows[0].textContent.includes("Caption")) {
+          throw new Error("the caption no longer stands alone at the post copy's head, full width above the pair");
+        }
+        const pair = kitFields.querySelector(":scope > .post-kit-pair");
+        if (!pair || !pair.classList.contains("post-kit-pair-wide")) {
+          throw new Error("the record's hashtags and cover text do not share the wide pair row under the caption");
+        }
+        const pairLabels = [...pair.querySelectorAll(":scope > .post-kit-row")].map((r) => r.querySelector("dt")?.textContent);
+        if (pairLabels.join(",") !== "Hashtags,Cover text") {
+          throw new Error(`the pair's fields stand in the wrong order (saw: ${pairLabels.join(", ")})`);
+        }
+        const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
+        const wideAt = css.indexOf(".post-kit-pair-wide {");
+        const wideRule = wideAt === -1 ? "" : css.slice(wideAt, css.indexOf("}", wideAt));
+        if (!wideRule.includes("minmax(0, 2fr) minmax(0, 1fr)") || !wideRule.includes("gap: 1.25rem")) {
+          throw new Error("the wide pair's rule does not give the hashtags two thirds against the cover's third with 20px between the seats");
+        }
+        // The three columns share Audience's measure (Kasra's
+        // order, Dec 15 2026): a cell's title and value pack at
+        // its top on the one gap, so the titles stand on one
+        // straight line and the values start on one shared top
+        // line wherever the three stand side by side.
+        const cellRuleAt = css.indexOf(".history-context-cell {");
+        const cellRule = cellRuleAt === -1 ? "" : css.slice(cellRuleAt, css.indexOf("}", cellRuleAt));
+        if (!cellRule.includes("align-content: start")) {
+          throw new Error("the context cells do not pack their title and value at the top on one shared gap");
+        }
+        // The floating lines are gone inside the nest (Kasra's
+        // order, Dec 15 2026): the fields list standing in the
+        // kit's box — not wearing a box of its own — drops the
+        // per-cell top lines and its closing foot line, while
+        // a list wearing its own box keeps them.
+        const nestRuleAt = css.indexOf(".history-context-fields:not(.inset-panel)");
+        const nestRule = nestRuleAt === -1 ? "" : css.slice(nestRuleAt, css.indexOf("}", nestRuleAt));
+        if (!nestRule.includes(".history-context-cell::before") || !nestRule.includes("::after") || !nestRule.includes("content: none")) {
+          throw new Error("the merged fields list still carries its floating cell lines or its foot line");
+        }
+        if (!(pair.compareDocumentPosition(contextList) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
+          throw new Error("the context fields do not close the one box under the hashtags and cover pair");
+        }
         const rows = [...context.querySelectorAll(".history-context-cell")];
         const labels = rows.map((r) => r.querySelector("dt")?.textContent);
         if (labels[labels.length - 1] !== "Goal") {
@@ -41662,6 +41721,13 @@ await check(
         if (!context.textContent.includes("Night scrollers")) {
           throw new Error("plan context facts are not on screen from the first render");
         }
+        if (context.textContent.includes("Plan context")) {
+          throw new Error("the plan-context heading still stands over a context-only row");
+        }
+        const ownBox = context.querySelector(".history-context-fields");
+        if (!ownBox || !ownBox.classList.contains("inset-panel")) {
+          throw new Error("a context-only row's fields lost their own nested box");
+        }
       });
     } finally {
       global.__SMOKE_PARAMS = previousParams;
@@ -41787,8 +41853,11 @@ await check(
           if (context.tagName === "DETAILS" || context.querySelector("summary")) {
             throw new Error("plan context is still behind a disclosure");
           }
-          if (!/Plan context/.test(context.textContent || "")) {
-            throw new Error("the plan-context section does not name its contents");
+          if (/Plan context/.test(context.textContent || "")) {
+            throw new Error("the plan-context heading still stands over the merged fields");
+          }
+          if (!context.textContent.includes("Audience")) {
+            throw new Error("the plan-context fields do not name their contents");
           }
           if (!context.textContent.includes("Film the dock.")) {
             throw new Error("plan context hides the demo brief on the first render");
@@ -41802,8 +41871,10 @@ await check(
           // superseding the ADR 0153 pair, its related-blocks
           // gap and its one-height stretch): both sections stand
           // inside the record panel, each ending where its
-          // content ends, and plan context separates from the
-          // kit above it with the divider hairline.
+          // content ends — and since the one-nest order (Dec 15
+          // 2026) the plan context fields close the kit's own
+          // fields box, the box's divide hairline standing
+          // between the pair and the fields.
           const panel = copy.parentElement;
           if (!panel || panel.dataset.testid !== "history-record-panel-fold-1" || !panel.contains(context)) {
             throw new Error("post copy and plan context do not stand in the one record container");
@@ -41811,8 +41882,8 @@ await check(
           if (panel.className.includes("items-stretch")) {
             throw new Error("the record container stretches its sections to one height again");
           }
-          if (!context.className.includes("divider-fade")) {
-            throw new Error("plan context lacks the divider hairline under the post copy");
+          if (!copy.querySelector('[data-testid="post-kit-fields"]')?.contains(context)) {
+            throw new Error("plan context does not stand inside the post copy's one box");
           }
           } finally {
             global.__SMOKE_PARAMS = previousParams;

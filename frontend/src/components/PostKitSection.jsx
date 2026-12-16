@@ -36,9 +36,20 @@ import { api, getErrorMessage } from "../lib/api";
  * `pairHashtagsCover` is the Export ready card's layout alone
  * (Kasra's order, Dec 9 2026): the hashtags and the cover text stand
  * side by side under the caption, the cover at the hashtags' right,
- * each keeping its own label and space. Every other seat — History,
- * Details, the studio output — leaves it off and keeps the three
- * stacked rows exactly as they stand.
+ * each keeping its own label and space. Every other seat leaves it
+ * off; History's record panel pairs the two fields on its own wide
+ * stage (see `pairHashtagsCoverWide` below), and Details and the
+ * studio output keep the three stacked rows exactly as they stand.
+ *
+ * `pairHashtagsCoverWide` is History's record panel layout alone
+ * (Kasra's order, Dec 15 2026): inside the record's Post copy
+ * section the hashtags and the cover text share one row under the
+ * full-width caption — the hashtags at the left in the wider seat
+ * (two thirds), the cover text at the right in the narrower one
+ * (one third), the ladder's 20px between them — where the record
+ * used to stack the three fields one per row. Below the shared
+ * breakpoint the pair stacks back to one field per row, hashtags
+ * first. Every other seat leaves it off.
  *
  * `hideCoverText` is the same card's later order (Kasra, Dec 12
  * 2026): the cover text stands ONCE — the Export ready panel above
@@ -46,8 +57,17 @@ import { api, getErrorMessage } from "../lib/api";
  * all. The kit still carries and regenerates the text (the panel
  * reads the same value); only the duplicate seat is gone. Every
  * other seat leaves it off and keeps the cover row.
+ *
+ * `contextFields` is History's record panel alone (Kasra's
+ * order, Dec 15 2026): the record's Plan context fields stand
+ * inside this same fields box, closing it under the caption
+ * and the hashtags/cover pair — one nest for the copy and its
+ * context, no second box and no heading of their own. The
+ * caller passes the fields as a node; the box's divide
+ * hairline separates them from the pair above. Every other
+ * seat leaves it off, and the section renders as it always has.
  */
-export function PostKitSection({ postKit: initialKit, generationId, onUpdated, ttsText = "", headingIcon = null, pairHashtagsCover = false, hideCoverText = false }) {
+export function PostKitSection({ postKit: initialKit, generationId, onUpdated, ttsText = "", headingIcon = null, pairHashtagsCover = false, pairHashtagsCoverWide = false, hideCoverText = false, contextFields = null }) {
   const { copiedKey, copy } = useCopyButton();
   const [kit, setKit] = useState(initialKit);
   const [regenBusy, setRegenBusy] = useState(false);
@@ -77,7 +97,7 @@ export function PostKitSection({ postKit: initialKit, generationId, onUpdated, t
   const canRegenerate = !!generationId;
   // The pair forms only when both fields stand: a lone field keeps
   // its stacked row, paired with nothing.
-  const pairFields = pairHashtagsCover && !hideCoverText && hashtags.length > 0 && !!coverText;
+  const pairFields = (pairHashtagsCover || pairHashtagsCoverWide) && !hideCoverText && hashtags.length > 0 && !!coverText;
 
   const hashtagsField = hashtags.length > 0 ? (
     <div className="post-kit-row post-kit-row-stacked">
@@ -207,7 +227,7 @@ export function PostKitSection({ postKit: initialKit, generationId, onUpdated, t
         )}
 
         {pairFields ? (
-          <div className="post-kit-pair">
+          <div className={pairHashtagsCoverWide ? "post-kit-pair post-kit-pair-wide" : "post-kit-pair"}>
             {hashtagsField}
             {coverField}
           </div>
@@ -217,6 +237,8 @@ export function PostKitSection({ postKit: initialKit, generationId, onUpdated, t
             {coverField}
           </>
         )}
+
+        {contextFields}
       </dl>
     </div>
   );

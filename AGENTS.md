@@ -4062,3 +4062,43 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   nothing else in the panel moves. The render smoke
   pins the two sections standing in the box inside the
   standing strategy-panel check.
+- Post copy takes the row (Dec 15 2026, Kasra's
+  order): in History's record panel the post copy's
+  three fields stacked one per row; the two short
+  fields now share one row under the caption — the
+  hashtags at the left in the wider seat (two
+  thirds), the cover text at the right (one third),
+  the ladder's 20px between them — and stack back to
+  one per row on narrow widths, hashtags first. The
+  caption keeps its full-width row; the fields'
+  labels, values and copy behaviour are untouched,
+  and every other seat the kit stands in keeps the
+  stacked rows. The wide stage is the record's alone
+  (`pairHashtagsCoverWide` / `.post-kit-pair-wide`);
+  the render smoke pins the pair standing under the
+  caption inside the standing record-container check.
+- One nest for the copy and its context (Dec 15 2026,
+  Kasra's order): in History's record panel the Plan
+  context fields stood in a second nested box under
+  the post copy's, under a "Plan context" heading
+  with a target icon. The fields now close the post
+  copy's own fields box — caption, the hashtags/cover
+  pair, then the context fields in one `.inset-panel`
+  nest — the second box is gone, and the heading and
+  its icon are removed whole; the fields name
+  themselves. A row with no kit standing keeps the
+  fields in their own box below, heading-less the
+  same way. Inside the nest the fields' per-cell top
+  lines and closing foot line are removed — nothing
+  stands above them there, so the lines only floated;
+  a list wearing its own box keeps the Dec 12 lines
+  whole. And the three columns share Audience's
+  measure: each cell's title and value pack at its
+  top on the one gap, so the titles stand on one
+  line and the values start on one shared line. The
+  fields' labels, values and one-row layout are
+  untouched, and every other surface stands as it
+  was. The render smoke pins the one box holding
+  all four groups, with no heading standing and the
+  nest's line and spacing rules in the stylesheet,
+  inside the standing record-container checks.

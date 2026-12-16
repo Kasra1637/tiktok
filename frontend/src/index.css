@@ -546,11 +546,13 @@ body {
     padding-bottom: 0;
 }
 
-/* The pair (Export ready's caption box only, Kasra's order,
+/* The pair (born in Export ready's caption box, Kasra's order,
  * Dec 9 2026): hashtags and cover text stand side by side under
  * the caption — the cover at the hashtags' right, each field
- * keeping its own label and its own clear space — where every
- * other seat the kit stands in keeps the three stacked rows.
+ * keeping its own label and its own clear space — where the
+ * kit's plainer seats keep the three stacked rows; History's
+ * record panel pairs the two fields too, on the wide stage
+ * ruled below.
  * The pair carries the row rhythm's padding itself and its
  * fields carry none of their own, so the panel's hairlines and
  * spacing read exactly as the stacked rows' do. Below the
@@ -576,6 +578,29 @@ body {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
         gap: 1rem;
         padding-block: 1rem;
+    }
+}
+
+/* The wide pair (History's record panel only, Kasra's order,
+ * Dec 15 2026): the record's Post copy pairs its two short
+ * fields on the pair's row plan at the record's proportions —
+ * the hashtags take the left two thirds, the cover text the
+ * right third — with the spacing ladder's 20px standing
+ * between the two seats. Below the shared 640px breakpoint it
+ * falls back to the pair's own stack, hashtags first, one
+ * field per row. The seats' words wrap anywhere, so a long
+ * hashtag string folds inside its own seat and never pushes
+ * the cover text out or clips. */
+.post-kit-pair-wide > .post-kit-row {
+    min-width: 0;
+}
+.post-kit-pair-wide .post-kit-row span {
+    overflow-wrap: anywhere;
+}
+@media (min-width: 640px) {
+    .post-kit-pair-wide {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+        gap: 1.25rem;
     }
 }
 
@@ -1435,6 +1460,14 @@ h1,
 }
 .history-context-cell {
     display: grid;
+    /* The three columns share Audience's measure (Kasra's
+       order, Dec 15 2026): the cell's two rows pack at its
+       top on the one gap, so every title stands on one
+       straight line and every value starts on one shared
+       top line — a shorter value no longer stretches its
+       cell's rows and pushes its value down beside its
+       neighbours. */
+    align-content: start;
     gap: 0.375rem;
     position: relative;
     padding-block: 0.75rem;
@@ -1448,6 +1481,20 @@ h1,
     right: 0;
     height: 1px;
     background: linear-gradient(to right, transparent, var(--hairline) 18%, var(--hairline) 82%, transparent);
+}
+/* Inside the one nest (Kasra's order, Dec 15 2026): when
+   the fields list stands inside the post copy's box — the
+   list not wearing `.inset-panel` itself — the per-cell
+   top lines and the list's closing foot line go: nothing
+   stands above the fields inside the nest for the lines
+   to divide, and the foot line would float over the
+   box's bottom padding with nothing beneath it. The kit
+   box's divide hairline and its border do the closing
+   there. A list wearing its own box (a context-only
+   row) keeps the Dec 12 lines whole. */
+.history-context-fields:not(.inset-panel) .history-context-cell::before,
+.history-context-fields:not(.inset-panel)::after {
+    content: none;
 }
 @container (min-width: 1080px) {
     /* Kasra's order, Dec 13 2026: Audience, Location and
