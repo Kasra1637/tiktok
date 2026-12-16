@@ -923,8 +923,15 @@ export function HookContinuityPanel({ project, onProjectChange, onActionChange, 
               collapsed runs of continuation beats into ranges and closed by
               saying the hook and the call to action were the two that carried the
               video — a description of a chain with a fixed number of beats to
-              segments, none of which exists now. */}
-          <div className="space-y-4 divider-fade pt-5">
+              segments, none of which exists now. The group wears the same
+              nested box as its explanation siblings above (Kasra's order,
+              Dec 15 2026): the `group inset-panel space-y-3` face the
+              CollapsedGroups carry, so no group in this panel stands flat
+              beside boxed siblings. The box is visual only — the group
+              stays open, never collapsed, exactly as the CollapsedGroup
+              note above holds for the parts people act on; its label,
+              rows, order and words stand exactly as they were. */}
+          <div className="group inset-panel space-y-3">
             <GroupLabel icon={Info}>The two sections</GroupLabel>
             <ol className="space-y-6 text-base">
               {sections.map((section) => (

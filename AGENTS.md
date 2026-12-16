@@ -4038,3 +4038,27 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   no font colour stored restores the unset pick. The
   cover's contrast guard reads the colour the words will
   wear and names it when a font colour stands picked.
+- Plan context takes the box (Dec 15 2026, Kasra's
+  order): in History's record panel the post copy's
+  fields stand in the shared `.inset-panel` container
+  while Plan context's fields stood flat beside them.
+  The context fields now wear the same `.inset-panel`
+  class, so the two stacked sections read as one
+  family. The post copy's container is untouched; the
+  context's heading, columns, words, order and its own
+  divider lines stand exactly as they were — only the
+  box is new. The render smoke pins both fields lists
+  standing in the one container class.
+- The two sections take the box (Dec 15 2026, Kasra's
+  order): inside "The strategy behind the piece" every
+  explanation group wears its own nested `.inset-panel`
+  box, while "The two sections" — the hook and middle
+  readouts the founder acts on — stood flat between
+  them. The group now wears the same box face its
+  siblings carry (`group inset-panel space-y-3`). The
+  box is visual only: the group stays open, never
+  collapsed, as the panel's standing rule holds; its
+  label, rows, order and words are untouched, and
+  nothing else in the panel moves. The render smoke
+  pins the two sections standing in the box inside the
+  standing strategy-panel check.

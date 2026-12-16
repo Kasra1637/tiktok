@@ -8828,6 +8828,16 @@ async function main() {
         throw new Error("the two sections were collapsed into a closed group");
       }
     }
+    // The two sections wear the same nested box as the explanation
+    // groups they stand beside (Kasra's order, Dec 15 2026): the
+    // shared `.inset-panel` face — open, never collapsed, but no
+    // longer the one flat group in a panel of boxed siblings.
+    const twoSectionsLabel = [...ctx.container.querySelectorAll(".eyebrow")]
+      .find((el) => el.textContent.trim() === "The two sections");
+    if (!twoSectionsLabel) throw new Error("the two sections label is missing");
+    if (!twoSectionsLabel.parentElement.classList.contains("inset-panel")) {
+      throw new Error("the two sections stand flat beside their boxed siblings");
+    }
   });
 
   // A strategy generated before these fields existed has none of them, and an
@@ -41346,6 +41356,14 @@ await check(
         if (!postCopy || !context) throw new Error("the container lost a section");
         const contextList = context.querySelector("dl.history-context-fields");
         if (!contextList) throw new Error("Plan context's fields do not stand in the one-row fields seat");
+        // The two stacked sections wear the one container (Kasra's
+        // order, Dec 15 2026): the post copy's fields stand in the
+        // shared `.inset-panel` box, and Plan context's fields stand
+        // in the same box — neither section stands flat beside a
+        // boxed sibling again.
+        const kitFields = postCopy.querySelector('[data-testid="post-kit-fields"]');
+        if (!kitFields || !kitFields.classList.contains("inset-panel")) throw new Error("Post copy's fields lost their nested container");
+        if (!contextList.classList.contains("inset-panel")) throw new Error("Plan context's fields do not stand in the nested container matching Post copy's");
         const rows = [...context.querySelectorAll(".history-context-cell")];
         const labels = rows.map((r) => r.querySelector("dt")?.textContent);
         if (labels[labels.length - 1] !== "Goal") {

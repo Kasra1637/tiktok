@@ -1082,8 +1082,16 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                           beside the copy again. No listen control
                           stands here (ADR 0159); the fields read
                           label above value, exactly as Post copy's
-                          do. */}
-                      <dl className="history-context-fields">
+                          do. The fields wear the same nested
+                          container as the post copy's fields above
+                          (Kasra's order, Dec 15 2026): the shared
+                          `.inset-panel` box, so the two stacked
+                          sections read as one family — the copy
+                          keeps its container exactly as it stands,
+                          and the context rises to match it. The
+                          row's own divider lines stand as they
+                          were; only the box is new. */}
+                      <dl className="inset-panel history-context-fields">
                     {row.audience && (
                       <div className="history-context-cell">
                         <dt className="eyebrow">Audience</dt>
