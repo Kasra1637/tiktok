@@ -99,17 +99,17 @@ assert len(BARE_SIGNAL) <= 60
 # The rewrite the coverage correction must land: the body signal
 # stays, and the pain and object land inside the coverage in the
 # app's own words — naming the feeling, out loud.
-ON_COVERAGE_REWRITE = "Sore jaw tonight, I'm racing to name this feeling out loud."
+ON_COVERAGE_REWRITE = "Sore jaw tonight, I'm trying to name this feeling out loud."
 assert len(ON_COVERAGE_REWRITE) <= 60
 
-ON_COVERAGE = "I'm racing to name this tight feeling before it slips away."
+ON_COVERAGE = "I'm trying to name this tight feeling before it slips away."
 assert len(ON_COVERAGE) <= 60
 
 # The measured bake-off set (deterministic scores against an empty
 # script, shipped scorer): draft 55, strong 60, mid 51.
-DRAFT = "I'm trying to clear my head before bed but my thoughts race."
+DRAFT = "I'm trying to clear my head before bed but my thoughts spin."
 STRONG = "I'm trying to name why my chest tightens every single night."
-MID = "I'm trying to say it out loud before the moment races off."
+MID = "I'm trying to say it out loud before the moment slips off."
 
 
 def _hook_reply(hook_line):
@@ -260,7 +260,7 @@ class TestCoverageStatedAndEnforced:
             "Hook line": _hook_reply(DRAFT),
             "Creative plan hook candidates": {"hooks": [STRONG, MID]},
             "Hook coverage check": _judge({
-                MID: (False, "the moment races off without naming what the app covers")}),
+                MID: (False, "the moment slips off without naming what the app covers")}),
         })
         out = _run(ai_service.generate_hook_line(_project(), PROFILE))
         assert out["hook_line"] == STRONG

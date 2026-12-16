@@ -120,7 +120,7 @@ def test_the_hook_snap_prompts_carry_the_rule(monkeypatch):
     """The Hook + CTA draft prompt and its bake-off prompt both
     assemble from the shared block, so both carry the rule."""
     hook_reply = {
-        "hook_line": "I'm trying to clear my head before bed but my thoughts race.",
+        "hook_line": "I'm trying to clear my head before bed but my thoughts spin.",
         "hook_action": "Jerks upright in her chair, both hands flying up as the thought lands.",
         "closing_action": "Leans in, eyebrows up, holding the look straight at the camera.",
         "location": "A quiet bedroom in the evening",

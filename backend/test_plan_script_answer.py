@@ -35,7 +35,7 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-HOOK = "I'm racing for my words after masking before they fade."
+HOOK = "I'm trying for my words after masking before they fade."
 # Plan v11's script's shape: the standing action opens it, a
 # body signal the hook never named arrives in the same breath,
 # the hook's race for its words is never engaged, and the story
@@ -338,7 +338,7 @@ CLOSED_ENDING = (
 REPEATED_ENDING = (
     "Out loud, my words hold steady instead of fading. "
     "Hearing them back, my chest loosens a little. "
-    "I'm racing for my words after masking before they fade."
+    "I'm trying for my words after masking before they fade."
 )
 BODY_ROUTINE = (
     "I press my palm to my chest and mark each sore spot "

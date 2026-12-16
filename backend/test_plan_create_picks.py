@@ -71,7 +71,7 @@ PROFILE = {
 
 # The parity suite's clean pair: inside every plan gate and the
 # coverage, at the 3-second plan ceiling.
-HOOK = "I'm racing to name this tight feeling before it slips away."
+HOOK = "I'm trying to name this tight feeling before it slips away."
 SCRIPT = (
     "I shake out my palms mid-step and speak aloud for a minute "
     "instead of typing it all. The tightness in my chest loosens. "
@@ -81,13 +81,13 @@ SCRIPT = (
 # A formed question at the same ceiling: opens on the auxiliary
 # turned back on its subject, carries the trying and its object,
 # and names the outcome the profile certifies ("name").
-QUESTION_HOOK = "Am I racing to name this feeling before it fades?"
+QUESTION_HOOK = "Am I trying to name this feeling before it fades?"
 assert len(QUESTION_HOOK) <= 60
 
 # A statement wearing a question mark (Kasra's live catch, Dec 4
 # 2026): statement order, nothing formed — the exact line the
 # question round was built on.
-UNFORMED_QUESTION = "I'm racing to talk after lunch before thoughts slip away?"
+UNFORMED_QUESTION = "I'm trying to talk after lunch before thoughts slip away?"
 
 # A bare question tail spliced onto a statement (ADR 0249).
 DANGLING_QUESTION = "I'm trying to spot my rhythms, why so surprised?"

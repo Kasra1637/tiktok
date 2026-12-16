@@ -366,8 +366,10 @@ ANGLE = {
 
 # Kasra's failing shape (the reground fixture's): a tight
 # chest and racing for words — the body signal and the vague
-# effort, the covered problem never named.
-FAILING = "My chest tightens, I'm racing for my words before they slip."
+# effort, the covered problem never named. (The fixture's verb
+# stands softened to "trying" since the Dec 15 2026 softening
+# round, so the coverage charge stays the only one it meets.)
+FAILING = "My chest tightens, I'm trying for my words before they slip."
 VARIANT1 = "My chest is tight, I'm chasing my words before they slip."
 COVERED = "Tight chest at night, I can't find the words for how I feel."
 SCRIPT = (
@@ -375,7 +377,7 @@ SCRIPT = (
     "instead of typing it all. The tightness in my chest loosens. "
     "I still wonder what name fits."
 )
-REASON = "it names only a tight chest and racing for words"
+REASON = "it names only a tight chest and trying for words"
 MISSING = ("the covered problem named plainly — she can't find "
            "the words for how she feels")
 MISSING2 = ("the cost of the blank moment, in the audience's "

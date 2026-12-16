@@ -218,7 +218,7 @@ class TestTheWritingPromptsCarryTheBeat:
             captured.setdefault("prompt", kwargs.get("prompt", ""))
             if kwargs.get("context") == "Hook line":
                 return {
-                    "hook_line": "I'm racing to name this tight "
+                    "hook_line": "I'm trying to name this tight "
                                  "feeling before it slips away.",
                     "hook_action": BEAT_ACTION,
                     "closing_action": "Leans in, holding the look.",
@@ -388,7 +388,7 @@ class TestTheFixedCameraBeat:
             captured.setdefault("prompt", kwargs.get("prompt", ""))
             if kwargs.get("context") == "Hook line":
                 return {
-                    "hook_line": "I'm racing to name this tight "
+                    "hook_line": "I'm trying to name this tight "
                                  "feeling before it slips away.",
                     "hook_action": "She gestures toward the camera, "
                                    "bringing the notebook up into frame.",

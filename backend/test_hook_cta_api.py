@@ -32,7 +32,7 @@ BACKEND_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(BACKEND_DIR))
 
 ANON = "anonymous"
-HOOK = "I'm trying to clear my head before bed but my thoughts race."
+HOOK = "I'm trying to clear my head before bed but my thoughts spin."
 assert len(HOOK.split()) == 12  # exactly the 5-second budget (ADR 0238)
 
 
@@ -547,9 +547,9 @@ class TestGenerateHookLine:
 
     def test_the_four_second_budget_is_nine_words(self, monkeypatch):
         import ai_service
-        ten_words = "I'm trying to sleep but my mind will not stop racing tonight."
+        ten_words = "I'm trying to sleep but my mind will not stop churning tonight."
         assert len(ten_words.split()) == 12  # over both budgets' edge use below
-        nine = "I'm trying to sleep but my mind races on."
+        nine = "I'm trying to sleep but my mind spins on."
         assert len(nine.split()) == 9
         _stub_chat(monkeypatch, [
             _hook_reply(hook_line=ten_words), _hook_reply(hook_line=nine)])
@@ -738,7 +738,7 @@ class TestGenerateHookLineAlternates:
     the low line 48 — all inside the 60-character cap, so the
     gate passes them and the score alone ranks them."""
 
-    MID_HOOK = "I'm trying to say it out loud before the moment races off."
+    MID_HOOK = "I'm trying to say it out loud before the moment slips off."
     LOW_HOOK_60 = "I'm trying to name this tight feeling before it slips away."
 
     def test_two_runner_ups_ride_when_the_bake_off_yields_them(self, monkeypatch):
@@ -1401,9 +1401,9 @@ STEERING_PROFILE = {
     "outcome_statements": [{"outcome": STATEMENT_OUTCOME, "from_feature": "Voice entries"}],
 }
 
-QUESTION_HOOK = "Why do my thoughts race the moment I lie down at night?"
+QUESTION_HOOK = "Why do my thoughts spin the moment I lie down at night?"
 assert len(QUESTION_HOOK.split()) == 12  # exactly the 5-second budget
-LONG_QUESTION = "Why do my thoughts race every night when I lie down in bed?"
+LONG_QUESTION = "Why do my thoughts spin every night when I lie down in bed?"
 assert len(LONG_QUESTION.split()) == 13  # one word over the 5-second budget
 
 
@@ -1849,10 +1849,12 @@ class TestGenerateHookLineCompleteThought:
 # Question, and the generation returned a main hook and two
 # runner-ups that were plain statements in statement order with a
 # question mark hung on the end — none of them formed as a question.
+# (The two "racing" witnesses stand softened to "trying" since the
+# Dec 15 2026 softening round, so form stays their only defect.)
 WITNESSED_STATEMENT_QUESTIONS = [
-    "I'm racing to talk after lunch before thoughts slip away?",
+    "I'm trying to talk after lunch before thoughts slip away?",
     "I'm trying to talk, not type, before my thoughts vanish?",
-    "I'm racing to get thoughts out loud before they slip away?",
+    "I'm trying to get thoughts out loud before they slip away?",
 ]
 for _line in WITNESSED_STATEMENT_QUESTIONS:
     assert len(_line) <= 60  # inside the cap: form is their only defect

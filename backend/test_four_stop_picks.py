@@ -47,7 +47,7 @@ BACKEND_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(BACKEND_DIR))
 
 ANON = "anonymous"
-HOOK = "I'm trying to clear my head before bed but my thoughts race."
+HOOK = "I'm trying to clear my head before bed but my thoughts spin."
 COMMAND_HOOK = "Try naming the tight feeling before it slips away tonight."
 assert len(HOOK.split()) == 12
 assert len(COMMAND_HOOK.split()) <= 12

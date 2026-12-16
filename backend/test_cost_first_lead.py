@@ -40,7 +40,11 @@ its seat is pinned here beside HookSnap's, unchanged.
 
 With the tools off, nothing here binds: `_tool_issues` is
 empty, the draft loop's bill is exactly the standing one, and
-the same lead-less line ships as it always has.
+the same lead-less line ships as it always has. (Dec 15 2026:
+the hook softening check binds at the same seat with no tool
+and no toggle — a line carrying a hard race word is rewritten
+softer even with every tool off, and the tools-off pin below
+now stands on that shape.)
 """
 import asyncio
 import re
@@ -255,17 +259,27 @@ class TestTheDraftAnswersToTheLead:
 
     def test_tools_off_the_same_line_ships_as_it_always_has(
             self, monkeypatch):
-        # Cost-first off (and every tool off): the draft loop's
-        # bill is the standing one, the lead charges nothing, and
-        # Kasra's line — clean under every standing gate — ships
-        # on the first write, byte-for-byte the old behaviour.
-        calls = _stub_generation(monkeypatch, [KASRAS_LINE])
+        # Cost-first off (and every tool off): the lead charges
+        # nothing — that half of the Dec 13 claim stands. What
+        # changed on Dec 15 2026 is the softening check, which
+        # has no tool and no toggle: Kasra's line carries the
+        # race word, so it is charged for softness alone and
+        # rewritten softer inside the same generation, and the
+        # correction names the softness charge and never the
+        # cost lead.
+        softened = ("Flat again today, am I holding my thoughts "
+                    "before they fade?")
+        assert len(softened) <= 60
+        calls = _stub_generation(monkeypatch, [KASRAS_LINE, softened])
         project = _kasras_project()
         del project["opening_tool_cost"]
         del project["opening_tool_frame"]
         out = _run(ai_service.generate_hook_line(project, PROFILE))
-        assert out["hook_line"] == KASRAS_LINE
-        assert len(_calls(calls, "Hook line")) == 1
+        assert out["hook_line"] == softened
+        drafts = _calls(calls, "Hook line")
+        assert len(drafts) == 2
+        assert "hard race word" in drafts[1]["prompt"]
+        assert "names no cost of waiting" not in drafts[1]["prompt"]
 
 
 # ------------------------------------------------- Create's plan
@@ -278,8 +292,10 @@ PLAN_SCRIPT = (
     "instead of typing it all. The tightness in my chest loosens. "
     "I still wonder what name fits."
 )
-# A settled plan hook clean under every base gate, missing only
-# the cost lead — and the cost-leading line its correction lands.
+# A settled plan hook clean under every base gate, missing the
+# cost lead (and carrying the race word the Dec 15 2026
+# softening check charges beside it) — and the cost-leading
+# line its correction lands, clean under both charges.
 PLAN_MISS = "I'm racing to name this tight feeling before it slips."
 PLAN_LEAD = "Every day this blank costs me another word."
 

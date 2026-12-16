@@ -107,9 +107,12 @@ assert len(COST_FREE) <= 60
 TWO_READINGS = "I'm feeling my way through the feeling again tonight."
 assert len(TWO_READINGS) <= 60
 
-# The corrected line both convictions rewrite toward: the race
-# against a named loss (the stakes ride in it), one reading.
-CORRECTED = "I'm racing to name this tight feeling before it slips away."
+# The corrected line both convictions rewrite toward: the
+# effort against a named loss (the stakes ride in it), one
+# reading. (Softened from "racing" to "trying" on Dec 15 2026:
+# the softening check holds a correction's landing to the same
+# bill as any draft.)
+CORRECTED = "I'm trying to name this tight feeling before it slips away."
 assert len(CORRECTED) <= 60
 
 

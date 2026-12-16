@@ -129,12 +129,12 @@ PROFILE = {
 OFF_COVERAGE = "I'm trying to unclog this drain before the sink floods."
 assert len(OFF_COVERAGE) == 55
 
-ON_COVERAGE = "I'm racing to name this tight feeling before it slips away."
+ON_COVERAGE = "I'm trying to name this tight feeling before it slips away."
 assert len(ON_COVERAGE) <= 60
 
 # A finished line past HookSnap's 60-character cap: the draft
 # loop's own gates convict it on arithmetic alone.
-OVERLONG = "I'm racing to name this tight heavy draining feeling before it slips away."
+OVERLONG = "I'm trying to name this tight heavy draining feeling before it slips away."
 assert len(OVERLONG) > 60 and OVERLONG.endswith(".")
 
 
@@ -206,7 +206,7 @@ def _calls(calls, context):
 
 # --- The plan chain's fixtures (the parity suite's shapes) ---
 
-HOOK = "I'm racing to name this tight feeling before it slips away."
+HOOK = "I'm trying to name this tight feeling before it slips away."
 assert len(HOOK) == 59
 
 SCRIPT = (
@@ -219,7 +219,7 @@ SCRIPT = (
 # editorial loop convicts it on length alone.
 LONG_SCRIPT = (SCRIPT + " " + SCRIPT + " " + SCRIPT)
 
-UNFINISHED = "I'm racing to name the feeling and"
+UNFINISHED = "I'm trying to name the feeling and"
 
 
 def _plan(hook, script):

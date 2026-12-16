@@ -31,7 +31,7 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-HOOK = "I'm racing for my words after masking before they fade."
+HOOK = "I'm trying for my words after masking before they fade."
 # The locking shape, sized to the 15-second plan band the
 # generation enforces (140–155 characters, the answer gate's
 # precedent for rated shapes): the opening takes up the hook's

@@ -6875,6 +6875,14 @@ _CONTRAST_ISSUE = (
     "script's shift carries no contrast — set the before "
     "against the after in her own words")
 
+# The softening rule's hard race words (Kasra's order,
+# Dec 12 2026): the two stems he named — race and rush — in
+# their spoken forms. Word boundaries, never substrings, so
+# "grace" and "crush" never trip it; the forms are listed
+# longest first so the charge names the word as it stands.
+_HOOK_RACE_WORD_RE = re.compile(
+    r"(?i)\b(?:racing|races|raced|race|rushing|rushes|rushed|rush)\b")
+
 
 def _first_clause(line: str) -> str:
     """A hook line's first clause: the words up to its first
@@ -6933,6 +6941,38 @@ def _opening_lead_issues(hook, tools, shape: str = "") -> list:
         elif not _spoken_marker_hit(clause, _COST_MARKERS):
             issues.append(_COST_LEAD_ISSUE)
     return issues
+
+
+def _hook_softness_issues(hook) -> list:
+    """The softening rule's deterministic charge, or none
+    (Kasra's order, Dec 12 2026).
+
+    Every hook line is read before it stands: a line carrying
+    a hard race word — the race and rush stems he named —
+    fails, and the writer rewrites the same line softer
+    inside the same generation, at every seat the toggled
+    lead's charge rides (the HookSnap draft bill and its
+    selection seats, the plan hook's line gates, bake-off
+    filter and coverage candidates, the plan-less strategy
+    acceptance, the clearer-hook rewrite). Unlike the lead,
+    the rule is not a toggle: it stands on every hook, with
+    every tool off. A line with no race word is charged
+    nothing, and every flow it touches behaves exactly as
+    it always has.
+    """
+    line = str(hook or "").strip()
+    if not line:
+        return []
+    hit = _HOOK_RACE_WORD_RE.search(line)
+    if not hit:
+        return []
+    return [
+        "the hook line races — it carries the hard race word "
+        f"'{hit.group(0).lower()}', and a hook never races: "
+        "rewrite the same line softer, the race word gone, "
+        "the trying, the object and the open end kept — "
+        "reach for the words, catch them, hold them; never "
+        "race or rush for them"]
 
 
 def _script_charges_issues(script, tools) -> list:
@@ -8146,6 +8186,13 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     draft that drops the standing lead (cost-first above all)
     is charged by name and rewritten here like any other hard
     failure, and exhaustion refuses like the loop's own.
+    Since Dec 15 2026 the softening rule binds the loop too
+    (Kasra's order, Dec 12 2026): a draft carrying a hard race
+    word is charged by name in the same bill and rewritten
+    softer inside the same generation — the rule is no toggle,
+    and the one bill carries it into the bake-off, the craft
+    correction and the coverage and opening corrections, so
+    no line leaves this generation racing.
 
     The direction carries the opening-action bookends (ADRs 0187 and
     0223): hook_action is the opening move, already in motion in the
@@ -8520,6 +8567,15 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                 "the line repeats the hook already on file word for "
                 "word — the founder asked for a new hook, so write a "
                 "genuinely different line into the same pain")
+        # The softening rule binds the draft too (Kasra's
+        # order, Dec 12 2026): a line carrying a hard race
+        # word is charged here and rewritten softer inside
+        # this same loop, like any other hard failure — and
+        # because this list is the one list the bake-off,
+        # the craft correction and the coverage and opening
+        # corrections all enforce, no line on this page can
+        # stand with a race word in it.
+        issues.extend(_hook_softness_issues(hook))
         return issues
 
     def _tool_issues(hook: str) -> list:
@@ -11395,6 +11451,24 @@ async def rewrite_hook_line(profile: dict, angle: Optional[dict], hook_line: str
                 + ". Keep the lead and say the same thing clearer."
             )
             continue
+        # The softening rule is an acceptance rule here too
+        # (Kasra's order, Dec 12 2026): the rewrite is a hook
+        # line the founder is handed, so a rewrite that keeps
+        # or lands a hard race word is charged by name and
+        # corrected inside the same bounded loop, and refused
+        # if it never softens — the clearer line never races.
+        softness_issues = _hook_softness_issues(line)
+        if softness_issues:
+            refusal = (
+                "The rewrite kept racing; try again, or edit "
+                "the line yourself.")
+            prompt += (
+                "\n\nCORRECTION: that rewrite races: "
+                + "; ".join(softness_issues)
+                + ". Say the same thing softer, the race word "
+                "gone."
+            )
+            continue
         return line
     raise RewriteRefusal(refusal)
 
@@ -12377,6 +12451,15 @@ def _plan_hook_line_issues(hook, *, hook_budget, allows_question,
     settled hook itself leave it off and read the lead charge
     separately, so the hook-line gate can stand down over the
     enhancement alone (see `_enforce_plan_hook_line_gates`).
+
+    The softening rule rides this bill unconditionally
+    (Kasra's order, Dec 12 2026): a hard race word charges
+    the line like any other hard failure, so the settled
+    hook is judged for it at the line gate and every
+    correction candidate at the coverage gate is held to
+    it — it sits in the base issues, never in the lead's
+    stand-down, so a plan is refused over it on exhaustion
+    exactly as over the standing charges.
     """
     issues = []
     if not hook:
@@ -12406,6 +12489,7 @@ def _plan_hook_line_issues(hook, *, hook_budget, allows_question,
             "the founder picked a command hook, but the line "
             "reports in the first person — dare the viewer "
             "instead: an imperative, verb first, aimed at her")
+    issues.extend(_hook_softness_issues(hook))
     if opening_tools is not None:
         issues.extend(_opening_lead_issues(
             hook, resolve_opening_tools(opening_tools), hook_shape))
@@ -14096,11 +14180,21 @@ async def generate_creative_plan(
     # candidate missing the founder's belief or cost lead is
     # out before scoring, however it would score — and an
     # untouched plan's bake-off filters exactly as it always has.
-    plan_lead_issues_fn = None
-    if plan_tools["belief"] or plan_tools["cost"]:
-        plan_lead_issues_fn = (
-            lambda line: _opening_lead_issues(
+    # The softening rule rides the same filter unconditionally
+    # (Kasra's order, Dec 12 2026): a candidate carrying a hard
+    # race word is out before scoring too, with every tool off —
+    # for a line with no race word and no lead tool standing
+    # the filter returns nothing, exactly as the seat behaved
+    # when it passed no filter at all.
+    def _plan_bakeoff_hook_issues(line):
+        issues = []
+        if plan_tools["belief"] or plan_tools["cost"]:
+            issues.extend(_opening_lead_issues(
                 line, plan_tools, plan_shape))
+        issues.extend(_hook_softness_issues(line))
+        return issues
+
+    plan_lead_issues_fn = _plan_bakeoff_hook_issues
     # The plan keeps its winner only — the runner-ups are HookSnap's
     # (Kasra's Nov 29 2026 order); the plan's behavior is unchanged.
     hook, craft, _plan_alternates = await _hook_bake_off(
@@ -15694,7 +15788,15 @@ async def generate_video_strategy(
             if len(_sections) > 1 and isinstance(_sections[1], dict):
                 _tool_issues += _script_charges_issues(
                     str(_sections[1].get("script") or ""), strategy_tools)
-            _acceptance_issues = _spoken_over + _tool_issues
+            # The softening rule binds this path too (Kasra's
+            # order, Dec 12 2026): the strategy's own hook line
+            # answers to it like any hook, charged and corrected
+            # in this same loop — and refused on the last round
+            # with its own name, never under the tools' message.
+            _softness_issues = _hook_softness_issues(
+                str(strategy.get("hook_line") or ""))
+            _acceptance_issues = (
+                _spoken_over + _tool_issues + _softness_issues)
             if not _acceptance_issues:
                 break
             if _attempt == 2:
@@ -15704,9 +15806,15 @@ async def generate_video_strategy(
                         + "; ".join(_spoken_over)
                         + ". Regenerate the strategy; no over-length draft was saved."
                     )
+                if _tool_issues:
+                    raise RuntimeError(
+                        "Video strategy missed the founder's standing "
+                        "Opening Tools: " + "; ".join(_tool_issues)
+                        + ". Regenerate the strategy; no draft was saved."
+                    )
                 raise RuntimeError(
-                    "Video strategy missed the founder's standing "
-                    "Opening Tools: " + "; ".join(_tool_issues)
+                    "Video strategy hook line races: "
+                    + "; ".join(_softness_issues)
                     + ". Regenerate the strategy; no draft was saved."
                 )
             charge = (

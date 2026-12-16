@@ -109,8 +109,10 @@ assert len(ON_GROUND) <= 60
 # Inside the profile's coverage (the night use case) but NOT the
 # picked angle's problem: the morning is the ground, and this line
 # lives in the night instead — only the grounding charge can
-# convict it.
-OFF_GROUND = "Lying awake at night, I'm racing to name it before it fades."
+# convict it. (The verb stands softened to "trying" since the
+# Dec 15 2026 softening round, so the grounding charge stays
+# the only one it meets.)
+OFF_GROUND = "Lying awake at night, I'm trying to name it before it fades."
 assert len(OFF_GROUND) <= 60
 
 # Solution-knowledge: the line speaks from AFTER she found the
@@ -140,7 +142,7 @@ SCRIPT = (
 
 # On-ground HookSnap lines, one per Shape pick — each must pass
 # untouched: one judgment call, no correction.
-STATEMENT = "I'm racing to name this tight feeling before it slips away."
+STATEMENT = "I'm trying to name this tight feeling before it slips away."
 QUESTION = "Sad at dawn, do I lose the words for how I feel?"
 COMMAND = "Name the sad morning feeling before it slips away."
 for _line in (STATEMENT, QUESTION, COMMAND):

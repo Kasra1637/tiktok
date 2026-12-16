@@ -101,8 +101,12 @@ ANGLE = {
 # words — the body signal and the vague effort, the covered
 # problem never named. Clean under every deterministic gate (60
 # chars, finished, one object), so only the coverage judgment can
-# charge it — exactly as live.
-FAILING = "My chest tightens, I'm racing for my words before they slip."
+# charge it — exactly as live. (The fixture's verb stands
+# softened to "trying" since the Dec 15 2026 softening round:
+# the live line's "racing" would now be charged by the line
+# gates before coverage ever sees it, and this suite's subject
+# is the coverage charge alone.)
+FAILING = "My chest tightens, I'm trying for my words before they slip."
 assert len(FAILING) == 60
 
 # The same shape restated — the live writer's habit across the
@@ -126,7 +130,7 @@ SCRIPT = (
 
 # The live judge's reason, in its shape, and the missing element
 # the extended judgment names: the covered problem, named plainly.
-REASON = "it names only a tight chest and racing for words"
+REASON = "it names only a tight chest and trying for words"
 MISSING = ("the covered problem named plainly — she can't find "
            "the words for how she feels")
 

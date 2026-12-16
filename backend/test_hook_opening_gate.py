@@ -159,18 +159,18 @@ SKELETON_RE = re.compile(
 # ships untouched.
 CLEAN_SETS = {
     "action": [
-        "I'm racing to name this feeling before it slips away.",
+        "I'm trying to name this feeling before it slips away.",
         "Halfway through saying it, I lose the feeling's name.",
         "I say it out loud fast, before the blank swallows it.",
     ],
     "feeling": [
-        "Tight chest at dawn, I'm racing to name this feeling.",
+        "Tight chest at dawn, I'm trying to name this feeling.",
         "My jaw aches, and the words for this feeling won't come.",
         "A heaviness sits in my throat when I try to speak.",
     ],
     "reaction": [
         "Breath caught, I'm chasing the words before they fade.",
-        "I flinch awake, still racing to name this tight feeling.",
+        "I flinch awake, still trying to name this tight feeling.",
         "My breath catches — the feeling slips before I name it.",
     ],
 }

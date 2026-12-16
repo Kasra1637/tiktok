@@ -121,7 +121,7 @@ class TestFixedCameraGuardFamily:
 # carries the certified outcome below, DRIFTING drops it.
 # ---------------------------------------------------------------------------
 
-HOOK = "I'm racing for my words after masking before they fade."
+HOOK = "I'm trying for my words after masking before they fade."
 LOCKING = (
     "Out loud, my words stop fading. "
     "I speak, and it names the exact feeling in my words. "

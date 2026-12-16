@@ -36,7 +36,7 @@ def test_strategy_accepts_banned_claim_without_retry(monkeypatch):
             ],
         }
 
-    bad = _strategy("Morning rush.", "This helps you focus daily.")
+    bad = _strategy("Morning light.", "This helps you focus daily.")
 
     async def fake_chat_json(system_message, prompt, context, **kwargs):
         calls.append(prompt)

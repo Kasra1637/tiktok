@@ -61,9 +61,9 @@ BACKEND_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(BACKEND_DIR))
 
 ANON = "anonymous"
-HOOK = "I'm trying to clear my head before bed but my thoughts race."
+HOOK = "I'm trying to clear my head before bed but my thoughts spin."
 assert len(HOOK.split()) == 12  # exactly the 5-second budget (ADR 0238)
-QUESTION_HOOK = "Why do my thoughts race the moment I lie down at night?"
+QUESTION_HOOK = "Why do my thoughts spin the moment I lie down at night?"
 assert len(QUESTION_HOOK.split()) == 12
 
 MOMENT_A = "Trying to sleep while thoughts race"

@@ -71,10 +71,10 @@ PROFILE = {
 }
 
 # Clean under every plan gate and inside the coverage: signal
-# first, one object, a live race, inside the 3-second plan
+# first, one object, the effort live in it, inside the 3-second plan
 # ceiling (60) — the ceiling is the plan's own, and this line
 # standing under it is not HookSnap's cap doing the work.
-HOOK = "I'm racing to name this tight feeling before it slips away."
+HOOK = "I'm trying to name this tight feeling before it slips away."
 assert len(HOOK) == 59
 
 # The compliant script (the shift test's shape): action, the shift
@@ -94,12 +94,12 @@ assert len(OFF_COVERAGE) == 55
 
 # A hook the line gates convict on their own arithmetic: no
 # terminator, and the thought cut off on a dangling word.
-UNFINISHED = "I'm racing to name the feeling and"
+UNFINISHED = "I'm trying to name the feeling and"
 
 # A clean line past 60 characters: it must stand at a plan budget
 # above 60 — the parity gate holds the plan's own ceiling, never
 # HookSnap's cap.
-LONG_CLEAN = "Tight chest at night, I'm racing to name it before it fades away."
+LONG_CLEAN = "Tight chest at night, I'm trying to name it before it fades away."
 assert 60 < len(LONG_CLEAN) <= 70
 
 

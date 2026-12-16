@@ -102,12 +102,12 @@ PROFILE = {
 # characters at 5 seconds) and the plan's gates: the auxiliary
 # turned back on its subject, the trying and its cost carried,
 # one object held to the end.
-QUESTION_HOOK = "Am I racing to name this feeling before it fades?"
+QUESTION_HOOK = "Am I trying to name this feeling before it fades?"
 assert len(QUESTION_HOOK) <= 60 and len(QUESTION_HOOK.split()) <= 12
 
 # The same feeling as a statement — the reply a question pick
 # charges and corrects in the draft loop.
-STATEMENT_HOOK = "I'm racing to name this tight feeling before it slips away."
+STATEMENT_HOOK = "I'm trying to name this tight feeling before it slips away."
 assert len(STATEMENT_HOOK) <= 60 and len(STATEMENT_HOOK.split()) <= 12
 
 SCRIPT = (

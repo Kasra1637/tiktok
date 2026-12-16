@@ -460,7 +460,7 @@ PROFILE_FACTS = {
 }
 
 HOOK_REPLY = {
-    "hook_line": "I'm trying to clear my head before bed but my thoughts race.",
+    "hook_line": "I'm trying to clear my head before bed but my thoughts spin.",
     "hook_action": "Jerks upright, both hands flying up as the thought lands.",
     "closing_action": "Leans in, holding the look straight at the camera.",
     "location": "A quiet bedroom in the evening",

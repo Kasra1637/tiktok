@@ -4124,3 +4124,18 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   trim density, the masthead's icon margin, the
   timeline rail, the ledger. The render smoke pins
   the two fixes and the yardstick.
+- Hook softening check (Dec 15 2026, Kasra's order, the
+  design agreed Dec 12 2026): every generated hook line
+  answers to `_hook_softness_issues` before it stands — a
+  hard race word (the race and rush stems, in their spoken
+  forms) charges the line by name, and the writer rewrites
+  it softer inside the same generation, never shipping a
+  convicted line silently and never adding a user-facing
+  step. The charge rides the standing bills at every seat:
+  the HookSnap draft loop's `_line_issues`, the plan's
+  `_plan_hook_line_issues` and its bake-off filter, the
+  clearer-hook rewrite's acceptance, and the plan-less
+  strategy's acceptance. There is no toggle: the check
+  binds with every opening tool off. A line with no hard
+  word takes the exact path it took before, at every seat.
+  Pinned in test_hook_softening.py.

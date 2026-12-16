@@ -222,7 +222,7 @@ PROFILE = {
 # The draft the bake-off keeps: it outscores both runner-ups
 # on the shipped craft scorer (57 against their 50 and 51), so
 # the winner the gates judge is the draft, deterministically.
-WINNER = "I'm racing to catch this thought before it loops all night."
+WINNER = "I'm trying to catch this thought before it loops all night."
 assert len(WINNER) <= 60
 
 # Two gate-passing runner-ups behind the winner: one the
