@@ -567,6 +567,20 @@ export default function CreateVideo() {
   // the walk's own apply, which lands there too — clears this.
   const angleParkedRef = useRef(false);
   const markAngleParked = useCallback(() => { angleParkedRef.current = true; }, []);
+  // The profile pick's own park (Dec 15 2026, Kasra's order):
+  // the load seats an app on its own — the first approved
+  // profile, when the link names none — so a profile can stand
+  // picked before the founder has chosen anything, exactly the
+  // angle park's shape above. The park is right for the screen,
+  // but the Voice way must not mistake it for an answer either:
+  // a parked profile leaves the profile question standing for
+  // the walk, and only a pick through selectProfile — a tap on
+  // a card or the walk's own apply, which lands there too —
+  // clears this. A profile the link names is not parked (the
+  // founder's own entry named it), and neither is a resumed
+  // draft's stored profile (a pick an earlier session made and
+  // stored — the same standing the resumed angle keeps).
+  const profileParkedRef = useRef(false);
   // Angle + goals lifecycle (angles/evidence state, click-to-view gates,
   // live billed goals, regenerate handlers) lives in its own hook; the
   // page keeps the draft, picks, step and plan, and clears through the
@@ -760,9 +774,14 @@ export default function CreateVideo() {
           return;
         }
         const preselected = profileParam;
-        const chosen =
-          approved.find((p) => p.id === preselected) || approved[0] || null;
+        const named = approved.find((p) => p.id === preselected) || null;
+        const chosen = named || approved[0] || null;
         if (chosen) {
+          // A profile the link names stands as named; the
+          // fallback's first approved profile is the flow
+          // seating an app on its own, so it parks (see
+          // profileParkedRef above).
+          profileParkedRef.current = !named;
           // The pick must live in state: profileId drives recommendations,
           // canGenerate, and draft creation, and selectProfile is the only
           // other writer. Reading it from URL params alone left it empty.
@@ -972,6 +991,11 @@ export default function CreateVideo() {
   };
 
   const selectProfile = async (id) => {
+    // A pick through here — the founder's tap, or the Voice
+    // way's apply, which lands through this same handler — is
+    // a real answer: the standing profile is no longer a
+    // parked one.
+    profileParkedRef.current = false;
     dispatchDraft({ type: "profile-selected", id });
     setAngles([]);
     clearRecommendations();
@@ -2459,11 +2483,18 @@ export default function CreateVideo() {
     const { approved } = partitionProfiles(profiles);
     voiceQuestions = [
       {
+        // The profile question (Dec 15 2026, Kasra's order):
+        // the walk reads this section the way it reads the
+        // Audience angle — a profile the load seated on its
+        // own (profileParkedRef) is not an answer: the
+        // question stands until the founder picks, by voice
+        // or by tap, even though a card already reads picked
+        // on screen.
         id: "profile",
         question: "Which app is this video for?",
         options: approved.map((p) => ({ value: p.id, label: profileLabel(p) })),
         currentValue: profileId || "",
-        satisfied: Boolean(profileId),
+        satisfied: Boolean(profileId) && !profileParkedRef.current,
         pending: loading || profiles.length === 0,
         sectionTarget: '[data-testid="app-profile-picker"]',
       },

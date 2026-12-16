@@ -4010,3 +4010,16 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   app's own default voice still stands first of all, and
   a marked man's voice is still never the pick. Pinned
   in check-frontend-logic.cjs (VW13/VW14 beside VW5/VW10).
+- The profile question joins the walk (Dec 15 2026,
+  Kasra's order): the load seats the first approved app on
+  its own when the link names none, so an app could stand
+  picked before the founder chose anything — and the Voice
+  way read that standing pick as an answer and never asked
+  which app the video is for. The profile pick now parks
+  the way the angle pick does: a parked profile leaves the
+  question standing, read with its choices, until a pick
+  through selectProfile — a tap or the walk's own apply —
+  clears it. A link-named profile and a resumed draft's
+  stored profile are not parked, the same standing the
+  resumed angle keeps. Pinned in the render smoke beside
+  the parked-angle checks.

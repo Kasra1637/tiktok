@@ -1685,6 +1685,104 @@ async function main() {
     }
   });
 
+  await check("the voice walk asks the profile question even when an app stands auto-chosen", async (ctx) => {
+    // The profile step's own parked seat (Dec 15 2026, Kasra's
+    // order): a fresh wizard's load seats the first approved
+    // app on its own — the link named none and the founder has
+    // picked nothing — so a card already reads picked before
+    // the founder has chosen anything, and the walk used to
+    // read that standing pick as an answer and never ask which
+    // app the video is for. The auto-choice is the flow's, not
+    // the founder's — the parked angle's mirror: the question
+    // stands, is read with its choices, and the founder's
+    // spoken answer lands through selectProfile, the very
+    // handler a tap on the card calls.
+    global.__SMOKE_PARAMS = "?step=profile";
+    const stub = stubVoiceApis();
+    try {
+      await withApi({
+        getAppProfiles: async () => ({
+          profiles: [PROFILE, { ...PROFILE, id: "b2", brand_name: "Listwise" }],
+        }),
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        const picker = ctx.container.querySelector('[data-testid="app-profile-picker"]');
+        if (!picker) throw new Error("the profile step shows no app picker");
+        const seated = picker.querySelector('button[aria-pressed="true"]');
+        if (!seated || !(seated.textContent || "").includes("Taskly")) {
+          throw new Error("the load did not seat the first app — this seat is not the auto-chosen one");
+        }
+        await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
+        if (!picker.className.includes("voice-now")) {
+          throw new Error("the picker section does not wear the walk's light");
+        }
+        if (!picker.querySelector('[data-testid="voice-way-strip"]')) {
+          throw new Error("the walk's strip does not stand in the picker section");
+        }
+        if (!stub.spoken.length || !stub.spoken[0].text.includes("Which app is this video for?")) {
+          throw new Error(`the walk's first spoken question is not the profile question: ${JSON.stringify(stub.spoken[0] && stub.spoken[0].text)}`);
+        }
+        if (!stub.spoken[0].text.includes("One: Taskly.") || !stub.spoken[0].text.includes("Two: Listwise.")) {
+          throw new Error(`the spoken choices are not the apps in order: ${JSON.stringify(stub.spoken[0].text)}`);
+        }
+        await endSpokenLine(stub, 0);
+        const pill = ctx.container.querySelector('[data-testid="voice-way-listening"]');
+        if (!pill) throw new Error("the strip shows no listening pill after the question");
+        if (!picker.contains(pill)) {
+          throw new Error("the listening pill does not stand in the picker section");
+        }
+        await sayToWalk(stub, "two");
+        // The say-back names the spoken pick: the answer landed
+        // through selectProfile, whose own step advance then
+        // carries the founder (and the walk) to the angle step.
+        if (!stub.spoken[1] || stub.spoken[1].text !== "You picked: Listwise.") {
+          throw new Error(`the spoken answer did not land through the profile pick's own handler: ${JSON.stringify(stub.spoken[1] && stub.spoken[1].text)}`);
+        }
+        await act(async () => {});
+        if (!ctx.container.querySelector("#substep-angle")) {
+          throw new Error("the pick did not carry the founder to the angle step");
+        }
+      });
+    } finally {
+      stub.restore();
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
+  await check("a resumed draft's stored app is an answer — the walk opens on the angle question", async (ctx) => {
+    // The other side of the profile park (Dec 15 2026): a
+    // resumed draft's app is a pick an earlier session made
+    // and stored, not a choice this load seated — the same
+    // standing the resumed draft's angle keeps. Standing on
+    // the profile step with the way on must not re-ask it:
+    // the walk hands the step back at once and opens on the
+    // angle step's first standing question, which here is the
+    // angle question itself (the draft saved no angle).
+    global.__SMOKE_PARAMS = "?project=p1&step=profile";
+    const stub = stubVoiceApis();
+    try {
+      await withApi({
+        getStudioProject: async () => ({ ...BASE_PROJECT, content_angle_id: "" }),
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        if (!ctx.container.querySelector('[data-testid="app-profile-picker"]')) {
+          throw new Error("the profile step shows no app picker");
+        }
+        await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
+        await act(async () => {});
+        if (stub.spoken.some((line) => line.text.includes("Which app is this video for?"))) {
+          throw new Error("the walk re-asked a resumed draft's stored app");
+        }
+        if (!stub.spoken.length || !stub.spoken[0].text.includes("Which angle should lead?")) {
+          throw new Error(`the walk did not open on the angle question: ${JSON.stringify(stub.spoken[0] && stub.spoken[0].text)}`);
+        }
+      });
+    } finally {
+      stub.restore();
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
   await check("Kasra's exact case: a parked angle, the question asked, a spoken \"1\" picks the first angle", async (ctx) => {
     // The live fault of Dec 13 2026, end to end on the page: a
     // fresh wizard parks on its first angle, the Voice way asks
