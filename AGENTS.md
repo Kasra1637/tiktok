@@ -4102,3 +4102,25 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   all four groups, with no heading standing and the
   nest's line and spacing rules in the stylesheet,
   inside the standing record-container checks.
+- Unified starting point (Dec 15 2026, Kasra's
+  order): one starting point app-wide — inside a
+  container a label and its detail begin on the same
+  left line, the post kit's CAPTION seat the
+  yardstick. The audit found two seats off the line.
+  The App Profile group bar wore the 16px row rhythm
+  (its `md:px-6` utility is layered and could never
+  land over the un-layered primitive) while its body
+  and every sibling card stand at the card rhythm,
+  so the bar now carries `.profile-group-bar` in
+  index.css (12px block, 20px inline, 28px from
+  768px) and the group's title starts where its
+  content starts. Analytics' reasons rows pull
+  their 8px hover padding back out (`-mx-2`), so a
+  row's words start on their card's line with its
+  title. The editor sections' stale 20px comment is
+  corrected to the 16px row rhythm those seats have
+  always worn. Named systems stand untouched: the
+  row rhythm itself, the tight step (ADR 0328), the
+  trim density, the masthead's icon margin, the
+  timeline rail, the ledger. The render smoke pins
+  the two fixes and the yardstick.

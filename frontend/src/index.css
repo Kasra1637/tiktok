@@ -814,11 +814,36 @@ body {
 
 /* The row rhythm inside a card: 16px gutter, 12px block.
  *
- * The angle rows on Create Video, the Profile Detail accordion bars, the
- * Demo + CTA group headers and the Profile Detail cards all use this exact
- * pair. It was re-typed in four components; it is one rule. */
+ * The angle rows on Create Video, the Demo + CTA group headers and
+ * the Profile Detail cards all use this exact pair. It was re-typed
+ * in four components; it is one rule. The Profile Detail accordion
+ * bars are the one seat that left it (Dec 15 2026): as top-level
+ * cards their bars carry the card rhythm instead — see
+ * `.profile-group-bar` below. */
 .row-pad {
     padding: 12px 16px;
+}
+
+/* The App Profile group bar's gutter (unified starting point,
+ * Dec 15 2026, Kasra's order): a SectionGroup is a top-level card
+ * on its page — a sibling of plain `.surface` cards — and its bar
+ * is the group's label while the body under it is the detail, so
+ * the bar carries the card rhythm itself (20px inline, 28px from
+ * 768px up — the same values as its own body wrapper and a plain
+ * `.surface`), not the 16px row rhythm. The bar used to wear
+ * `.row-pad` plus an `md:px-6` utility: the utility sits in the
+ * utilities layer and the primitive is un-layered, so the 24px
+ * never landed, and the title stood 4px (phones) to 12px
+ * (desktop) left of its own body and of every sibling card's
+ * title on the page. The 12px block padding is the row rhythm's,
+ * unchanged — only the inline gutter moves onto the card line. */
+.profile-group-bar {
+    padding: 12px 20px;
+}
+@media (min-width: 768px) {
+    .profile-group-bar {
+        padding-inline: 28px;
+    }
 }
 
 /* The angle row's right edge pulls in (ADR 0328): the chevron sits 12px

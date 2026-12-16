@@ -3338,6 +3338,60 @@ async function main() {
     }
   });
 
+  await check("the unified starting point stands at the seats this round fixed (Dec 15 2026)", async () => {
+    // Kasra's order (Dec 15 2026): one starting point — inside a
+    // container, a label and its detail begin on the same left
+    // line, and sibling sections start on the same system, with
+    // the post kit's CAPTION seat as the yardstick. The app-wide
+    // audit found two seats off the line; this pins both fixes,
+    // plus the yardstick itself so the system they were aligned
+    // to cannot drift either.
+    const read = (rel) => fs.readFileSync(path.join(SRC, rel), "utf8");
+    const css = read("index.css");
+    const profileUi = read("components/profileUi.jsx");
+    const analytics = read("pages/Analytics.jsx");
+
+    // The yardstick stands: the bordered aside's gutter is the
+    // one 20px, and the spec rows inside it start at its edge.
+    const insetAt = css.indexOf(".inset-panel {");
+    if (insetAt < 0) throw new Error("index.css carries no .inset-panel rule");
+    if (!css.slice(insetAt, insetAt + 300).includes("padding: 20px")) {
+      throw new Error("the inset panel's gutter is not the one 20px — the starting point's yardstick moved");
+    }
+
+    // The App Profile group bar carries the card rhythm in the
+    // stylesheet (20px inline, 28px from 768px), so a group's
+    // title starts where its own body and every sibling card's
+    // title start. The layered md:px-6 utility it used to wear
+    // could never land over the un-layered row rhythm, and it
+    // must not come back.
+    const barAt = css.indexOf(".profile-group-bar {");
+    if (barAt < 0) throw new Error("index.css carries no .profile-group-bar rule (Dec 15 2026)");
+    const barCss = css.slice(barAt, barAt + 700);
+    if (!barCss.includes("padding: 12px 20px") || !barCss.includes("padding-inline: 28px")) {
+      throw new Error("the profile group bar does not carry the card rhythm (12px block, 20px inline, 28px from 768px)");
+    }
+    const groupAt = profileUi.indexOf("export function SectionGroup");
+    if (groupAt < 0) throw new Error("profileUi.jsx carries no SectionGroup");
+    const groupSrc = profileUi.slice(groupAt, groupAt + 3000);
+    if (!groupSrc.includes("profile-group-bar")) {
+      throw new Error("the SectionGroup bar does not wear .profile-group-bar — its title starts off the card line");
+    }
+    if (groupSrc.includes("md:px-6")) {
+      throw new Error("the SectionGroup bar wears the dead md:px-6 utility again — a layered utility cannot move an un-layered gutter");
+    }
+
+    // Analytics' reasons rows pull their hover padding back out
+    // (-mx-2), so a row's words start on their card's start line,
+    // with its title and its explained line.
+    const reasonsAt = analytics.indexOf('data-testid="analytics-reasons"');
+    if (reasonsAt < 0) throw new Error("Analytics.jsx carries no reasons card");
+    const reasonsSrc = analytics.slice(reasonsAt, reasonsAt + 4000);
+    if (!reasonsSrc.includes('"-mx-2 flex items-center justify-between gap-4 rounded-lg px-2 py-2')) {
+      throw new Error("the Analytics reasons rows do not pull their hover padding back out — their words start 8px right of their card's line");
+    }
+  });
+
   await check("the wizard's sticky bar sits clean at phone and desktop widths, its font untouched (Dec 9 2026)", async (ctx) => {
     // Kasra's order (Dec 9 2026, the combined round): the Create
     // wizard's sticky bar is reworked in spacing only — more

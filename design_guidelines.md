@@ -159,6 +159,7 @@ Composite classes in `index.css`; prefer them over ad-hoc borders and shadows.
 | `.inset-panel-strong` | The same aside, one step louder, for a group that carries a state the reader must not miss |
 | `.surface-flush` | A card that owns its own inner padding — accordion groups and list rows |
 | `.row-pad` | The row rhythm inside a card: 16px gutter, 12px block |
+| `.profile-group-bar` | The App Profile group bar's gutter: 12px block, card-rhythm inline (20px, 28px from 768px) — a `SectionGroup` is a top-level card, so its bar starts where its body and sibling `.surface` titles start (unified starting point, Dec 15 2026) |
 | `.script-line-group` | The Review per-line rewrite stack: one bordered group (12px radius, 16px inline gutter) holding every script line's row |
 | `.script-line-row` | One spoken line + its clearer-line action: grid with 8px gap, 14px block, hairline above every row but the first |
 | `.border-gradient` | Masked pseudo-element for a lit top-left edge |

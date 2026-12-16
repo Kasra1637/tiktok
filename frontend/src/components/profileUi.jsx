@@ -150,9 +150,10 @@ export function InfoChipList({ label, items, tone = "default", labelClassName })
  * stay equal.
  *
  * The bar chrome is the Content Angles row's, because this page is read
- * against that list: px-4 py-3, a 16px glyph, an uppercase tracked muted title
+ * against that list: a 16px glyph, an uppercase tracked muted title
  * with the count summary beneath it in the row's 12/18 meta token, chevron
- * right, indigo hover. Opening reveals the angle picker's layering, not just
+ * right, indigo hover. (The bar's gutter is the card rhythm, not the
+ * row's — see the gutters paragraph below.) Opening reveals the angle picker's layering, not just
  * its chrome: a hairline under the bar, then the cards grouped inside one
  * `.inset-panel` well with 16px between them — the same well the angle
  * rows sit in. The summary indents to the title, so the bar reads as one
@@ -161,7 +162,12 @@ export function InfoChipList({ label, items, tone = "default", labelClassName })
  * Gutters are the card rhythm itself (20px, 28px from 768px up — the same
  * p-5 md:p-7 a `.surface` card carries): the group is a flush card with no
  * padding of its own, so without this its text would sit shallower than a
- * Create Video step card's on desktop.
+ * Create Video step card's on desktop. The gutter lives in the stylesheet
+ * as `.profile-group-bar` (Dec 15 2026): the bar used to wear `.row-pad`
+ * plus an `md:px-6` utility, but the utility is layered and the primitive
+ * is not, so the bar actually stood at the 16px row rhythm while its body
+ * stood at 20/28 — the group's title started left of its own content and
+ * of every sibling card's title on the page.
  *
  * Native button = clickable + keyboard accessible with aria-expanded.
  * Grid-rows animation (200ms) opens without layout jump; the overflow-hidden
@@ -186,7 +192,7 @@ export function SectionGroup({ id, label, summary, icon: Icon, open, onToggle, l
           aria-controls={contentId}
           onClick={() => onToggle(id, !open)}
           className={cn(
-            "flex w-full min-w-0 items-center justify-between gap-2 row-pad text-left transition duration-150 hover:bg-[color:var(--indigo-6)] md:px-6",
+            "profile-group-bar flex w-full min-w-0 items-center justify-between gap-2 text-left transition duration-150 hover:bg-[color:var(--indigo-6)]",
             listen && "pr-14 md:pr-16"
           )}
         >

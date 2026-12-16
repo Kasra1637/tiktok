@@ -779,7 +779,12 @@ function SignalReasons({ summary, events = [], profileId = "" }) {
           const genId = latestGenByReason[r.reason];
           const href = genId ? `${historyHref}#generation-${genId}` : historyHref;
           return (
-            <li key={r.reason} className="flex items-center justify-between gap-4 rounded-lg px-2 py-2 text-sm transition-colors hover:bg-secondary/20">
+            // The row's own px-2 is the hover wash's breathing room, so
+            // the row pulls itself back out by the same 8px (-mx-2):
+            // the row's words start on the card's own start line, where
+            // its title and the explained line below stand, instead of
+            // 8px right of them (unified starting point, Dec 15 2026).
+            <li key={r.reason} className="-mx-2 flex items-center justify-between gap-4 rounded-lg px-2 py-2 text-sm transition-colors hover:bg-secondary/20">
               <span className="min-w-0 truncate text-muted-foreground">{humanize(r.reason)}</span>
               <span className="flex shrink-0 items-center gap-2">
                 <FactChip>{r.count}</FactChip>

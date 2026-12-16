@@ -163,8 +163,12 @@ function fontStack(id) {
  * and every group carrying it put 24px of dead space around a 32px header,
  * which is most of what made the old panel feel bloated. `.surface-flush`
  * zeroes the gutter in the stylesheet, where it beats the utility layer, so
- * this component no longer reaches for `!p-0`. Content padding is 20px with
- * 20px stacks, the shared card rhythm.
+ * this component no longer reaches for `!p-0`. Header and body share the
+ * 16px row rhythm (`.row-pad` on the header, the same 16px on the body),
+ * so a group's title and its content start on one line — the editor's one
+ * gutter, named with the other row seats in index.css. (An earlier draft
+ * of this comment claimed 20px; the seat has worn 16px since the panel
+ * skeleton landed, Dec 10 2026.)
  *
  * `open`/`onToggle` are lifted so the parent can persist which groups are open.
  *
