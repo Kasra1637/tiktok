@@ -262,24 +262,38 @@ function contrastRatio(hexA, hexB) {
  * words ride the frame itself — so it never warns here. The
  * guard only ever flags: the pick is never blocked or changed.
  */
-export function coverAccentContrastIssue(accent, textStyle) {
-  const paint = textStylePaint(textStyle, accent, accent);
+export function coverAccentContrastIssue(accent, textStyle, fontColor = "") {
+  const paint = textStylePaint(textStyle, accent, accent, fontColor);
   if (!paint.pill) return null;
   const pillHex = paint.pill.startsWith("#") ? paint.pill : "#09090c";
   const ratio = contrastRatio(paint.text, pillHex);
   if (ratio === null || ratio >= 2) return null;
-  return "This accent is too dark for this style — the cover words would be hard to read.";
+  // The words are read in whichever colour paints them: with a
+  // font colour picked, it is the colour the warning names.
+  return fontColor
+    ? "This font colour is too dark for this style — the cover words would be hard to read."
+    : "This accent is too dark for this style — the cover words would be hard to read.";
 }
 
-export function textStylePaint(style, accent, signatureText) {
+/**
+ * The one recipe every overlay painter reads. `fontColor` is the
+ * letters' own colour (Kasra's order, Dec 15 2026): when it stands
+ * picked (non-empty) it overrides only the recipe's text colour —
+ * and the glow style's halo, which is the text's own colour worn
+ * as light — while the pill, the underline and every other seat
+ * stay the accent's. Empty is unset: the recipe returns exactly
+ * what it returned before the pick existed.
+ */
+export function textStylePaint(style, accent, signatureText, fontColor = "") {
+  const picked = fontColor ? String(fontColor) : "";
   switch (String(style || "signature")) {
     case "highlight":
-      return { pill: accent, text: "#0b0b0e", stroke: null, strokeEm: 0, glow: null, shadow: 0, underline: false };
+      return { pill: accent, text: picked || "#0b0b0e", stroke: null, strokeEm: 0, glow: null, shadow: 0, underline: false };
     case "glow":
-      return { pill: null, text: accent, stroke: null, strokeEm: 0, glow: accent, shadow: 0.9, underline: false };
+      return { pill: null, text: picked || accent, stroke: null, strokeEm: 0, glow: picked || accent, shadow: 0.9, underline: false };
     case "signature":
     default:
-      return { pill: "rgba(9,9,12,0.86)", text: signatureText, stroke: null, strokeEm: 0, glow: null, shadow: 0.28, underline: true };
+      return { pill: "rgba(9,9,12,0.86)", text: picked || signatureText, stroke: null, strokeEm: 0, glow: null, shadow: 0.28, underline: true };
   }
 }
 
@@ -307,7 +321,7 @@ function pill(ctx, x, y, w, h, r) {
  * (text plus underline), not just the underline, so the line is never stuck
  * on one color. The pill behind the text stays dark.
  */
-export function drawHookOverlay(ctx, cw, ch, time, { text, duration, accent, offsetX = 0, offsetY = 0, font = HOOK_FONT, anim = "punch", scale = 1, textStyle = "signature", maxLines = 0 }) {
+export function drawHookOverlay(ctx, cw, ch, time, { text, duration, accent, fontColor = "", offsetX = 0, offsetY = 0, font = HOOK_FONT, anim = "punch", scale = 1, textStyle = "signature", maxLines = 0 }) {
   if (!String(text || "").trim() || time > duration) return;
 
   const m = overlayIntro(anim, time, duration, 0.32, 0.28);
@@ -338,8 +352,9 @@ export function drawHookOverlay(ctx, cw, ch, time, { text, duration, accent, off
   // the long-standing look (dark pill, accent text, underline bar on the
   // last line). The hook's headline takes the accent, not fixed white —
   // picking a swatch recolors the words themselves, the only way to get
-  // the line in anything but one color.
-  const paint = textStylePaint(textStyle, accent, accent);
+  // the line in anything but one color. A picked font colour takes the
+  // words over from the accent; the underline below stays the accent's.
+  const paint = textStylePaint(textStyle, accent, accent, fontColor);
 
   fullLines.forEach((ln, i) => {
     const line = shown[i];
@@ -430,7 +445,7 @@ export function paintsHookStory({ segment, mirrorOverlays }) {
  * previews. There is no out fade on this card by design; it persists to the
  * end of its window, and the caller guards the window itself.
  */
-export function drawEndCard(ctx, cw, ch, timeLeft, { headline, handle, duration, accent, offsetX = 0, offsetY = 0, font = HOOK_FONT, anim = "rise", scale = 1, textStyle = "signature" }) {
+export function drawEndCard(ctx, cw, ch, timeLeft, { headline, handle, duration, accent, fontColor = "", offsetX = 0, offsetY = 0, font = HOOK_FONT, anim = "rise", scale = 1, textStyle = "signature" }) {
   if (timeLeft > duration || timeLeft < 0) return;
   const elapsed = duration - timeLeft;
   const m = overlayIntro(anim, elapsed, duration, 0.4, 0);
@@ -457,8 +472,9 @@ export function drawEndCard(ctx, cw, ch, timeLeft, { headline, handle, duration,
   // Same shared treatment as the hook; only the signature text color
   // differs (white here, accent there), so the default card is untouched.
   // The handle chip below is a CTA button, not a text treatment, and stays
-  // exactly as it was in every style.
-  const paint = textStylePaint(textStyle, accent, "#ffffff");
+  // exactly as it was in every style — a picked font colour takes the
+  // headline's letters, never the chip.
+  const paint = textStylePaint(textStyle, accent, "#ffffff", fontColor);
   fullLines.forEach((ln, i) => {
     const line = shown[i];
     if (!line) return;

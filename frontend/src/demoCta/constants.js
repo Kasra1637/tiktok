@@ -292,6 +292,11 @@ export const DEFAULTS = {
   ctaOffsetX: 0,
   ctaOffsetY: 0,
   overlayAccent: "#c8ff2e",
+  // The letters' own colour (Kasra's order, Dec 15 2026): empty is
+  // unset, and unset is every look saved before the pick existed —
+  // the painters then read the accent recipe exactly as they did,
+  // so an untouched project paints byte-identical.
+  overlayFontColor: "",
   captionFont: "anton",
   ctaFont: "anton",
   textStyle: "signature",

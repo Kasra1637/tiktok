@@ -4023,3 +4023,18 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   stored profile are not parked, the same standing the
   resumed angle keeps. Pinned in the render smoke beside
   the parked-angle checks.
+- Font colour beside Accent (Dec 15 2026, Kasra's order,
+  approved from the mockup): Demo + CTA and the cover each
+  gain a Font colour row directly under their Accent row —
+  the same seven swatches, painting the letters only; the
+  underline and the end card's handle chip stay the
+  accent's. The pick stands unset ("") until chosen, and
+  unset paints exactly what the accent recipe painted
+  before, so every existing look, draft and export renders
+  unchanged; tapping the standing swatch returns it to
+  unset. The cover keeps its own pair, seeded from the
+  video's pick like its accent. Saved looks keep both
+  colours and each look chip shows its two; a look with
+  no font colour stored restores the unset pick. The
+  cover's contrast guard reads the colour the words will
+  wear and names it when a font colour stands picked.

@@ -670,28 +670,74 @@ function FontDisclosure({ testId, groupLabel, currentLabel, open, onToggle, chil
  * both sections offer the same control rather than one hiding it from the
  * other. `testPrefix` keeps the two instances' testids distinct.
  */
+/**
+ * The one fixed-size swatch row both colour pickers render: the
+ * seven ACCENT_SWATCHES at 40px, fixed — never a stretchy grid.
+ * One definition stands in the source for every seat, which is
+ * what the smoke suite's swatch pin counts.
+ */
+function SwatchRow({ testPrefix, label, selected, onPick }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {ACCENT_SWATCHES.map((c) => (
+        <button
+          key={c}
+          type="button"
+          data-testid={`${testPrefix}-${c.replace("#", "")}`}
+          onClick={() => onPick(c)}
+          style={{ background: c }}
+          aria-label={`${label} ${c}`}
+          aria-pressed={selected === c}
+          className={`focus-ring h-10 w-10 shrink-0 rounded-full border-2 transition duration-150 ${
+            selected === c
+              ? "border-[color:var(--brand-indigo)] ring-2 ring-[color:var(--indigo-45)]"
+              : "border-[color:var(--hairline)] hover:border-[color:var(--hairline-strong)]"
+          }`}
+        />
+      ))}
+    </div>
+  );
+}
+
 function AccentPicker({ testPrefix, accent, onAccentChange }) {
   return (
     <div className="space-y-2">
       <SubLabel icon={Palette}>Accent</SubLabel>
-      <div className="flex flex-wrap items-center gap-2">
-        {ACCENT_SWATCHES.map((c) => (
-          <button
-            key={c}
-            type="button"
-            data-testid={`${testPrefix}-${c.replace("#", "")}`}
-            onClick={() => onAccentChange(c)}
-            style={{ background: c }}
-            aria-label={`Accent ${c}`}
-            aria-pressed={accent === c}
-            className={`focus-ring h-10 w-10 shrink-0 rounded-full border-2 transition duration-150 ${
-              accent === c
-                ? "border-[color:var(--brand-indigo)] ring-2 ring-[color:var(--indigo-45)]"
-                : "border-[color:var(--hairline)] hover:border-[color:var(--hairline-strong)]"
-            }`}
-          />
-        ))}
+      <SwatchRow testPrefix={testPrefix} label="Accent" selected={accent} onPick={onAccentChange} />
+    </div>
+  );
+}
+
+/**
+ * Font colour swatch picker, standing directly under the accent
+ * picker at every seat the accent stands (Kasra's order, Dec 15
+ * 2026, approved from the mockup): the same seven swatches, but
+ * this pick paints the letters only — the underline and the
+ * handle chip stay the accent's. Unlike the accent it may stand
+ * unset (""), which is where every look saved before the pick
+ * existed stands: unset paints exactly what the accent recipe
+ * painted before. Tapping the standing swatch again returns the
+ * pick to unset.
+ */
+function FontColourPicker({ testPrefix, fontColor, onFontColorChange }) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <SubLabel icon={Type}>Font colour</SubLabel>
+        <span
+          aria-hidden="true"
+          className="rounded-full border px-1.5 py-0.5 text-xs font-semibold uppercase tracking-[0.08em]"
+          style={{ color: "#c8ff2e", borderColor: "#3d4a1e" }}
+        >
+          New
+        </span>
       </div>
+      <SwatchRow
+        testPrefix={testPrefix}
+        label="Font colour"
+        selected={fontColor}
+        onPick={(c) => onFontColorChange(fontColor === c ? "" : c)}
+      />
     </div>
   );
 }
@@ -859,8 +905,10 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     captionScale, setCaptionScale,
     ctaScale, setCtaScale,
     textStyle, setTextStyle,
+    overlayFontColor, setOverlayFontColor,
     coverFont, setCoverFont,
     coverAccent, setCoverAccent,
+    coverFontColor, setCoverFontColor,
     coverScale, setCoverScale,
     coverOffsetSteps, setCoverOffsetSteps,
     ctaVariants, setCtaVariants, activeCtaVariant, setActiveCtaVariant,
@@ -1045,7 +1093,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     hookEnabled, hookText, hookDuration, hookOffsetX, hookOffsetY,
     storyEnabled, storyAvailable, storyText, storyStart, storyEnd, storyOffsetY,
     ctaEnabled, ctaHeadline, ctaHandle, ctaDuration, ctaTimingMode, ctaOffsetX, ctaOffsetY,
-    overlayAccent, captionFont, ctaFont, captionAnim, ctaAnim,
+    overlayAccent, overlayFontColor, captionFont, ctaFont, captionAnim, ctaAnim,
     captionScale, ctaScale, textStyle,
     fontStack,
     zoomKeyframes, zoomKeyframesRef,
@@ -1670,7 +1718,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     hookEnabled, hookText, hookDuration, hookOffsetX, hookOffsetY,
     storyEnabled, storyText, storyStart, storyEnd, storyOffsetY,
     ctaEnabled, ctaHeadline, ctaHandle, ctaDuration, ctaTimingMode, ctaOffsetX, ctaOffsetY,
-    overlayAccent, captionFont, ctaFont, captionAnim, ctaAnim,
+    overlayAccent, overlayFontColor, captionFont, ctaFont, captionAnim, ctaAnim,
     captionScale, ctaScale, textStyle, zoomKeyframes,
     zoomKeyframes.length ? null : [scale, videoScale, videoOffsetX, videoOffsetY, handZoom, handPanX, handPanY],
   ]);
@@ -1688,8 +1736,8 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     storyEnabled, storyText, storyTiming, storyOffsetY,
     ctaEnabled, ctaHeadline, ctaHandle, ctaDuration, ctaOffsetX, ctaOffsetY, ctaTimingMode,
     ctaVariants, activeCtaVariant,
-    overlayAccent, captionFont, ctaFont, captionAnim, ctaAnim, captionScale, ctaScale, textStyle,
-    coverFont, coverAccent, coverScale, coverOffsetSteps,
+    overlayAccent, overlayFontColor, captionFont, ctaFont, captionAnim, ctaAnim, captionScale, ctaScale, textStyle,
+    coverFont, coverAccent, coverScale, coverOffsetSteps, coverFontColor,
     appendMode, appendBg, appendAnim, appendEnv, appendOverlays, transition, baseMuted, appendMuted,
     appendVideoFit, appendVideoScale, appendVideoOffsetX, appendVideoOffsetY,
     appendScale, appendHandZoom, appendHandPanX, appendHandPanY, appendMockupStretchY,
@@ -1730,10 +1778,10 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
       // the pool kept the undone text — "Surprise me" could cycle
       // straight back to the exact headline just undone.
       ctaVariants: setCtaVariants, activeCtaVariant: setActiveCtaVariant,
-      overlayAccent: setOverlayAccent, captionFont: setCaptionFont, ctaFont: setCtaFont, captionAnim: setCaptionAnim, ctaAnim: setCtaAnim,
+      overlayAccent: setOverlayAccent, overlayFontColor: setOverlayFontColor, captionFont: setCaptionFont, ctaFont: setCtaFont, captionAnim: setCaptionAnim, ctaAnim: setCtaAnim,
       captionScale: setCaptionScale, ctaScale: setCtaScale, textStyle: setTextStyle,
       coverFont: setCoverFont, coverAccent: setCoverAccent, coverScale: setCoverScale,
-      coverOffsetSteps: setCoverOffsetSteps,
+      coverOffsetSteps: setCoverOffsetSteps, coverFontColor: setCoverFontColor,
       appendMode: setAppendMode, appendBg: setAppendBg, appendAnim: setAppendAnim, appendEnv: setAppendEnv,
       appendOverlays: setAppendOverlays, transition: setTransition, baseMuted: setBaseMuted, appendMuted: setAppendMuted,
       appendVideoFit: setAppendVideoFit, appendVideoScale: setAppendVideoScale,
@@ -2397,6 +2445,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           text: coverText,
           duration: 10,
           accent: coverAccent,
+          fontColor: coverFontColor,
           offsetX: 0,
           offsetY: coverOffsetYForSteps(bounds, ch, coverOffsetSteps),
           font: fontStack(coverFont),
@@ -2418,7 +2467,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   // the note stands only while the picked accent and the text
   // style together would seat the cover words unreadably; the
   // pick itself is never blocked or changed.
-  const coverAccentIssue = coverAccentContrastIssue(coverAccent, textStyle);
+  const coverAccentIssue = coverAccentContrastIssue(coverAccent, textStyle, coverFontColor);
   const coverPositionRange = coverStepsRange(coverBounds, COVER_HEIGHT);
   // The cover text's drag (Kasra's order, Dec 12 2026): the
   // founder drags the cover on the phone itself, up and down —
@@ -2473,7 +2522,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     }
   };
   const coverStillKey = result?.url
-    ? JSON.stringify([result.url, coverTime, coverText, coverFont, coverAccent, coverScale, textStyle, coverOffsetSteps])
+    ? JSON.stringify([result.url, coverTime, coverText, coverFont, coverAccent, coverFontColor, coverScale, textStyle, coverOffsetSteps])
     : null;
 
   // A new export retires the old still whole: no frame seat and no
@@ -3428,6 +3477,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             </div>
           </div>
           <AccentPicker testPrefix="hook-accent" accent={overlayAccent} onAccentChange={(c) => { setOverlayAccent(c); startScopedPreview("hook"); }} />
+          <FontColourPicker testPrefix="hook-font-colour" fontColor={overlayFontColor} onFontColorChange={(c) => { setOverlayFontColor(c); startScopedPreview("hook"); }} />
           </Disclosure>
           </div>
           <div className="min-w-0 flex-1 basis-36">
@@ -3627,6 +3677,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
               <ResetButton onClick={() => { setCtaOffsetX(0); setCtaOffsetY(0); }}>Reset position</ResetButton>
             )}
           <AccentPicker testPrefix="overlay-accent" accent={overlayAccent} onAccentChange={(c) => { setOverlayAccent(c); startScopedPreview("cta"); }} />
+          <FontColourPicker testPrefix="overlay-font-colour" fontColor={overlayFontColor} onFontColorChange={(c) => { setOverlayFontColor(c); startScopedPreview("cta"); }} />
           </AnimDisclosure>
           </div>
           </div>
@@ -3646,6 +3697,16 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                         testId={`look-preset-${look.id}`}
                         ariaLabel={look.name}
                       >
+                        {/* The look's two colours ride its chip
+                            (Kasra's order, Dec 15 2026): the accent
+                            dot, then the font colour dot overlapping
+                            it — a look with no font colour stored
+                            shows its accent in both seats, the
+                            unset pick the look stands for. */}
+                        <span aria-hidden="true" className="inline-flex shrink-0 items-center">
+                          <span data-color={look.overlayAccent} className="h-3 w-3 rounded-full border border-[color:var(--hairline-strong)]" style={{ background: look.overlayAccent }} />
+                          <span data-color={look.overlayFontColor || look.overlayAccent} className="-ml-1 h-3 w-3 rounded-full border border-[color:var(--hairline-strong)]" style={{ background: look.overlayFontColor || look.overlayAccent }} />
+                        </span>
                         {look.name}
                       </Chip>
                       {!look.builtin && (
@@ -4577,6 +4638,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                       </div>
                     </FontDisclosure>
                     <AccentPicker testPrefix="cover-accent" accent={coverAccent} onAccentChange={setCoverAccent} />
+                    <FontColourPicker testPrefix="cover-font-colour" fontColor={coverFontColor} onFontColorChange={setCoverFontColor} />
                     {/* The accent row is colour chips only
                         (Kasra's order, Dec 12 2026): no hex code
                         stands under any chip — the one hex code

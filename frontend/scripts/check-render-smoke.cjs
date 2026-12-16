@@ -35487,9 +35487,13 @@ async function runDemoCtaChecks() {
             throw new Error("the cover style controls do not stand with the cover text line");
           }
           // The same font options the text sections offer: one tile
-          // per OVERLAY_FONTS face, no more, no fewer.
+          // per OVERLAY_FONTS face, no more, no fewer. The font
+          // colour row's swatches share the cover-font- stem
+          // (cover-font-colour-…), so they are filtered out here
+          // and asserted on their own row below.
           const coverFontIds = [...style.querySelectorAll('[data-testid^="cover-font-"]')]
             .map((b) => b.getAttribute("data-testid").slice("cover-font-".length))
+            .filter((id) => !id.startsWith("colour-"))
             .sort();
           const offeredFontIds = constants.OVERLAY_FONTS.map((f) => f.id).sort();
           if (JSON.stringify(coverFontIds) !== JSON.stringify(offeredFontIds)) {
@@ -35503,6 +35507,19 @@ async function runDemoCtaChecks() {
           if (JSON.stringify(coverAccentIds) !== JSON.stringify(offeredAccentIds)) {
             throw new Error(`the cover accent swatches offer ${coverAccentIds.join(", ") || "none"} — the text sections offer ${offeredAccentIds.join(", ")}`);
           }
+          // The font colour row (Dec 15 2026): the same seven
+          // swatches as the accent row, standing directly under it.
+          const coverFontColourIds = [...style.querySelectorAll('[data-testid^="cover-font-colour-"]')]
+            .map((b) => b.getAttribute("data-testid").slice("cover-font-colour-".length))
+            .sort();
+          if (JSON.stringify(coverFontColourIds) !== JSON.stringify(offeredAccentIds)) {
+            throw new Error(`the cover font colour swatches offer ${coverFontColourIds.join(", ") || "none"} — the accent row offers ${offeredAccentIds.join(", ")}`);
+          }
+          const firstAccentSwatch = style.querySelector('[data-testid^="cover-accent-"]');
+          const firstFontColourSwatch = style.querySelector('[data-testid^="cover-font-colour-"]');
+          if (!(firstAccentSwatch.compareDocumentPosition(firstFontColourSwatch) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
+            throw new Error("the cover font colour row does not stand under the cover accent row");
+          }
           if (!style.querySelector('[data-testid="cover-size-slider"]')) {
             throw new Error("no cover size slider stands with the cover controls");
           }
@@ -35515,9 +35532,10 @@ async function runDemoCtaChecks() {
             }
           }
           // Pick the cover's own look: Nunito, the pink swatch,
-          // the size slider at 1.15. The caption stays on Anton
-          // throughout — the download painting Nunito is what
-          // proves the cover reads its own picks, not the hook's.
+          // the sky font colour, the size slider at 1.15. The
+          // caption stays on Anton throughout — the download
+          // painting Nunito is what proves the cover reads its
+          // own picks, not the hook's.
           const nunito = style.querySelector('[data-testid="cover-font-nunito"]');
           await clickEl(inspectCtx, nunito, "pick the cover font");
           await clip.flush();
@@ -35525,6 +35543,7 @@ async function runDemoCtaChecks() {
             throw new Error("the cover font pick did not take");
           }
           await clickEl(inspectCtx, style.querySelector('[data-testid="cover-accent-ff4d8d"]'), "pick the cover colour");
+          await clickEl(inspectCtx, style.querySelector('[data-testid="cover-font-colour-4dd8ff"]'), "pick the cover font colour");
           // The size slider's thumb takes keyboard steps of one
           // percent (the S/M/L check's pattern): fifteen steps
           // right from 100% lands on 115%.
@@ -35552,13 +35571,19 @@ async function runDemoCtaChecks() {
       if (!fillStyles.includes("#ff4d8d")) {
         throw new Error(`the cover never painted in the chosen colour (fillStyles set: ${fillStyles.join(" | ") || "none"})`);
       }
+      // The letters wear the font colour (Dec 15 2026); the pink
+      // above survives as the signature underline, the accent's
+      // own seat in the painted cover.
+      if (!fillStyles.includes("#4dd8ff")) {
+        throw new Error(`the cover letters never painted in the chosen font colour (fillStyles set: ${fillStyles.join(" | ") || "none"})`);
+      }
       // The picks persist on both standing paths: the remembered
       // overlay taste and the edit draft the session autosaves.
-      if (!savedPrefs || savedPrefs.global?.coverFont !== "nunito" || savedPrefs.global?.coverAccent !== "#ff4d8d" || savedPrefs.global?.coverScale !== 1.15) {
+      if (!savedPrefs || savedPrefs.global?.coverFont !== "nunito" || savedPrefs.global?.coverAccent !== "#ff4d8d" || savedPrefs.global?.coverScale !== 1.15 || savedPrefs.global?.coverFontColor !== "#4dd8ff") {
         throw new Error(`the cover picks did not persist in the overlay taste (saved: ${JSON.stringify(savedPrefs?.global || null)})`);
       }
-      if (!savedDraft || savedDraft.coverFont !== "nunito" || savedDraft.coverAccent !== "#ff4d8d" || savedDraft.coverScale !== 1.15) {
-        throw new Error(`the cover picks did not persist in the edit draft (saved: ${JSON.stringify(savedDraft && { coverFont: savedDraft.coverFont, coverAccent: savedDraft.coverAccent, coverScale: savedDraft.coverScale })})`);
+      if (!savedDraft || savedDraft.coverFont !== "nunito" || savedDraft.coverAccent !== "#ff4d8d" || savedDraft.coverScale !== 1.15 || savedDraft.coverFontColor !== "#4dd8ff") {
+        throw new Error(`the cover picks did not persist in the edit draft (saved: ${JSON.stringify(savedDraft && { coverFont: savedDraft.coverFont, coverAccent: savedDraft.coverAccent, coverScale: savedDraft.coverScale, coverFontColor: savedDraft.coverFontColor })})`);
       }
     }
   );
@@ -35578,7 +35603,7 @@ async function runDemoCtaChecks() {
       // the controls' only seat — leaves with it.)
       const GEN = { id: "gen-cover-restore", brand_profile_id: "b1" };
       global.__SMOKE_DRAFTS = new Map([
-        ["anonymous:gen-cover-restore", { coverFont: "nunito", coverAccent: "#ff4d8d", coverScale: 1.15 }],
+        ["anonymous:gen-cover-restore", { coverFont: "nunito", coverAccent: "#ff4d8d", coverScale: 1.15, coverFontColor: "#4dd8ff" }],
       ]);
       dom.window.localStorage.removeItem("hookforge.demoCta.overlayPrefs.v1");
       const Editor = load("demoCta/DemoCtaEditor.jsx").DemoCtaEditor;
@@ -35592,9 +35617,9 @@ async function runDemoCtaChecks() {
           try {
             prefs = JSON.parse(dom.window.localStorage.getItem("hookforge.demoCta.overlayPrefs.v1") || "null");
           } catch { prefs = null; }
-          if (prefs?.global?.coverFont === "nunito" && prefs?.global?.coverAccent === "#ff4d8d" && prefs?.global?.coverScale === 1.15) break;
+          if (prefs?.global?.coverFont === "nunito" && prefs?.global?.coverAccent === "#ff4d8d" && prefs?.global?.coverScale === 1.15 && prefs?.global?.coverFontColor === "#4dd8ff") break;
         }
-        if (!prefs || prefs.global?.coverFont !== "nunito" || prefs.global?.coverAccent !== "#ff4d8d" || prefs.global?.coverScale !== 1.15) {
+        if (!prefs || prefs.global?.coverFont !== "nunito" || prefs.global?.coverAccent !== "#ff4d8d" || prefs.global?.coverScale !== 1.15 || prefs.global?.coverFontColor !== "#4dd8ff") {
           throw new Error(`the draft's cover picks did not restore (taste after load: ${JSON.stringify(prefs?.global || null)})`);
         }
       } finally {
@@ -37243,6 +37268,7 @@ async function runDemoCtaChecks() {
       await clickEl(ctx, get("cta-size-preset-s"), "pick CTA size");
       const accent = ctx.container.querySelector('[data-testid^="overlay-accent-"]');
       await clickEl(ctx, accent, "pick accent");
+      await clickEl(ctx, get("overlay-font-colour-ff4d8d"), "pick font colour");
       await typeInto(ctx, get("look-preset-name-input"), "My Brand Look", "name finished look");
       if (!get("look-preset-save-btn").disabled) throw new Error("name alone enabled saving");
       await clickEl(ctx, get("look-reviewed-checkbox"), "confirm preview review");
@@ -37254,10 +37280,18 @@ async function runDemoCtaChecks() {
       if (!get("look-save-status").textContent.includes("My Brand Look") || get("look-preset-name-input").value) throw new Error("save lacks confirmation or leaves name populated");
       const prefs = JSON.parse(dom.window.localStorage.getItem("hookforge.demoCta.overlayPrefs.v1"));
       const saved = prefs.global.lookPresets.find((p) => p.name === "My Brand Look");
-      if (!saved || saved.captionFont !== "nunito" || saved.captionAnim !== "fade" || saved.captionScale !== 1.15 || saved.ctaFont !== "dm-sans" || saved.ctaAnim !== "pop" || saved.ctaScale !== 0.85 || saved.textStyle !== "glow") throw new Error(`saved styling differs from final choices: ${JSON.stringify(saved)}`);
+      if (!saved || saved.captionFont !== "nunito" || saved.captionAnim !== "fade" || saved.captionScale !== 1.15 || saved.ctaFont !== "dm-sans" || saved.ctaAnim !== "pop" || saved.ctaScale !== 0.85 || saved.textStyle !== "glow" || saved.overlayFontColor !== "#ff4d8d") throw new Error(`saved styling differs from final choices: ${JSON.stringify(saved)}`);
+      // The saved look's chip shows its two colours (Dec 15
+      // 2026): the accent it was saved with, then its font colour.
+      const chipDots = [...get("look-preset-custom-my-brand-look").querySelectorAll("[data-color]")].map((d) => d.getAttribute("data-color"));
+      if (JSON.stringify(chipDots) !== JSON.stringify(["#c8ff2e", "#ff4d8d"])) throw new Error(`the saved look's chip does not show its two colours (dots: ${chipDots.join(", ") || "none"})`);
       await clickEl(ctx, get("look-preset-launch"), "try another look");
+      // A look with no font colour stored restores the unset
+      // pick: no swatch in the font colour row stands pressed.
+      if (get("overlay-font-colour-ff4d8d").getAttribute("aria-pressed") !== "false") throw new Error("applying another look did not clear the font colour");
       await clickEl(ctx, get("look-preset-custom-my-brand-look"), "reuse saved look");
       if (get("look-preset-custom-my-brand-look").getAttribute("aria-pressed") !== "true") throw new Error("saved look cannot be reapplied");
+      if (get("overlay-font-colour-ff4d8d").getAttribute("aria-pressed") !== "true") throw new Error("reapplying the saved look did not restore its font colour");
       // Remount with no clip: the named look persists, but review/save is
       // unavailable until there is footage to judge it against.
       await act(async () => ctx.root.unmount());

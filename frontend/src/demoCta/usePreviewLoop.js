@@ -40,7 +40,7 @@ export function usePreviewLoop(settings) {
     hookEnabled, hookText, hookDuration, hookOffsetX, hookOffsetY,
     storyEnabled, storyAvailable, storyText, storyStart, storyEnd, storyOffsetY,
     ctaEnabled, ctaHeadline, ctaHandle, ctaDuration, ctaTimingMode, ctaOffsetX, ctaOffsetY,
-    overlayAccent, captionFont, ctaFont, captionAnim, ctaAnim,
+    overlayAccent, overlayFontColor, captionFont, ctaFont, captionAnim, ctaAnim,
     captionScale, ctaScale, textStyle,
     fontStack,
     zoomKeyframes, zoomKeyframesRef,
@@ -523,12 +523,12 @@ export function usePreviewLoop(settings) {
       const hookWindow = dur > 0 ? Math.min(hookDuration, dur * 0.45) : hookDuration;
       const ctaWindow = resolveCtaWindow(ctaDuration, dur, ctaTimingMode);
       if (hookEnabled && paintsHookStory({ segment, mirrorOverlays })) {
-        drawHookOverlay(ctx, cw, ch, vt, { text: hookText, duration: hookWindow, accent: overlayAccent, offsetX: hookOffsetX, offsetY: hookOffsetY, font: fontStack(captionFont), anim: captionAnim, scale: captionScale, textStyle });
+        drawHookOverlay(ctx, cw, ch, vt, { text: hookText, duration: hookWindow, accent: overlayAccent, fontColor: overlayFontColor, offsetX: hookOffsetX, offsetY: hookOffsetY, font: fontStack(captionFont), anim: captionAnim, scale: captionScale, textStyle });
       }
       if (storyEnabled && storyAvailable && paintsHookStory({ segment, mirrorOverlays })) {
         drawStoryOverlay(ctx, cw, ch, vt, {
           text: storyText, start: storyStart, end: storyEnd,
-          accent: overlayAccent, offsetY: storyOffsetY,
+          accent: overlayAccent, fontColor: overlayFontColor, offsetY: storyOffsetY,
           font: fontStack(captionFont), anim: captionAnim, scale: captionScale,
           textStyle,
         });
@@ -539,6 +539,7 @@ export function usePreviewLoop(settings) {
           handle: ctaHandle,
           duration: ctaWindow,
           accent: overlayAccent,
+          fontColor: overlayFontColor,
           offsetX: ctaOffsetX,
           offsetY: ctaOffsetY,
           font: fontStack(ctaFont),
@@ -1158,7 +1159,7 @@ export function usePreviewLoop(settings) {
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [device, preset, scale, mockupStretchY, videoMeta, bg, anim, videoFit, videoScale, videoOffsetX, videoOffsetY, appendVideoFit, appendVideoScale, appendVideoOffsetX, appendVideoOffsetY, appendScale, appendHandZoom, appendHandPanX, appendHandPanY, appendMockupStretchY, appendScreenX, appendScreenY, appendScreenW, appendScreenH, viewMode, appendMode, appendBg, appendAnim, appendEnv, envBg, screenX, screenY, screenW, screenH, handZoom, handPanX, handPanY, appendUrl, appendMeta, appendOverlays, hookEnabled, hookText, hookDuration, hookOffsetX, hookOffsetY, storyEnabled, storyAvailable, storyText, storyStart, storyEnd, storyOffsetY, ctaEnabled, ctaHeadline, ctaHandle, ctaDuration, ctaTimingMode, ctaOffsetX, ctaOffsetY, overlayAccent, captionFont, ctaFont, captionAnim, ctaAnim, captionScale, ctaScale, textStyle, zoomKeyframes, baseStart, appendStart, baseEnd, appendEnd, baseDuration, appendDuration, timelineTime, transition, reduceMotion]);
+  }, [device, preset, scale, mockupStretchY, videoMeta, bg, anim, videoFit, videoScale, videoOffsetX, videoOffsetY, appendVideoFit, appendVideoScale, appendVideoOffsetX, appendVideoOffsetY, appendScale, appendHandZoom, appendHandPanX, appendHandPanY, appendMockupStretchY, appendScreenX, appendScreenY, appendScreenW, appendScreenH, viewMode, appendMode, appendBg, appendAnim, appendEnv, envBg, screenX, screenY, screenW, screenH, handZoom, handPanX, handPanY, appendUrl, appendMeta, appendOverlays, hookEnabled, hookText, hookDuration, hookOffsetX, hookOffsetY, storyEnabled, storyAvailable, storyText, storyStart, storyEnd, storyOffsetY, ctaEnabled, ctaHeadline, ctaHandle, ctaDuration, ctaTimingMode, ctaOffsetX, ctaOffsetY, overlayAccent, overlayFontColor, captionFont, ctaFont, captionAnim, ctaAnim, captionScale, ctaScale, textStyle, zoomKeyframes, baseStart, appendStart, baseEnd, appendEnd, baseDuration, appendDuration, timelineTime, transition, reduceMotion]);
 
   return {
     videoRef, activeVideoRef, previewCanvasRef,

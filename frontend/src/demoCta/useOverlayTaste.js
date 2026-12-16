@@ -63,9 +63,9 @@ function prefLookPresets(profileKey) {
 }
 
 /**
- * Overlay taste, one owner. Fonts, entrances, sizes, accent, text style,
- * CTA variants, clip review approval and named looks all live here; the
- * editor only reads the values and calls the setters/helpers.
+ * Overlay taste, one owner. Fonts, entrances, sizes, accent, font colour,
+ * text style, CTA variants, clip review approval and named looks all live
+ * here; the editor only reads the values and calls the setters/helpers.
  *
  * Copy text itself stays editor-owned: CTA selection reports through
  * onCtaHeadline, and review approval reads videoUrl plus the
@@ -73,6 +73,12 @@ function prefLookPresets(profileKey) {
  */
 export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recording, onCtaHeadline }) {
   const [overlayAccent, setOverlayAccent] = useState(() => prefFor(overlayScope, "overlayAccent", DEFAULTS.overlayAccent));
+  // The letters' own colour (Kasra's order, Dec 15 2026): one shared
+  // pick beside the accent, painting the glyphs only — the underline
+  // and the handle chip stay the accent's. Empty is unset: prefFor
+  // reads a stored empty as no pick at all, and unset paints exactly
+  // what the accent recipe painted before the pick existed.
+  const [overlayFontColor, setOverlayFontColor] = useState(() => prefFor(overlayScope, "overlayFontColor", DEFAULTS.overlayFontColor));
   const [captionFont, setCaptionFont] = useState(() => prefFont(overlayScope, "captionFont", DEFAULTS.captionFont));
   const [ctaFont, setCtaFont] = useState(() => prefFont(overlayScope, "ctaFont", DEFAULTS.ctaFont));
   const [captionAnim, setCaptionAnim] = useState(() => prefAnim(overlayScope, "captionAnim", DEFAULTS.captionAnim));
@@ -92,6 +98,11 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
   // downloads the identical cover it did before the picks existed.
   const [coverFont, setCoverFont] = useState(() => prefFont(overlayScope, "coverFont", captionFont));
   const [coverAccent, setCoverAccent] = useState(() => prefFor(overlayScope, "coverAccent", overlayAccent));
+  // The cover's own font colour, seeded from the overlay's standing
+  // pick exactly as coverAccent seeds from overlayAccent: until a
+  // cover pick is stored, the cover's letters take the video's
+  // font colour, and unset on both seats paints today's cover.
+  const [coverFontColor, setCoverFontColor] = useState(() => prefFor(overlayScope, "coverFontColor", overlayFontColor));
   const [coverScale, setCoverScale] = useState(() => prefScale(overlayScope, "coverScale", captionScale));
   // The cover text's position (Kasra's order, Dec 10 2026): the
   // founder's up/down steps from the standing centre. Unlike the
@@ -115,7 +126,7 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
   // whichever choices happen to be selected after the next edit.
   const lookReviewKey = JSON.stringify([
     videoUrl, captionFont, ctaFont, captionAnim, ctaAnim,
-    captionScale, ctaScale, overlayAccent, textStyle,
+    captionScale, ctaScale, overlayAccent, overlayFontColor, textStyle,
   ]);
   const canReviewLook = !!videoUrl && Number.isFinite(clipDuration) && clipDuration > 0 && !recording;
   const lookReviewed = reviewedLookKey === lookReviewKey;
@@ -128,6 +139,7 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
       const all = readOverlayPrefs();
       const prefs = {
         overlayAccent,
+        overlayFontColor,
         captionFont,
         ctaFont,
         captionAnim,
@@ -137,6 +149,7 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
         textStyle,
         coverFont,
         coverAccent,
+        coverFontColor,
         coverScale,
         ctaVariants,
         lookPresets: customLookPresets,
@@ -158,7 +171,7 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
     } catch {
       // Nothing to do: persistence is a convenience, not the feature.
     }
-  }, [overlayAccent, captionFont, ctaFont, captionAnim, ctaAnim, captionScale, ctaScale, textStyle, coverFont, coverAccent, coverScale, ctaVariants, customLookPresets, overlayScope]);
+  }, [overlayAccent, overlayFontColor, captionFont, ctaFont, captionAnim, ctaAnim, captionScale, ctaScale, textStyle, coverFont, coverAccent, coverFontColor, coverScale, ctaVariants, customLookPresets, overlayScope]);
 
   const surpriseCtaVariant = () => {
     if (ctaVariants.length === 0) return;
@@ -187,7 +200,11 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
     Math.abs(captionScale - look.captionScale) < 1e-6 &&
     Math.abs(ctaScale - look.ctaScale) < 1e-6 &&
     textStyle === (look.textStyle || "signature") &&
-    overlayAccent.toLowerCase() === String(look.overlayAccent || "").toLowerCase();
+    overlayAccent.toLowerCase() === String(look.overlayAccent || "").toLowerCase() &&
+    // A look saved before the font colour pick existed carries no
+    // field: it stands for the unset pick, so it reads active only
+    // while the letters stand unset too.
+    overlayFontColor.toLowerCase() === String(look.overlayFontColor || "").toLowerCase();
 
   const applyLookPreset = (look) => {
     if (!look) return;
@@ -198,6 +215,9 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
     setCaptionScale(look.captionScale);
     setCtaScale(look.ctaScale);
     setOverlayAccent(look.overlayAccent);
+    // The look's font colour rides with its accent; a look with no
+    // field stored restores the unset pick, never a leftover.
+    setOverlayFontColor(look.overlayFontColor || "");
     setTextStyle(look.textStyle || "signature");
   };
 
@@ -216,6 +236,7 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
       captionScale,
       ctaScale,
       overlayAccent,
+      overlayFontColor,
       textStyle,
     };
     setCustomLookPresets((prev) => {
@@ -233,6 +254,7 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
 
   return {
     overlayAccent, setOverlayAccent,
+    overlayFontColor, setOverlayFontColor,
     captionFont, setCaptionFont,
     ctaFont, setCtaFont,
     captionAnim, setCaptionAnim,
@@ -242,6 +264,7 @@ export function useOverlayTaste({ overlayScope, videoUrl, clipDuration, recordin
     textStyle, setTextStyle,
     coverFont, setCoverFont,
     coverAccent, setCoverAccent,
+    coverFontColor, setCoverFontColor,
     coverScale, setCoverScale,
     coverOffsetSteps, setCoverOffsetSteps,
     ctaVariants, setCtaVariants, activeCtaVariant, setActiveCtaVariant,
