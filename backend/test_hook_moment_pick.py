@@ -293,6 +293,13 @@ class TestMomentStorage:
 # ------------------------------------------------- steering: the hook
 
 class TestMomentSteersTheHook:
+    # The stub line stands in Statement form: since Dec 16 2026
+    # the shape is the app's resolution, and none of this
+    # profile's moments is a self-ask, no tool stands and the
+    # energy is unset — so the resolution is Statement and a
+    # question stub would be charged by the draft loop before
+    # the prompt this class reads was ever captured. The Moment
+    # is this class's subject, not the form.
     def test_moment_b_is_named_as_the_situation_in_the_draft_prompt(
             self, monkeypatch):
         """THE PROOF, hook end: with B picked, the draft prompt's
@@ -301,7 +308,7 @@ class TestMomentSteersTheHook:
         the facts JSON; only the picked one is named in the
         block)."""
         import ai_service
-        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
+        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=HOOK)])
         _run(ai_service.generate_hook_line(
             _hook_project(hook_moment=MOMENT_B), PROFILE))
         block = _steering_block(calls[0]["prompt"])
@@ -314,7 +321,7 @@ class TestMomentSteersTheHook:
         A's situation in the block and takes B's out — the pick
         changes the output."""
         import ai_service
-        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
+        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=HOOK)])
         _run(ai_service.generate_hook_line(
             _hook_project(hook_moment=MOMENT_A), PROFILE))
         block = _steering_block(calls[0]["prompt"])
@@ -326,14 +333,14 @@ class TestMomentSteersTheHook:
         stored) generates on the profile's first moment — the
         left-default rule, the Focus heal's shape."""
         import ai_service
-        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
+        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=HOOK)])
         _run(ai_service.generate_hook_line(_hook_project(), PROFILE))
         block = _steering_block(calls[0]["prompt"])
         assert MOMENT_A in block
 
     def test_a_stale_pick_heals_to_the_first_moment(self, monkeypatch):
         import ai_service
-        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
+        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=HOOK)])
         _run(ai_service.generate_hook_line(
             _hook_project(hook_moment="A moment the profile dropped"),
             PROFILE))
@@ -344,7 +351,7 @@ class TestMomentSteersTheHook:
     def test_a_profile_without_moments_steers_no_moment(self, monkeypatch):
         import ai_service
         profile = {k: v for k, v in PROFILE.items() if k != "usage_moments"}
-        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
+        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=HOOK)])
         _run(ai_service.generate_hook_line(_hook_project(), profile))
         # The steering line's own wording (the doctrine's "OPEN ON
         # THE MOMENT" is a different, older sentence and stands).

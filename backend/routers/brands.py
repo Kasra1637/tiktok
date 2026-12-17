@@ -2041,23 +2041,48 @@ async def update_content_angle(
 
 
 async def _regen_projects_affected(profile_id: str, user_id: str) -> int:
-    """Drafts on this profile planned around a generated angle.
+    """Drafts on this profile that a regen would leave story-less.
 
-    A regen replaces the generated angles; those drafts keep their row
-    but lose the story they were built around. One count, two readers:
-    the regen endpoint reports it after the fact, and the regen-impact
+    A regen replaces only the derived angles no draft is built on:
+    hand-written rows survive, and so does every derived row a
+    studio_project references — that draft keeps the exact angle (and
+    story) it was built around. One count, two readers: the regen
+    endpoint reports it after the fact, and the regen-impact
     preflight reads it BEFORE the click so the confirm can name the
-    cost while there is still a choice (ADR 0198). Drafts on
-    hand-written angles are never counted — regeneration keeps those
-    rows, so those drafts lose nothing.
+    cost while there is still a choice (ADR 0198). Under that keep
+    rule a draft can only count here if its angle is a derived row
+    the regen would delete, and the delete set by construction holds
+    no referenced row — so this reads 0 for the regen flow, and stays
+    truthful if the keep rule ever changes.
     """
     affected = await _cfg("_fetch_one")(
         "SELECT COUNT(*) AS n FROM studio_projects WHERE brand_profile_id = ? AND user_id = ? "
         "AND content_angle_id IN (SELECT id FROM content_angles WHERE brand_profile_id = ? "
-        "AND (origin IS NULL OR origin != 'manual'))",
-        (profile_id, user_id, profile_id),
+        "AND (origin IS NULL OR origin != 'manual') "
+        "AND id NOT IN (SELECT content_angle_id FROM studio_projects "
+        "WHERE brand_profile_id = ? AND user_id = ? AND content_angle_id IS NOT NULL))",
+        (profile_id, user_id, profile_id, profile_id, user_id),
     )
     return int((affected or {}).get("n") or 0)
+
+
+async def _regen_kept_derived_rows(profile_id: str, user_id: str) -> list:
+    """Derived angle rows a draft of this profile is built on.
+
+    These rows are kept through a regeneration, the way hand-written
+    rows are: deleting one would leave its draft pointing at nothing
+    and hand the founder the repair. Unreferenced derived rows are
+    not here — the fresh set replaces those exactly as before.
+    """
+    _require_configured()
+    return await _cfg("_fetch_all")(
+        "SELECT * FROM content_angles WHERE brand_profile_id = ? AND user_id = ? "
+        "AND (origin IS NULL OR origin != 'manual') "
+        "AND id IN (SELECT content_angle_id FROM studio_projects "
+        "WHERE brand_profile_id = ? AND user_id = ? AND content_angle_id IS NOT NULL) "
+        "ORDER BY rank ASC, created_at ASC",
+        (profile_id, user_id, profile_id, user_id),
+    )
 
 
 @router.get("/app-profiles/{profile_id}/content-angles/regen-impact")
@@ -2080,11 +2105,16 @@ async def regenerate_content_angles(profile_id: str, payload: Optional[GenerateC
 
     An optional objective aims the fresh set at the video already chosen.
 
-    Same generate-then-replace flow as POST /content-angles, with one
-    deliberate difference: hand-written angles survive. Rows tagged
+    Same generate-then-replace flow as POST /content-angles, with two
+    deliberate differences: hand-written angles survive, and so does
+    every derived angle a draft is built on. Rows tagged
     origin='manual' are founder-authored content, not derived data — the
     model writes nothing like them, and a regen the founder asked for must
-    not delete writing they did. Generate runs BEFORE any delete, so a
+    not delete writing they did. A derived row a studio_project
+    references is that draft's story: deleting it would leave the draft
+    pointing at nothing and hand the founder the repair, so it is kept
+    and re-ranked to the back of the fresh set beside the manual rows.
+    Generate runs BEFORE any delete, so a
     model failure leaves the previous set (generated and manual alike)
     fully intact.
     """
@@ -2125,18 +2155,32 @@ async def regenerate_content_angles(profile_id: str, payload: Optional[GenerateC
         (profile_id, user_id),
     )
 
-    # Projects referencing the derived angles about to be removed keep their
-    # row (LEFT JOIN degrades to a null angle later) but lose the story they
-    # were built around. Counting them BEFORE the delete turns that quiet
-    # break into a number the founder can be told about.
+    # Derived rows a draft is built on are kept too — their ids are needed
+    # for the guarded delete and the back-of-list re-rank below. Nothing
+    # is deleted yet.
+    kept_rows = await _regen_kept_derived_rows(profile_id, user_id)
+
+    # Counted BEFORE the delete, under the keep rule above: no draft in
+    # this flow loses its story, so this reads 0 — the count stays as the
+    # truthful report if the keep rule ever changes.
     projects_affected = await _regen_projects_affected(profile_id, user_id)
 
-    # The guarded delete: only derived rows are replaced. A manual row can
-    # still be removed through the ordinary DELETE endpoint, by its founder.
-    await _cfg("_execute")(
-        "DELETE FROM content_angles WHERE brand_profile_id = ? AND (origin IS NULL OR origin != 'manual')",
-        (profile_id,),
-    )
+    # The guarded delete: only derived rows no draft references are
+    # replaced. A manual or kept row can still be removed through the
+    # ordinary DELETE endpoint, by its founder.
+    if kept_rows:
+        kept_ids = [row.get("id") for row in kept_rows]
+        placeholders = ",".join("?" for _ in kept_ids)
+        await _cfg("_execute")(
+            "DELETE FROM content_angles WHERE brand_profile_id = ? "
+            f"AND (origin IS NULL OR origin != 'manual') AND id NOT IN ({placeholders})",
+            tuple([profile_id] + kept_ids),
+        )
+    else:
+        await _cfg("_execute")(
+            "DELETE FROM content_angles WHERE brand_profile_id = ? AND (origin IS NULL OR origin != 'manual')",
+            (profile_id,),
+        )
     now = now_iso()
     for rank, angle in enumerate(angles):
         angle_id = str(uuid.uuid4())
@@ -2161,15 +2205,25 @@ async def regenerate_content_angles(profile_id: str, payload: Optional[GenerateC
             "UPDATE content_angles SET rank = ? WHERE id = ? AND brand_profile_id = ? AND user_id = ?",
             (len(angles) + offset, row.get("id"), profile_id, user_id),
         )
+    # Kept derived rows ride at the back of the fresh set too, behind the
+    # manual rows, in their standing order — the fresh set presents first,
+    # and every draft's angle stands in the serialized list in rank order
+    # exactly as a kept manual row does.
+    for offset, row in enumerate(kept_rows):
+        await _cfg("_execute")(
+            "UPDATE content_angles SET rank = ? WHERE id = ? AND brand_profile_id = ? AND user_id = ?",
+            (len(angles) + len(manual_rows) + offset, row.get("id"), profile_id, user_id),
+        )
     logger.info(
-        "Regenerated %d content angle(s) (kept %d manual) for profile %s",
-        len(angles), len(manual_rows), profile_id,
+        "Regenerated %d content angle(s) (kept %d manual, %d draft-built) for profile %s",
+        len(angles), len(manual_rows), len(kept_rows), profile_id,
     )
     # Re-read, never echo the model rows: same serialized shape as the list
     # (goal suggestions, evidence, origin), or the wizard's goal picker and
-    # verdict chips degrade until the next reload. Manual rows ride along in
-    # rank order, which is also what keeps a hand-picked manual selection
-    # alive across the replacement.
+    # verdict chips degrade until the next reload. Manual and kept rows
+    # ride along in rank order, which is also what keeps a hand-picked
+    # manual selection — and every draft's built-on angle — alive across
+    # the replacement.
     payload = await _serialize_profile_angles(profile_id, user_id,
                                               camera_setup=camera_setup)
     return {**payload, "manual_kept": len(manual_rows), "projects_affected": projects_affected}

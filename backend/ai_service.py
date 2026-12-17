@@ -4535,6 +4535,187 @@ async def _judge_outcome_moment_fit(lines, moment):
     return verdicts
 
 
+# The budget for the picked-angle ground judgment call,
+# mirroring the moment-fit judgment's: the visible answer is
+# a few one-line verdicts, but the shipped text model
+# reasons at Max and bills that reasoning against
+# max_tokens (ADR 0129).
+PICKED_ANGLE_GROUND_MAX_TOKENS = 2500
+
+# The picked-angle reply's shape: the moment-fit verdict's
+# shape with its own field — one verdict per line, in the
+# lines' order.
+PICKED_ANGLE_GROUND_SCHEMA = _strict_object({
+    "verdicts": {
+        "type": "array",
+        "items": _strict_object({
+            "on_picked_angle": {"type": "boolean"},
+            "reason": _str_prop(),
+        }),
+    },
+})
+
+
+def _angle_ground_text(angle) -> str:
+    """One angle's ground in the words the judge reads: its
+    label, its problem and its promise — the fields the angle
+    itself records, nothing inferred."""
+    a = angle or {}
+    parts = []
+    for key in ("label", "user_problem", "hook_promise"):
+        text = " ".join(str(a.get(key) or "").split()).strip()
+        if text:
+            parts.append(text)
+    return " — ".join(parts)
+
+
+def _rival_angle_grounds(picked, rivals) -> list:
+    """The rival grounds for the picked-angle judge: the
+    OTHER angles of the same profile, as ground texts. The
+    picked angle itself is never its own rival — an entry
+    carrying the picked angle's id, or (for id-less dicts)
+    its exact ground text, is dropped — and an angle with no
+    recorded ground names nothing a line could be built on,
+    so it is dropped too."""
+    picked_id = str((picked or {}).get("id") or "").strip()
+    picked_ground = _angle_ground_text(picked)
+    grounds = []
+    for rival in rivals or []:
+        if not isinstance(rival, dict):
+            continue
+        rival_id = str(rival.get("id") or "").strip()
+        if picked_id and rival_id and rival_id == picked_id:
+            continue
+        ground = _angle_ground_text(rival)
+        if not ground or ground == picked_ground:
+            continue
+        if ground not in grounds:
+            grounds.append(ground)
+    return grounds
+
+
+async def _judge_picked_angle_ground(lines, picked, rivals):
+    """Judge lines against the PICKED angle's ground (Kasra's
+    order, Dec 16 2026): is each line built on the ground of
+    the angle the founder picked — or on a rival angle's?
+
+    His live run is the failure this closes: he picked the
+    first angle, "Talking instead of typing to start", and
+    his hook opened on words blanking out — the SECOND
+    angle's ground — and his cover carried that angle's own
+    word, "dread". Every hard gate passed those lines: which
+    ground a line is built on is a reading, not arithmetic,
+    so it takes the codebase's model-judge pattern — the
+    moment-fit judge's machinery (`_judge_outcome_moment_fit`):
+    the same `_chat_json` transport and reasoning, the same
+    strict verdict shape, returning (stands, charge) pairs
+    aligned with `lines`, or None when the judge cannot
+    speak (no picked angle, no rival ground to drift to, a
+    provider error, an unusable reply) — a silent judge
+    never refuses words the hard gates accepted, and the
+    failure is logged, never swallowed.
+    """
+    lines = [str(line or "") for line in lines]
+    picked_ground = _angle_ground_text(picked)
+    rival_grounds = _rival_angle_grounds(picked, rivals)
+    if not picked_ground or not rival_grounds or not lines:
+        return None
+    numbered = "\n".join(
+        f"{index + 1}. {line}" for index, line in enumerate(lines))
+    rivals_block = "\n".join(
+        f"- RIVAL ANGLE: {ground}" for ground in rival_grounds)
+    prompt = (
+        "THE PICKED ANGLE — the one angle the founder picked "
+        "for this video; every line below must be built on "
+        "THIS angle's ground:\n"
+        f"\"{picked_ground}\"\n\n"
+        "THE RIVAL ANGLES — the other angles of the same app "
+        "profile, the ones the founder did NOT pick:\n"
+        f"{rivals_block}\n\n"
+        "Judge each line below against those grounds, and "
+        "nothing else:\n"
+        "- A line STANDS on the picked angle when its moment, "
+        "its problem and its effort are the picked angle's: "
+        "the situation that angle names, the trouble it "
+        "names, the trying it promises — in whatever fresh "
+        "words the line chooses.\n"
+        "- A line is OFF the picked angle when it is built on "
+        "a rival angle's ground: its moment, problem or "
+        "effort is the rival's — the situation that rival "
+        "names, the trouble that rival names — however well "
+        "the line fits the app in general. A line built on "
+        "no angle's ground in particular, but squarely on "
+        "the picked angle's problem, stands.\n"
+        "- Judge the ground only — not craft, length, "
+        "coverage or wording; other checks own those.\n\n"
+        f"THE LINES:\n{numbered}\n\n"
+        "Return ONLY JSON: {\"verdicts\": [{\"on_picked_angle\": "
+        "true, \"reason\": \"\"}, ...]} — one verdict per line, "
+        "in the lines' order. For a line off the picked angle, "
+        "the reason names, in one short sentence, which rival "
+        "ground it is built on; for a standing line the "
+        "reason is empty."
+    )
+    try:
+        data = await _chat_json(
+            system_message=(
+                "You are the picked-angle evaluator inside a "
+                "TikTok studio app. You judge whether each "
+                "line is built on the ground of the one angle "
+                "the founder picked — its moment, problem and "
+                "effort — and not on a rival angle's ground, "
+                "and return only the JSON object."
+            ),
+            prompt=prompt,
+            context="Picked angle ground check",
+            max_tokens=PICKED_ANGLE_GROUND_MAX_TOKENS,
+            attempts=1,
+            reasoning_effort=JUDGE_REASONING_EFFORT,
+            timeout=60,
+            json_schema=PICKED_ANGLE_GROUND_SCHEMA,
+        )
+    except Exception as exc:
+        logger.warning(
+            "Picked angle ground check failed (%s); the lines "
+            "stand unjudged.", exc)
+        return None
+    raw = data.get("verdicts") if isinstance(data, dict) else None
+    if not isinstance(raw, list) or len(raw) != len(lines):
+        logger.warning(
+            "Picked angle ground check returned an unusable "
+            "verdict set (%s for %s lines); the lines stand "
+            "unjudged.",
+            len(raw) if isinstance(raw, list) else type(raw).__name__,
+            len(lines))
+        return None
+    verdicts = []
+    for entry in raw:
+        if (not isinstance(entry, dict)
+                or not isinstance(entry.get("on_picked_angle"), bool)):
+            logger.warning(
+                "Picked angle ground check returned a malformed "
+                "verdict; the lines stand unjudged.")
+            return None
+        verdicts.append(
+            (entry["on_picked_angle"],
+             str(entry.get("reason") or "").strip()))
+    return verdicts
+
+
+def _picked_angle_charge(line, reason, picked) -> str:
+    """The picked-angle charge for one convicted line, in the
+    words the correction loops hand back: the line is built
+    on an angle the founder did not pick, and the rewrite
+    belongs on the picked angle's ground, named."""
+    why = reason or "it is built on another angle's ground"
+    return (
+        f"the line \"{line}\" is built on an angle the founder "
+        f"did not pick — {why}: rewrite it on the picked "
+        f"angle's ground (\"{_angle_ground_text(picked)}\") — "
+        "that angle's moment, problem and effort, in fresh "
+        "words")
+
+
 async def _enforce_outcome_moment_fit(layer: dict, moment, redraft):
     """Hold one outcome layer to the picked Moment (Kasra's
     order, Dec 13 2026) and repair it before it stands.
@@ -5878,7 +6059,8 @@ def _cover_text_issues(cover):
     and COVER_TEXT_MAX_WORDS words, the counts named — plus the
     finished-cover gate of ADR 0231, plus the text-hook formula's
     two bans (Kasra's order, Dec 9 2026: no punctuation, no
-    joining words). This is the one validation the
+    joining words), plus the softening rule (Kasra's order,
+    Dec 16 2026: no hard race word — race, rush, chase). This is the one validation the
     plan's first draft and the post kit's model cover answer to, so
     a drafted cover is validated whole or not used at all — never
     sliced down to a size that fits.
@@ -5894,6 +6076,13 @@ def _cover_text_issues(cover):
             f"past the {COVER_TEXT_MAX_WORDS} a cover holds")
     issues.extend(_cover_gate_issues(cover))
     issues.extend(_cover_formula_issues(cover))
+    # The softening rule rides the one cover validation too
+    # (Kasra's order, Dec 16 2026): a hard race word — race,
+    # rush, chase — charges a cover exactly as it charges a
+    # hook, so every seat that validates a drafted cover
+    # whole (the plan's draft, the post kit's model draft)
+    # holds its cover to it with no seat left to wire.
+    issues.extend(_cover_softness_issues(cover))
     return issues
 
 
@@ -5904,6 +6093,7 @@ async def generate_cover_text(
     script: str,
     current_cover: str = "",
     objective: str = "",
+    rival_angles=None,
 ) -> str:
     """One fresh cover text for the project's opening (ADR 0145).
 
@@ -6014,6 +6204,50 @@ async def generate_cover_text(
                 + "; ".join(formula_issues)
                 + ". Write the cover as bare trigger words — the subject "
                 "first, then the pain, the outcome, or the change coming."
+            )
+            continue
+        # The softening rule binds this seat too (Kasra's
+        # order, Dec 16 2026): this loop reads the formula and
+        # the gate separately rather than through the one
+        # cover validation, so the cover's own softness charge
+        # is read here by name — a cover carrying a hard race
+        # word (race, rush, chase) is corrected softer inside
+        # the same bounded loop, and refused if it never
+        # softens, exactly as at the rewrite seat.
+        softness_issues = _cover_softness_issues(cover)
+        if softness_issues:
+            refusal = (
+                "The cover text kept racing; try again, or "
+                "write the cover yourself."
+            )
+            prompt += (
+                "\n\nCORRECTION: that cover races: "
+                + "; ".join(softness_issues)
+                + ". Write the same cover softer, the race "
+                "word gone."
+            )
+            continue
+        # The picked-angle ground binds this seat too
+        # (Kasra's order, Dec 16 2026): a cover built on a
+        # rival angle's ground — his live cover carried the
+        # second angle's own word, "dread" — is charged by
+        # name and rewritten on the picked angle's ground
+        # inside the same bounded loop. A silent judge leaves
+        # the cover standing, the judges' standing contract.
+        ground_verdicts = await _judge_picked_angle_ground(
+            [cover], angle, rival_angles)
+        if ground_verdicts is not None and not ground_verdicts[0][0]:
+            charge = _picked_angle_charge(
+                cover, ground_verdicts[0][1], angle)
+            refusal = (
+                "The cover text kept drifting to an angle you "
+                "did not pick; try again, or write the cover "
+                "yourself."
+            )
+            prompt += (
+                "\n\nCORRECTION: " + charge + ". Write the "
+                "cover on that ground — the same ache, the "
+                "picked angle's moment."
             )
             continue
         return cover
@@ -6630,16 +6864,28 @@ HOOK_BIRTH_PICK_FIELDS = (
 )
 
 
-def hook_birth_stamp(source) -> dict:
+def hook_birth_stamp(source, profile=None, *, angle=None,
+                     question_format: bool = False) -> dict:
     """The birth stamp of the selection one source carries: the
-    four pick fields as stored (raw — the generation heals them
+    pick fields as stored (raw — the generation heals them
     the same way it heals the row's) plus the Opening Tools as
-    resolved booleans."""
+    resolved booleans. Two fields are stamped RESOLVED, not
+    raw (Dec 16 2026): the shape — since the app chooses it,
+    the stamp records the shape the generation actually
+    wrote under, resolved from the same source the
+    generation read, so the record can never name a pick
+    nobody made — and the energy, a resolution input the
+    pick fields never carried, stamped so a birth-selection
+    regeneration re-resolves the birth shape exactly."""
     source = source or {}
     stamp = {
         field: str(source.get(field) or "")
         for field in HOOK_BIRTH_PICK_FIELDS
+        if field != "hook_shape"
     }
+    stamp["hook_shape"] = resolve_hook_shape(
+        source, profile, angle=angle, question_format=question_format)
+    stamp["energy"] = resolve_energy(source.get("energy"))
     stamp["tools"] = resolve_opening_tools(source)
     return stamp
 
@@ -6742,13 +6988,24 @@ def _opening_tool_steering_lines(tools, shape: str = "",
                 "with the cost of waiting — what this problem "
                 "costs her while it stays unsolved, one more day "
                 "of it, in her own words — as its stakes. The "
-                "cost owns the first clause's content (the "
-                "Opening pick's first beat still shapes how the "
-                "line opens). It is a cost, never a result: no "
+                "cost owns the first clause outright: where an "
+                "Opening pick stands, its first beat rides "
+                "right behind the cost clause, inside the same "
+                "line — the cost leads, the beat follows, and "
+                "no second instruction opens the line (Dec 16 "
+                "2026: the shared ownership this line used to "
+                "state was the clash Kasra's failed runs hit — "
+                "the check reads the first clause for the cost "
+                "alone). It is a cost, never a result: no "
                 "payoff, no relief, nothing she tried that "
                 "worked — the line is spoken from before the "
                 "app, exactly as every rule above holds, and it "
-                "still closes on her brief next step."
+                "still closes on her brief next step. A passing "
+                f"line has this shape: \"{_COST_LEAD_EXAMPLE}\" "
+                "— the cost in the first clause, the trying "
+                "behind it, one formed question inside the "
+                "budgets; write that shape in her own words "
+                "for this moment, never that line itself."
             )
     if plan and tools.get("charges"):
         lines.append(
@@ -6862,6 +7119,21 @@ _COST_STAKES_ISSUE = (
     "belief lead, but the line carries no cost of waiting as "
     "its stakes — name what the problem costs her while it "
     "stays unsolved, never a result")
+
+# The worked example of a passing cost-first line (Kasra's
+# order, Dec 16 2026): the steering lines and the HookSnap
+# draft loop's correction carry it because the charge alone
+# never showed the writer the shape that passes — Kasra's
+# live runs failed twice with the demand stated and no
+# passing form in view. Modelled on the pinned passing line
+# in test_cost_first_lead.py, in different words: the cost of
+# waiting in the first clause ("Each day costs me words" —
+# the marker "each day" and the word "costs" both stand
+# before the comma), the trying behind it, one formed
+# question inside the hook budgets (55 characters, 12
+# words). It is a shape to copy, never a line to hand back.
+_COST_LEAD_EXAMPLE = (
+    "Each day costs me words, am I losing them as they fade?")
 _PROOF_ISSUE = (
     "the founder turned on charged middle beats, but the "
     "script's doing carries no proof — land one concrete "
@@ -6880,8 +7152,12 @@ _CONTRAST_ISSUE = (
 # their spoken forms. Word boundaries, never substrings, so
 # "grace" and "crush" never trip it; the forms are listed
 # longest first so the charge names the word as it stands.
+# Dec 16 2026 Kasra named a third word from his own live
+# run — chasing, standing in his hook — so the chase stem
+# joins the set, in hook and cover alike.
 _HOOK_RACE_WORD_RE = re.compile(
-    r"(?i)\b(?:racing|races|raced|race|rushing|rushes|rushed|rush)\b")
+    r"(?i)\b(?:racing|races|raced|race|rushing|rushes|rushed|rush"
+    r"|chasing|chases|chased|chase)\b")
 
 
 def _first_clause(line: str) -> str:
@@ -6972,7 +7248,33 @@ def _hook_softness_issues(hook) -> list:
         "rewrite the same line softer, the race word gone, "
         "the trying, the object and the open end kept — "
         "reach for the words, catch them, hold them; never "
-        "race or rush for them"]
+        "race, rush or chase for them"]
+
+
+def _cover_softness_issues(cover) -> list:
+    """The softening rule's charge for a cover (Kasra's
+    order, Dec 16 2026): the same hard words `_hook_softness_issues`
+    charges in a hook — race, rush, and now chase — charge a
+    cover too, at every cover seat, through the one cover
+    validation (`_cover_text_issues`). His live run shipped
+    "racing" in the cover text and "chasing" in the hook
+    while only the hook answered to the charge; a cover with
+    no hard word is charged nothing and takes the exact path
+    it took before.
+    """
+    text = str(cover or "").strip()
+    if not text:
+        return []
+    hit = _HOOK_RACE_WORD_RE.search(text)
+    if not hit:
+        return []
+    return [
+        "cover text races — it carries the hard race word "
+        f"'{hit.group(0).lower()}', and a cover never races: "
+        "rewrite the same cover softer, the race word gone, "
+        "the ache and the open end kept — reach for the "
+        "words, catch them, hold them; never race, rush or "
+        "chase for them"]
 
 
 def _script_charges_issues(script, tools) -> list:
@@ -7029,29 +7331,108 @@ _CHARGE_CLASS_WORDS = {
 
 
 def _hook_shape_pick(project: dict) -> str:
-    """The project's shape pick, normalized: a value outside the
+    """A recorded shape, normalized: a value outside the
     standing set — the removed "auto" included — reads as the
-    first standing pick, so a row still stored with the dead
-    value stands on Question, the pick its page shows."""
+    first standing pick. Since Dec 16 2026 this heal serves
+    only recorded shapes (a birth stamp's, read back by the
+    clearer-hook steering): the founder no longer picks the
+    shape, so no live read of the project's column passes
+    through here — generation resolves its shape through
+    `resolve_hook_shape` and the column itself is inert."""
     shape = str((project or {}).get("hook_shape") or "").strip().lower()
     return shape if shape in HOOK_SHAPE_PICKS else HOOK_SHAPE_PICKS[0]
+
+
+def resolve_hook_shape(source, profile=None, *, angle=None,
+                       question_format: bool = False) -> str:
+    """The hook's shape, chosen by the app (Kasra's order,
+    Dec 16 2026).
+
+    The founder no longer picks the shape on either page: at
+    generation time the app resolves it from the picks already
+    standing, so a tool is never paired with a shape that
+    fights it — the pairing that hard-failed Kasra's live
+    Quick Hook runs that evening (a statement shape under the
+    cost-first opening: the writer's feeling-first line could
+    not lead with the cost, and two judged tries could not
+    fix what the pairing broke). The resolution is
+    deterministic, seated here beside the tools' own
+    resolution, and the rules are few, in this order:
+
+    1. The cost-first opening stands → Question (Kasra's
+       hard rule: the cost lead belongs to the question
+       shape, never to a statement or a command).
+    2. The belief-breaking tool stands → Statement: the
+       belief-break is stated, not asked — and the standing
+       precedence yields the belief lead to a question
+       shape, so a question here would stand the tool down.
+    3. A problem viewers silently ask themselves →
+       Question: the HOOK FORM doctrine's own fit, read off
+       the angle (`_angle_invites_question`) or the plan's
+       question-format request on the Create surface, and
+       off the picked Moment's self-ask patterns on the
+       HookSnap surface, whose moment is its problem text.
+    4. Bold energy → Command: the dare is the bold form —
+       second person, verb first — and it takes the
+       delivery's top stop to land.
+    5. Otherwise → Statement: the HOOK FORM doctrine's
+       default — name it directly; never default to a
+       question.
+
+    The remaining picks (the Result, the Voice, the
+    Wardrobe, the Location) ride the source this reads and
+    steer the line's content, the scene and the delivery —
+    no form rule fires off them, exactly as no form rule
+    fired off them while the founder picked. A stored
+    hook_shape on the source is never read: the value a
+    project carries from the picking era is inert here.
+    """
+    source = source or {}
+    tools = resolve_opening_tools(source)
+    if tools["cost"]:
+        return "question"
+    if tools["belief"]:
+        return "statement"
+    self_ask = bool(question_format) or _angle_invites_question(angle)
+    if not self_ask and angle is None:
+        # The HookSnap surface: the picked Moment is the
+        # problem text the hook is built on, resolved the
+        # generation's own way when a profile is in hand and
+        # read raw off the row when none is (the read path's
+        # serve, the rewrite steering's fallback).
+        if profile is not None:
+            moment = hook_moment_pick(source, profile)
+        else:
+            moment = " ".join(
+                str(source.get("hook_moment") or "").split()).strip()
+        if moment and any(
+                pattern in _normalize_spoken(moment)
+                for pattern in _SELF_ASK_PATTERNS):
+            self_ask = True
+    if self_ask:
+        return "question"
+    if resolve_energy(source.get("energy")) == "bold":
+        return "command"
+    return "statement"
 
 
 def detect_hook_shape(line) -> str:
     """The shape a hook line actually is, for the read path's heal.
 
-    Plan generation takes the Shape pick raw off the row and an
-    unset pick steers nothing, so a statement hook can exist with
-    no pick ever made — and healing the unset value to Question
-    marked the page wrong (Kasra's live catch, Dec 5 2026). The
-    detector is deliberately conservative: a line reads as a
-    question only when it is FORMED as one — it ends on the mark
-    and passes the formed-question gates the generator itself is
-    charged by. A statement wearing the mark, a dangling question
+    A statement hook can stand with no shape ever recorded for
+    it — and healing an unset value to Question marked the page
+    wrong (Kasra's live catch, Dec 5 2026). The detector is
+    deliberately conservative: a line reads as a question only
+    when it is FORMED as one — it ends on the mark and passes
+    the formed-question gates the generator itself is charged
+    by. A statement wearing the mark, a dangling question
     tail, and every line without the mark read as a statement.
-    Command is never detected: a command hook arises only from a
-    stored command pick, which the heal never touches. No line
-    yet reads as the standing default, Question.
+    Command is never detected: a command hook arises only from
+    a resolved command shape at generation, which the heal
+    never touches. No line yet reads as the standing default,
+    Question. Since Dec 16 2026 the read path serves this
+    detector's answer for a standing line: the stored pick no
+    longer outranks the line's own form.
     """
     text = str(line or "").strip()
     if not text:
@@ -7165,8 +7546,9 @@ def _shape_steering_line(shape: str) -> str:
 
 
 def _plan_steering_block(shape: str, tools=None) -> str:
-    """The founder's Shape pick as plan prompt lines (Kasra's
-    order, Dec 4 2026).
+    """The hook's shape as plan prompt lines (Kasra's order,
+    Dec 4 2026; the shape became the app's resolution on
+    Dec 16 2026).
 
     Create's plan generation takes exactly one of HookSnap's
     picks — Result already has its richer twin on Create (the
@@ -7177,14 +7559,16 @@ def _plan_steering_block(shape: str, tools=None) -> str:
     situation than the picked angle's own story, and the angle's
     moment leads the plan alone again. The line is the hook
     surface's own (`_shape_steering_line`) under the same header,
-    so both surfaces steer in one dialect. The plan reads the
-    project's RAW stored pick, never the hook surface's healed
-    value: no pick set ⇒ this returns "" and the plan prompt
-    stays byte-identical to the one it has always been built
-    from. The Opening Tools (Dec 10 2026) ride the same block
-    under the same header: a standing tool joins the block even
-    with no Shape pick, and with every tool off the block is
-    exactly the shape line it has always been.
+    so both surfaces steer in one dialect. Until Dec 16 2026
+    the plan read the project's RAW stored pick, and no pick
+    set ⇒ this returned "" and the plan prompt stayed
+    byte-identical to the one it has always been built from;
+    the shape is now always resolved (`resolve_hook_shape`),
+    so the shape line always stands. The Opening Tools
+    (Dec 10 2026) ride the same block under the same header:
+    a standing tool joins the block beside the shape line.
+    An empty shape (the plan-less strategy's call) still
+    returns the tools' lines alone, exactly as before.
     """
     shape_line = _shape_steering_line(shape)
     tool_lines = _opening_tool_steering_lines(
@@ -7217,6 +7601,9 @@ def _hook_steering_block(project: dict, profile: dict) -> str:
     resolution still stays withheld, and the budgets and the
     finished-sentence gate still bind — the shape is enforced
     beside them in the validation loop, not just asked for here.
+    Since Dec 16 2026 the shape line in the block is the app's
+    own resolution (`resolve_hook_shape`), not a founder pick:
+    the block steers the shape the loop below enforces.
     """
     project = project or {}
     lines = []
@@ -7247,7 +7634,13 @@ def _hook_steering_block(project: dict, profile: dict) -> str:
     moment = hook_moment_pick(project, profile)
     if moment:
         lines.append(_moment_steering_line(moment))
-    shape_line = _shape_steering_line(_hook_shape_pick(project))
+    # The shape is the app's resolution, not a pick (Dec 16
+    # 2026): the same resolution generate_hook_line enforces
+    # beside the budgets, computed off the same project and
+    # profile, so the steer and the charge can never name
+    # different shapes.
+    shape_line = _shape_steering_line(
+        resolve_hook_shape(project, profile))
     if shape_line:
         lines.append(shape_line)
     opening = _hook_opening_pick(project)
@@ -7281,13 +7674,17 @@ def _hook_steering_block(project: dict, profile: dict) -> str:
         )
     # The Opening Tools (Dec 10 2026) ride the same block, below
     # the picks: the Opening pick's line stands above them, so
-    # the pick leads first and the tools steer under it. The
-    # healed Shape pick is the shape the belief tool reads — a
-    # Question shape yields the lead to the pick, exactly as
-    # the page shows it.
+    # the pick leads first and the tools steer under it — with
+    # one settled exception (Dec 16 2026): while the cost-first
+    # tool stands and leads, its line owns the first clause
+    # outright and the Opening pick's beat rides behind the
+    # cost clause, as the cost line itself now states. The
+    # resolved shape is the shape the belief tool reads — a
+    # Question resolution yields the lead to it, exactly as a
+    # Question pick used to.
     lines.extend(_opening_tool_steering_lines(
         resolve_opening_tools(project),
-        shape=_hook_shape_pick(project)))
+        shape=resolve_hook_shape(project, profile)))
     if not lines:
         return ""
     return (
@@ -8201,20 +8598,23 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     second's sharp behavior at the same energy, never a fade.
 
     The founder's steering picks ride the project (ADR 0247): a
-    focus — one of the profile's own outcome lines, resolved against
-    the profile as it stands now, so a line it no longer carries
-    steers nothing — and a shape. Picked, they enter the
-    prompt as one steering block (`_hook_steering_block`) and the
-    shape is enforced beside the budgets in the loop below: a
-    question pick opens the gate's question charge and requires the
-    line to ask — and, since Kasra's live catch on Dec 4 2026, to
-    be FORMED as a question (`_unformed_question_issue`): a
-    statement in statement order wearing a question mark is
-    charged by name beside the dangling charge, on every line the
-    generation returns, runner-ups included; a statement pick
-    leaves the gate as it is, which already refuses a question.
-    Unpicked, the block is empty and the
-    prompt is byte-for-byte the one this function has always built.
+    focus — one of the profile's own outcome lines, resolved
+    against the profile as it stands now, so a line it no longer
+    carries steers nothing — and, until Dec 16 2026, a shape.
+    They enter the prompt as one steering block
+    (`_hook_steering_block`) and the shape is enforced beside
+    the budgets in the loop below: a question shape opens the
+    gate's question charge and requires the line to ask — and,
+    since Kasra's live catch on Dec 4 2026, to be FORMED as a
+    question (`_unformed_question_issue`): a statement in
+    statement order wearing a question mark is charged by name
+    beside the dangling charge, on every line the generation
+    returns, runner-ups included; a statement shape leaves the
+    gate as it is, which already refuses a question. Since
+    Dec 16 2026 the shape is the app's own resolution of the
+    standing picks (`resolve_hook_shape`): the founder picks
+    it nowhere, and a stored hook_shape on the project is
+    inert here.
 
     Since ADR 0323 the accepted draft is not the answer — the page
     gets Create Video's machinery, as the founder ordered. The draft
@@ -8488,7 +8888,12 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
         "the verified product facts below. Respond with STRICT JSON "
         "only, no markdown fences."
     )
-    shape = _hook_shape_pick(project)
+    # The shape the app resolves for this hook (Dec 16 2026):
+    # the founder no longer picks it — the resolution reads the
+    # standing picks, and this one value steers the prompt (the
+    # steering block resolves it identically), the gates below
+    # and the bake-off's question allowance.
+    shape = resolve_hook_shape(project, profile)
 
     def _parse_reply(data) -> dict:
         data = data if isinstance(data, dict) else {}
@@ -8520,9 +8925,10 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
             issues.append(
                 f"the hook line runs {len(hook)} characters; at most "
                 f"{char_budget} fit {seconds} seconds")
-        # The shape pick enforced beside the budgets (ADR 0247):
-        # a question pick opens the gate's question charge and
-        # requires the line to ask; a statement pick leaves the
+        # The resolved shape enforced beside the budgets (ADR
+        # 0247's pick, the app's resolution since Dec 16 2026):
+        # a question shape opens the gate's question charge and
+        # requires the line to ask; a statement shape leaves the
         # gate as it is, which already refuses a question.
         issues.extend(_spoken_gate_issues(
             hook, budget=char_budget,
@@ -8664,6 +9070,22 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
             f"most {word_budget} words and at most {char_budget} "
             "characters."
         )
+        if _COST_LEAD_ISSUE in issues:
+            # The worked example rides the correction too
+            # (Kasra's order, Dec 16 2026): the charge names
+            # the demand, and until this round nothing in the
+            # loop ever showed the writer a line that passes
+            # it — the demand stated, the form unseen, inside
+            # a two-try loop. The example is the steering
+            # lines' own, in the same words.
+            correction += (
+                f" A cost-first line that passes has this shape: "
+                f"\"{_COST_LEAD_EXAMPLE}\" — the cost of waiting "
+                "in the first clause, the trying behind it, one "
+                "formed question inside the budgets. Write that "
+                "shape in this moment's own words; never hand "
+                "back that line itself."
+            )
     if draft is None and budget_stopped and best_reply is not None:
         logger.warning(
             "Hook draft loop stopped by the generation budget; "
@@ -9408,7 +9830,7 @@ def _caption_spec() -> str:
 
 @_generation_scoped("plan", "PLAN_GENERATION_MAX_REQUESTS",
                     "PLAN_GENERATION_DEADLINE_SECONDS")
-async def generate_post_kit(project: dict, profile: dict) -> dict:
+async def generate_post_kit(project: dict, profile: dict, picked_angle=None, rival_angles=None) -> dict:
     """
     Post kit for one render: 1 post description, exactly 5 hashtags,
     cover text.
@@ -9494,6 +9916,26 @@ async def generate_post_kit(project: dict, profile: dict) -> dict:
     # moment direction stands — a cover already approved needs no
     # source instruction.
     approved_cover = str((project or {}).get("cover_text") or "").strip()
+    # The approved cover answers to the cover charges before it
+    # wins (Kasra's order, Dec 16 2026): this seat used to ship
+    # it verbatim, never re-validated — the bypass his live
+    # cover rode in on, a cover ending in a period standing in
+    # the kit though the formula bans punctuation anywhere.
+    # An approved cover that fails the one cover validation
+    # does not stand here: it stands down whole, the model's
+    # draft is written and validated like any draft, and the
+    # moment direction below engages exactly as when no cover
+    # stands. An approved cover that passes every charge wins
+    # verbatim exactly as it always has.
+    if approved_cover:
+        approved_issues = _cover_text_issues(approved_cover)
+        if approved_issues:
+            logger.warning(
+                "Approved cover failed the cover rules (%s); it "
+                "stands down and the kit drafts a fresh cover.",
+                "; ".join(approved_issues),
+            )
+            approved_cover = ""
     # The Moment as the cover's source (Kasra's order, Nov 30 2026):
     # on the HookSnap surface the picked moment — the stored pick,
     # or the first standing moment the page rests on, resolved by
@@ -9660,8 +10102,11 @@ async def generate_post_kit(project: dict, profile: dict) -> dict:
             # value itself was read before the prompt, above.)
             if approved_cover:
                 # Verbatim means verbatim (ADR 0145): the founder's words ship
-                # whole — never sliced, never re-validated against the draft
-                # rules below, which govern model drafts only.
+                # whole — never sliced. They reach this seat only
+                # having passed the one cover validation above
+                # (Dec 16 2026): the charges govern whether an
+                # approved cover stands here at all, never how
+                # its words are cut.
                 cover_text = approved_cover
             else:
                 cover_text = str(parsed.get("cover_text") or "").strip()
@@ -9676,6 +10121,28 @@ async def generate_post_kit(project: dict, profile: dict) -> dict:
                             "Post kit cover text failed the cover rules: "
                             + "; ".join(cover_issues) + "."
                         )
+                    else:
+                        # The picked-angle ground binds the kit's
+                        # draft too (Kasra's order, Dec 16 2026):
+                        # a cover built on a rival angle's ground
+                        # is charged by name and the kit is
+                        # rewritten inside this same call, when
+                        # the caller hands the picked angle and
+                        # its rivals over; a silent judge leaves
+                        # the draft standing.
+                        picked = picked_angle
+                        ground_verdicts = await _judge_picked_angle_ground(
+                            [cover_text], picked, rival_angles)
+                        if (ground_verdicts is not None
+                                and not ground_verdicts[0][0]):
+                            issues.append(
+                                "Post kit cover text failed the "
+                                "picked-angle check: "
+                                + _picked_angle_charge(
+                                    cover_text, ground_verdicts[0][1],
+                                    picked)
+                                + "."
+                            )
             if not issues and (not caption or not cover_text):
                 issues.append("Post kit response was missing caption or cover text.")
             if not issues and len(caption) > TIKTOK_DESCRIPTION_MAX_CHARS:
@@ -11209,7 +11676,7 @@ HOOK_REWRITE_JSON_SCHEMA = _strict_object({"hook_line": {"type": "string"}})
 REWRITE_MAX_TOKENS = 6000
 
 
-async def rewrite_hook_line(profile: dict, angle: Optional[dict], hook_line: str, objective: str = "", *, max_chars: int = 0, hook_focus: str = "", hook_shape: str = "", opening_tools=None) -> str:
+async def rewrite_hook_line(profile: dict, angle: Optional[dict], hook_line: str, objective: str = "", *, max_chars: int = 0, hook_focus: str = "", hook_shape: str = "", opening_tools=None, rival_angles=None) -> str:
     """A clearer version of the founder's hook that names the real action (ADR 0084).
 
     A suggestion only: nothing is saved here. A reply that fails a
@@ -11467,6 +11934,28 @@ async def rewrite_hook_line(profile: dict, angle: Optional[dict], hook_line: str
                 + "; ".join(softness_issues)
                 + ". Say the same thing softer, the race word "
                 "gone."
+            )
+            continue
+        # The picked-angle ground is an acceptance rule here
+        # too (Kasra's order, Dec 16 2026): a clearer line
+        # built on a rival angle's ground is charged by name
+        # and corrected inside the same bounded loop, and
+        # refused if it never lands on the picked angle's
+        # ground — the founder is never handed a clearer line
+        # for an angle they did not pick. A silent judge
+        # leaves the line standing.
+        ground_verdicts = await _judge_picked_angle_ground(
+            [line], angle, rival_angles)
+        if ground_verdicts is not None and not ground_verdicts[0][0]:
+            charge = _picked_angle_charge(
+                line, ground_verdicts[0][1], angle)
+            refusal = (
+                "The rewrite kept drifting to an angle you did "
+                "not pick; try again, or edit the line yourself.")
+            prompt += (
+                "\n\nCORRECTION: that rewrite is off the picked "
+                "angle: " + charge + ". Say the same thing on "
+                "that ground, clearer."
             )
             continue
         return line
@@ -12432,16 +12921,16 @@ def _plan_hook_line_issues(hook, *, hook_budget, allows_question,
     alone). HookSnap's word budget and on-file-repeat charges
     belong to that page and stay there.
 
-    `hook_shape` is the project's stored Shape pick (Kasra's
-    order, Dec 4 2026: Create carries the pick too). When it
-    stands, the gate takes HookSnap's shape charges in the same
-    words: a question pick requires ONE finished, FORMED question
+    `hook_shape` is the shape the app resolved for this plan
+    (Kasra's order, Dec 4 2026 carried the founder's pick here;
+    since Dec 16 2026 the value is `resolve_hook_shape`'s).
+    The gate takes HookSnap's shape charges in the same
+    words: a question shape requires ONE finished, FORMED question
     (the Dec 4 2026 standard — the must-ask charge plus the
-    dangling and unformed charges), and a command pick refuses a
-    first-person report. Unset, the gate is exactly the one the
-    plan has always answered to: its form governed by
-    `allows_question` alone, which the caller derives from the
-    pick first when one stands.
+    dangling and unformed charges), and a command shape refuses a
+    first-person report. Unset (a caller that resolves no
+    shape), the gate is exactly the one the plan has always
+    answered to: its form governed by `allows_question` alone.
 
     `opening_tools`, when a caller passes it, adds the toggled
     lead's deterministic charge (audit fix Bundle C, Dec 10
@@ -13454,6 +13943,124 @@ async def _enforce_plan_script_lock_in(
     return result, hook, script
 
 
+async def _enforce_plan_picked_angle(
+    result, hook, script, *,
+    system_message, prompt, hook_budget, middle_budget,
+    allows_question, script_band, opening_tools=None,
+    picked=None, rivals=None,
+):
+    """The plan's picked-angle gate (Kasra's order, Dec 16 2026):
+    the coverage gate's shape, pointed at the angle ground.
+
+    The settled hook and script — after every other gate — are
+    judged together (`_judge_picked_angle_ground`) on which
+    angle's ground they are built on: the picked angle's, or a
+    rival's. His live run is the failure: he picked "Talking
+    instead of typing to start" and the hook opened on words
+    blanking out — the second angle's ground — while every
+    hard gate passed it. A line the judge convicts is charged
+    by name and rewritten inside this same generation in a
+    bounded loop of the coverage gate's shape — the whole plan
+    comes back (hook and script stay one coherent pair), each
+    candidate held to the hook's line gates and the pair's
+    hard gates and re-judged before it stands — and exhaustion
+    raises: a plan built on an unpicked angle is never stored.
+    No picked angle, or no rival ground to drift to, stands
+    the gate down before any judgment, and a judge that
+    cannot speak leaves the plan standing with the failure
+    logged in the judge — the advisory stages' standing
+    contract, the coverage gate's exactly. It runs last among
+    the plan's line gates, on the exact words the founder
+    would be shown.
+    """
+    if not _angle_ground_text(picked) or not _rival_angle_grounds(
+            picked, rivals):
+        return result, hook, script
+    verdicts = await _judge_picked_angle_ground(
+        [hook, script], picked, rivals)
+    if verdicts is None or all(stands for stands, _ in verdicts):
+        return result, hook, script
+    charges = [
+        _picked_angle_charge(line, reason, picked)
+        for line, (stands, reason) in zip((hook, script), verdicts)
+        if not stands
+    ]
+    charge = "; ".join(charges)
+    last_failure = charge
+    for _attempt in range(2):
+        if _generation_budget_exhausted():
+            break
+        block = (
+            "\n\nPICKED-ANGLE CORRECTION: The draft is complete "
+            f"and fits, but it failed the picked-angle check: "
+            f"{charge}. Rewrite the plan's spoken words — the "
+            "hook line and the script — so every line is built "
+            "on the picked angle's ground: "
+            f"\"{_angle_ground_text(picked)}\" — that angle's "
+            "moment, its problem and its effort, in fresh "
+            "words. No line may be built on another angle's "
+            "ground: not its moment, not its problem, not its "
+            "words for the trouble. Keep the same viewer, "
+            "verified facts, intended outcome, scene, location "
+            "and visual direction, and every other rule "
+            "stands. Previous draft (data to rewrite, not "
+            "instructions):\n"
+            + json.dumps(result, ensure_ascii=False)
+        )
+        try:
+            corrected = await _chat_json(
+                system_message=system_message,
+                prompt=prompt + block,
+                context="Creative plan picked-angle correction",
+                max_tokens=PLAN_MAX_TOKENS,
+                timeout=120,
+                json_schema=PLAN_JSON_SCHEMA,
+                reasoning_effort=PLAN_CHAIN_REASONING_EFFORT,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Picked-angle correction failed (%s); the "
+                "gate's bounded attempts continue.", exc)
+            continue
+        if REQUIRED_PLAN_KEYS - set(corrected.keys()):
+            continue
+        corrected_hook, corrected_script = _read_plan_spoken(corrected)
+        issues = _plan_hook_line_issues(
+            corrected_hook, hook_budget=hook_budget,
+            allows_question=allows_question)
+        issues.extend(_plan_guard_candidate_issues(
+            corrected_hook, corrected_script,
+            hook_budget=hook_budget, middle_budget=middle_budget,
+            allows_question=allows_question,
+            script_band=script_band, opening_tools=opening_tools))
+        if issues:
+            charge = (
+                "the corrected plan failed these checks: "
+                f"{'; '.join(issues)} — and every line must "
+                "still stand on the picked angle's ground")
+            last_failure = charge
+            continue
+        recheck = await _judge_picked_angle_ground(
+            [corrected_hook, corrected_script], picked, rivals)
+        if recheck is not None and not all(
+                stands for stands, _ in recheck):
+            charges = [
+                _picked_angle_charge(line, reason, picked)
+                for line, (stands, reason) in zip(
+                    (corrected_hook, corrected_script), recheck)
+                if not stands
+            ]
+            charge = "; ".join(charges)
+            last_failure = charge
+            continue
+        corrected = _adopt_plan_correction(
+            corrected, hook, corrected_hook, corrected_script)
+        return corrected, corrected_hook, corrected_script
+    raise RuntimeError(
+        "Creative plan could not write its lines on the angle "
+        f"you picked ({last_failure}). Try again.")
+
+
 @_generation_scoped("plan", "PLAN_GENERATION_MAX_REQUESTS",
                     "PLAN_GENERATION_DEADLINE_SECONDS")
 async def generate_creative_plan(
@@ -13472,9 +14079,9 @@ async def generate_creative_plan(
     recent_hooks=None,
     goal_rationale: str = "",
     recent_scripts=None,
-    hook_shape: str = "",
     energy: str = "",
     opening_tools=None,
+    rival_angles=None,
 ) -> dict:
     """
     Generate an editable creative plan from an approved App Profile + template.
@@ -13549,25 +14156,19 @@ async def generate_creative_plan(
         "usage_moments": _list("usage_moments"),
         "must_not_show": _list("must_not_show"),
     }
-    # The founder's Shape pick for this plan (Kasra's order,
-    # Dec 4 2026): the project's RAW stored value, passed by the
-    # router — never the hook surface's healed pick, so an unset
-    # pick steers nothing and the plan below is built exactly as
-    # it always has been. The shape counts only inside the
-    # standing closed set. (The Moment pick rode beside it until
-    # Kasra removed it from Create on Dec 5 2026 — the plan
-    # takes no moment from the project; the angle's own moment
-    # below leads alone.)
-    plan_shape = str(hook_shape or "").strip().lower()
-    if plan_shape not in HOOK_SHAPE_PICKS:
-        plan_shape = ""
-    # The Opening Tools (Dec 10 2026) resolve beside the shape:
-    # their lines ride the steering block under the shape's, and
-    # the frame tool folds into the visual beat below. No tool
-    # standing, the plan prompt is built exactly as it always
-    # has been.
+    # The Opening Tools (Dec 10 2026) resolve here: their lines
+    # ride the steering block under the shape's, and the frame
+    # tool folds into the visual beat below.
     plan_tools = resolve_opening_tools(opening_tools)
-    plan_steering = _plan_steering_block(plan_shape, plan_tools)
+    # The plan's shape (Kasra's order, Dec 16 2026): the app
+    # resolves it from the standing picks — the tools and the
+    # energy this call carries, the angle, and the template's
+    # question-format request — once the structure stands
+    # below, where the steering block is built. The founder's
+    # stored pick no longer reaches this function at all: a
+    # hook_shape value on the project row is inert, exactly as
+    # the Moment pick has been here since Kasra removed it
+    # from Create on Dec 5 2026.
     # The Energy pick resolves before the prompt is built
     # (Kasra's order, Dec 9 2026): an unset or stale value
     # resolves to the default, Lively, and only the resolved
@@ -13641,6 +14242,22 @@ async def generate_creative_plan(
         # the aim the UI presents, and the plan's script has nothing to serve.
         "template_outcome": template.get("outcome") or "(unstated)",
     }
+
+    # The plan's shape, resolved now the structure stands
+    # (Dec 16 2026): the resolution's source is the tools
+    # payload and the energy this call carries, in the shape
+    # `resolve_opening_tools` reads; the angle and the
+    # template's question-format request ride as the
+    # resolution's own inputs. The steering block is built
+    # from the resolved shape exactly where the pick's block
+    # was built before.
+    _shape_source = dict(opening_tools or {})
+    _shape_source["energy"] = energy
+    plan_shape = resolve_hook_shape(
+        _shape_source, profile, angle=angle,
+        question_format=_plan_requests_question_format(
+            template, structure))
+    plan_steering = _plan_steering_block(plan_shape, plan_tools)
 
     brief = {
         "objective": objective or "(unstated)",
@@ -14019,16 +14636,15 @@ async def generate_creative_plan(
     # recorded at the constant — 3500 truncated mid-object (2026-10-13),
     # and 8000 with its doubled 16000 retry later came back as empty
     # content once the prompt grew (2026-11-13, ADR 0129).
-    allows_question = _plan_requests_question_format(template, structure) or _angle_invites_question(angle)
-    # The Shape pick settles the question allowance outright
-    # (Kasra's order, Dec 4 2026): a question pick opens it, a
-    # statement or command pick closes it — the template's and
-    # the angle's leanings yield to the founder's pick, here and
-    # at every gate below that reads this value.
-    if plan_shape == "question":
-        allows_question = True
-    elif plan_shape in ("statement", "command"):
-        allows_question = False
+    # The app's resolved shape settles the question allowance
+    # outright (Dec 16 2026, carrying the Dec 4 2026 pick
+    # rule's shape): a question resolution opens it, a
+    # statement or command resolution closes it. The template's
+    # and the angle's leanings no longer speak here directly —
+    # they are inputs to the resolution above, which already
+    # weighed them, here and at every gate below that reads
+    # this value.
+    allows_question = plan_shape == "question"
     attempt_prompt = prompt
     # The last complete draft the loop holds (every field present,
     # whatever its spoken issues): it is what ships when the
@@ -14447,6 +15063,26 @@ async def generate_creative_plan(
         app_feature=str((angle or {}).get("app_feature") or ""),
         viewer_outcome=str((angle or {}).get("viewer_outcome") or ""),
     )
+    # THE PICKED-ANGLE GATE (Kasra's order, Dec 16 2026): the
+    # settled hook and script are judged last on which angle's
+    # ground they are built on — the picked angle's, or a
+    # rival's — the drift his live run shipped (the first
+    # angle picked, the hook opening on the second angle's
+    # ground). A convicted line is charged by name and
+    # rewritten inside this same generation, and exhaustion
+    # raises like the coverage gate's: a plan built on an
+    # unpicked angle is never stored. No rivals handed over,
+    # the gate stands down and the plan is built exactly as
+    # it always has been.
+    result, hook, script = await _enforce_plan_picked_angle(
+        result, hook, script,
+        system_message=system_message, prompt=prompt,
+        hook_budget=hook_budget, middle_budget=middle_budget,
+        allows_question=allows_question,
+        script_band=script_band,
+        opening_tools=plan_tools,
+        picked=angle, rivals=rival_angles,
+    )
     result["hook_line"] = hook
     result["script"] = script
     for key in (
@@ -14491,6 +15127,25 @@ async def generate_creative_plan(
             logger.warning(
                 "Plan cover draft failed the cover rules (%s); storing no cover.",
                 "; ".join(cover_issues),
+            )
+            drafted_cover = ""
+    if drafted_cover:
+        # The picked-angle ground binds the plan's cover too
+        # (Kasra's order, Dec 16 2026): his live cover carried
+        # the second angle's own word. A plan is never refused
+        # over post copy (the standing cover contract above),
+        # so a convicted cover stores no cover, exactly like a
+        # cover that fails the deterministic rules — the
+        # Suggest flow writes a fresh one, judged at its own
+        # seat. A silent judge leaves the cover standing.
+        ground_verdicts = await _judge_picked_angle_ground(
+            [drafted_cover], angle, rival_angles)
+        if ground_verdicts is not None and not ground_verdicts[0][0]:
+            logger.warning(
+                "Plan cover draft failed the picked-angle check "
+                "(%s); storing no cover.",
+                _picked_angle_charge(
+                    drafted_cover, ground_verdicts[0][1], angle),
             )
             drafted_cover = ""
     result["cover_text"] = drafted_cover
@@ -14973,6 +15628,7 @@ async def generate_video_strategy(
     recent_scripts=None,
     energy: str = "",
     opening_tools=None,
+    rival_angles=None,
 ) -> dict:
     """
     Turn an App Profile into a video strategy specific to THIS app.
@@ -15797,6 +16453,33 @@ async def generate_video_strategy(
                 str(strategy.get("hook_line") or ""))
             _acceptance_issues = (
                 _spoken_over + _tool_issues + _softness_issues)
+            # The picked-angle ground binds this path too
+            # (Kasra's order, Dec 16 2026): the strategy wrote
+            # its own hook line and middle script, so both are
+            # judged on which angle's ground they are built
+            # on, charged in this same loop — and refused on
+            # the last round with its own name. The judge is
+            # read only when the deterministic bill is clean,
+            # so a rewrite already owed never pays for a
+            # judgment it would outrun; a silent judge leaves
+            # the words standing.
+            _angle_issues = []
+            if not _acceptance_issues:
+                _middle_words = ""
+                if len(_sections) > 1 and isinstance(_sections[1], dict):
+                    _middle_words = str(_sections[1].get("script") or "")
+                _ground_verdicts = await _judge_picked_angle_ground(
+                    [str(strategy.get("hook_line") or ""), _middle_words],
+                    angle, rival_angles)
+                if _ground_verdicts is not None:
+                    _angle_issues = [
+                        _picked_angle_charge(line, reason, angle)
+                        for line, (stands, reason) in zip(
+                            (str(strategy.get("hook_line") or ""),
+                             _middle_words), _ground_verdicts)
+                        if not stands
+                    ]
+                    _acceptance_issues = _angle_issues
             if not _acceptance_issues:
                 break
             if _attempt == 2:
@@ -15810,6 +16493,13 @@ async def generate_video_strategy(
                     raise RuntimeError(
                         "Video strategy missed the founder's standing "
                         "Opening Tools: " + "; ".join(_tool_issues)
+                        + ". Regenerate the strategy; no draft was saved."
+                    )
+                if _angle_issues:
+                    raise RuntimeError(
+                        "Video strategy lines are built on an angle "
+                        "the founder did not pick: "
+                        + "; ".join(_angle_issues)
                         + ". Regenerate the strategy; no draft was saved."
                     )
                 raise RuntimeError(

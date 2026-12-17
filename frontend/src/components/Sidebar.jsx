@@ -152,12 +152,15 @@ function NavItem({ item, collapsed, active, onNavigate, testId }) {
       />
       {!collapsed && (
         <span className="flex min-w-0 flex-col">
-          <span className={`truncate text-sm leading-tight ${active ? "font-semibold" : "font-normal"}`}>
+          <span className={`text-sm leading-tight ${active ? "font-semibold" : "font-normal"}`}>
             {item.label}
           </span>
           {/* Full --muted-foreground, no opacity modifier: at 12px the /70
-              variant fell below the WCAG AA 4.5:1 threshold on this bg. */}
-          <span className="truncate text-xs leading-tight text-muted-foreground">{item.hint}</span>
+              variant fell below the WCAG AA 4.5:1 threshold on this bg.
+              Label and hint wrap in full (Kasra's order, Dec 16 2026):
+              the Profile hint was cut mid-word ("Your unique facts,
+              audience, an…"), so neither line truncates. */}
+          <span className="text-xs leading-tight text-muted-foreground">{item.hint}</span>
         </span>
       )}
     </Link>

@@ -490,7 +490,9 @@ class TestContentAngles:
         # the same count the regen endpoint reports afterwards, readable
         # BEFORE anything is deleted. A draft on a hand-written angle is
         # not counted — regeneration keeps manual rows, so that draft
-        # loses nothing.
+        # loses nothing. A draft on a generated angle is not counted
+        # either: regeneration now keeps that referenced row too, so
+        # the draft keeps its story and the count reads 0.
         from models import CreateContentAngleRequest, CreateStudioProjectRequest
         profile = _make_profile(api, ANON, approve=True)
         made = _run(api.create_manual_content_angle(
@@ -511,15 +513,15 @@ class TestContentAngles:
         impact = _run(api.content_angle_regen_impact(
             profile_id=profile["id"], user_id=ANON))
         assert impact["projects_affected"] == 0
-        # The same draft, once its angle is a generated row, is exactly
-        # what a regen would cost its story.
+        # The same draft, once its angle is a generated row, still loses
+        # nothing: a regen keeps the derived row a draft is built on.
         _run(api._execute(
             "UPDATE content_angles SET origin = 'generated' WHERE id = ?",
             (made["id"],),
         ))
         impact = _run(api.content_angle_regen_impact(
             profile_id=profile["id"], user_id=ANON))
-        assert impact["projects_affected"] == 1
+        assert impact["projects_affected"] == 0
 
     def test_unknown_angle_kind_falls_back(self, api):
         from models import CreateContentAngleRequest
@@ -2004,8 +2006,9 @@ class TestRegenerateContentAngles:
         assert err.value.status_code == 404
 
     def test_regenerate_counts_projects_on_replaced_angles(self, api, monkeypatch):
-        """projects_affected reports how many drafts were built on angles the
-        regen replaces (backend comes back an informed number, not silence)."""
+        """A regen keeps the derived angle drafts are built on: the drafts
+        keep their stories, projects_affected reads 0 for this flow, and
+        the kept row stands at the back of the response in rank order."""
         from models import CreateStudioProjectRequest
         profile = _make_profile(api, ANON, name="Regen Affected")
         _run(api.approve_app_profile(profile_id=profile["id"], payload={}, user_id=ANON))
@@ -2014,24 +2017,53 @@ class TestRegenerateContentAngles:
         first = _run(api.generate_profile_content_angles(
             profile_id=profile["id"], user_id=ANON))
         target = first["angles"][0]
-        # Two drafts on the derived angle, plus one with no angle: only the
-        # first two count. A draft owned by another user pointing at the same
-        # id string is impossible through the API (drafts require an approved
-        # profile the owner can see), so ownership is enforced by the query,
-        # not re-proven here.
+        # Two drafts on the derived angle, plus one with no angle. A draft
+        # owned by another user pointing at the same id string is
+        # impossible through the API (drafts require an approved profile
+        # the owner can see), so ownership is enforced by the query, not
+        # re-proven here.
+        projects = []
         for angle_ref in (target["id"], target["id"], ""):
-            _run(api.create_studio_project(
+            projects.append(_run(api.create_studio_project(
                 payload=CreateStudioProjectRequest(
                     brand_profile_id=profile["id"], content_angle_id=angle_ref),
-                user_id=ANON))
+                user_id=ANON)))
 
         out = _run(api.regenerate_content_angles(profile_id=profile["id"], user_id=ANON))
-        # Exactly the two drafts on derived angles of THIS profile, not the
-        # no-angle draft.
-        assert out["projects_affected"] == 2
+        # No draft loses its story in this flow, so the count reads 0 —
+        # and the kept angle rides the response at the back of the fresh
+        # set, behind the one fresh angle.
+        assert out["projects_affected"] == 0
+        assert out["angles"][-1]["id"] == target["id"]
+        assert out["angles"][-1]["label"] == target["label"]
+        # Each draft on the derived angle still resolves that exact angle
+        # row — the lookup the studio reads make against the project.
+        for project in projects[:2]:
+            row = _run(api._fetch_one(
+                "SELECT * FROM content_angles WHERE id = ? AND brand_profile_id = ? AND user_id = ?",
+                (project["content_angle_id"], profile["id"], ANON)))
+            assert row is not None
+            assert row["id"] == target["id"]
+            assert row["label"] == target["label"]
         out2 = _run(api.regenerate_content_angles(profile_id=profile["id"], user_id=ANON))
-        # Second regen: the new generated angles have no projects on them.
+        # Second regen: the kept angle is referenced still, so it survives
+        # again and the count still reads 0.
         assert out2["projects_affected"] == 0
+        assert out2["angles"][-1]["id"] == target["id"]
+
+    def test_regenerate_does_not_keep_unreferenced_derived_angle(self, api, monkeypatch):
+        """Only referenced derived rows are kept: a derived angle no draft
+        is built on is replaced by the fresh set exactly as before."""
+        profile = _make_profile(api, ANON, name="Regen Unreferenced")
+        _run(api.approve_app_profile(profile_id=profile["id"], payload={}, user_id=ANON))
+        _canned_log(api, monkeypatch, CANNED_ANGLES)
+        first = _run(api.generate_profile_content_angles(
+            profile_id=profile["id"], user_id=ANON))
+        stale = first["angles"][0]
+        out = _run(api.regenerate_content_angles(profile_id=profile["id"], user_id=ANON))
+        assert out["projects_affected"] == 0
+        assert stale["id"] not in [a["id"] for a in out["angles"]]
+        assert len(out["angles"]) == len(CANNED_ANGLES)
 
     def test_regenerate_response_matches_list_shape(self, api, monkeypatch):
         """The wizard adopts the regen response into the same state the list

@@ -370,7 +370,7 @@ ANGLE = {
 # stands softened to "trying" since the Dec 15 2026 softening
 # round, so the coverage charge stays the only one it meets.)
 FAILING = "My chest tightens, I'm trying for my words before they slip."
-VARIANT1 = "My chest is tight, I'm chasing my words before they slip."
+VARIANT1 = "My chest is tight, I'm seeking my words before they slip."
 COVERED = "Tight chest at night, I can't find the words for how I feel."
 SCRIPT = (
     "I shake out my palms mid-step and speak aloud for a minute "

@@ -23,9 +23,10 @@ most two lines when drawn. The two bans are deterministic —
 `_cover_formula_issues`, inside the one cover validation every
 drafted cover answers to — so a drafted cover that breaks
 them is refused and corrected like any other rule break. A
-founder-approved cover still ships verbatim, as it always has
-(ADR 0145): the formula governs what the app drafts, never
-what the founder approved.
+founder-approved cover that passes the charges still ships
+verbatim (ADR 0145); since Kasra's Dec 16 2026 order an
+approved cover answers to the same charges before it stands
+in the post kit — the verbatim seat no longer bypasses them.
 """
 
 import asyncio
@@ -185,7 +186,7 @@ class TestCoverFormula:
         prompts = []
         queue = [
             {"cover_text": "Words racing and slipping fast"},
-            {"cover_text": "Words racing before they slip"},
+            {"cover_text": "Words reaching before they slip"},
         ]
 
         async def fake_chat(**kwargs):
@@ -197,6 +198,6 @@ class TestCoverFormula:
             {"brand_name": "Voice Journal"}, None, HOOK, SCRIPT,
             current_cover="",
         ))
-        assert out == "Words racing before they slip"
+        assert out == "Words reaching before they slip"
         assert len(prompts) == 2
         assert "joining words" in prompts[1]

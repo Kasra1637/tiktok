@@ -32,7 +32,7 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-HOOK = "Shaky hands Tuesday, I'm chasing words before they fade."
+HOOK = "Shaky hands Tuesday, I'm seeking words before they fade."
 # The 8/10 shape: the shift ("stops blocking me") shares the last
 # sentence with the open wonder.
 MERGED = (

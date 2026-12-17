@@ -266,9 +266,12 @@ class TestTheDraftAnswersToTheLead:
         # race word, so it is charged for softness alone and
         # rewritten softer inside the same generation, and the
         # correction names the softness charge and never the
-        # cost lead.
-        softened = ("Flat again today, am I holding my thoughts "
-                    "before they fade?")
+        # cost lead. Since Dec 16 2026 the shape is the app's
+        # resolution, not the row's stored Question: this
+        # project's moment is no self-ask, so the resolution is
+        # Statement and the softer rewrite ships in that form.
+        softened = ("Flat again today, I'm holding my thoughts "
+                    "before they fade.")
         assert len(softened) <= 60
         calls = _stub_generation(monkeypatch, [KASRAS_LINE, softened])
         project = _kasras_project()

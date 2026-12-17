@@ -2112,12 +2112,13 @@ class TestCreativePlanBudget:
             f"returned empty content in production on the grown plan prompt, "
             f"so the start must clear it with headroom, not match it"
         )
-        assert src.count("max_tokens=PLAN_MAX_TOKENS") == 7, (
+        assert src.count("max_tokens=PLAN_MAX_TOKENS") == 8, (
             "the plan calls — the draft/editorial loop, the craft "
             "correction, the shift correction, the answer correction, "
-            "the lock-in correction (Dec 9 2026) and the parity hook "
+            "the lock-in correction (Dec 9 2026), the parity hook "
             "corrections (line gates and coverage, "
-            "Dec 2 2026) — must route through PLAN_MAX_TOKENS"
+            "Dec 2 2026) and the picked-angle correction "
+            "(Dec 16 2026) — must route through PLAN_MAX_TOKENS"
         )
 
     def test_plan_survives_a_reasoning_sized_budget(self, monkeypatch):

@@ -20,8 +20,10 @@ The claims under test:
   * Where no moment resolves — a profile with no moments, or any
     non-HookSnap surface (Create has no Moment pick) — the cover
     prompt carries no moment direction at all.
-  * A founder-approved cover still wins verbatim (ADR 0145) and the
-    moment direction stands down when one stands.
+  * A founder-approved cover that passes the cover charges still
+    wins verbatim (ADR 0145) and the moment direction stands down
+    when one stands. (Dec 16 2026: the fixtures' covers softened —
+    a racing cover is charged now, in a cover as in a hook.)
   * The kit paths hand the generator the project's surface and
     Moment pick: the materials loader's studio read carries both.
 """
@@ -47,7 +49,7 @@ FIRST_MOMENT = "After dinner, when the day lands"
 # Dec 9 2026: the comma leaves it — the text-hook formula Kasra
 # folded into his cover rule that day bans punctuation anywhere
 # in a cover (superseding the comma this fixture carried).
-MOMENT_COVER = "Trying to sleep thoughts racing"
+MOMENT_COVER = "Trying to sleep thoughts circling"
 assert MOMENT_COVER != MOMENT
 assert 30 <= len(MOMENT_COVER) <= 35 and 3 <= len(MOMENT_COVER.split()) <= 5
 assert ai_service._cover_text_issues(MOMENT_COVER) == []
@@ -138,7 +140,7 @@ def test_unstored_pick_rests_on_the_first_standing_moment(monkeypatch):
 
 def test_no_moments_on_the_profile_no_moment_direction(monkeypatch):
     profile = {**PROFILE, "usage_moments": []}
-    chat = _patch_kit_chat(monkeypatch, _kit_reply(cover="Racing to name it"))
+    chat = _patch_kit_chat(monkeypatch, _kit_reply(cover="Reaching to name it"))
     asyncio.run(ai_service.generate_post_kit(HOOK_PROJECT, profile))
     prompt = chat.call_args.kwargs["prompt"]
     assert "COVER FROM THE MOMENT" not in prompt
@@ -152,7 +154,7 @@ def test_create_surface_gets_no_moment_direction(monkeypatch):
     # as the cover's source.
     for surface in ("wizard", "", None):
         project = {**HOOK_PROJECT, "surface": surface}
-        chat = _patch_kit_chat(monkeypatch, _kit_reply(cover="Racing to name it"))
+        chat = _patch_kit_chat(monkeypatch, _kit_reply(cover="Reaching to name it"))
         asyncio.run(ai_service.generate_post_kit(project, PROFILE))
         prompt = chat.call_args.kwargs["prompt"]
         assert "COVER FROM THE MOMENT" not in prompt
@@ -167,12 +169,12 @@ def test_an_over_cap_verbatim_moment_fails_the_kit_loudly(monkeypatch):
 
 
 def test_an_approved_cover_wins_and_the_moment_stands_down(monkeypatch):
-    project = {**HOOK_PROJECT, "cover_text": "Racing to name it"}
+    project = {**HOOK_PROJECT, "cover_text": "Reaching to name it"}
     chat = _patch_kit_chat(monkeypatch, _kit_reply())
     kit = asyncio.run(ai_service.generate_post_kit(project, PROFILE))
     prompt = chat.call_args.kwargs["prompt"]
     assert "COVER FROM THE MOMENT" not in prompt
-    assert kit["cover_text"] == "Racing to name it"
+    assert kit["cover_text"] == "Reaching to name it"
 
 
 def test_the_kit_loader_hands_over_surface_and_moment(monkeypatch):

@@ -11,7 +11,9 @@ import { PickInfoHint } from "./HookPicksControl";
  * Charged middle beats and First-frame match. A tool steers
  * nothing while off; turning one on steers only the writing
  * it names (the backend reads the stored picks beside
- * hook_shape / hook_opening / hook_focus). The start every
+ * hook_opening / hook_focus — and, since Dec 16 2026, the
+ * hook's shape is resolved from those picks, the tools among
+ * them). The start every
  * tool rested off (Dec 10 2026) was superseded on Dec 12 2026
  * (Kasra's order): a fresh project is born with Cost-first
  * opening and First-frame match standing on — the create

@@ -56,16 +56,25 @@ PICKS_B = {
 }
 STAMP_A = {
     "hook_focus": PICKS_A["hook_focus"],
+    # The stamp's shape is the RESOLVED one since Dec 16 2026:
+    # PICKS_A stands Belief-break on, which resolves Statement —
+    # the same value its stored pick carried, by the rule now.
     "hook_shape": "statement",
     "hook_opening": "feeling",
     "hook_moment": "Winding down after work",
+    # The resolved energy rides the stamp too (Dec 16 2026):
+    # neither fixture sets one, so both resolve Lively.
+    "energy": "lively",
     "tools": {"belief": True, "cost": False, "charges": False, "frame": True},
 }
 STAMP_B = {
     "hook_focus": PICKS_B["hook_focus"],
+    # PICKS_B stands Cost-first on, which resolves Question —
+    # again the value its stored pick carried, by the rule now.
     "hook_shape": "question",
     "hook_opening": "action",
     "hook_moment": "Lying awake at 2am",
+    "energy": "lively",
     "tools": {"belief": False, "cost": True, "charges": False, "frame": False},
 }
 
@@ -381,7 +390,12 @@ class TestPlanStamps:
             project_id=project["id"], payload=GeneratePlanRequest(),
             user_id=ANON))
         stamp = result["hook_birth_picks"]
-        assert stamp["hook_shape"] == "command"
+        # The row's stored pick says Command, but Cost-first
+        # stands on, and since Dec 16 2026 the stamp records the
+        # shape the plan resolved — Question, the shape the
+        # cost-first opening belongs with — never the stored
+        # pick the founder no longer makes.
+        assert stamp["hook_shape"] == "question"
         # Frame stands True beside the two picks set by hand: the
         # project was born with First-frame match on (Kasra's
         # order, Dec 12 2026), the plan consumed it, and the stamp
@@ -390,4 +404,4 @@ class TestPlanStamps:
             "belief": False, "cost": True, "charges": True, "frame": True,
         }
         row = _row(api, project["id"])
-        assert row["hook_birth_picks"]["hook_shape"] == "command"
+        assert row["hook_birth_picks"]["hook_shape"] == "question"

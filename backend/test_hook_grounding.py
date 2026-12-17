@@ -11,9 +11,9 @@ The rules:
   (1) GROUNDING: the hook's subject is the app's potential user's
       biggest problem. The picked angle's recorded user_problem is
       the ground; the profile's audience lines shape how that
-      problem is voiced. The founder's Shape pick still governs
-      the FORM only — question, statement or command — and a
-      command is never inferred.
+      problem is voiced. The app's shape resolution (Dec 16 2026)
+      governs the FORM only — question, statement or command —
+      and a command is never inferred.
   (2) PLAIN WORDS: the problem is named in plain, natural words a
       stranger scrolling TikTok understands on first hearing — no
       insider or app-familiar phrasing, no vague coinages. Kasra's
@@ -42,7 +42,8 @@ The claims under test:
     carries the plain-words / before-the-app instruction.
   * On-ground hooks in all three shapes (question, statement,
     command) pass untouched on HookSnap — one judgment, no
-    correction — and the Shape pick still governs the form.
+    correction — each shape stood up by the picks that resolve
+    it since Dec 16 2026, the stored Shape pick being inert.
 """
 import asyncio
 import sys
@@ -140,8 +141,8 @@ SCRIPT = (
     "I still wonder what name fits."
 )
 
-# On-ground HookSnap lines, one per Shape pick — each must pass
-# untouched: one judgment call, no correction.
+# On-ground HookSnap lines, one per resolved shape — each must
+# pass untouched: one judgment call, no correction.
 STATEMENT = "I'm trying to name this tight feeling before it slips away."
 QUESTION = "Sad at dawn, do I lose the words for how I feel?"
 COMMAND = "Name the sad morning feeling before it slips away."
@@ -380,22 +381,32 @@ class TestHookSnapEnforcement:
         assert len(corrections) == 1
         assert "plain" in corrections[0]["prompt"].lower()
 
-    @pytest.mark.parametrize("shape,line", [
-        ("statement", STATEMENT),
-        ("question", QUESTION),
-        ("command", COMMAND),
+    @pytest.mark.parametrize("shape,line,overrides,profile", [
+        # Since Dec 16 2026 the shape is the app's resolution,
+        # never the stored pick (the row still carries one, and
+        # it is inert): each case stands the picks that RESOLVE
+        # its shape — the plain row for Statement, a self-ask
+        # Moment for Question, Bold energy for Command.
+        ("statement", STATEMENT, {}, PROFILE),
+        ("question", QUESTION,
+         {"hook_moment": "Why do I feel nothing today"},
+         {**PROFILE, "usage_moments": [
+             "Why do I feel nothing today",
+             *PROFILE["usage_moments"]]}),
+        ("command", COMMAND, {"energy": "bold"}, PROFILE),
     ])
     def test_on_ground_hooks_pass_untouched_in_every_shape(
-            self, monkeypatch, shape, line):
-        # The Shape pick governs the form; an on-ground line in
-        # the picked form pays one judgment and no correction.
+            self, monkeypatch, shape, line, overrides, profile):
+        # The resolved shape governs the form; an on-ground line
+        # in the resolved form pays one judgment and no
+        # correction.
         calls = _stub_chat_by_context(monkeypatch, {
             "Hook line": _hook_reply(line),
             "Creative plan hook candidates": {"hooks": []},
             "Hook coverage check": _judge({}),
         })
         out = _run(ai_service.generate_hook_line(
-            _project(hook_shape=shape), PROFILE))
+            _project(hook_shape=shape, **overrides), profile))
         assert out["hook_line"] == line
         assert len(_calls(calls, "Hook coverage check")) == 1
         assert not _calls(calls, "Hook line coverage correction")

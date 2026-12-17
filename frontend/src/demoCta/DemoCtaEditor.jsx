@@ -3868,9 +3868,22 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             the seat spends the locked token plus the bezel,
             and the frame's own rule stands as it stood. */}
         <PhoneMockup className="demo-cta-phone" testId="demo-cta-phone">
+        {/* The frame wears black only once the clip's metadata has
+            landed and there are frames to paint (Kasra's order,
+            Dec 16 2026): a clip whose bytes arrived but whose
+            metadata never did — or never can, when the browser
+            cannot decode it — used to stand here as a solid black
+            panel with an empty canvas and no word on it, sitting
+            over the page beside the script and hook sections while
+            its transport never mounted. Until the metadata lands
+            the frame keeps the neutral face below (the loading
+            pulse while the clip is on its way, the empty face when
+            the probe has named it unplayable), and the moment it
+            lands the black frame and canvas stand exactly as they
+            stood. */}
         <div
           className={`demo-cta-frame relative mx-auto flex items-center justify-center overflow-hidden rounded-xl border ${
-            videoUrl ? "border-[color:var(--hairline)] bg-black" : "border-dashed border-[color:var(--hairline-strong)] bg-secondary/20"
+            videoUrl && videoMeta ? "border-[color:var(--hairline)] bg-black" : "border-dashed border-[color:var(--hairline-strong)] bg-secondary/20"
           } ${baseDragOver ? "outline outline-2 outline-[color:var(--brand-indigo)]" : ""}`}
           onDragOver={(event) => {
             if (!dragCarriesFiles(event)) return;
@@ -3898,7 +3911,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             }
           }}
         >
-          {videoUrl ? (
+          {videoUrl && videoMeta ? (
             <>
               <canvas
                 ref={previewCanvasRef}
@@ -3958,7 +3971,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                 </div>
               )}
             </>
-          ) : loadingSource ? (
+          ) : loadingSource || (videoUrl && !error) ? (
             <div className="h-full w-full motion-safe:animate-pulse bg-secondary/40" role="status" aria-label="Loading the finished render">
               <span className="sr-only">Loading the finished render…</span>
             </div>

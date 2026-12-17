@@ -89,11 +89,11 @@ function isHookCtaProject(project) {
 // (ADR 0262): no hook and no script, no strategy, no photo attached,
 // and every pick the page offers still at its create-time value —
 // the voice on talking (Kasra's order, Nov 27 2026: the left stop
-// is the default; ADR 0248's silent start superseded), the shape a
-// question and the opening an action (the first
-// stops since the App's choice removal, Nov 28 2026 — a draft that
-// stands on them, whether it was created onto them or picked back
-// to them, is untouched in every way this page can tell), the
+// is the default; ADR 0248's silent start superseded), the opening
+// an action (the first
+// stop since the App's choice removal, Nov 28 2026 — a draft that
+// stands on it, whether it was created onto it or picked back
+// to it, is untouched in every way this page can tell), the
 // length at the create's 5 seconds, no place, wardrobe or focus
 // chosen. A render cannot
 // hide behind these fields either: a render needs a hook, and a
@@ -118,7 +118,6 @@ function isUntouchedHookCtaDraft(project) {
     !String(project.hook_focus || "").trim() &&
     !String(project.hook_moment || "").trim() &&
     !String(project.hook_location_pick || "").trim() &&
-    (project.hook_shape || "question") === "question" &&
     (project.hook_opening || "action") === "action" &&
     (project.voice_mode || "") === "talking" &&
     Number(project.duration_seconds || 5) === 5
@@ -472,8 +471,8 @@ export default function HookCta() {
   // profiles list is a trimmed picker projection without them, so
   // the focus pick's options (ADR 0247) come from this detail read.
   // A failed read leaves the focus without options — the control
-  // then renders no Focus slider at all, and the shape and
-  // opening picks do not depend on it — rather than failing the page over
+  // then renders no Focus slider at all, and the
+  // opening pick does not depend on it — rather than failing the page over
   // one control's options (the drafts read's rule).
   const [profileDetail, setProfileDetail] = useState(null);
   useEffect(() => {
@@ -968,7 +967,6 @@ export default function HookCta() {
   const hookStale = hasHook && (birthStamp
     ? !hookPicksMatchStamp({
         hook_focus: editValue("hook_focus", ""),
-        hook_shape: editValue("hook_shape", "question"),
         hook_opening: editValue("hook_opening", "action"),
         hook_moment: editValue("hook_moment", ""),
         tools: openingTools,
@@ -1273,18 +1271,22 @@ export default function HookCta() {
                     and no 4/5 buttons to show. The server pins the
                     length the same way. */}
                 {/* The steering picks (ADR 0247) stand above the
-                    generate action they steer: the focus,
-                    shape and opening the hook is written with, each
+                    generate action they steer: the focus
+                    and opening the hook is written with, each
                     standing on its first pick (the App's choice
                     stop was removed Nov 28 2026). On this page
-                    the shape and opening stand as drag
-                    sliders (Kasra's order, Nov 27 2026).
+                    the opening stands as a drag
+                    slider (Kasra's order, Nov 27 2026).
+                    (The shape pick stood here too until Dec 16
+                    2026, when the app took the hook's form over:
+                    no shape control stands on this page now, and
+                    generation resolves the form from these picks.)
                     The Opening Tools (Kasra's order, Dec 10
-                    2026) stand as the picks row's fourth column
+                    2026) stand as a column of the picks row
                     (Kasra's order, Dec 11 2026, from his live
                     screenshots — the tools' own full-width row
                     above the picks is gone, so this card's row
-                    reads as one even row of four, unified with
+                    reads as one even row, unified with
                     Place and Wardrobe's row): the control is
                     handed into the picks control below. Three of
                     the four tools stand here — Charged middle
@@ -1300,8 +1302,6 @@ export default function HookCta() {
                   focusRefreshAsLink
                   focusRefreshing={focusRefreshing}
                   focusRefreshError={focusRefreshError}
-                  shape={editValue("hook_shape", "question")}
-                  onShapeChange={(value) => changePick("hook_shape", value, { omitDefault: true, fallback: "question" })}
                   opening={editValue("hook_opening", "action")}
                   onOpeningChange={(value) => changePick("hook_opening", value, { omitDefault: true, fallback: "action" })}
                   openingTools={(

@@ -111,7 +111,7 @@ assert len(FAILING) == 60
 
 # The same shape restated — the live writer's habit across the
 # bounded tries: a swapped verb, the same missing problem.
-VARIANT1 = "My chest is tight, I'm chasing my words before they slip."
+VARIANT1 = "My chest is tight, I'm seeking my words before they slip."
 VARIANT2 = "Tight chest, I'm hunting for my words before they fade."
 assert len(VARIANT1) <= 60 and len(VARIANT2) <= 60
 

@@ -568,7 +568,7 @@ HOOK_PROFILE = {
     "must_not_show": ["Diagnoses", "Therapy advice"],
 }
 
-SWAP_1 = "Tight chest at dawn, am I chasing my words before they fade?"
+SWAP_1 = "Tight chest at dawn, am I seeking my words before they fade?"
 SWAP_2 = "Sore jaw at dawn, am I holding my words before they fade?"
 SWAP_3 = "Dry throat at dawn, am I racing my words before they fade?"
 SWAP_SET = [SWAP_1, SWAP_2, SWAP_3]
@@ -680,9 +680,17 @@ class TestOpeningCorrectionCraftBar:
                 skeleton=SWAP_SET, set_issue=SWAP_ISSUE),
             "Hook line opening correction": lambda kwargs: next(replies),
         })
+        # The SWAP lines are questions; since Dec 16 2026 the
+        # shape is the app's resolution, not the stored pick
+        # (the row's stored "question" below is inert), so the
+        # question form is stood up by a self-ask Moment — the
+        # profile copy carries it and the project picks it.
         out = _run(ai_service.generate_hook_line(
-            _hook_project(hook_shape="question", hook_opening="feeling"),
-            HOOK_PROFILE))
+            _hook_project(hook_shape="question", hook_opening="feeling",
+                          hook_moment="Why do I feel nothing today"),
+            {**HOOK_PROFILE, "usage_moments": [
+                "Why do I feel nothing today",
+                *HOOK_PROFILE["usage_moments"]]}))
         assert out["hook_line"] == SWAP_2
         assert out["hook_alternates"] == [SWAP_FIXED_2, SWAP_FIXED_3]
         corrections = _calls(calls, "Hook line opening correction")

@@ -160,10 +160,18 @@ class TestHookSteeringCarriesTheTools:
         assert "owns the first clause" in block
         assert "Opening pick" in block
 
-    def test_belief_yields_to_a_question_shape(self):
+    def test_belief_no_longer_yields_to_a_stored_question_pick(self):
+        # Renamed and inverted Dec 16 2026: the belief tool used
+        # to yield to a founder's Question pick. There is no
+        # pick now — the stored value below is inert, Belief
+        # itself resolves Statement (rule 2), and under a
+        # Statement resolution the belief leads. The yield
+        # survives only where a Question resolution stands over
+        # it, which is Cost-first's doing (pinned beside it).
         block = ai_service._hook_steering_block(_hook_project(
             hook_shape="question", opening_tool_belief="on"), PROFILE)
-        assert "BELIEF-BREAKING HOOK" not in block
+        assert "BELIEF-BREAKING HOOK" in block
+        assert "SHAPE: a statement" in block
 
     def test_belief_composes_with_a_command_shape(self):
         block = ai_service._hook_steering_block(_hook_project(
@@ -191,16 +199,18 @@ class TestHookSteeringCarriesTheTools:
                     or "never as a result" in block)
             assert "no payoff, no relief" in block
 
-    def test_both_on_the_belief_leads_and_the_cost_rides(self):
-        # The backend safety net behind the UI's link: both
-        # arriving on, the belief owns the lead and the cost
-        # rides inside the line as its stakes — never a
-        # second lead.
+    def test_both_on_the_cost_leads_and_the_belief_stands_down(self):
+        # Renamed and inverted Dec 16 2026: both arriving on
+        # used to leave the belief owning the lead with the
+        # cost riding as its stakes. Kasra's hard rule ends
+        # that pairing — Cost-first resolves Question, the
+        # belief yields to a Question shape, and the cost
+        # leads outright as the only lead standing.
         block = ai_service._hook_steering_block(_hook_project(
             opening_tool_belief="on", opening_tool_cost="on"), PROFILE)
-        assert "BELIEF-BREAKING HOOK" in block
-        assert "rides inside the line as its stakes" in block
-        assert "never as a second lead" in block
+        assert "BELIEF-BREAKING HOOK" not in block
+        assert "leads with the cost of waiting" in block
+        assert "rides inside the line as its stakes" not in block
 
     def test_both_on_under_a_question_shape_the_cost_leads(self):
         # The belief yields to the Question pick, so the cost
@@ -367,8 +377,12 @@ class TestThePromptsCarryTheTools:
                 return {
                     # The stub line leads with the cost, as the
                     # cost-first draft must since Dec 13 2026.
-                    "hook_line": "Every day this blank costs me "
-                                 "another word.",
+                    # Since Dec 16 2026 Cost-first resolves the
+                    # Question shape, so the stub line stands in
+                    # that form too: the cost in the first
+                    # clause, one formed question behind it.
+                    "hook_line": "Every day costs me a word, am I "
+                                 "losing how I feel?",
                     "hook_action": "She gestures toward the camera, "
                                    "bringing the notebook up into frame.",
                     "closing_action": "Holds the look.",

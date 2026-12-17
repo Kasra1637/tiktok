@@ -37,12 +37,19 @@ Two gaps the order closes:
     correction — could be written outside the founder's picked
     Shape while the draft it displaced was written inside it.
     The plan's call now appends `plan_steering` the same way.
-    With no pick standing the steering is empty and the
-    bake-off prompt is byte-identical to the one it has always
-    been built from. (The plan's steering carried the Moment
-    pick too until Kasra removed the Moment pick from Create
-    later on Dec 5 2026; the bake-off now carries the Shape
-    half alone, like the draft.)
+    (The plan's steering carried the Moment pick too until
+    Kasra removed the Moment pick from Create later on Dec 5
+    2026; the bake-off now carries the Shape half alone, like
+    the draft.)
+
+Dec 16 2026 restatement: the founder picks the shape nowhere
+now — generation resolves it. A Question resolution is stood
+up in these pins the resolution's own way: a self-ask Moment
+on HookSnap, a self-ask angle on Create. And the plan's
+steering block always carries a shape line now (the resolved
+one), so the old no-picks guardrail — no steering in the
+bake-off prompt — is inverted below: no picks resolves
+Statement, and the Statement line stands in the block.
 """
 
 import asyncio
@@ -117,6 +124,22 @@ SCRIPT = (
 )
 
 FOUNDER_MOMENT = "Lying awake at night"
+
+# A self-ask Moment and the profile copy that carries it: the
+# HookSnap route to a Question resolution since Dec 16 2026.
+SELF_ASK_MOMENT = "Why do I feel nothing today"
+QUESTION_PROFILE = {
+    **PROFILE,
+    "usage_moments": [SELF_ASK_MOMENT, *PROFILE["usage_moments"]],
+}
+
+# A self-ask angle: the Create route to a Question resolution —
+# the plan resolves the shape off the angle's own problem.
+SELF_ASK_ANGLE = {
+    "kind": "numb_meetings",
+    "label": "Going numb in meetings",
+    "user_problem": "Why do I keep going numb in meetings?",
+}
 
 
 def _judge_reply(prompt, verdicts_by_line):
@@ -224,25 +247,25 @@ class TestTheQuestionInstruction:
         import ai_service
 
         result = _run(ai_service.generate_hook_line(
-            {"duration_seconds": 5, "hook_shape": "question"},
-            PROFILE,
+            {"duration_seconds": 5, "hook_moment": SELF_ASK_MOMENT},
+            QUESTION_PROFILE,
         ))
         assert result["hook_line"] == QUESTION_HOOK
         draft_prompt = _prompts(calls, "Hook line")[0]
         assert QUESTION_KEY_PHRASE in draft_prompt
 
     def test_the_question_instruction_rides_the_hooksnap_correction(self, monkeypatch):
-        # A statement under a question pick is charged by name and
-        # the draft loop rewrites it: the correction prompt is a
-        # seat that rewrites a question line, so the instruction
-        # rides it too.
+        # A statement under a Question resolution is charged by
+        # name and the draft loop rewrites it: the correction
+        # prompt is a seat that rewrites a question line, so the
+        # instruction rides it too.
         calls = _hook_fake(monkeypatch, [
             _hook_reply(STATEMENT_HOOK), _hook_reply(QUESTION_HOOK)])
         import ai_service
 
         result = _run(ai_service.generate_hook_line(
-            {"duration_seconds": 5, "hook_shape": "question"},
-            PROFILE,
+            {"duration_seconds": 5, "hook_moment": SELF_ASK_MOMENT},
+            QUESTION_PROFILE,
         ))
         assert result["hook_line"] == QUESTION_HOOK
         hook_prompts = _prompts(calls, "Hook line")
@@ -256,7 +279,7 @@ class TestTheQuestionInstruction:
 
         result = _run(ai_service.generate_creative_plan(
             profile=PROFILE, template={"hook_seconds": 3},
-            duration_seconds=15, hook_shape="question",
+            duration_seconds=15, angle=SELF_ASK_ANGLE,
         ))
         assert result["hook_line"] == QUESTION_HOOK
         draft_prompt = _prompts(calls, "Creative plan")[0]
@@ -264,13 +287,13 @@ class TestTheQuestionInstruction:
 
 
 class TestThePlanBakeOffCarriesTheSteering:
-    def test_the_bakeoff_prompt_carries_the_shape_pick(self, monkeypatch):
+    def test_the_bakeoff_prompt_carries_the_resolved_shape(self, monkeypatch):
         calls = _plan_fake(monkeypatch, _plan(QUESTION_HOOK, SCRIPT))
         import ai_service
 
         _run(ai_service.generate_creative_plan(
             profile=PROFILE, template={"hook_seconds": 3},
-            duration_seconds=15, hook_shape="question",
+            duration_seconds=15, angle=SELF_ASK_ANGLE,
         ))
         bakeoff_prompt = _prompts(calls, "Creative plan hook candidates")[0]
         assert "FOUNDER'S STEERING" in bakeoff_prompt, (
@@ -283,13 +306,18 @@ class TestThePlanBakeOffCarriesTheSteering:
         assert "- MOMENT:" not in bakeoff_prompt
         assert QUESTION_KEY_PHRASE in bakeoff_prompt
 
-    def test_no_picks_no_steering_in_the_bakeoff_prompt(self, monkeypatch):
-        # The standing guardrail: unset picks steer nothing, at
-        # the bake-off seat exactly as at the draft seat. (The
-        # draft here is a statement: with no pick standing, no
-        # question is allowed and a question draft would be
-        # convicted by the editorial loop before the bake-off
-        # ever runs.)
+    def test_no_picks_the_bakeoff_carries_the_resolved_statement(
+            self, monkeypatch):
+        # Renamed and inverted Dec 16 2026: the standing
+        # guardrail used to be that unset picks steer nothing.
+        # The shape is the app's resolution now and always
+        # stands, so with nothing picked the bake-off prompt
+        # carries the steering block with the resolved
+        # Statement line — the shape the draft below was
+        # written under (a statement: with no self-ask or tool
+        # standing, no question is allowed and a question draft
+        # would be convicted by the editorial loop before the
+        # bake-off ever runs).
         calls = _plan_fake(monkeypatch, _plan(STATEMENT_HOOK, SCRIPT))
         import ai_service
 
@@ -298,5 +326,6 @@ class TestThePlanBakeOffCarriesTheSteering:
             duration_seconds=15,
         ))
         bakeoff_prompt = _prompts(calls, "Creative plan hook candidates")[0]
-        assert "FOUNDER'S STEERING" not in bakeoff_prompt
+        assert "FOUNDER'S STEERING" in bakeoff_prompt
+        assert "- SHAPE: a statement" in bakeoff_prompt
         assert QUESTION_KEY_PHRASE in bakeoff_prompt

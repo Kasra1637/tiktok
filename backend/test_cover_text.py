@@ -86,7 +86,7 @@ def test_suggestion_returns_cover_and_scores_and_saves_nothing(api, monkeypatch)
         ANON,
     ))
 
-    async def fake_generate(profile, angle, hook_line, script, current_cover="", objective=""):
+    async def fake_generate(profile, angle, hook_line, script, current_cover="", objective="", rival_angles=None):
         assert current_cover == "Old cover"
         return COVER
 
@@ -386,7 +386,9 @@ def test_post_kit_prompt_asks_for_three_to_five_words(monkeypatch):
 # cover suggestion flow: a plan draft that fails stores NO cover
 # (the plan is never refused over post copy; Review's Suggest flow
 # writes one), a post-kit model cover that fails is a loud error,
-# and the founder's approved cover ships verbatim, unsliced.
+# and the founder's approved cover ships verbatim, unsliced —
+# since Dec 16 2026 only once it has passed the same validation
+# (the long-approved-cover test below pins the stand-down).
 
 OVERLONG_COVER = "Bakery queue on a Friday morning, the words just won't come out"
 FRAGMENT_COVER = "Bakery queue, words won't come and"
@@ -449,6 +451,16 @@ def test_post_kit_refuses_an_over_length_model_cover(monkeypatch):
 
 
 def test_post_kit_ships_a_long_approved_cover_verbatim(monkeypatch):
+    # RENAMED IN SUBSTANCE by the picked-angle round (Kasra's
+    # order, Dec 16 2026): this test used to pin ADR 0145's
+    # bypass — a >100-character approved cover shipping
+    # verbatim, never re-validated, the seat his live cover
+    # (ending in a period) rode in on. The bypass is closed:
+    # an approved cover answers to the one cover validation
+    # before it stands in the kit, so this long cover stands
+    # down whole and the kit ships its own validated draft.
+    # An approved cover that passes every charge still ships
+    # verbatim — see test_picked_angle_round.py.
     import ai_service
     import hashtag_volume
     assert len(LONG_APPROVED_COVER) > 100
@@ -465,9 +477,7 @@ def test_post_kit_ships_a_long_approved_cover_verbatim(monkeypatch):
     }
     out = asyncio.run(ai_service.generate_post_kit(
         project, {"brand_name": "Voice Journal", "status": "approved"}))
-    # ADR 0145 verbatim means verbatim: past the old 100-char slice,
-    # the founder's exact words ship whole.
-    assert out["cover_text"] == LONG_APPROVED_COVER
+    assert out["cover_text"] == "A different unseen draft"
 
 
 def test_plan_prompt_asks_for_three_to_five_words(monkeypatch):

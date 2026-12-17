@@ -212,9 +212,14 @@ class TestTheSetsCarryFourStops:
 
 class TestCommandShape:
     def test_the_steering_block_carries_the_command_instruction(self):
+        # Since Dec 16 2026 the shape is the app's resolution,
+        # not a pick: Command is stood up by Bold energy (the
+        # stored "command" value a row may still carry is
+        # inert), so the fixture stands the energy that
+        # resolves it.
         import ai_service
         block = ai_service._hook_steering_block(
-            _hook_project(hook_shape="command"), PROFILE_FACTS)
+            _hook_project(energy="bold"), PROFILE_FACTS)
         assert "SHAPE: a command" in block
         assert "imperative" in block
         assert "dare" in block
@@ -237,7 +242,7 @@ class TestCommandShape:
             _hook_reply(hook_line=COMMAND_HOOK),
         ])
         out = _run(ai_service.generate_hook_line(
-            _hook_project(hook_shape="command"), PROFILE_FACTS))
+            _hook_project(energy="bold"), PROFILE_FACTS))
         drafts = _draft_calls(calls)
         assert "SHAPE: a command" in drafts[0]["prompt"]
         assert len(drafts) == 2
@@ -468,12 +473,21 @@ class TestPickValidation:
         assert "app's choice" not in exc.value.detail
         assert "talking" in exc.value.detail
 
-    def test_the_new_shape_and_opening_stops_save(self, api):
+    def test_the_opening_stop_saves_and_a_shape_write_is_inert(self, api):
+        # Renamed Dec 16 2026: the Shape stop is no longer a
+        # pick. A hook_shape write is still accepted and stored
+        # (the tone pattern — old drafts and tastes load whole),
+        # but nothing reads it: the serve is the app's
+        # resolution of the standing picks, which for this
+        # project is Question — a hook_cta row is born with
+        # Cost-first standing, and Cost-first resolves Question
+        # by the hard rule — never the stored "command". The
+        # Opening stop still saves and serves as itself.
         from models import UpdateStudioProjectRequest
         project, _ = _hook_cta(api, "Four Stop Hook Picks Save")
         out = _run(api.update_studio_project(
             project["id"], UpdateStudioProjectRequest(hook_shape="command"), ANON))
-        assert out["hook_shape"] == "command"
+        assert out["hook_shape"] == "question"
         out = _run(api.update_studio_project(
             project["id"], UpdateStudioProjectRequest(hook_opening="reaction"), ANON))
         assert out["hook_opening"] == "reaction"
@@ -783,18 +797,22 @@ class TestAppsChoiceRemoval:
     def test_the_steering_block_heals_unpicked_picks_to_the_first_stops(self):
         # Generation reads the same standing picks the page
         # shows: an unpicked hook_cta project steers with the
-        # profile's first complete outcome line, a question shape
-        # and an action opening — where the removed stops steered
-        # nothing at all. That is the named difference of this
-        # round: there is no unsteered state left to preserve.
-        # The Tone removal (Nov 30 2026) adds: no TONE line joins
-        # the block at all — the pick is gone.
+        # profile's first complete outcome line, the resolved
+        # shape and an action opening — where the removed stops
+        # steered nothing at all. That is the named difference
+        # of this round: there is no unsteered state left to
+        # preserve. The Tone removal (Nov 30 2026) adds: no TONE
+        # line joins the block at all — the pick is gone. The
+        # shape line is the app's resolution since Dec 16 2026:
+        # this profile's moment asks nothing and no tool or
+        # Bold energy stands, so it resolves Statement (the
+        # picking era healed an unpicked shape to Question).
         import ai_service
         block = ai_service._hook_steering_block(_hook_project(), PROFILE_FACTS)
         assert "FOCUS:" in block
         assert "Clearing the day's thoughts out loud" in block
         assert "TONE:" not in block
-        assert "SHAPE: a question" in block
+        assert "SHAPE: a statement" in block
         assert "OPENING: action" in block
 
     def test_the_steering_block_ignores_the_stored_tone(self):

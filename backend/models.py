@@ -336,6 +336,10 @@ STUDIO_EDITABLE_FIELDS = STUDIO_TEXT_FIELDS + (
     # when Kasra removed Tone entirely: the column stays (wizard
     # rows keep their free-text plan tone; on hook_cta rows a tone
     # write is accepted and stored, and nothing reads it).
+    # The shape pick joined the tone's pattern on Dec 16 2026:
+    # the app resolves the shape from the standing picks, so a
+    # hook_shape write is accepted and stored and nothing reads
+    # it — the field stands so old drafts and tastes load whole.
     "hook_focus",
     "hook_shape",
     # The Opening pick (Nov 27 2026) rides the same way as the shape

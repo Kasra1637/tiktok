@@ -278,6 +278,15 @@ async def generate_hook_cta_hook(
             birth_stamp
         ).items():
             hook_project[f"opening_tool_{_tool}"] = _value
+        # The stamp's energy rides too (Dec 16 2026): the shape
+        # is resolved from the standing picks now, energy among
+        # them, so writing under the birth selection means the
+        # birth energy as well — with it, the resolution
+        # reproduces the birth shape exactly. A stamp from
+        # before the energy was recorded carries none, and the
+        # row's standing energy governs, as it did.
+        if birth_stamp.get("energy"):
+            hook_project["energy"] = birth_stamp["energy"]
     try:
         hook = await _log_model_call(
             "hook_line", "text", TEXT_MODEL,
@@ -394,7 +403,10 @@ async def generate_hook_cta_hook(
             # copy's, so a birth-selection regeneration re-stamps
             # the selection it wrote under, and a current-picks
             # generation stamps the founder's standing picks.
-            json.dumps(ai_service.hook_birth_stamp(hook_project)),
+            # The stamp's shape is the resolved one (Dec 16
+            # 2026), resolved off the same working copy and
+            # profile the generation read.
+            json.dumps(ai_service.hook_birth_stamp(hook_project, profile)),
             now_iso(), project_id, user_id,
         ),
     )

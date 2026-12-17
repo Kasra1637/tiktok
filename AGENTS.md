@@ -4146,3 +4146,120 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   state. The template's outcome still feeds generation;
   only the presentation is gone. The render smoke pins
   its absence.
+- Voice way seat + one goal voice (Dec 16 2026, Kasra's
+  live report): the Voice way switch's wrapper on Create
+  is sticky — top-14 under the shell's mobile strip,
+  lg:top-0 where no strip stands, wearing the strip's
+  frosted face — because the row stood in the plain flow
+  with no top-edge protection and ended cut off at the
+  viewport's top edge in the angle step's working scroll
+  position; its flow seat at rest is unchanged. And the
+  angle step's "Pick a goal — tailored templates are one
+  click away." line is removed whole: it repeated the
+  sticky bar's pill for the same state, and the bar is
+  the one voice for the next step. The render smoke pins
+  both: the seat's sticky classes, and no "Pick a goal"
+  paragraph in the step while the bar's hint stands.
+- Picked angle check (Dec 16 2026, Kasra's order): the
+  hook, script and cover stay on the picked angle's
+  ground — a model judge (`_judge_picked_angle_ground`)
+  reads each line against the picked angle and the
+  profile's rival angles, and a convicted line is charged
+  by name and rewritten inside the same generation at the
+  plan gate (last, raising on exhaustion), the plan-less
+  strategy's acceptance, the clearer-hook rewrite, the
+  cover suggestion and the post kit's draft; a silent
+  judge never refuses, and no rivals means no change.
+  Covers take the softening charge too: race, rush and
+  the newly named chase charge a cover through
+  `_cover_text_issues` at every cover seat, and the post
+  kit's approved cover answers to that validation before
+  it stands — the verbatim bypass that shipped a cover
+  ending in a period is closed; a clean approved cover
+  still ships verbatim. Pinned in
+  test_picked_angle_round.py.
+- Drafts keep their stories on angle regen (Dec 16 2026,
+  Kasra's order): a regeneration keeps every derived
+  angle a studio_project is built on, re-ranked to the
+  back of the fresh set behind the manual rows, so no
+  draft loses the angle (and story) it was built around
+  and the founder is never handed the repair. Only
+  unreferenced derived rows are replaced; manual rows
+  survive exactly as before, and generate still runs
+  before any delete. `_regen_projects_affected` and the
+  regen-impact preflight now count only drafts whose
+  angle the regen would actually delete — 0 for this
+  flow — and the wizard's warning path stands for any
+  future case, it just no longer fires here.
+- Review one next step (Dec 16 2026, Kasra's order):
+  one screen gives one next step — while a strategy
+  rebuild is owed, Review no longer reads done: the
+  staleness derivation stands above stepCompletion
+  (one computation for bar, rail and body), Review
+  reads blocked, so the rail share and the "Plan
+  saved" pill fall with it, the body's "Ready for
+  generation." line is gated on no rebuild owed, and
+  the bar's blocked line names the rebuild in its
+  standing words. No rebuild owed: every state,
+  share, pill and line reads exactly as before.
+- Black panel removal (Dec 16 2026, Kasra's order): the
+  Demo + CTA preview frame wears black only once the
+  clip's metadata has landed and there are frames to
+  paint. A clip whose bytes arrived but whose metadata
+  never did stood as a solid black panel with an empty
+  canvas over the page; until the metadata lands the
+  loading face stands in the frame, and a clip the probe
+  names unplayable falls to the empty face. The moment
+  the metadata lands, the black frame, canvas and player
+  stand exactly as they stood. Pinned in the render
+  smoke.
+- Labels read in full (Dec 16 2026, Kasra's order):
+  no label is cut mid-word with an ellipsis. In his
+  live run the goal label read "See Emotion Intensity
+  In The Mom…" and the Profile subtitle "Your unique
+  facts, audience, an…". Three seats change: the
+  sidebar item's label and hint wrap instead of
+  truncating (same sizes, colours and leading), the
+  wizard rail segment's pick line wraps in full
+  instead of truncating, and the section header chip
+  drops its max-width cut and truncate so the pill
+  grows or wraps with its pick. The full text still
+  lives in the aria-labels and titles at the wizard
+  seats. Short labels render exactly as before —
+  wrapping only bites where the text was being cut.
+  The render smoke pins all three seats.
+- Angle step copy matches state (Dec 16 2026, Kasra's
+  order): the angles aim hint reads the standing pick
+  (angleId, the same pick the cards read) — no angle
+  picked, it says pick an angle first; an angle picked
+  and no goal yet, it names the goal pick as the next
+  step ("Angle picked — pick the goal fitted to your
+  angle next.", 55 chars, same data-subtitle budget);
+  a picked goal still retires the line whole. The
+  freshness line, separator and fixed-camera note are
+  unchanged in every state. Smoke-pinned in both states.
+- Auto shape (Dec 16 2026, Kasra's order): the founder
+  no longer picks the hook's shape on either page — the
+  Shape control, its Create Review seat and its Voice way
+  question are gone whole, and generation resolves the
+  shape itself (`resolve_hook_shape` in ai_service.py)
+  from the picks already standing, deterministically:
+  Cost-first on resolves Question (the hard rule — the
+  pairing that hard-failed Kasra's live Quick Hook runs);
+  Belief-break resolves Statement; a self-ask angle,
+  question-format template or self-ask Moment resolves
+  Question; Bold energy resolves Command; otherwise
+  Statement. A stored hook_shape is inert — drafts and
+  tastes load whole, the value is never honoured over
+  the resolution, and the birth stamp records the
+  resolved shape (and the energy) so a birth-selection
+  regeneration re-resolves the birth shape exactly. The
+  cost-first teaching fix rides the same round: the
+  cost steering line owns the first clause outright
+  (the Opening pick's beat rides behind the cost
+  clause) and carries a worked passing example
+  (`_COST_LEAD_EXAMPLE`), which the Quick Hook draft
+  loop's correction also carries when the cost charge
+  fires. The cost check itself, the attempt counts and
+  the hard-fail fallback are untouched. Pinned in
+  test_auto_shape_resolution.py.

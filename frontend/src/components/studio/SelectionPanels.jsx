@@ -335,6 +335,11 @@ export function AngleSelector({
   // label-attached helpers, and a dynamic age cannot hold a fixed length.
   const angleSetFreshness = angleSetAge(angles);
 
+  // An angle stands picked only when the standing pick names a
+  // card in this set — the same test the cards read below
+  // (angleId === a.id). A dangling pick (a link naming a set the
+  // angle left) picks no card, so it counts as no pick here too.
+  const anglePicked = angles.some((a) => a.id === angleId);
   const openAngle = angles.find((a) => a.id === popoverId) || null;
   const openDetails = openAngle ? angleDetails(openAngle, hookLine) : [];
   const body = angles.length === 0 || (landingGate && !showAngles) ? (
@@ -379,7 +384,15 @@ export function AngleSelector({
             backwards — the flow is angle first, then the goal
             fitted to the picked angle — so the hint now says so
             (55 chars, inside the data-subtitle budget), and the
-            stamp names what refreshed: the angles. */}
+            stamp names what refreshed: the angles.
+            Dec 16 2026 (Kasra's order): the hint's words match
+            the state the founder stands in — with no angle
+            picked it says to pick one first; once an angle
+            stands picked (angleId naming a card in the set,
+            the same test the cards read) it names the goal
+            pick as the next step instead (55 chars, same
+            budget); a picked goal still retires the line
+            whole. */}
         {(angleSetFreshness || !objective) && !generating && (
           <div className="flex flex-wrap items-baseline gap-x-2">
             {angleSetFreshness && (
@@ -390,9 +403,14 @@ export function AngleSelector({
             {angleSetFreshness && !objective && (
               <span aria-hidden="true" className="text-sm text-muted-foreground">·</span>
             )}
-            {!objective && (
+            {!objective && !anglePicked && (
               <p className="text-sm text-muted-foreground" data-testid="angles-aim-hint" data-subtitle="">
                 Pick an angle first — the goal is fitted to your angle.
+              </p>
+            )}
+            {!objective && anglePicked && (
+              <p className="text-sm text-muted-foreground" data-testid="angles-aim-hint" data-subtitle="">
+                Angle picked — pick the goal fitted to your angle next.
               </p>
             )}
           </div>

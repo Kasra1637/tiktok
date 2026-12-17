@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Eye, Focus, Shapes, Sparkles } from "lucide-react";
+import { Eye, Focus, Sparkles } from "lucide-react";
 import { Button } from "../ui/button";
 import RefreshIconButton from "./RefreshIconButton";
 import { PickDropDown, PickRow } from "./PickSelect";
@@ -48,28 +48,34 @@ export function PickInfoHint({ label, text, testId }) {
 // a tooltip. The Result line is the words its standing note
 // carried until Dec 14 2026 (Kasra's order): the note under
 // the toggle is removed and its words live behind the eye
-// alone, like Shape's and Opening's always have.
+// alone, like Opening's always has. (A Shape line stood here
+// until Dec 16 2026, when the shape pick left the app — the
+// app resolves the hook's form itself now.)
 const PICK_INFO = {
   focus: "The outcome the hook aims at — the line is written to work toward it.",
-  shape: "The hook's form — a question, a statement or a command.",
   opening: "How the hook starts — mid-action, on a feeling or on a reaction.",
 };
 
 /**
  * The founder's steering picks for the Hook + CTA hook (ADR 0247),
- * standing in the Hook card above the generate action: a focus, a
- * shape, and an opening. Until Nov 28 2026 each set also carried the
+ * standing in the Hook card above the generate action: a focus
+ * and an opening. Until Nov 28 2026 each set also carried the
  * app's own choice as a stop; Kasra ordered the App's choice stop
  * removed from every toggle that day, so every pick here stands
  * on a real choice and an untouched set of picks stands on the
- * first picks — the first focus line, Question, Action —
+ * first picks — the first focus line, Action —
  * and generation steers with those. The opening pick joined them
  * on Nov 27 2026 (Kasra's order), and on
- * the HookSnap surface the shape and opening render as drag
- * sliders (the picksAsSliders prop) instead of pill rows.
+ * the HookSnap surface the opening renders as a drag
+ * slider (the picksAsSliders prop) instead of a pill row.
  * A fourth pick, the tone, stood here until Nov 30 2026, when
  * Kasra removed Tone entirely: the app's voice for generation
  * comes from the profile now, and no tone face renders anywhere.
+ * The shape pick stood here until Dec 16 2026, when Kasra
+ * ordered the app to choose the hook's form itself: no shape
+ * face renders anywhere now, and generation resolves the form
+ * from the picks that stand (resolve_hook_shape in
+ * ai_service.py).
  *
  * FOCUS is one of the app profile's own outcome lines — the list
  * below is the whole vocabulary, built from the profile the same
@@ -90,10 +96,6 @@ const PICK_INFO = {
  * (hook_focus), the testids and this file's own identifiers
  * keep the focus spelling; they are internal and unchanged.
  *
- * SHAPE is a question, a statement, or a
- * command: Kasra's framing of a good hook — it names a feeling
- * or a pain point fast, as a quick question or a bold statement,
- * and holds the answer back for the demo.
  *
  * The picks are the project's, saved through the same draft PATCH
  * as every other pick on the page; this control only reports
@@ -180,59 +182,20 @@ export function profileOutcomeMenuStale(profile) {
   return storedOutcomeTexts(profile).some((line) => !outcomeStandsAlone(line));
 }
 
-// The standing picks (Nov 28 2026): each set's first entry used
-// to be the app's choice — an "auto" shape and
-// opening — until Kasra ordered that stop removed from every
-// toggle. The sets below are the real picks alone, and a stored
-// value outside a set reads as its first pick (the heal in the
-// component below, matching the backend's read heal).
-const SHAPE_OPTIONS = [
-  { value: "question", label: "Question" },
-  { value: "statement", label: "Statement" },
-  { value: "command", label: "Command" },
-];
-
-/**
- * The Shape pick's group — the heading with its hint and the
- * slider under it — shared by every surface that carries the
- * pick (Kasra's order, Dec 4 2026: Create's Review step carries
- * it beside HookSnap's own). One component, so the two surfaces
- * can never drift apart in face or in the heal: a value outside
- * the closed set reads as Question, the set's first pick, the
- * read path's own heal. `testId` is the slider's own testid
- * base — the stops hang under it, the hint beside it.
- */
-export function HookShapeSelect({ shape = "question", onShapeChange, disabled = false, testId = "hook-shape" }) {
-  const shapeValue = SHAPE_OPTIONS.some((option) => option.value === shape) ? shape : "question";
-  return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-1.5 pick-head">
-        <GroupLabel icon={Shapes}>Shape</GroupLabel>
-        <PickInfoHint label="Shape" text={PICK_INFO.shape} testId={`${testId}-info`} />
-      </div>
-      {/* The unified selection design (Dec 11 2026): the pick
-          is one drop-down button like every pick in its row —
-          the slider it wore since Nov 27 2026 is gone. The
-          standing explanation note that stood under it (Dec 12
-          2026) is removed (Dec 14 2026, Kasra's order): its
-          words are the hint's own, behind the eye above. */}
-      <PickDropDown
-        options={SHAPE_OPTIONS}
-        current={shapeValue}
-        onChange={onShapeChange}
-        disabled={disabled}
-        testId={testId}
-        ariaLabel="Hook shape"
-      />
-    </div>
-  );
-}
+// The standing picks (Nov 28 2026): the opening set's first
+// entry used to be the app's choice — an "auto" opening —
+// until Kasra ordered that stop removed from every toggle.
+// The set below is the real picks alone, and a stored value
+// outside it reads as its first pick (the heal in the
+// component below, matching the backend's read heal). (A
+// SHAPE_OPTIONS set and the shared HookShapeSelect stood
+// here until Dec 16 2026, when the shape pick left both
+// surfaces — the app resolves the form itself now.)
 
 // The third pick (Kasra's order, Nov 27 2026): how the hook opens —
 // on the verb in motion (Action, the racing form), on the concrete
 // felt sensation (Feeling), or on the presenter's reaction. It
-// rides the project's hook_opening column the same way the shape
-// rides its own.
+// rides the project's hook_opening column.
 const OPENING_OPTIONS = [
   { value: "action", label: "Action" },
   { value: "feeling", label: "Feeling" },
@@ -419,8 +382,6 @@ export default function HookPicksControl({
   focusRefreshAsLink = false,
   hasHook = false,
   focusStale = false,
-  shape = "question",
-  onShapeChange,
   opening = "action",
   onOpeningChange,
   openingTools = null,
@@ -430,10 +391,9 @@ export default function HookPicksControl({
   testId = "hook-picks",
 }) {
   // The heal (Nov 28 2026, the voiceover heal's pattern): a value
-  // outside a set — a stored "auto" shape or
-  // opening from before the App's choice removal — reads as the
-  // set's first pick, the stop the control stands on.
-  const shapeValue = SHAPE_OPTIONS.some((option) => option.value === shape) ? shape : "question";
+  // outside the set — a stored "auto" opening from before the
+  // App's choice removal — reads as the set's first pick, the
+  // stop the control stands on.
   const openingValue = OPENING_OPTIONS.some((option) => option.value === opening) ? opening : "action";
   // A saved focus the profile no longer carries reads as the
   // first standing line — the pick that stands in its place —
@@ -547,24 +507,24 @@ export default function HookPicksControl({
       )}
 
       {/* ADR 0366: the comparable pick-groups stand side by side
-          in the shared .section-pair under the full-width Focus —
-          the same spread Create's direction section wears. Focus
-          itself is a single wide control and never splits. (Tone
-          stood beside Shape in the pair until Nov 30 2026, when
-          Kasra removed Tone entirely; Shape stands alone now.)
-          The descriptive lines under Focus and Shape are removed
+          under the full-width Focus — the same spread Create's
+          direction section wears. Focus itself is a single wide
+          control and never splits. (Tone stood in the pair until
+          Nov 30 2026, when Kasra removed Tone entirely.)
+          The descriptive lines under Focus are removed
           with this round; the stale notes below are state and stay.
           The slider form (Kasra's order, Nov 27 2026) supersedes
           the pair on the HookSnap surface only: a host passing
-          picksAsSliders gets the picks as drag sliders in the
-          section trio, one line with dividers between, exactly
-          the spread the page's direction card wears. Later the
-          same night Kasra moved Focus onto that same row as its
-          first group — the groups on one line (Focus, Shape,
-          Opening since Tone's removal) — and the
-          full-width Focus block above stands only in the pop-up
-          form. Without the prop this block renders the pill row
-          above, unchanged. */}
+          picksAsSliders gets the picks in the section row, one
+          line with dividers between, exactly the spread the
+          page's direction card wears. Later the same night
+          Kasra moved Focus onto that same row as its first
+          group, and the full-width Focus block above stands
+          only in the pop-up form. Without the prop this block
+          renders the pill row above, unchanged. (The pair form
+          carried the Shape group alone after Tone's removal,
+          until Dec 16 2026 took the shape pick out of the app
+          whole — the pair block went with it.) */}
       {picksAsSliders ? (
         // The unified selection design (Kasra's order, Dec 11
         // 2026, approved from his mock): the row's picks are
@@ -578,12 +538,15 @@ export default function HookPicksControl({
         // three lines at a time under Kasra's universal three
         // cap (Dec 11 2026), the pop-up form's set exactly.
         // Later the same day (Kasra's order, from his live
-        // screenshots): the Opening Tools join this row as its
-        // fourth column — the host hands the control in as
-        // `openingTools` — so The Hook's row reads as one even
-        // row of four, the same unified feel as Place and
-        // Wardrobe's row, and the row takes the quad spelling.
-        <PickRow rowClassName={openingTools ? "section-trio section-quad" : "section-trio"}>
+        // screenshots): the Opening Tools join this row — the
+        // host hands the control in as `openingTools`. The
+        // Shape column stood between Focus and Opening until
+        // Dec 16 2026, when the shape pick left the app: the
+        // row now reads Result, Opening and the Tools on the
+        // plain trio spelling (the pair spelling when no tools
+        // ride), the same unified feel as Place and Wardrobe's
+        // row.
+        <PickRow rowClassName={openingTools ? "section-trio" : "section-pair"}>
           <div className="space-y-2">
             {focusHeader}
             {focusRows.length > 0 && (
@@ -597,13 +560,6 @@ export default function HookPicksControl({
               />
             )}
           </div>
-
-          <HookShapeSelect
-            shape={shapeValue}
-            onShapeChange={onShapeChange}
-            disabled={disabled}
-            testId={`${testId}-shape`}
-          />
 
           <div className="space-y-2">
             <div className="flex items-center gap-1.5 pick-head">
@@ -622,21 +578,7 @@ export default function HookPicksControl({
 
           {openingTools}
         </PickRow>
-      ) : (
-        // The toggle sweep (Kasra's order, Dec 11 2026, built
-        // Dec 12 2026): the pair form's Shape pills give way to
-        // the shared HookShapeSelect — the one drop-down button
-        // every surface carries — so this form can never drift
-        // from HookSnap's face again.
-        <div className="section-pair">
-          <HookShapeSelect
-            shape={shapeValue}
-            onShapeChange={onShapeChange}
-            disabled={disabled}
-            testId={`${testId}-shape`}
-          />
-        </div>
-      )}
+      ) : null}
 
         {focusStale && !hasHook && (
           <p role="status" className="text-sm text-muted-foreground" data-testid={`${testId}-focus-stale-note`}>

@@ -6,7 +6,6 @@ import WardrobeWearerControl from "../components/studio/WardrobeWearerControl";
 import EnergyControl from "../components/studio/EnergyControl";
 import OpeningToolsControl from "../components/studio/OpeningToolsControl";
 import RefreshIconButton from "../components/studio/RefreshIconButton";
-import { HookShapeSelect } from "../components/studio/HookPicksControl";
 import { PickDropDown, PickRow } from "../components/studio/PickSelect";
 import VoiceWayBar from "../components/VoiceWayBar";
 import { voiceSpeechSupported } from "../lib/voiceWay";
@@ -254,7 +253,7 @@ function planWordsMissing(project) {
   );
 }
 
-function stepCompletion({ profileId, objective, angleId, templateId, project, missingIdentity, hasEdits, hasFinishedRender }) {
+function stepCompletion({ profileId, objective, angleId, templateId, project, missingIdentity, hasEdits, hasFinishedRender, rebuildOwed }) {
   const hasPhoto = missingIdentity.length === 0;
   return STEPS.map((step) => {
     let state = "done";
@@ -276,7 +275,10 @@ function stepCompletion({ profileId, objective, angleId, templateId, project, mi
       // a regeneration lands real words — Ready and Go to render
       // stay off with it.
       else if (planWordsMissing(project)) state = "todo";
-      else if (hasEdits || (templateId && !hasPhoto)) state = "blocked";
+      // A plan whose strategy rebuild is owed is not reviewed either:
+      // the sticky bar names the rebuild as the one next step, so a
+      // tick here would claim the plan stands while it does not.
+      else if (hasEdits || rebuildOwed || (templateId && !hasPhoto)) state = "blocked";
     } else if (step.key === "finish") {
       // The finishing step is satisfied by the render itself. The demo and
       // closing message are the founder's optional craft on top of a
@@ -1707,30 +1709,18 @@ export default function CreateVideo() {
     String(editValue("hook_line", "")).trim()
     && planBirthStamp
     && !hookPicksMatchStamp({
-        hook_shape: editValue("hook_shape", "question"),
         tools: openingTools,
       }, planBirthStamp, "plan"),
   );
   const applyBackdropMode = (value) => {
     dispatchDraft({ type: "edit-field", field: "backdrop_mode", value, omitDefault: true, fallback: "place" });
   };
-  // The Shape pick's write (the picks round's rule, Dec 4 2026):
-  // NO omitDefault, deliberately — the read path heals an unset
-  // hook_shape to "question", so a restated-default edit could
-  // never store a deliberate Question pick, and plan generation
-  // reads the raw stored value. Every deliberate pick therefore
-  // writes through the project update, Question included. The
-  // pick is also recorded here, on the page, for the Voice way:
-  // the served value reads "question" whether or not a pick
-  // stands, so the walk's Shape question — and the plan trigger
-  // it stands before — key on this record to know the question
-  // has been answered for this project (see the review
-  // descriptors and the voice plan trigger below).
-  const [voiceShapePick, setVoiceShapePick] = useState(null);
-  const applyHookShape = (value) => {
-    dispatchDraft({ type: "edit-field", field: "hook_shape", value });
-    setVoiceShapePick({ projectId: project?.id || "", value });
-  };
+  // No Shape pick stands on this page any more (Dec 16 2026):
+  // the plan resolves the hook's form itself from the standing
+  // picks, the angle and the template, so there is no shape
+  // write, no page record of one, and no walk question for it
+  // — the seats the Dec 4 2026 pick carried here are gone
+  // whole.
 
   // The live script budget: the count that follows the field, and whether it
   // has outgrown what the middle's seconds can speak. The ceiling is the
@@ -1924,6 +1914,30 @@ export default function CreateVideo() {
   // The step counts a template only when the id names a row the founder can
   // see. Counting the raw string ticked this step done for a deleted template
   // while the sync underneath 404ed — see effectiveTemplateId above.
+  /* Whether a strategy rebuild is owed, measured here from the
+     project itself on the panels' own three measures (ADR 0142):
+     the server's currency flag, the strategy's angle stamp against
+     the project's angle, and the direction snapshot's drift. The
+     strategy panel registers its rebuild with the bar while it is
+     mounted, but the bar's seat cannot rest on that registration
+     alone — Kasra met the stale-strategy refusal at the render
+     with no rebuild on the bar (Dec 4 2026) — so the chains below
+     derive the seat from this state and only borrow the panel's
+     registered action, handler and all, when it stands. The bar's
+     hint line reads the same measure, so the derivation stands
+     above both — and above the step states too: Review's verdict
+     reads it, so the rail, the pill and the bar can never name
+     different next steps for the same plan. */
+  const strategyStale =
+    Boolean(project?.strategy) && project?.strategy_is_current === false;
+  const strategyAngleStale =
+    Boolean(project?.strategy?.hook_line) &&
+    (project?.strategy?.content_angle_id || "") !==
+      (project?.content_angle_id || "");
+  const strategyDirectionStale =
+    Boolean(project?.strategy?.hook_line) && directionDrifted(project);
+  const rebuildOwed =
+    strategyStale || strategyAngleStale || strategyDirectionStale;
   const stepStates = stepCompletion({
     profileId,
     objective,
@@ -1933,6 +1947,7 @@ export default function CreateVideo() {
     missingIdentity,
     hasEdits,
     hasFinishedRender: Boolean(finishedGeneration),
+    rebuildOwed,
   });
 
   /* The empty-plan state (ADR 0290): the plan on file holds no words
@@ -2003,28 +2018,6 @@ export default function CreateVideo() {
      refuse to advance past an unfinished step, and the locked visual (padlock
      + dimming + "locked" chip) names what must finish first. */
   const activeStepState = stepStates.find((s) => s.step.key === STEPS[step].key);
-  /* Whether a strategy rebuild is owed, measured here from the
-     project itself on the panels' own three measures (ADR 0142):
-     the server's currency flag, the strategy's angle stamp against
-     the project's angle, and the direction snapshot's drift. The
-     strategy panel registers its rebuild with the bar while it is
-     mounted, but the bar's seat cannot rest on that registration
-     alone — Kasra met the stale-strategy refusal at the render
-     with no rebuild on the bar (Dec 4 2026) — so the chains below
-     derive the seat from this state and only borrow the panel's
-     registered action, handler and all, when it stands. The bar's
-     hint line reads the same measure, so the derivation stands
-     above both. */
-  const strategyStale =
-    Boolean(project?.strategy) && project?.strategy_is_current === false;
-  const strategyAngleStale =
-    Boolean(project?.strategy?.hook_line) &&
-    (project?.strategy?.content_angle_id || "") !==
-      (project?.content_angle_id || "");
-  const strategyDirectionStale =
-    Boolean(project?.strategy?.hook_line) && directionDrifted(project);
-  const rebuildOwed =
-    strategyStale || strategyAngleStale || strategyDirectionStale;
   /* The action bar's one line: what the step in view is waiting on, derived
      from the same states the pills and the rail read. It never restates the
      task line under the title, names only a blocker that is actually true —
@@ -2087,6 +2080,12 @@ export default function CreateVideo() {
         : "Save your edits before rendering.";
     } else if (needsPhoto) {
       footerHint = "Attach a photo before rendering.";
+    } else if (rebuildOwed) {
+      // Review reads blocked while a rebuild is owed now, so the
+      // blocked branch reaches this state too: the line names the
+      // rebuild in the same words the done-state chain below uses,
+      // never the generic finish line — one next step, named once.
+      footerHint = "The plan changed — rebuild the strategy to match it, then render.";
     } else {
       footerHint = "Finish this step before rendering.";
     }
@@ -2351,9 +2350,10 @@ export default function CreateVideo() {
      state is never asked — the Location pick while the demo
      backdrop stands, whose place in the flow the demo pick takes.
      The Moment pick is the mirror case: its section stands in
-     both backdrop modes, so its question is asked in both. On
-     Review the Shape question stands ahead of the plan trigger,
-     so the plan the walk fires is built on its answer. */
+     both backdrop modes, so its question is asked in both. (On
+     Review a Shape question stood ahead of the plan trigger
+     until Dec 16 2026, when the app took the hook's form over
+     and the question left the walk whole.) */
   const [voiceWayOn, setVoiceWayOn] = useState(false);
   const voiceStepKey = STEPS[step].key;
 
@@ -2465,19 +2465,6 @@ export default function CreateVideo() {
   })();
 
   const voiceDemoMode = backdropModeValue === "demo";
-  // Whether the walk's Shape question stands answered for this
-  // project: a stored non-default shape is a standing pick (the
-  // editPick rule every direction question reads), and a pick
-  // made this session — by voice or by tap, through the shared
-  // applyHookShape — is recorded on the page, because the served
-  // value heals to "question" either way and cannot tell the two
-  // apart. The review descriptors and the plan trigger below
-  // both read this one answer.
-  const voiceShapeAnswered =
-    Boolean(editPick("hook_shape", "question")) ||
-    (voiceShapePick !== null &&
-      Boolean(project?.id) &&
-      voiceShapePick.projectId === project.id);
   let voiceQuestions = [];
   if (voiceStepKey === "profile") {
     const { approved } = partitionProfiles(profiles);
@@ -2662,31 +2649,6 @@ export default function CreateVideo() {
   } else if (voiceStepKey === "review") {
     voiceQuestions = [
       {
-        // The Shape pick (Dec 5 2026, the Voice way follow-up):
-        // the walk asks it ahead of the plan trigger below, so
-        // the plan the trigger fires is built on the founder's
-        // answer — the spoken pick lands through applyHookShape,
-        // the very dispatch the on-screen slider's change makes,
-        // and its save lands before the trigger can fire (the
-        // trigger reads voiceShapeAnswered and the pending edit).
-        // The options are the pick's closed set, in its order.
-        id: "shape",
-        question: "Which shape should the hook take?",
-        options: [
-          { value: "question", label: "Question" },
-          { value: "statement", label: "Statement" },
-          { value: "command", label: "Command" },
-        ],
-        currentValue: editValue("hook_shape", "question"),
-        satisfied: voiceShapeAnswered,
-        // The shape control's own seat: it was named for the
-        // slider the pick used to wear (plan-shape-slider); the
-        // toggle sweep made the pick a drop-down and the seat
-        // is plan-shape now. The walk's light and strip stand
-        // on this target, so it must name the standing seat.
-        sectionTarget: '[data-testid="plan-shape"]',
-      },
-      {
         id: "review",
         final: true,
         question: "Make it, or change it?",
@@ -2719,7 +2681,6 @@ export default function CreateVideo() {
     else if (question.id === "demo") applyBackdropDemoPick(option.asset);
     else if (question.id === "location") pickScenePart("location")(option.value);
     else if (question.id === "wardrobe") pickScenePart("wardrobe")(option.value);
-    else if (question.id === "shape") applyHookShape(option.value);
     else if (question.id === "review") {
       if (option.value === "make") handleVoiceMakeIt();
       else setVoiceWayOn(false);
@@ -2776,22 +2737,17 @@ export default function CreateVideo() {
       voicePlanTriggerRef.current = false;
       return;
     }
-    // The Shape question stands before this trigger in the walk
-    // (Dec 5 2026): the plan it fires is built on the shape pick,
-    // so the trigger holds while the pick is still owed — no
-    // standing pick and the walk's question unanswered — and
-    // while the answer's own save is still in flight, because
-    // generation reads the stored row: firing early would build
-    // the plan on the healed default and the plan's adoption
-    // would clear the founder's pending pick unsaved.
+    // No shape answer stands before this trigger any more
+    // (Dec 16 2026): the walk asked the Shape question here
+    // until the app took the form over — the plan the trigger
+    // fires resolves the shape itself, so nothing is owed
+    // before it and no pending shape save can be outrun.
     if (
       canGenerate &&
       effectiveObjective &&
       angle &&
       !busy &&
       !planFailed &&
-      voiceShapeAnswered &&
-      edits.hook_shape === undefined &&
       !voicePlanTriggerRef.current
     ) {
       voicePlanTriggerRef.current = true;
@@ -2799,7 +2755,7 @@ export default function CreateVideo() {
     }
     // Same arming pattern as the tailoring trigger above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [voiceWayOn, voiceStepKey, project?.script_version, canGenerate, effectiveObjective, angle?.id, busy, planFailed, voiceShapeAnswered, edits.hook_shape]);
+  }, [voiceWayOn, voiceStepKey, project?.script_version, canGenerate, effectiveObjective, angle?.id, busy, planFailed]);
 
   function renderStep() {
     if (step === 0) {
@@ -3457,11 +3413,14 @@ export default function CreateVideo() {
                 picker above, the goal it ranks, then the templates filtered
                 below it. No step change between choosing and seeing what the
                 choice ranks. */}
-            {!objective && angle && (
-              <p className="text-sm text-muted-foreground">
-                Pick a goal — tailored templates are one click away.
-              </p>
-            )}
+            {/* No guidance line stands here (Dec 16 2026, Kasra's
+                order): a "Pick a goal — tailored templates are one
+                click away." line stood at this seat and repeated
+                the sticky bar's own pill ("Pick a goal — the
+                templates rank for it."), two near-same lines telling
+                the founder to pick a goal at the bottom of one step.
+                The bar's pill is the one voice for the next step;
+                nothing stands above it saying it again. */}
             {/* The flight owns the screen: the sticky bar's button is the
                 only narrator while tailoring runs (its looping sweep
                 carries the wait), and the cards wait for it to settle — a
@@ -3666,36 +3625,20 @@ export default function CreateVideo() {
             </div>
           </div>
         )}
-        {/* The Shape pick (Kasra's order, Dec 4 2026): HookSnap's
-            steering pick in the plan area — the shared
-            HookShapeSelect, the same closed set and the same face.
-            It stands ahead of every plan state below, so it is
-            reachable before the first generation and before every
-            regeneration, and it stands only on the plan tab: the
-            render tab is not its home. The write carries NO
-            omitDefault, deliberately: the read path heals an unset
-            hook_shape to "question", so a restated-default edit
-            could never store a deliberate Question pick — and
-            plan generation reads the raw stored value. Every
-            deliberate pick therefore writes through the project
-            update, Question included.
-            The Opening Tools stand beside it in the same pick
-            row (Kasra's order, Dec 11 2026, from his live
-            screenshots — the two containers unified): Create's
-            hook picks area is this seat, so the tools leave the
-            Script panel and take the row's second column, all
-            four of them, in the row form. The pair spelling
-            carries the row: two equal columns, the polished
-            divider, and no line under it (Kasra's order,
-            Dec 12 2026). */}
+        {/* The Opening Tools stand in the plan area's pick row
+            (Kasra's order, Dec 11 2026, from his live
+            screenshots): Create's hook picks area is this seat,
+            so the tools stand here ahead of every plan state
+            below, all four of them, in the row form, and no
+            line stands under the row (Kasra's order, Dec 12
+            2026). The row stands only on the plan tab: the
+            render tab is not its home. (The Shape pick stood
+            beside the tools here from Dec 4 2026 until Dec 16
+            2026, when the app took the hook's form over — the
+            tools carry the row alone now, on the pair spelling
+            the row has always worn.) */}
         <div className={effectiveReviewTab === "plan" ? "" : "hidden"}>
           <PickRow rowClassName="section-pair">
-            <HookShapeSelect
-              shape={editValue("hook_shape", "question")}
-              onShapeChange={applyHookShape}
-              disabled={busy}
-              testId="plan-shape"
-            />
             <OpeningToolsControl
               inRow
               testId="create-opening-tools"
@@ -4187,7 +4130,7 @@ export default function CreateVideo() {
                   describes it. If the server refuses (a
                   missing photograph), the render button below states that real
                   reason instead of sitting disabled behind this control. */}
-              {project?.status === "ready_for_generation" && (
+              {project?.status === "ready_for_generation" && !rebuildOwed && (
                 <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Ready for generation.
@@ -4565,10 +4508,12 @@ export default function CreateVideo() {
                   <span className="hidden sm:inline">{s.step.label}</span>
                 </span>
                 {/* The pick, or the state in words — never both: a done step
-                    names what was chosen, the rest say what is owed. Truncated
-                    because an angle label can be a sentence; the full text
-                    lives in the aria-label above. */}
-                <span className="hidden truncate text-xs text-muted-foreground sm:block" aria-hidden="true">
+                    names what was chosen, the rest say what is owed. The
+                    line wraps in full (Kasra's order, Dec 16 2026): an
+                    angle label can be a sentence and was cut mid-word
+                    ("See Emotion Intensity In The Mom…"); the full text
+                    also lives in the aria-label above. */}
+                <span className="hidden text-xs text-muted-foreground sm:block" aria-hidden="true">
                   {isLocked ? `Locked — finish ${lockedBy} to unlock` : value || STEP_STATE_COPY[s.state]}
                 </span>
               </span>
@@ -4619,8 +4564,22 @@ export default function CreateVideo() {
           Pause toggle stands beside the switch while the way is
           on (Dec 14 2026, Kasra's order): it holds the guide's
           playback where it stands, and reads Resume while the
-          hold stands. */}
-      <div className="space-y-3">
+          hold stands. The switch's seat is sticky (Dec 16 2026,
+          Kasra's live report): the row stood in the plain flow
+          above the canvas with no top-edge protection of its
+          own, so in the step's working scroll position it ended
+          cut off at the viewport's top edge — under the shell's
+          sticky mobile strip on phones, off the edge entirely
+          further down. The seat now parks at the top of the
+          scroll: below the mobile strip's own height on phones
+          (top-14, the strip is h-14), at the very top where no
+          strip stands (lg:top-0) — the whole control sits fully
+          visible at any width, in its flow seat at rest exactly
+          where it always stood. Parked, the seat wears the
+          strip's own frosted face (bg-background/90 with the
+          blur) so the sections passing beneath stay behind it
+          instead of showing through the switch's words. */}
+      <div className="sticky top-14 z-20 space-y-3 bg-background/90 backdrop-blur-xl lg:top-0">
         <div className="flex items-center gap-2" data-testid="voice-way-row">
           <span
             className="text-sm"
@@ -4745,7 +4704,7 @@ export default function CreateVideo() {
                 <span
                   data-testid={`wizard-section-chip-${s.key}`}
                   title={isLocked ? `Locked — finish ${lockedBy} first` : value || STEP_STATE_COPY[state]}
-                  className={`ml-auto max-w-44 truncate rounded-full border px-2 py-0.5 text-xs ${
+                  className={`ml-auto rounded-full border px-2 py-0.5 text-xs ${
                     state === "done" && !isLocked
                       ? "border-[color:var(--indigo-35)] text-foreground"
                       : "border-dashed border-[color:var(--hairline)] text-muted-foreground"

@@ -132,7 +132,7 @@ def _kit_reply(caption=EXAMPLE_DESCRIPTION):
             "#alexithymia", "#emotions", "#journaling",
             "#mentalhealth", "#selfawareness", "#voicenotes",
         ],
-        "cover_text": "Racing to name it",
+        "cover_text": "Reaching to name it",
     }
 
 

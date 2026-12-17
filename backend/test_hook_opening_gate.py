@@ -5,7 +5,7 @@ beat, and a set must not be one skeleton three times.
 
 Kasra's photographed set — Result "Catching a racing thought in
 60 seconds before it loops all night", Shape Question, Opening
-REACTION — came out as "Blank this morning, am I chasing my
+REACTION — came out as "Blank this morning, am I seeking my
 thought before it loops?", "Head buzzing early, am I holding my
 thought before it loops?", "Mind loud early, am I racing my
 thought before it loops?": every line opens on a state or a
@@ -90,10 +90,24 @@ PROFILE = {
 
 RESULT = "Catching a racing thought in 60 seconds before it loops all night"
 
+# The question-form sets below (Kasra's photographed set, the
+# word-swap set, their rebuilds) were generated under a founder's
+# Question pick. Since Dec 16 2026 there is no pick: the shape is
+# the app's resolution, and a Question resolution is stood up
+# here by a self-ask Moment — the profile copy carries it as its
+# first moment and the project picks it, so the resolution reads
+# it the generation's own way. The stored hook_shape values the
+# fixtures still carry are inert.
+SELF_ASK_MOMENT = "Why do I feel nothing today"
+QUESTION_PROFILE = {
+    **PROFILE,
+    "usage_moments": [SELF_ASK_MOMENT, *PROFILE["usage_moments"]],
+}
+
 # Kasra's photographed set (Dec 8 2026), verbatim: Shape
 # Question, Opening Reaction — and every line opens on a state
 # or a sensation, in one shared skeleton.
-PHOTO_LEAD = "Blank this morning, am I chasing my thought before it loops?"
+PHOTO_LEAD = "Blank this morning, am I seeking my thought before it loops?"
 PHOTO_RU1 = "Head buzzing early, am I holding my thought before it loops?"
 PHOTO_RU2 = "Mind loud early, am I racing my thought before it loops?"
 PHOTO_SET = [PHOTO_LEAD, PHOTO_RU1, PHOTO_RU2]
@@ -128,18 +142,18 @@ PHOTO_SET_ISSUE = (
 # craft bar applies here too: the convicted line scores 53 on
 # the shipped scorer, the chase line 60.
 ACTION_BAD = "Tight chest at dawn, I'm holding my words before they fade."
-ACTION_FIXED = "I'm chasing the words again this morning, still losing them."
+ACTION_FIXED = "I'm seeking the words again this morning, still losing them."
 # The feeling case: a reaction-first line under a Feeling pick,
 # and the sensation-first line its correction must land (the
 # convicted line scores 48, the tight-chest line 50).
-FEELING_BAD = "I flinch at dawn, still chasing the words for this feeling."
+FEELING_BAD = "I flinch at dawn, still seeking the words for this feeling."
 FEELING_FIXED = "A tight chest wakes me, and my words stall before dawn."
 for _line in (ACTION_BAD, ACTION_FIXED, FEELING_BAD, FEELING_FIXED):
     assert len(_line) <= 60
 
 # The word-swap set under a Feeling pick: every line opens on a
 # sensation (the opening stands), but the three are one skeleton.
-SWAP_1 = "Tight chest at dawn, am I chasing my words before they fade?"
+SWAP_1 = "Tight chest at dawn, am I seeking my words before they fade?"
 SWAP_2 = "Sore jaw at dawn, am I holding my words before they fade?"
 SWAP_3 = "Dry throat at dawn, am I racing my words before they fade?"
 SWAP_SET = [SWAP_1, SWAP_2, SWAP_3]
@@ -152,7 +166,7 @@ SWAP_ISSUE = (
 SWAP_FIXED_2 = "Why does my jaw ache while my words fade before I speak?"
 SWAP_FIXED_3 = "Dry throat — do my words fade before I catch them?"
 SKELETON_RE = re.compile(
-    r"am I (chasing|holding|racing) my words before they fade")
+    r"am I (seeking|holding|racing) my words before they fade")
 
 # Clean sets, one per pick (Shape Statement): each line opens
 # the pick's way and the constructions differ, so the whole set
@@ -169,7 +183,7 @@ CLEAN_SETS = {
         "A heaviness sits in my throat when I try to speak.",
     ],
     "reaction": [
-        "Breath caught, I'm chasing the words before they fade.",
+        "Breath caught, I'm seeking the words before they fade.",
         "I flinch awake, still trying to name this tight feeling.",
         "My breath catches — the feeling slips before I name it.",
     ],
@@ -287,9 +301,9 @@ class TestKasrasPhotographedSet:
                 FIXED_1, [FIXED_2, FIXED_3]),
         })
         out = _run(ai_service.generate_hook_line(
-            _project(hook_shape="question", hook_opening="reaction",
-                     hook_focus=RESULT),
-            PROFILE))
+            _project(hook_opening="reaction", hook_focus=RESULT,
+                     hook_moment=SELF_ASK_MOMENT),
+            QUESTION_PROFILE))
         # The shipped set is the rebuilt one: every line starts
         # from inside a reaction, on differing constructions.
         assert out["hook_line"] == FIXED_1
@@ -391,8 +405,9 @@ class TestSetConstruction:
                 SWAP_2, [SWAP_FIXED_2, SWAP_FIXED_3]),
         })
         out = _run(ai_service.generate_hook_line(
-            _project(hook_shape="question", hook_opening="feeling"),
-            PROFILE))
+            _project(hook_opening="feeling",
+                     hook_moment=SELF_ASK_MOMENT),
+            QUESTION_PROFILE))
         shipped = [out["hook_line"], *out["hook_alternates"]]
         assert set(shipped) == {SWAP_2, SWAP_FIXED_2, SWAP_FIXED_3}
         # The object and the race hold on every line, and only the
@@ -426,7 +441,7 @@ class TestCleanSetsShipUntouched:
 
 class TestTheLoopStillAnswersToTheStandingGates:
     def test_an_over_cap_correction_is_refused_and_the_loop_retries(self, monkeypatch):
-        over_cap = ("Breath caught this morning, am I chasing my "
+        over_cap = ("Breath caught this morning, am I seeking my "
                     "thought before it loops away?")
         assert len(over_cap) > 60
         replies = iter([
@@ -443,9 +458,9 @@ class TestTheLoopStillAnswersToTheStandingGates:
             "Hook line opening correction": lambda kwargs: next(replies),
         })
         out = _run(ai_service.generate_hook_line(
-            _project(hook_shape="question", hook_opening="reaction",
-                     hook_focus=RESULT),
-            PROFILE))
+            _project(hook_opening="reaction", hook_focus=RESULT,
+                     hook_moment=SELF_ASK_MOMENT),
+            QUESTION_PROFILE))
         # The over-cap rewrite never shipped; the loop spent a
         # second attempt and landed the set that passes every
         # standing gate — the 60 cap and the question shape among
@@ -469,9 +484,9 @@ class TestTheLoopStillAnswersToTheStandingGates:
                 PHOTO_LEAD, [PHOTO_RU1, PHOTO_RU2]),
         })
         out = _run(ai_service.generate_hook_line(
-            _project(hook_shape="question", hook_opening="reaction",
-                     hook_focus=RESULT),
-            PROFILE))
+            _project(hook_opening="reaction", hook_focus=RESULT,
+                     hook_moment=SELF_ASK_MOMENT),
+            QUESTION_PROFILE))
         # No refusal, no new failure face: the winner the earlier
         # stages settled ships, the convicted runner-ups are
         # dropped, and the loop spent exactly its two attempts.
@@ -489,8 +504,9 @@ class TestTheLoopStillAnswersToTheStandingGates:
             "Hook opening check": RuntimeError("provider down"),
         })
         out = _run(ai_service.generate_hook_line(
-            _project(hook_shape="question", hook_opening="reaction"),
-            PROFILE))
+            _project(hook_opening="reaction",
+                     hook_moment=SELF_ASK_MOMENT),
+            QUESTION_PROFILE))
         assert out["hook_line"] == PHOTO_LEAD
         assert not _calls(calls, "Hook line opening correction")
 

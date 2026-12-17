@@ -187,6 +187,33 @@ async def _verdict_feedback_for_profile(brand_profile_id, user_id):
     return feedback_mod.summarize_video_verdicts(parsed)
 
 
+async def _rival_angles_for(row, angle, user_id):
+    """The OTHER content angles of this project's profile — the
+    rival grounds the picked-angle check reads (Kasra's order,
+    Dec 16 2026).
+
+    The picked angle reaches generation as the project's content
+    angle; its rivals are the profile's remaining angles, read
+    here at the seats that already fetch the picked one. No
+    picked angle, or a read that fails, yields no rivals — the
+    check stands down and generation behaves exactly as it did
+    before, rather than failing the founder's generation over
+    a grounding read.
+    """
+    if not angle or not row.get("brand_profile_id"):
+        return []
+    try:
+        rows = await _fetch_all(
+            "SELECT * FROM content_angles WHERE brand_profile_id = ? "
+            "AND user_id = ? AND id != ? ORDER BY rank",
+            (row.get("brand_profile_id"), user_id,
+             angle.get("id") or ""),
+        )
+    except Exception:
+        return []
+    return [dict(r) for r in rows or []]
+
+
 async def _recent_judged_scripts(brand_profile_id, user_id):
     """This profile's most recent scripts with their stored craft
     judgments, as lessons for the next script (Kasra's order,
@@ -368,24 +395,22 @@ def _public_project(row: dict, brand_name: str = "") -> dict:
     )
     _bd_fit = str(out.get("backdrop_demo_fit") or "").strip().lower()
     out["backdrop_demo_fit"] = _bd_fit if _bd_fit in ("fill", "phone") else "fill"
-    # The hook picks (ADR 0247): a row from before migration step 11
-    # has no shape at all, and a row can still carry the removed
-    # "auto" — both read as the first standing pick, Question, the
-    # pick the page shows. (Before Nov 28 2026 a missing shape read
-    # as the app's choice; that stop no longer exists.) One
-    # correction (Dec 5 2026): plan generation takes the pick raw
-    # and an unset pick steers nothing, so a hook line can stand
-    # with no pick ever made — when a line stands, the heal marks
-    # the shape the line actually is instead of calling every
-    # unpicked hook a question. A deliberate stored pick is never
-    # second-guessed, and with no line yet the default stands.
-    _shape = str(out.get("hook_shape") or "").strip().lower()
-    if _shape in ai_service.HOOK_SHAPE_PICKS:
-        out["hook_shape"] = _shape
-    elif str(out.get("hook_line") or "").strip():
+    # The hook's shape (ADR 0247's pick until Dec 16 2026, the
+    # app's resolution since): the founder picks it nowhere now,
+    # so the served value names the shape in force, never a
+    # stored pick — a row can still carry one from the picking
+    # era (or the removed "auto"), and it is inert: stored,
+    # never served as the project's shape and never honoured
+    # by generation. When a line stands, the heal marks the
+    # shape the line actually is (the Dec 5 2026 correction —
+    # calling every unpicked hook a question marked the page
+    # wrong); with no line yet, the serve is the resolution
+    # the next generation would write under, read off the
+    # row's standing picks.
+    if str(out.get("hook_line") or "").strip():
         out["hook_shape"] = ai_service.detect_hook_shape(out.get("hook_line"))
     else:
-        out["hook_shape"] = ai_service.HOOK_SHAPE_PICKS[0]
+        out["hook_shape"] = ai_service.resolve_hook_shape(out)
     # The Opening pick (Nov 27 2026) heals the same way: a row from
     # before migration step 12, or one still stored "auto", reads
     # as Action.
@@ -2243,19 +2268,17 @@ def _cover_failure_http(exc: Exception) -> HTTPException:
     return HTTPException(status_code=502, detail=detail)
 
 
-def _hook_cta_steering(row: dict) -> dict:
+def _hook_cta_steering(row: dict, profile: dict = None) -> dict:
     """The steering picks as rewrite kwargs (ADR 0247).
 
     The clearer-hook surfaces hand the rewrite the picks from the row
     the founder saved them on. A hook_cta row hands over its Focus
-    and Shape picks. A wizard row hands over its Shape pick alone
-    (Kasra's order, Dec 4 2026: Create carries the pick now, and its
-    clearer-hook rewrite falls out of the same wiring) — the RAW
-    stored value, only inside the standing closed set, so a wizard
-    row that never stored a pick keeps empty kwargs and the rewrite's
-    defaults govern, exactly as before the picks existed. Focus
-    stays hook_cta's: Create's goal already does its job there.
-    Both rows hand over the Opening Tools payload (Dec 10 2026).
+    pick and the hook's shape. A wizard row hands over the shape
+    alone (Kasra's order, Dec 4 2026: Create carries the shape now,
+    and its clearer-hook rewrite falls out of the same wiring).
+    Focus stays hook_cta's: Create's goal already does its job
+    there. Both rows hand over the Opening Tools payload
+    (Dec 10 2026).
 
     The selection read is the line's BIRTH selection when a stamp
     stands (Kasra's order, Dec 11 2026): the rewrite's whole job
@@ -2264,7 +2287,12 @@ def _hook_cta_steering(row: dict) -> dict:
     never steers its rewrite — the founder regenerates under new
     picks from the freshness Generate button instead, which
     re-stamps. A row with no stamp (a line written before the
-    stamp existed) steers from its live picks exactly as above.
+    stamp existed) steers from its live picks — with one change
+    since Dec 16 2026: the shape is no longer a pick, so no
+    stored hook_shape is handed over from either surface. A
+    hook_cta row's rewrite takes the app's resolution of the
+    row's standing picks; a wizard row's takes no shape at all,
+    so the rewrite preserves the standing line's own form.
     """
     stamp = ai_service.hook_birth_picks(row)
     if stamp:
@@ -2282,11 +2310,12 @@ def _hook_cta_steering(row: dict) -> dict:
             "opening_tools": tools,
         }
     if (row.get("surface") or "") != "hook_cta":
-        shape = str(row.get("hook_shape") or "").strip().lower()
-        steering = {"opening_tools": ai_service.opening_tools_payload(row)}
-        if shape in ai_service.HOOK_SHAPE_PICKS:
-            steering["hook_shape"] = shape
-        return steering
+        # No shape is handed over (Dec 16 2026): the stored pick
+        # is inert, and the resolution the plan wrote under read
+        # the angle and the template, which this helper does not
+        # carry — a row-only resolution could contradict the
+        # standing line, so the rewrite preserves its form.
+        return {"opening_tools": ai_service.opening_tools_payload(row)}
     return {
         # Focus stays the raw stored pick: this helper carries no
         # profile to resolve the first standing line against, and
@@ -2294,14 +2323,13 @@ def _hook_cta_steering(row: dict) -> dict:
         # lives in generation's steering block, which does carry
         # the profile.
         "hook_focus": row.get("hook_focus") or "",
-        # The shape pick, healed the read path's way (Nov 28
-        # 2026): a stored value outside the set — the removed
-        # "auto" included — reads as the first standing pick, so
-        # the rewrite shapes the line the way the page's picks say.
+        # The shape, resolved the generation's way (Dec 16
+        # 2026): the app's resolution of the row's standing
+        # picks, never the stored value from the picking era.
         # (The tone pick rode here too until Nov 30 2026, when
         # Kasra removed Tone entirely; nothing is handed over for
         # it now.)
-        "hook_shape": ai_service._hook_shape_pick(row),
+        "hook_shape": ai_service.resolve_hook_shape(row, profile),
         # The Opening Tools (Dec 10 2026) ride the rewrite too:
         # the payload the generation surfaces read, so a clearer
         # line keeps the lead its tool gave it.
@@ -2336,6 +2364,7 @@ async def suggest_hook_rewrite(
     # laid over the video when rendered, so a line past its set length
     # overlaps and breaks the visual. Generation is sized by the set
     # length, not checked after the fact.
+    rival_angles = await _rival_angles_for(row, angle, user_id)
     hook_max_chars = check_spoken_story(
         original, row.get("script") or "", row.get("hook_seconds") or 3,
         row.get("duration_seconds") or 15,
@@ -2345,7 +2374,8 @@ async def suggest_hook_rewrite(
             "hook_rewrite", "text", TEXT_MODEL,
             lambda: ai_service.rewrite_hook_line(
                 profile or {}, angle, original, row.get("objective") or "",
-                max_chars=hook_max_chars, **_hook_cta_steering(row),
+                max_chars=hook_max_chars, **_hook_cta_steering(row, profile),
+                rival_angles=rival_angles,
             ),
             user_id, studio_project_id=project_id,
         )
@@ -2462,7 +2492,7 @@ async def suggest_line_rewrite(
     # project's standing picks, read the same way the generate
     # seats read them.
     steering = (
-        _hook_cta_steering(row) if role == "hook" else {
+        _hook_cta_steering(row, profile) if role == "hook" else {
             "opening_tools": ai_service.opening_tools_payload(row),
         })
     # The script role remakes a script, so it carries the app's
@@ -2533,6 +2563,7 @@ async def suggest_cover_text(
         "SELECT * FROM content_angles WHERE id = ? AND user_id = ?",
         (row["content_angle_id"], user_id),
     ) if row.get("content_angle_id") else None
+    rival_angles = await _rival_angles_for(row, angle, user_id)
     try:
         cover = await _log_model_call(
             "cover_text", "text", TEXT_MODEL,
@@ -2540,6 +2571,7 @@ async def suggest_cover_text(
                 profile or {}, angle, hook_line, script,
                 current_cover=current_cover,
                 objective=row.get("objective") or "",
+                rival_angles=rival_angles,
             ),
             user_id, studio_project_id=project_id,
         )
@@ -2657,6 +2689,7 @@ async def generate_plan(
     # naming another place or time is adjusted before the plan sees it, and the
     # founder is told what changed.
     look = angle_scene.reconcile_look(row.get("visual_direction") or "", angle)
+    rival_angles = await _rival_angles_for(row, angle, user_id)
     try:
         plan = await _log_model_call(
             "creative_plan", "text", TEXT_MODEL,
@@ -2685,13 +2718,12 @@ async def generate_plan(
                 recent_hooks=recent_hooks,
                 recent_scripts=recent_scripts,
                 goal_rationale=goal_rationale,
-                # The founder's Shape pick, raw off the row
-                # (Dec 4 2026): unset, it steers nothing and the
-                # plan is generated exactly as before. (The
-                # Moment pick rode here too until Kasra removed
-                # it from Create on Dec 5 2026; the stored
-                # hook_moment stays on the row, unread here.)
-                hook_shape=row.get("hook_shape") or "",
+                # No Shape pick rides here any more (Dec 16
+                # 2026): the plan resolves the shape itself from
+                # the picks below, the angle and the template.
+                # (The stored hook_shape stays on the row,
+                # unread here — the Moment pick's Dec 5 2026
+                # retirement is its pattern.)
                 # The founder's Energy pick rides the plan the
                 # same way (Kasra's order, Dec 9 2026): unset
                 # resolves to Lively inside the plan.
@@ -2700,6 +2732,10 @@ async def generate_plan(
                 # (Kasra's order, Dec 10 2026): the payload the
                 # generator resolves beside the Shape pick.
                 opening_tools=ai_service.opening_tools_payload(row),
+                # The profile's other angles ride the plan too
+                # (Kasra's order, Dec 16 2026): the rival
+                # grounds the picked-angle check reads.
+                rival_angles=rival_angles,
             ),
             user_id,
             brand_profile_id=row.get("brand_profile_id"),
@@ -2779,12 +2815,18 @@ async def generate_plan(
          objective, duration, tone or None,
          trimmed_chars, look["note"] or None,
          # The plan-born hook line's birth selection (Dec 11 2026):
-         # the steering picks this plan consumed — the row's Shape
-         # pick and Opening Tools as they stood when the plan was
-         # generated — stamped in the same write, so the Review
-         # step can raise its freshness Generate button when the
-         # founder changes them after the line was born.
-         json.dumps(ai_service.hook_birth_stamp(row)),
+         # the steering picks this plan consumed — the Opening
+         # Tools as they stood when the plan was generated, and
+         # (Dec 16 2026) the shape the plan resolved from them,
+         # the angle and the template, resolved here off the
+         # same inputs the generator read — stamped in the same
+         # write, so the Review step can raise its freshness
+         # Generate button when the founder changes the tools
+         # after the line was born.
+         json.dumps(ai_service.hook_birth_stamp(
+             row, profile, angle=angle,
+             question_format=ai_service._plan_requests_question_format(
+                 template, template))),
          now, project_id, user_id),
     )
     # Behavior, both directions. Writing this plan means moving forward with
@@ -3132,6 +3174,7 @@ async def generate_project_strategy(
         recent_hooks = []
     recent_scripts = await _recent_judged_scripts(
         row.get("brand_profile_id"), user_id)
+    rival_angles = await _rival_angles_for(row, angle, user_id)
 
     # The goal's angle-specific fit reason, for the strategy's ANGLE + GOAL rule.
     goal_rationale = ""
@@ -3165,6 +3208,11 @@ async def generate_project_strategy(
                 # (Dec 10 2026): only the frame match steers
                 # there — the line was written at the plan.
                 opening_tools=ai_service.opening_tools_payload(row),
+                # The profile's other angles ride the strategy
+                # too (Kasra's order, Dec 16 2026): the rival
+                # grounds the picked-angle check reads on the
+                # plan-less path.
+                rival_angles=rival_angles,
             ),
             user_id,
             brand_profile_id=row.get("brand_profile_id"),
@@ -3422,6 +3470,7 @@ async def suggest_strategy_refresh(
         goal_rationale = template_library.angle_goal_fit_reason(
             angle.get("kind"), objective) or ""
     look = angle_scene.reconcile_look(row.get("visual_direction") or "", angle)
+    rival_angles = await _rival_angles_for(row, angle, user_id)
     try:
         plan = await _log_model_call(
             "creative_plan", "text", TEXT_MODEL,
@@ -3441,15 +3490,21 @@ async def suggest_strategy_refresh(
                 recent_hooks=recent_hooks,
                 recent_scripts=recent_scripts,
                 goal_rationale=goal_rationale,
-                hook_shape=row.get("hook_shape") or "",
+                # No Shape pick rides here either (Dec 16
+                # 2026): the plan resolves the shape itself, as
+                # at the plan route above.
                 # The founder's Energy pick rides the plan the
                 # same way (Kasra's order, Dec 9 2026): unset
                 # resolves to Lively inside the plan.
                 energy=row.get("energy") or "",
                 # The Opening Tools ride the plan the same way
                 # (Kasra's order, Dec 10 2026): the payload the
-                # generator resolves beside the Shape pick.
+                # generator resolves for the plan.
                 opening_tools=ai_service.opening_tools_payload(row),
+                # The profile's other angles ride the plan too
+                # (Kasra's order, Dec 16 2026): the rival
+                # grounds the picked-angle check reads.
+                rival_angles=rival_angles,
             ),
             user_id,
             brand_profile_id=row.get("brand_profile_id"),
