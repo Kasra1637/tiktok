@@ -4139,3 +4139,10 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   binds with every opening tool off. A line with no hard
   word takes the exact path it took before, at every seat.
   Pinned in test_hook_softening.py.
+- Aim panel removal (Dec 16 2026, Kasra's order): the
+  "What this is aiming to leave them with" panel — the
+  template's outcome line and its honesty guardrail —
+  no longer stands above the hook on Review, in any
+  state. The template's outcome still feeds generation;
+  only the presentation is gone. The render smoke pins
+  its absence.

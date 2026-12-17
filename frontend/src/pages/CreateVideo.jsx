@@ -3923,29 +3923,15 @@ export default function CreateVideo() {
               </p>
             )}
             <GroupLabel icon={FileText}>Script</GroupLabel>
-            {/* What the chosen template is aiming to leave them with, above the
-                hook and script it was picked to carry. The plan step showed the
-                words and nothing about their intent, so a founder reading a
-                hook had no way to tell whether it served the outcome the
-                template was chosen for or was about to drift off it. Read-only
-                and from the template, not the plan: it does not change when the
-                script is edited, and regenerating the plan rewrites the words
-                rather than the aim. Renders nothing for a tailored template
-                generated before outcomes existed. */}
-            {typeof template?.outcome === "string" && template.outcome.trim() && (
-              <div className="inset-panel">
-                <GroupLabel icon={Target}>What this is aiming to leave them with</GroupLabel>
-                <p className="mt-1 text-base">{sentenceCase(template.outcome.trim())}</p>
-                {/* Its own line, not a clause of a subtitle: this is the
-                    honesty guardrail — the outcome is a framing to write toward,
-                    never a promise about what the video will do. Folding it into
-                    the subtitle is exactly how it got cut once already, and the
-                    budget would have taken it again. */}
-                <p className="text-sm text-muted-foreground" data-subtitle="">
-                  A framing to aim at, not a result this video can promise.
-                </p>
-              </div>
-            )}
+            {/* No aim panel here any more (Kasra's order, Dec 16 2026):
+                the aim panel — the template's outcome line and its
+                honesty guardrail — stood
+                above the hook in this spot, in the settled form and
+                through every regeneration flight alike. It is removed
+                whole: nothing stands in this spot before, during, or
+                after plan generation. The template's outcome still
+                feeds generation itself (the plan is written toward
+                it); only this presentation is gone. */}
             {/* The arrival clamp, reported. A generated script is measured against the
                 middle's seconds and cut to fit before it is stored, so a plan
                 arrives renderable rather than needing a repair. When that

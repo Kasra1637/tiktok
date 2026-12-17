@@ -5625,9 +5625,11 @@ async function main() {
     // line label (shared HookLineEditor — HookSnap wears it too),
     // the demo-brief label, the Craft check title and the
     // piece-length heading take the GroupLabel eyebrow with their
-    // own icons; the section's pure-description lines are removed;
-    // the honesty guardrail under the template outcome stands
-    // untouched — it is an instruction, never description.
+    // own icons; the section's pure-description lines are removed.
+    // The aim panel that once stood above the hook — heading, the
+    // template's outcome line, and the honesty guardrail under it —
+    // is removed whole (Kasra's order, Dec 16 2026), and this check
+    // now pins its absence alongside the descriptive lines.
     const report = {
       version: 1, advisory: true, total: 79, max: 100, grade: "B", band: "strong",
       dimensions: {
@@ -5653,13 +5655,15 @@ async function main() {
             "A note about your own recording — never reaches the render.",
             "The opening line spoken in your generated Hook + Story clip.",
             "The outcome this template is built for, in their terms.",
+            // The removed aim panel (Kasra's order, Dec 16 2026):
+            // heading, outcome line, and guardrail, all gone.
+            "What this is aiming to leave them with",
+            TEMPLATE.outcome,
+            "A framing to aim at, not a result this video can promise.",
           ]) {
             if (text.includes(gone)) {
               throw new Error(`Review still carries a removed descriptive line: ${JSON.stringify(gone)} (ADR 0368)`);
             }
-          }
-          if (!text.includes("A framing to aim at, not a result this video can promise.")) {
-            throw new Error("Review lost the honesty guardrail under the template outcome (ADR 0368 keeps it)");
           }
           const eyebrowWithIcon = (el, where) => {
             if (!el) throw new Error(`the ${where} label did not render`);
@@ -12572,18 +12576,19 @@ async function main() {
       if (!text.includes("written to this length")) {
         throw new Error("Review does not explain that the timeline is tied to this length");
       }
-      // The outcome the picked template was chosen for, above the words. The
-      // plan step showed the hook and the script with no statement of what
-      // they were meant to leave the viewer with, so there was nothing on
-      // screen to tell a founder whether the words still served the pick.
-      if (!text.includes("What this is aiming to leave them with")) {
-        throw new Error("Review does not state the outcome the template is aiming at");
+      // The aim panel is gone (Kasra's order, Dec 16 2026): the panel that
+      // stated the outcome the picked template was chosen for — its heading,
+      // the outcome line, and the honesty guardrail under it — stood above
+      // the words in this spot, and nothing stands there now, in any state.
+      for (const gone of [
+        "What this is aiming to leave them with",
+        TEMPLATE.outcome,
+        "A framing to aim at, not a result this video can promise.",
+      ]) {
+        if (text.includes(gone)) {
+          throw new Error(`Review still carries the removed aim panel: ${JSON.stringify(gone)}`);
+        }
       }
-      if (!text.includes(TEMPLATE.outcome)) {
-        throw new Error("Review does not show the template's outcome line");
-      }
-      // Same honesty rule as the card: a framing, not a promise about results.
-      expectText(ctx, "not a result this video can promise", "the Review outcome reads as a guarantee");
       // The stale-timeline affordance and its two former relatives: an editable
       // length select, and a "regenerating the plan will use Ns" note.
       expectNone(ctx, [
