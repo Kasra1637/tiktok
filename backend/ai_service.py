@@ -3982,7 +3982,7 @@ async def _judge_script_answer(hook, script, *, demo_brief="",
         "the hook line that opens the video; the two are ONE "
         "story:\n"
         "- The script's FIRST sentence answers the hook: it "
-        "takes up the hook's own effort, object or image — what "
+        "takes up the hook's own effort or image — what "
         "the speaker is trying to do, reach, hold or name — and "
         "carries it forward. Performing the video's standing "
         "action is not an answer by itself: a first sentence "
@@ -3993,10 +3993,10 @@ async def _judge_script_answer(hook, script, *, demo_brief="",
         "the hook's clause carried over, only re-angled into "
         "the script's grammar — has not answered it either: "
         "the answer comes in fresh words.\n"
-        "- The story holds the hook's ONE object to the end: "
-        "the thing the effort aims at stays the story's object. "
+        "- The story holds the hook's own effort to the end: "
+        "the trying the hook names stays the story's trying. "
         "A sensation may deepen the same moment, but the story "
-        "may not trade its object for a different one midway.\n"
+        "may not trade its effort for a different one midway.\n"
         "- The story's SHIFT — one concrete felt change, "
         "something easing, stopping, loosening or landing — "
         "stands as its own sentence BEFORE the last sentence. "
@@ -4013,15 +4013,15 @@ async def _judge_script_answer(hook, script, *, demo_brief="",
         "Judge this script against that shape, and nothing else "
         "— not its craft or its length:\n"
         "- It FAILS when the first sentence does not engage the "
-        "hook's effort, object or image — when it opens on the "
+        "hook's effort or image — when it opens on the "
         "standing action alone, or on an unrelated new body "
         "signal.\n"
         "- It FAILS when the first sentence restates the hook "
         "line's own wording instead of answering it in fresh "
         "words — the hook's clause carried over near-verbatim, "
         "however the grammar is re-angled.\n"
-        "- It FAILS when the story abandons the hook's object "
-        "for a new object midway.\n"
+        "- It FAILS when the story abandons the hook's effort "
+        "for a new one midway.\n"
         "- It FAILS when the shift does not stand as its own "
         "sentence before the last — when the felt change lands "
         "inside the last sentence or shares it with the "
@@ -4039,9 +4039,9 @@ async def _judge_script_answer(hook, script, *, demo_brief="",
         "in the last sentence.\n"
         f"{relevance_charge}"
         "- It STANDS when the first sentence takes up the "
-        "hook's own effort or object in fresh words rather "
+        "hook's own effort in fresh words rather "
         "than restating the hook, the story holds that "
-        "object to the end, the shift stands before the last "
+        "effort to the end, the shift stands before the last "
         "sentence, no sentence leans on a vague stand-in, "
         "and the last sentence is only the open wonder.\n\n"
         f"THE HOOK: {str(hook or '').strip()}\n\n"
@@ -4057,8 +4057,8 @@ async def _judge_script_answer(hook, script, *, demo_brief="",
                 "You are the script-answer evaluator inside a "
                 "TikTok studio app. You judge whether a short "
                 "presenter script answers its hook — its first "
-                "sentence taking up the hook's own effort and "
-                "object, the story holding that object — lands "
+                "sentence taking up the hook's own effort, "
+                "the story holding that effort — lands "
                 "its shift before an open last line, and stays "
                 "on the experience its demo answers, and return "
                 "only the JSON object."
@@ -4143,10 +4143,10 @@ async def _judge_script_lock_in(hook, script, facts: dict):
         "after the hook are the LOCK-IN BLOCK — the sentences "
         "below, the script's opening — and they have two jobs:\n"
         "- CONFIRM THE PROMISE: the block stays on the hook's "
-        "own topic — the same effort, the same object, the same "
-        "moment the hook names — while the speaker stays inside "
-        "her moment. A block that switches to a new topic, a "
-        "new problem or a new object has not confirmed anything.\n"
+        "own topic — the same effort, the same moment the "
+        "hook names — while the speaker stays inside "
+        "her moment. A block that switches to a new topic or a "
+        "new problem has not confirmed anything.\n"
         "- PROOF, EARLY: inside the block stands one concrete, "
         "real detail drawn from the app's recorded facts below "
         "— something the app verifiably does, an outcome fact "
@@ -4160,8 +4160,8 @@ async def _judge_script_lock_in(hook, script, facts: dict):
         "Judge the lock-in block against those two jobs, and "
         "nothing else — not craft, length, the script's ending "
         "or its later sentences:\n"
-        "- It FAILS when the block switches topic: its effort, "
-        "object or moment is no longer the hook's.\n"
+        "- It FAILS when the block switches topic: its effort "
+        "or moment is no longer the hook's.\n"
         "- It FAILS when no sentence in the block carries a "
         "concrete detail traceable to the recorded facts — "
         "the block is all feeling and effort, with no proof "
@@ -6129,6 +6129,8 @@ async def generate_cover_text(
         "Write ONE new cover text for this clip: a second angle on the "
         "hook's moment in the person's own voice, grounded only in the "
         "hook, the script and the facts above. Never name the app. "
+        "Think briefly — the answer is a few words: decide it, then "
+        "return the JSON and stop. "
         'Return JSON: {"cover_text": "..."}'
     )
     refusal = "No usable cover text came back; try again, or write the cover yourself."
@@ -6269,8 +6271,8 @@ async def generate_cover_text(
 # both returning length finishes — once as a JSON cut mid-object,
 # once as empty content — so the card sat in its no-post-copy state.
 # 6000 starts at twice the largest budget observed to fail, the same
-# number and history as REWRITE_MAX_TOKENS; _chat_json's retry
-# doubles it to 12000 from there.
+# number and history as REWRITE_MAX_TOKENS carried at the time;
+# _chat_json's retry doubles it to 12000 from there.
 POST_KIT_MAX_TOKENS = 6000
 
 # The caption preview (ADR 0353) is one field of the kit written by
@@ -7025,13 +7027,12 @@ def _opening_tool_steering_lines(tools, shape: str = "",
     if tools.get("frame"):
         lines.append(
             "- OPENING TOOL — FIRST-FRAME MATCH: the founder "
-            "turned this tool on. The hook line keeps ONE object "
-            "— the thing her effort holds — and the opening "
-            "action is planned around that same object and "
-            "effort, so the first frame visibly promises exactly "
-            "what the first spoken words say. The match is read "
-            "off the finished line: whichever object the final "
-            "line names is the object the frame shows."
+            "turned this tool on. The opening action is planned "
+            "around the hook line's own effort, so the first "
+            "frame visibly promises exactly what the first "
+            "spoken words say. The match is read off the "
+            "finished line: the frame shows the effort the "
+            "final line names."
         )
     return lines
 
@@ -7246,7 +7247,7 @@ def _hook_softness_issues(hook) -> list:
         "the hook line races — it carries the hard race word "
         f"'{hit.group(0).lower()}', and a hook never races: "
         "rewrite the same line softer, the race word gone, "
-        "the trying, the object and the open end kept — "
+        "the trying and the open end kept — "
         "reach for the words, catch them, hold them; never "
         "race, rush or chase for them"]
 
@@ -7498,7 +7499,7 @@ def _moment_steering_line(moment: str) -> str:
         f"is built on: \"{moment}\". The line happens inside "
         "that exact moment — she is in it as she speaks: its "
         "felt pressure is the line's situation, and the effort "
-        "and the object belong to it, in the app's own words "
+        "belongs to it, in the app's own words "
         "above. Build the line on this moment; do not swap in "
         "a different situation."
     )
@@ -7768,8 +7769,8 @@ def _hook_coverage_summary(facts: dict) -> str:
 
 def _hook_coverage_block(facts: dict, picked_moment: str = "") -> str:
     """The coverage rule for one hook line, stated from the profile
-    in hand (Kasra's order, Nov 29 2026): the line's pain, moment and
-    object belong to THIS app's coverage, and its words are the app's
+    in hand (Kasra's order, Nov 29 2026): the line's pain and
+    moment belong to THIS app's coverage, and its words are the app's
     own language for its work. App-agnostic — nothing is hardcoded
     to any one app; the profile defines the coverage. The vocabulary
     tie is the heart of it: generic feeling or body words imported
@@ -7788,8 +7789,8 @@ def _hook_coverage_block(facts: dict, picked_moment: str = "") -> str:
         return ""
     block = (
         "COVERAGE — the line stays inside THIS app's coverage, in "
-        "the app's own words: its pain, its moment and the object "
-        f"it holds come from what the app covers — {summary} — and "
+        "the app's own words: its pain and its moment "
+        f"come from what the app covers — {summary} — and "
         "the words for them are the app's own language for its "
         "work, drawn from those facts: its recorded voice is the "
         "voice the line speaks in, and its audience's own phrasing "
@@ -7798,7 +7799,7 @@ def _hook_coverage_block(facts: dict, picked_moment: str = "") -> str:
         "facts never touch, is off-coverage and fails. A body "
         "signal or a feeling by itself does not put a line inside "
         "the coverage: the signal may open the line, but the pain "
-        "and the object must land in what the app covers, in its "
+        "must land in what the app covers, in its "
         "own words."
     )
     exclusions = [
@@ -7924,7 +7925,7 @@ async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = "",
                                angle_problem: str = "",
                                missing_element: bool = False):
     """Judge hook lines against the app's coverage (Kasra's order,
-    Nov 29 2026): does each line's pain, moment and object belong to
+    Nov 29 2026): does each line's pain and moment belong to
     what the app covers, in the app's own words for them?
 
     Kasra's Dec 6 2026 orders widen the judgment without changing
@@ -8080,8 +8081,8 @@ async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = "",
         f"{ground_block}"
         "\nJudge each hook line below against that coverage, its "
         "ground and its standing charges, and nothing else:\n"
-        "- A line is ON coverage when its pain, its moment and the "
-        "object it holds belong to that coverage AND its words for "
+        "- A line is ON coverage when its pain and its moment "
+        "belong to that coverage AND its words for "
         "them are the app's own language for its work — the words "
         "the facts above use for the problems, the outcomes and the "
         "features.\n"
@@ -8096,7 +8097,7 @@ async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = "",
         "words imported from nowhere.\n"
         "- A body signal or a feeling by itself does NOT establish "
         "coverage, even when it sits near the app's world: judge "
-        "the whole line — its pain and its object must land inside "
+        "the whole line — its pain must land inside "
         "the coverage, in the app's own words.\n"
         "- PLAIN WORDS (Kasra's rule, Dec 6 2026): the problem is "
         "named in plain, natural words a stranger understands on "
@@ -8265,7 +8266,7 @@ async def _judge_hook_opening(lines, opening: str):
         "verb frame, with only the opener words and the effort "
         "verb swapped — one door into the hook, three times. "
         "Different opening beats and different verb frames "
-        "carrying the same object and the same race are a clean "
+        "carrying the same race are a clean "
         "set: the runner-ups stay swaps of the same hook's idea, "
         "built differently. A set of one line has no set fault.\n"
         "- Judge the opening beat and the set's construction "
@@ -8647,7 +8648,7 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     instructions and the craft correction from the same profile
     facts, so the judgment enforces a rule the writer already
     holds; the standing rules (universal structure, the 60 cap,
-    one object, no content word twice, the picks) stand alongside
+    no content word twice, the picks) stand alongside
     it, never instead of it.
 
     One more gate stands last (Kasra's order, Dec 8 2026): the
@@ -8762,15 +8763,14 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     # (Kasra's order, Dec 9 2026 — the lean fix, the hook_action
     # clause's form of _visual_beat_rules_block's fixed rule):
     # under a fixed camera the lean-in is off the menu, so the
-    # beat is planned as the gesture or the object and the
-    # render guard's conflict is never written.
+    # beat is planned as the gesture and the render guard's
+    # conflict is never written.
     if resolve_camera_setup(project.get("camera_setup")) == "fixed":
         hook_beat_sentence = (
             "Inside those first seconds, plan ONE deliberate "
             "visual beat the eye catches — she gestures toward "
-            "the camera, or brings the hook's one object up "
-            "into frame — fitted to this scene and this hook's "
-            "object, riding the gesture itself. The camera is "
+            "the camera — fitted to this scene and this hook, "
+            "riding the gesture itself. The camera is "
             "FIXED for this hook, so no lean toward the lens: "
             "the lean is camera movement, and the fixed camera "
             "owns framing and every movement."
@@ -8779,24 +8779,22 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
         hook_beat_sentence = (
             "Inside those first seconds, plan ONE deliberate "
             "visual beat the eye catches — she leans in toward "
-            "the lens, gestures toward the camera, or brings "
-            "the hook's one object up into frame — fitted to "
-            "this scene and this hook's object, riding the "
+            "the lens, or gestures toward the camera — fitted "
+            "to this scene and this hook, riding the "
             "gesture itself."
         )
     # The first-frame match (Opening Tools, Dec 10 2026) folds
     # into this same beat sentence — the HookSnap form of
-    # _visual_beat_rules_block's fold: the beat's object is the
-    # finished line's own object, decided on the line the
-    # bake-off settles, and while the cost-first tool stands
-    # the frame promises the cost, never a result.
+    # _visual_beat_rules_block's fold: the beat is the finished
+    # line's own promise, decided on the line the bake-off
+    # settles, and while the cost-first tool stands the frame
+    # promises the cost, never a result.
     hook_tools = resolve_opening_tools(project)
     if hook_tools["frame"]:
         hook_beat_sentence += (
             " The founder turned on the first-frame match (an "
-            "Opening Tool): the beat's object is the hook "
-            "line's own object — the first frame shows the "
-            "thing the first spoken words name, so the frame "
+            "Opening Tool): the first frame shows the thing "
+            "the first spoken words name, so the frame "
             "promises what the words say."
         )
         if hook_tools["cost"]:
@@ -9307,7 +9305,7 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                     f"\n\nCOVERAGE CORRECTION: the hook line "
                     f"\"{result['hook_line']}\" falls outside the "
                     f"app's coverage — {reason}. Rewrite the whole "
-                    f"reply so the line's pain, moment and object "
+                    f"reply so the line's pain and moment "
                     f"come from the app's coverage, in the app's own "
                     f"words for them: {summary}. The rewrite names "
                     f"the problem in plain words a stranger says out "
@@ -9375,7 +9373,7 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                         f"\n\nCOVERAGE CORRECTION: the hook line "
                         f"\"{reply['hook_line']}\" falls outside the "
                         f"app's coverage — {reason}. Rewrite the whole "
-                        f"reply so the line's pain, moment and object "
+                        f"reply so the line's pain and moment "
                         f"come from the app's coverage, in the app's "
                         f"own words for them: {summary}. The rewrite "
                         f"names the problem in plain words a stranger "
@@ -9543,7 +9541,7 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                     f"{demand}. The set's lines are built "
                     f"differently from each other: different "
                     f"opening beats and different verb frames "
-                    f"carrying the same object and the same race "
+                    f"carrying the same race "
                     f"— never one line reworded. Every other rule "
                     f"stands — each line one finished sentence of "
                     f"at most {word_budget} words and at most "
@@ -9635,8 +9633,8 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                                 f"line \"{reply['hook_line']}\" "
                                 f"falls outside the app's coverage "
                                 f"— {reason}. Rewrite the whole set "
-                                f"so the line's pain, moment and "
-                                f"object come from the app's "
+                                f"so the line's pain and "
+                                f"moment come from the app's "
                                 f"coverage, in the app's own words "
                                 f"for them: {summary}. Every line "
                                 f"still opens the picked way: "
@@ -9702,7 +9700,7 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
 # demands the landing a good Regenerate reaches by chance. The spec
 # therefore carries Kasra's two rules from that order: the
 # description is built from THIS clip's own moment and chase — the
-# same effort and the same object the hook names — and it names the
+# same effort the hook names — and it names the
 # felt moment in words a stranger recognizes from their own life.
 # The HookSnap caption preview (ADR 0353) interpolates this same
 # spec: one builder, so the paths cannot drift apart again.
@@ -9806,7 +9804,7 @@ def _caption_spec() -> str:
         "clip\u2019s seconds allow, adding the why and the how the "
         "clip only has room to show. Match THIS clip exactly: build "
         "it from this clip\u2019s own moment and chase — the same "
-        "effort and the same object the hook names, the same ground "
+        "effort the hook names, the same ground "
         "the script covers — never a generic description that could "
         "sit under any clip. Name the felt moment in words a "
         "stranger recognizes from their own life: a stranger who "
@@ -10945,8 +10943,8 @@ def _spoken_line_rules_block() -> str:
         "its close, is her own next step, stated briefly in her "
         "own words — what SHE is about to do about the feeling, "
         "in the next breath ('I'm racing my thought before it "
-        "slips, and I'll name it in ten seconds'): her act, on "
-        "her own object, never the app, never its name, never "
+        "slips, and I'll name it in ten seconds'): her act, "
+        "never the app, never its name, never "
         "how anything works. The step is a promise of effort, "
         "not of outcome — whether it works stays unspoken — and "
         "it leads straight into the demo, which is still the "
@@ -10972,13 +10970,13 @@ def _spoken_line_rules_block() -> str:
         "— at the pace the picks earn, per the fit law in HOOK "
         "POWER below — "
         "carries the trying AND what the trying costs her (ADR 0344), "
-        "one object is named plainly and held to the end, and the line "
+        "and the line "
         "ends on the live race — the catch undecided — so the demo "
         "lands as the answer to this exact question. The shape that "
         "earns it: 'Tight throat after dinner, am I racing for my "
         "words before they vanish?' — the signal opens it, the racing "
-        "carries the trying and its cost, and the words are the one "
-        "object the question is still racing for when the demo "
+        "carries the trying and its cost, and the words are what "
+        "the question is still racing for when the demo "
         "starts.\n"
         "- NAME THE PAIN, NOT THE ACTIVITY: the hook speaks to the pain "
         "the app resolves, never its activity. Talking about "
@@ -11013,42 +11011,41 @@ def _spoken_line_rules_block() -> str:
         "no fragment standing in for a sentence: an opener that starts with "
         "an -ing word and never gives the line a person doing something is "
         "a fragment, not a sentence — give the hook its person and its verb.\n"
-        "- ONE OBJECT, VERBS THAT FIT (the hook line only, Kasra's "
-        "rule): Land the effort in plain words, keep one object from "
-        "start to end, and make every verb fit that object literally, "
-        "or rewrite it before showing it. Every hook stands on the "
+        "- PLAIN EFFORT, VERBS THAT FIT (the hook line only, Kasra's "
+        "rule): Land the effort in plain words, and make every verb "
+        "fit what it acts on literally, or rewrite it before showing "
+        "it. Every hook stands on the "
         "same structure, whatever the founder's picks say: it opens "
         "on a concrete body signal or sensation, grounded in time "
         "(after dinner, after lunch — never a named place), a verb "
         "already in motion carries the effort — racing, chasing, "
         "trying, at the pace the picks earn under the fit law in "
-        "HOOK POWER — one clear object is named plainly and held the "
-        "whole way, and the end stays a live race on that same "
-        "object: it can slip, vanish, fade or hide, never a settled "
-        "loss and never a new abstract object. Her stated next "
+        "HOOK POWER — and the end stays a live race: it can slip, "
+        "vanish, fade or hide, never a settled loss. Her stated next "
         "step, when the line carries one (Kasra's order, Dec 9 "
-        "2026), rides this same object — she says what she will "
-        "do with IT ('and I'll name it in ten seconds') — and "
-        "the step never switches the object or settles the race: "
-        "the doing is stated, the catch is not. The shape that earns "
+        "2026), is stated plainly in her own words — she says what "
+        "she will do next ('and I'll name it in ten seconds') — "
+        "and the step never settles the race: the doing is stated, "
+        "the catch is not. The shape that earns "
         "it: 'Tight throat after dinner, I'm racing for my words "
         "before they vanish' — the signal opens it, the racing verb "
-        "carries it, and the words are the one object from the "
-        "effort to the vanishing. The middle names a plain effort a "
+        "carries it, and the words are what the effort reaches "
+        "for, from the effort to the vanishing. The middle names "
+        "a plain effort a "
         "stranger can picture in one read — trying to name it, "
         "trying to say it, trying to hold it — never an abstract "
         "filler phrase ('words that sound like me'). If the effort "
         "is naming the feeling, the thing racing, slipping or "
-        "fading at the end is that same object — the name, the "
-        "word, or the feeling ('before heaviness slips' fails: "
-        "heaviness cannot slip). Every verb fits its object the way "
+        "fading at the end is that same feeling ('before "
+        "heaviness slips' fails: heaviness cannot slip). Every "
+        "verb fits what it acts on the way "
         "it works in real life: breath catches, a chest tightens, "
         "words slip, a name fades. The founder's Focus, Shape "
         "and Opening picks modulate this structure — its flavour, "
         "its subject, its sentence form, its first beat — they "
         "never break it: a pick that would pull the line into "
-        "abstract filler, a switched object, or a verb that does "
-        "not fit its object wins nothing — the structure wins, and "
+        "abstract filler, or a verb that does not fit what it "
+        "acts on, wins nothing — the structure wins, and "
         "the line is rewritten inside this same generation before "
         "it is shown. And the clarity gate: read the finished line "
         "once, at speaking speed — a middle that needs a second "
@@ -11156,7 +11153,7 @@ def _spoken_line_rules_block() -> str:
         "carries extra punch — the words a thumb stops for. Build "
         "it fresh for this line by the proven method: take a "
         "phrase shape with punch and twist its words to this "
-        "moment and this object, keeping the punch and changing "
+        "moment, keeping the punch and changing "
         "the wording — never lift a phrase whole, and never reuse "
         "one a recent line carried: fresh wording every time is "
         "the standing rule. This is a steer, not a gate: no line "
@@ -11199,7 +11196,7 @@ def _spoken_line_rules_block() -> str:
         "lock-in — two to four sentences in a full story, one to "
         "two in a short middle — and they do three things in "
         "order. (1) CONFIRM THE PROMISE: they stay on the hook's "
-        "own topic — the same effort, the same object, the same "
+        "own topic — the same effort, the same "
         "moment, no topic switch — and she stays inside her "
         "moment, her body signal still present, while the answer "
         "begins. (2) PROOF, EARLY: inside those sentences lands "
@@ -11395,13 +11392,16 @@ def _visual_beat_rules_block(camera_setup: str = "",
     central action — this block adds the deliberate eye-catch
     planned inside it. ONE small beat in the first seconds,
     from the visual-hook family that fits a one-take take —
-    she leans in toward the lens, gestures toward the camera,
-    or brings the hook's one object up into frame (the family's
-    other members, cuts and on-screen text, are banned by the
-    standing one-take and no-text rules, so the interrupt is
-    carried by purposeful movement) — chosen for this scene and
-    this hook's object, and written into the opening action
-    itself. It blends with the standing performance rules —
+    she leans in toward the lens, or gestures toward the
+    camera (the family's other members, cuts and on-screen
+    text, are banned by the standing one-take and no-text
+    rules, and an object brought up into frame is off the
+    menu since Kasra's Dec 17 2026 order removed the
+    one-object rule whole — no rule places anything in her
+    hand, so the interrupt is carried by purposeful
+    movement) — chosen for this scene and this hook, and
+    written into the opening action itself. It blends with
+    the standing performance rules —
     the mid-motion opening, the Energy level, the Opening pick,
     the hook style — and overrides none of them: one beat,
     first seconds only, and everything after the first seconds
@@ -11416,18 +11416,19 @@ def _visual_beat_rules_block(camera_setup: str = "",
     every movement, so a planned lean is the conflict the
     render guard (require_camera_setup_directions) refuses —
     Kasra met that refusal live and ordered the clash never
-    written. The fixed form below offers the family's other
-    two members only, and names the lean as what is off the
-    menu; the guard itself stands as the safety net for
+    written. The fixed form below offers the family's
+    remaining member only, and names the lean as what is off
+    the menu; the guard itself stands as the safety net for
     anything written before the fix or by hand. Under a free
-    camera the block stands byte-for-byte as the tip wrote it.
+    camera the block stands as the tip wrote it, minus the
+    object member the Dec 17 2026 order removed.
 
     The first-frame match (Opening Tools, Kasra's order,
     Dec 10 2026): while the frame tool stands, one folded
     sentence joins both forms — the beat IS the finished hook
     line's promise made visible, read off the line's own
-    object and effort, never off a belief clause the line
-    carries; and while the cost-first tool also stands, the
+    effort, never off a belief clause the line carries;
+    and while the cost-first tool also stands, the
     frame promises the cost the words name, never a result
     the words withhold. Off, both forms stay byte-for-byte
     the blocks above.
@@ -11438,7 +11439,7 @@ def _visual_beat_rules_block(camera_setup: str = "",
             " The founder turned on the FIRST-FRAME MATCH (an "
             "Opening Tool): the beat is the finished hook line's "
             "promise made visible — it shows the line's own "
-            "object and effort, the very thing the first spoken "
+            "effort, the very thing the first spoken "
             "words name, so the first frame promises exactly "
             "what the first words say. Read the match off the "
             "finished line, never off a belief the line "
@@ -11455,9 +11456,8 @@ def _visual_beat_rules_block(camera_setup: str = "",
         return (
             "VISUAL BEAT — the opening's one planned visual hook: "
             "inside the first seconds, plan ONE deliberate small "
-            "beat the eye catches — she gestures toward the camera, "
-            "or brings the hook's one object up into frame — chosen "
-            "for THIS scene and THIS hook's object, and written into "
+            "beat the eye catches — she gestures toward the camera "
+            "— chosen for THIS scene and THIS hook, and written into "
             "the opening action itself (the hook action, the hook "
             "beat, segment 0's action)."
             + match_sentence +
@@ -11465,7 +11465,7 @@ def _visual_beat_rules_block(camera_setup: str = "",
             "is FIXED — placed, not held — so the lean-in is off "
             "the menu: leaning toward the lens is camera movement, "
             "and the fixed camera owns framing and every movement; "
-            "the beat is carried by the gesture or the object, "
+            "the beat is carried by the gesture, "
             "never by her body moving toward the lens. It rides "
             "the opening's own movement at the Energy level: one "
             "beat only, first seconds only, and everything after "
@@ -11476,9 +11476,8 @@ def _visual_beat_rules_block(camera_setup: str = "",
         "VISUAL BEAT — the opening's one planned visual hook: "
         "inside the first seconds, plan ONE deliberate small "
         "beat the eye catches — she leans in toward the lens, "
-        "gestures toward the camera, or brings the hook's one "
-        "object up into frame — chosen for THIS scene and THIS "
-        "hook's object, and written into the opening action "
+        "or gestures toward the camera — chosen for THIS scene "
+        "and THIS hook, and written into the opening action "
         "itself (the hook action, the hook beat, segment 0's "
         "action)."
         + match_sentence +
@@ -11668,12 +11667,16 @@ HOOK_REWRITE_JSON_SCHEMA = _strict_object({"hook_line": {"type": "string"}})
 # too small in turn: on 2026-11-13 the hook rewrite still truncated
 # live, at 1500 AND at the 3000 the retry doubled to — the founder
 # watched the typed truncation message arrive, so the honest naming
-# worked and only the budget was short (ADR 0129). 6000 starts at twice
-# the largest budget observed to truncate for this family; the retry
-# doubles it to 12000, and a reply that still truncates raises
-# TruncatedResponse, which the endpoint names for the founder instead
-# of flattening.
-REWRITE_MAX_TOKENS = 6000
+# worked and only the budget was short (ADR 0129). 6000 started at twice
+# the largest budget observed to truncate for this family, and on
+# 2026-12-17 the clearer line truncated live again — at 6000 AND at the
+# 12000 the retry doubled to — on the grown rewrite prompts (the
+# steering blocks, the picked-angle ground and the Opening Tools the
+# rewrite now carries). 24000 starts at twice that 12000, the family's
+# standing rule (ADR 0129); the retry doubles it to 48000, and a reply
+# that still truncates raises TruncatedResponse, which the endpoint
+# names for the founder instead of flattening.
+REWRITE_MAX_TOKENS = 24000
 
 
 async def rewrite_hook_line(profile: dict, angle: Optional[dict], hook_line: str, objective: str = "", *, max_chars: int = 0, hook_focus: str = "", hook_shape: str = "", opening_tools=None, rival_angles=None) -> str:
@@ -11813,6 +11816,8 @@ async def rewrite_hook_line(profile: dict, angle: Optional[dict], hook_line: str
         "can already see where she is. Keep its "
         "meaning, its feeling and roughly its "
         f"length (one short spoken sentence).{budget}{steering} Never name the app. No quotation marks. "
+        "Think briefly — the answer is one short line: decide it, then "
+        "return the JSON and stop. "
         'Return JSON: {"hook_line": "..."}'
     )
     line = ""
@@ -12097,6 +12102,8 @@ async def rewrite_spoken_line(
         "it to the line's one idea, and cut softeners like 'I keep thinking' "
         "instead of carrying them into the clearer line."
         f"{budget}{charge_steering} Never name the app. No quotation marks. "
+        "Think briefly — the answer is one short line: decide it, then "
+        "return the JSON and stop. "
         'Return JSON: {"line": "..."}'
     )
     refusal = "The rewrite came back unchanged; try again, or edit the line yourself."
@@ -12314,6 +12321,8 @@ async def rewrite_whole_script(
         "structure: the shift in its own sentence, second from last, and "
         "the last sentence carrying only the open wonder."
         f"{budget}{charges_steering} Never name the app. No quotation marks. "
+        "Think briefly — the answer is one short script: decide it, then "
+        "return the JSON and stop. "
         'Return JSON: {"line": "..."}'
     )
     refusal = "The remake came back unchanged; try again, or edit the script yourself."
@@ -12664,9 +12673,10 @@ HOOK_CANDIDATES_JSON_SCHEMA = _strict_object({"hooks": _str_array_prop()})
 # so the budget is almost entirely headroom for thought. The family
 # history is the one-line rewrites': 400 and its doubled 800 came back
 # empty, then 1500 AND its doubled 3000 truncated live, which is why
-# REWRITE_MAX_TOKENS starts at 6000. Three hooks reason about the same
-# spoken rules against one story, so the candidates call starts at the
-# same 6000; _chat_json's retry doubles it from there, and a reply that
+# the rewrites' budget stood at 6000 when this call took its size.
+# Three hooks reason about the same spoken rules against one story, so
+# the candidates call starts at 6000 too; _chat_json's retry doubles
+# it from there, and a reply that
 # still truncates raises — the bake-off catches that and keeps the
 # draft hook, so a failed candidates call costs the plan nothing.
 HOOK_CANDIDATES_MAX_TOKENS = 6000
@@ -13404,7 +13414,7 @@ async def _enforce_plan_hook_coverage(
         block = (
             "\n\nCOVERAGE CORRECTION: The draft is complete and "
             f"fits, but {charge}. Rewrite the complete plan so "
-            "the hook line's pain, moment and object come from "
+            "the hook line's pain and moment come from "
             "the app's coverage, in the app's own words for "
             f"them: {summary}.{ground_sentence}{aim} Keep the same story — the script "
             "still answers the hook in its first clause and "
@@ -13449,7 +13459,7 @@ async def _enforce_plan_hook_coverage(
             last_failure = "; ".join(candidate_issues)
             charge = (
                 "the corrected hook failed these checks: "
-                f"{last_failure} — and its pain, moment and object "
+                f"{last_failure} — and its pain and moment "
                 "must come from the app's coverage, in the app's "
                 f"own words: {summary}")
             continue
@@ -13606,9 +13616,9 @@ async def _enforce_plan_script_answer(
     The settled script — after the hook gates and the shift
     gate — is judged once (`_judge_script_answer`) on whether
     its first sentence answers the hook with the hook's own
-    object in fresh words (never a restatement of the hook's
+    effort in fresh words (never a restatement of the hook's
     own wording), whether any sentence leans on a vague
-    stand-in, whether the story holds that object, whether the shift
+    stand-in, whether the story holds that effort, whether the shift
     stands as its own sentence before an open last line, and
     whether its spoken experience is the one the plan's own
     demo answers (read against the draft's demo brief and the
@@ -13670,10 +13680,10 @@ async def _enforce_plan_script_answer(
             "Rewrite ONLY the script (the middle), keeping the hook "
             "line EXACTLY as written — copy it back byte-for-byte. "
             "The script's first clause must answer the hook with the "
-            "hook's own object — the effort, image or feeling the hook "
+            "hook's own effort, image or feeling — what the hook "
             "names — in fresh words: never restate the hook line's own "
-            "wording, and no new body signal may open it; hold that one "
-            "object to the end, land the shift as its own sentence "
+            "wording, and no new body signal may open it; land "
+            "the shift as its own sentence "
             "before the open last line, the last line staying open on "
             "the question the demo answers — never a quote, a "
             "narration, a repeat of the hook or a vague stand-in — "
@@ -13726,7 +13736,7 @@ async def _enforce_plan_script_answer(
             charge = (
                 "the corrected script failed these checks: "
                 f"{'; '.join(issues)} — and its first clause must "
-                "still answer the hook with the hook's own object")
+                "still answer the hook with the hook's own effort")
             continue
         candidate_outcome_issue = _script_outcome_issue(
             corrected_script, certified_outcome)
@@ -13734,7 +13744,7 @@ async def _enforce_plan_script_answer(
             charge = (
                 f"{candidate_outcome_issue} — and its first clause "
                 "must still answer the hook with the hook's own "
-                "object")
+                "effort")
             continue
         recheck = await _judge_script_answer(
             hook, corrected_script, demo_brief=demo_brief,
@@ -13750,7 +13760,7 @@ async def _enforce_plan_script_answer(
                 "two-sentence structure: "
                 f"{shift_recheck[1] or 'the shift is not its own sentence before the open last line'}"
                 " — and its first clause must still answer the "
-                "hook with the hook's own object")
+                "hook with the hook's own effort")
             continue
         corrected["script"] = corrected_script
         return corrected, hook, corrected_script
@@ -13831,7 +13841,7 @@ async def _enforce_plan_script_lock_in(
             "Rebuild the script's opening sentences — the lock-in "
             "block, its first two to four sentences — so they "
             "confirm the hook's promise on the hook's own topic: "
-            "the same effort, the same object, the same moment, "
+            "the same effort, the same moment, "
             "no topic switch, the speaker staying inside her "
             "moment while the answer begins. Inside those "
             "sentences, land one concrete, real detail drawn "
@@ -14453,7 +14463,7 @@ async def generate_creative_plan(
         "{\n"
         f'  "hook_line": "one complete spoken opening sentence about this viewer problem, in the form the HOOK FORM rule picks for this angle and problem (question only when the problem is a silent self-question, otherwise a statement, confession, or blunt observation — never a fixed default), at most {hook_budget} characters, in the speaker\'s own first-person voice — \'I\' is the voice of the hook, not a ration. It lands in the first second: open with what she is trying to do — the goal for this video as a plain first-person trying-line, never naming or announcing the place (the viewer can already see it) — and name ONE specific, recognizable feeling from this video\'s own story (physical where possible), with one lived detail — and name the covered problem itself, named plainly, in the same line, the way she would say it (\'I can\'t find the words for how I feel\'): the feeling and the trying open the line, the problem in its plain words is what it says — a body signal plus an effort verb racing at a vague object (\'racing for words\') never names it and fails — spoken to one person in plain spoken words (never like an ad), opening the question the script answers right away — short enough to say in one breath, and never reusing fixed wording (every hook unique to its video)",\n'
         '  "cover_text": "the cover text for this clip, written to the COVER TEXT rules above: 3 to 5 words, first person, the ache up front in plain words, one felt detail, never the place, the resolution withheld — a second angle on the hook\'s moment, never a copy of hook_line",\n'
-        '  "script": "MIDDLE ONLY (the story after the hook): two beats max — one concrete action, then one lingering thought — written for the arc problem, then insight, then the shift in feeling — the shift standing in its own sentence, second from last, and the last sentence carrying only the open wonder; cut filler items from lists. Spoken live straight to camera in first person, plain natural spoken words a real person would say out loud: no narration about the speaker or the scene, no stage directions, no quoting own words back as a past event, no quotation marks anywhere. Answer the hook\'s question in the first clause, with the hook\'s own object — its effort, image or feeling — and let no new body signal open the script: a sensation the hook never named enters only after that answer, if at all. Echo the hook\'s single key image or feeling word once, as the payoff — never restate the hook\'s sentence or idea. Include one concrete lived detail and end on the strongest specific line (never a vague \'a word\' or \'that vague sense\'). The last sentence stays open on the question the demo answers — the demo completes it, so never wrap up, resolve, quote, narrate or restate the hook there. And the script\'s experience is the one the demo answers: its action and feeling are the moment this angle\'s feature serves and the demo brief records, the moment the viewer would reach for the app over — never a routine the demo cannot answer, like a body exercise while the demo shows the words being spoken out",\n'
+        '  "script": "MIDDLE ONLY (the story after the hook): two beats max — one concrete action, then one lingering thought — written for the arc problem, then insight, then the shift in feeling — the shift standing in its own sentence, second from last, and the last sentence carrying only the open wonder; cut filler items from lists. Spoken live straight to camera in first person, plain natural spoken words a real person would say out loud: no narration about the speaker or the scene, no stage directions, no quoting own words back as a past event, no quotation marks anywhere. Answer the hook\'s question in the first clause, with the hook\'s own effort, image or feeling, and let no new body signal open the script: a sensation the hook never named enters only after that answer, if at all. Echo the hook\'s single key image or feeling word once, as the payoff — never restate the hook\'s sentence or idea. Include one concrete lived detail and end on the strongest specific line (never a vague \'a word\' or \'that vague sense\'). The last sentence stays open on the question the demo answers — the demo completes it, so never wrap up, resolve, quote, narrate or restate the hook there. And the script\'s experience is the one the demo answers: its action and feeling are the moment this angle\'s feature serves and the demo brief records, the moment the viewer would reach for the app over — never a routine the demo cannot answer, like a body exercise while the demo shows the words being spoken out",\n'
         f'  "beat_timeline": [{{"start": 0, "end": {hook_seconds}, "label": "hook", "text": "the visual action only — the movement first: a rapid movement already underway in the first frame, its snap complete inside the first half second, that physically performs the story\'s central action at its sharpest instant, through the channel this story calls for, never a resting pose or a slow settle. Never the words spoken or what they mean: the studio binds the spoken lines to the timeline itself"}}, {{"start": {hook_seconds}, "end": {duration_seconds}, "label": "middle", "text": "the visual action only — the story\'s action carried with the opening\'s energy, never a soft fade or a passive smile hold. Never the ending: the studio binds the spoken lines and the one ending to the timeline itself"}}],\n'
         '  "location": "the physical place and its visible surroundings ONLY - never lighting words and never a time of day; those are set separately",\n'
         '  "visual_direction": "lighting, wardrobe and visual treatment across both sections, without repeating Location",\n'
@@ -15009,8 +15019,8 @@ async def generate_creative_plan(
     )
     # THE ANSWER GATE (Kasra's orders, Dec 5 and Dec 6 2026):
     # the settled script is judged on its opening — the first
-    # sentence answering the hook with the hook's own object,
-    # the story holding that object — the habit two shipped
+    # sentence answering the hook with the hook's own effort,
+    # the story holding that effort — the habit two shipped
     # plans in a row showed when their scripts opened on the
     # standing action and a body signal the hook never named;
     # and, since Dec 6, on its arc and its relevance too — the

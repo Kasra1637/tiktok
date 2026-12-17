@@ -1045,6 +1045,12 @@ async def retry_generation(generation_id: str, user_id: str = Depends(get_curren
         segment_role=row.get("segment_role") or "primary",
         segment_index=int(row.get("segment_index") or 0),
         attempt=int(row.get("attempt") or 1) + 1,
+        # The failed row's frozen backdrop stretch rides the
+        # retry (Dec 17 2026): a retry is the same render, so the
+        # stretch the founder picked for it is part of what is
+        # being retried, not a default to fall back to.
+        backdrop_offset_seconds=row.get("backdrop_demo_offset_seconds"),
+        backdrop_end_seconds=row.get("backdrop_demo_end_seconds"),
     )
 
 

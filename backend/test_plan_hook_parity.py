@@ -71,7 +71,7 @@ PROFILE = {
 }
 
 # Clean under every plan gate and inside the coverage: signal
-# first, one object, the effort live in it, inside the 3-second plan
+# first, the effort live in it, inside the 3-second plan
 # ceiling (60) — the ceiling is the plan's own, and this line
 # standing under it is not HookSnap's cap doing the work.
 HOOK = "I'm trying to name this tight feeling before it slips away."

@@ -1,7 +1,7 @@
 """
 Tests for the HookSnap coverage rule (Kasra's order, Nov 29 2026):
 a HookSnap hook line must ALWAYS be relevant to the app it is
-generated for — its pain, its moment and the object it holds belong
+generated for — its pain and its moment belong
 to the app's coverage as its profile records it (problems solved,
 use cases, desired outcomes, outcome statements, features,
 description), and its words are the app's own language for those
@@ -97,7 +97,7 @@ BARE_SIGNAL = "Sore jaw after work, I'm holding my words before they fade."
 assert len(BARE_SIGNAL) <= 60
 
 # The rewrite the coverage correction must land: the body signal
-# stays, and the pain and object land inside the coverage in the
+# stays, and the pain lands inside the coverage in the
 # app's own words — naming the feeling, out loud.
 ON_COVERAGE_REWRITE = "Sore jaw tonight, I'm trying to name this feeling out loud."
 assert len(ON_COVERAGE_REWRITE) <= 60

@@ -14,9 +14,12 @@ a judge at the plan seat, the shift gate's shape pointed at the
 opening instead of the ending:
 
 1. `_judge_script_answer` charges a script whose first sentence
-   does not take up the hook's effort, object or image (or opens
+   does not take up the hook's effort or image (or opens
    on an unrelated new body signal), and a script that trades
-   the hook's one object for a new one midway.
+   the hook's effort for a new one midway. (Until Kasra's
+   Dec 17 2026 removal this charge ran on the hook's object;
+   the one-object rule is gone whole, and the charge now runs
+   on the effort the hook names.)
 2. `_enforce_plan_script_answer` corrects a convicted script in
    a bounded script-only loop with the hook frozen — and where
    the shift gate raises on exhaustion, this gate stands the

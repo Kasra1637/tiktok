@@ -1577,6 +1577,35 @@ check("a reading is spoken before its question",
 check("the heard line names the pick and nothing else",
   VW.heardSpeechText("One-tap timer") === "You picked: One-tap timer.");
 
+console.log("\nquestionSpeechLines - the question in lines, for the reading light");
+const VW_LINES = VW.questionSpeechLines(VW_QUEUE[0]);
+check("the head line carries the question alone",
+  VW_LINES[0] === "Which angle should lead?", VW_LINES);
+check("one line per choice, numbered in order",
+  VW_LINES.length === 3 && VW_LINES[1] === "One: Too many lists." && VW_LINES[2] === "Two: One-tap timer.",
+  VW_LINES);
+check("the lines joined are the whole turn, word for word",
+  VW_LINES.join(" ") === VW_SPEECH, VW_LINES.join(" "));
+const VW_REVIEW_LINES = VW.questionSpeechLines({
+  question: "Make it, or change it?",
+  reading: ["You do not have a focus problem.", "You have too many lists."],
+  options: [{ value: "make", label: "Make it" }, { value: "change", label: "Change it" }],
+});
+check("a reading rides the head line, ahead of its question",
+  VW_REVIEW_LINES[0] === "You do not have a focus problem. You have too many lists. Make it, or change it?",
+  VW_REVIEW_LINES);
+check("a choice's detail rides its own line",
+  VW.questionSpeechLines({
+    question: "Which angle should lead?",
+    options: [{ value: "a1", label: "Too many lists", detail: "suggested 1st of 2" }],
+  })[1] === "One: Too many lists. suggested 1st of 2.");
+check("the refresh hint is the last line, never a choice's",
+  VW.questionSpeechLines({
+    question: "Which moment should the hook build on?",
+    options: [{ value: "m1", label: "Lying awake at night" }],
+    refreshable: true,
+  }).join("|") === "Which moment should the hook build on?|One: Lying awake at night.|You can say new options to hear fresh choices.");
+
 console.log("\nisRefreshRequest - the refresh asked for out loud");
 check("the taught phrase asks for fresh choices", VW.isRefreshRequest("new options") === true);
 check("the phrase rides inside a sentence", VW.isRefreshRequest("give me new options please") === true);

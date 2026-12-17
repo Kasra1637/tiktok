@@ -100,7 +100,7 @@ ANGLE = {
 # Kasra's exact failing shape: a tight chest and racing for
 # words — the body signal and the vague effort, the covered
 # problem never named. Clean under every deterministic gate (60
-# chars, finished, one object), so only the coverage judgment can
+# chars, finished), so only the coverage judgment can
 # charge it — exactly as live. (The fixture's verb stands
 # softened to "trying" since the Dec 15 2026 softening round:
 # the live line's "racing" would now be charged by the line

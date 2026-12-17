@@ -4263,3 +4263,136 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   fires. The cost check itself, the attempt counts and
   the hard-fail fallback are untouched. Pinned in
   test_auto_shape_resolution.py.
+- Clearer-line budget (Dec 17 2026, Kasra's live failure):
+  the clearer line truncated live at the rewrite family's
+  6000 start AND its doubled 12000 retry — the rewrite
+  prompts grew (steering blocks, picked-angle ground,
+  Opening Tools) after the 6000 was sized. REWRITE_MAX_TOKENS
+  stands at 24000 now, twice the largest budget observed
+  to truncate for the family (ADR 0129's standing rule);
+  the retry doubles it to 48000. The four founder-facing
+  rewrite prompts (hook, line, whole script, cover) each
+  carry a brief-thinking line — the answer is the line
+  alone — so the budget is spent on the answer, not the
+  preamble. Every rewrite check and judge stands
+  untouched. Pinned in test_ai_json_calls.py
+  (TestRewriteBudget).
+- Voice way click panel (Dec 17 2026, Kasra's order,
+  approved from the mock): the walk's face is an answer
+  panel at the bar's own seat under the Voice way row —
+  the portal strip inside the question's section is gone.
+  The question stands at the panel's head, its choices as
+  numbered buttons (44px digit disc, the choice's name,
+  its basis line muted under it); a tap cuts the turn's
+  speech and hearing first, then lands through the very
+  applyPick a spoken answer lands in — no new write path.
+  The question is spoken in lines (`questionSpeechLines`:
+  head, one line per choice, the refresh hint last;
+  `questionSpeechText` is the same words joined) so the
+  button whose line is sounding wears the reading face
+  (.voice-way-reading) while the standing pick wears the
+  picked face at the same time. Long lists scroll inside
+  the panel; a question whose choices are not ready shows
+  the standing Working on it face in the buttons' place.
+  The section's .voice-now light, the tap watch, the
+  say-back, the pause hold and the row's own controls are
+  unchanged.
+- Voice way band + empty-plan notice removed, segment
+  percentages removed, one bar line shortened (Dec 17
+  2026, Kasra's orders): the Voice way switch's sticky
+  seat wears no face — the frosted band (bg-background/90
+  with the blur) behind it is gone, the parking untouched;
+  the empty plan's notice panel ("This plan is
+  empty") is removed whole — the form still stands down
+  in the empty state, the version line names the state
+  and the bar's Regenerate plan stays the one action;
+  the four progress segments state no percentage — the
+  share figure beside the label and in the aria line is
+  removed whole (it read "50% complete" beside the
+  section's own "1 of 4 done"), state words and the
+  segments' behaviour untouched; and the bar's rendering
+  line shortens to "Rendering your video — it lands
+  here." Every seat is smoke-pinned in its new state.
+- One-object rule removed (Dec 17 2026, Kasra's order):
+  the hook doctrine's one-object rule is gone whole —
+  the hook line no longer keeps one object, the story
+  no longer holds an object to the end, and the
+  opening's visual beat no longer brings an object up
+  into frame (the seat that put a small round
+  container in the presenter's hand while she said
+  "Dread makes me blank"). The shared block's bullet
+  stands as PLAIN EFFORT, VERBS THAT FIT: the plain
+  picturable effort, the literal verb-fit law (a verb
+  fits what it acts on), the one-read clarity gate and
+  the universal structure — body signal grounded in
+  time, verb in motion, live-race end, next step
+  stated — stand with the object thread cut out of
+  each. The same cut runs through the question
+  bullet, the first-frame steering, the coverage
+  block, judge and corrections, the script-answer and
+  lock-in judges and their corrections, the opening
+  judge's set rule, the softness charge, the Moment
+  line, the plan schema and the post-kit spec. Her
+  hands stay empty unless a clip's own demo genuinely
+  needs a thing in hand; the demo and the props a
+  scene's own actions use are untouched. Pinned in
+  test_hook_one_object_rule.py and test_visual_beat.py.
+- Backdrop adjust section removed (Dec 17 2026, Kasra's
+  order): the Adjust the backdrop step under the finished
+  render is gone whole — its live stage, Place it, Pick its
+  stretch, Lock it in and Reset, the panel seat that mounted
+  it for finished demo-backdrop renders, and the five
+  backdrop-adjust client calls. The finished video already
+  stands right, so the render, its preview, the post copy
+  and Download stand as they were; the backdrop pick that
+  makes a render a demo-backdrop render is untouched, and
+  the server composite that bakes the finished video is
+  untouched. A smoke absence pin stands where the panel
+  pin stood.
+- Backdrop adjustment in the Generation section (Dec 17
+  2026, Kasra's order, approved from a mock): the render
+  panel carries one inset panel under the resolution —
+  the backdrop pick (the same project field the Audience
+  & template step's seat writes, through the same save,
+  adopted the same way; never a second state) and, while
+  the demo stands with its clip picked, Pick its stretch:
+  the adjust section's own trim face over the backdrop
+  video, helper line naming the backdrop video. The
+  stretch is a per-render choice like the resolution —
+  held per project in localStorage, sent on the render
+  request only when it carries something and only under
+  the demo backdrop — and the submit resolves it beside
+  the other backdrop picks (the lock-in's clamps; an end
+  not past the start is no end) and freezes it onto the
+  generation row, so the persist composite honours it
+  off the row exactly as it honours a locked-in adjust.
+  A retry carries the failed row's frozen stretch. An
+  untouched stretch freezes as NULLs and a place render
+  carries none. The panel is a fresh implementation of
+  the adjust pattern and shares no code with the
+  post-render adjust section, which the removal round
+  above takes out whole. Pinned in test_demo_backdrop.py
+  and the render smoke's backdrop-panel checks.
+- History detail seats (Dec 17 2026, Kasra's order,
+  approved from his before/after mock): the History
+  record's detail section — the post copy's fields and
+  the Plan context fields alike — no longer stands as
+  one spec-sheet panel with divider lines. Every field
+  stands in its own `.inset-panel` seat on the detail
+  grid's uniform 1rem rhythm (`.history-detail-grid` /
+  `-pair` / `-three` in index.css): the caption full
+  width at the head, hashtags + cover as a pair of
+  seats (2fr/1fr from 640px), Audience / Location /
+  Wardrobe as three equal seats (from the 1080px card
+  container), the demo brief + Goal closing as a pair;
+  below the breakpoints every row stacks to one column.
+  The seat layout is gated on PostKitSection's History-
+  only wide flag, so the render panel and Export seats
+  keep the one panel byte-identical; the context fields
+  close the kit's grid as seat rows, or stand as the
+  standalone seat grid when no kit stands. The old
+  `.history-context-fields` list, its cell/foot hairlines
+  and `.post-kit-pair-wide` are gone whole; the cells
+  keep `.history-context-cell` (label/value packed at
+  the top) wearing the seat face. Words, fields and
+  behaviour unchanged — layout only.

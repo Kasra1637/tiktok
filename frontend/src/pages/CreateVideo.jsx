@@ -2058,7 +2058,7 @@ export default function CreateVideo() {
       ? "Your render is finished \u2014 saving it now."
       : renderBarAction.renderState === "stuck"
         ? "The save looks stuck \u2014 check again from the render panel."
-        : "Rendering your video \u2014 it will appear here when it lands.";
+        : "Rendering your video \u2014 it lands here.";
   } else if (planEmpty) {
     // The empty plan's own line (ADR 0290): not "generate a plan" —
     // one exists; it holds no words, and regenerating is the click.
@@ -3826,20 +3826,14 @@ export default function CreateVideo() {
             )}
             {/* The empty plan (ADR 0290): the whole form stands down —
                 no hook, script or cover fields, no checks, no dead
-                Save button — and only the notice stands; the sticky
-                bar's Regenerate plan button is the one action. The
-                full page returns the moment a regeneration lands
-                words; a plan holding words is never hidden. */}
-            {planEmpty ? (
-              <div className="inset-panel space-y-2" data-testid="plan-empty-notice">
-                <GroupLabel>This plan is empty</GroupLabel>
-                <p className="text-sm text-muted-foreground">
-                  The plan on file holds no words — the hook, script and cover are
-                  blank, so there is nothing to read or render yet. Regenerate the
-                  plan to write it.
-                </p>
-              </div>
-            ) : (
+                Save button — and nothing stands in their place (the
+                notice panel that once stood here is removed, Dec 17
+                2026, Kasra's order: the version line above already
+                names the state, and the sticky bar's Regenerate plan
+                button is the one action). The full page returns the
+                moment a regeneration lands words; a plan holding
+                words is never hidden. */}
+            {planEmpty ? null : (
               <>
             {/* No plan thumbs here any more (ADR 0124): a thumbs-down used
                 to order a fresh plan, and a thumbs-up recorded a verdict
@@ -4415,18 +4409,19 @@ export default function CreateVideo() {
           pills already announce it. */}
       {/* Progress rail: one navigable bar — the pills were a second nav with
           the same labels, so the bar owns step navigation now. Each segment
-          states its own share of the work beside its label, and nothing
-          stands after the last segment: the rail's total readout is
+          states its state in words beside its label (its percentage
+          figure is removed whole, Dec 17 2026, Kasra's order), and
+          nothing stands after the last segment: the rail's total readout is
           removed whole (Dec 13 2026, Kasra's order — no digit to the
           right of Demo + CTA), so the segments take the bar's whole
           width in equal shares, divided by the app's fading hairline.
           It scrolls with the page — a pinned bar over the plan form
           read as a second, floating layer.
           On phones the rail sheds what the screen cannot carry (ADR 0285):
-          below sm each segment is badge and label only — its percentage
-          steps aside, and its state line steps aside for the section
-          header's chip below, which says the same words; the aria-label
-          keeps both at every width. Below sm the segment also stacks —
+          below sm each segment is badge and label only — its state
+          line steps aside for the section header's chip below, which
+          says the same words; the aria-label keeps the state at every
+          width. Below sm the segment also stacks —
           badge over label, centered — and the label is one word
           (Profile / Audience / Review / Demo), because the full names
           truncated to stubs in a quarter of a phone's width (ADR 0319);
@@ -4441,16 +4436,14 @@ export default function CreateVideo() {
         <nav aria-label="Progress" className="flex min-w-0 items-stretch gap-1 sm:gap-1.5">
         {stepStates.map((s, i) => {
           const active = i === step;
-          // The segment's own share of the work (Dec 5 2026): a done
-          // step claims its whole share, the step in view half of it,
-          // the rest nothing — the number beside a step and its aria
-          // line are the same derivation, so they can never disagree.
-          // (The segments used to print cumulative quarters, so an
-          // untouched last step read "100% complete" and the step in
-          // view called itself done at 75% while the founder stood
-          // on it. The rail's total readout — once the mean of these
-          // shares — is removed whole, Dec 13 2026.)
-          const share = s.state === "done" ? 100 : active ? 50 : 0;
+          // No percentage stands on a segment (Dec 17 2026,
+          // Kasra's order): the share figure that stood beside the
+          // label and in the aria line (Dec 5 2026: a done step
+          // claimed 100, the step in view 50, the rest 0) is
+          // removed whole — it could disagree with the section's
+          // own count, as it did on his live page ("50% complete"
+          // beside "1 of 4 done"). The state words alone speak,
+          // seen and announced alike.
           // Resolved once per segment: the tick, the label, and the pick below
           // must all agree on the same selection.
           const value = s.state === "done" ? pillValue(s.step.key) : null;
@@ -4471,10 +4464,10 @@ export default function CreateVideo() {
               // this is the one place the founder looks to answer "what is left".
               aria-label={
                 isLocked
-                  ? `${s.step.label}: Locked — finish ${lockedBy} to unlock, ${share}% complete`
+                  ? `${s.step.label}: Locked — finish ${lockedBy} to unlock`
                   : value
-                    ? `${s.step.label}: ${value}, done, ${share}% complete`
-                    : `${s.step.label}: ${STEP_STATE_COPY[s.state]}, ${share}% complete`
+                    ? `${s.step.label}: ${value}, done`
+                    : `${s.step.label}: ${STEP_STATE_COPY[s.state]}`
               }
               title={lockTitle}
               data-state={isLocked ? "locked" : s.state}
@@ -4517,12 +4510,6 @@ export default function CreateVideo() {
                   {isLocked ? `Locked — finish ${lockedBy} to unlock` : value || STEP_STATE_COPY[s.state]}
                 </span>
               </span>
-              <span
-                className="hidden shrink-0 text-xs tabular-nums text-muted-foreground sm:inline"
-                aria-hidden="true"
-              >
-                {share}%
-              </span>
             </button>
           );
         })}
@@ -4560,7 +4547,8 @@ export default function CreateVideo() {
           the switch while the way is on and leaves with it, but
           shows no bar of its own (Dec 14 2026, Kasra's order):
           the current question's section wears its light, and the
-          walk's faces stand in a strip inside that section. The
+          walk's faces stand in the answer panel at the bar's own
+          seat under this row (Dec 17 2026, Kasra's order). The
           Pause toggle stands beside the switch while the way is
           on (Dec 14 2026, Kasra's order): it holds the guide's
           playback where it stands, and reads Resume while the
@@ -4575,11 +4563,12 @@ export default function CreateVideo() {
           (top-14, the strip is h-14), at the very top where no
           strip stands (lg:top-0) — the whole control sits fully
           visible at any width, in its flow seat at rest exactly
-          where it always stood. Parked, the seat wears the
-          strip's own frosted face (bg-background/90 with the
-          blur) so the sections passing beneath stay behind it
-          instead of showing through the switch's words. */}
-      <div className="sticky top-14 z-20 space-y-3 bg-background/90 backdrop-blur-xl lg:top-0">
+          where it always stood. The seat wears no face of its
+          own (Dec 17 2026, Kasra's order): the frosted band it
+          briefly carried behind the switch is gone — he saw no
+          benefit in the darker background — and the parking
+          alone stands. */}
+      <div className="sticky top-14 z-20 space-y-3 lg:top-0">
         <div className="flex items-center gap-2" data-testid="voice-way-row">
           <span
             className="text-sm"

@@ -557,7 +557,11 @@ body {
  * fields carry none of their own, so the panel's hairlines and
  * spacing read exactly as the stacked rows' do. Below the
  * shared 640px breakpoint the pair stacks, the page's standing
- * answer for side-by-side rows. */
+ * answer for side-by-side rows. History's record panel used
+ * to pair its two fields on the wide stage too; since the
+ * Dec 17 2026 seat layout it pairs them as seats on
+ * `.history-detail-pair` instead, so this pair is the Export
+ * card's alone now. */
 .post-kit-pair {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -582,27 +586,16 @@ body {
 }
 
 /* The wide pair (History's record panel only, Kasra's order,
- * Dec 15 2026): the record's Post copy pairs its two short
- * fields on the pair's row plan at the record's proportions —
- * the hashtags take the left two thirds, the cover text the
- * right third — with the spacing ladder's 20px standing
- * between the two seats. Below the shared 640px breakpoint it
- * falls back to the pair's own stack, hashtags first, one
- * field per row. The seats' words wrap anywhere, so a long
- * hashtag string folds inside its own seat and never pushes
- * the cover text out or clips. */
-.post-kit-pair-wide > .post-kit-row {
-    min-width: 0;
-}
-.post-kit-pair-wide .post-kit-row span {
-    overflow-wrap: anywhere;
-}
-@media (min-width: 640px) {
-    .post-kit-pair-wide {
-        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-        gap: 1.25rem;
-    }
-}
+ * Dec 15 2026) stood here: the record's Post copy paired its
+ * two short fields on the pair's row plan at the record's
+ * proportions — the hashtags two thirds, the cover text the
+ * right third. It is superseded by the detail seat layout
+ * (Kasra's order, Dec 17 2026): the pair now stands as two
+ * `.inset-panel` seats on `.history-detail-pair`, ruled with
+ * the History detail seats below, and its wrap guarantee —
+ * the seats' words wrap anywhere, so a long hashtag string
+ * folds inside its own seat and never pushes the cover text
+ * out or clips — is restated there. */
 
 /* Generated text wears a highlight, not a box (ADR 0258): the words
  * the app wrote — the hook line, the script, the cover text, the demo
@@ -1457,31 +1450,67 @@ h1,
  * as two panels side by side stretched to one height. They share
  * ONE container — the copy first, the context folded in under it
  * as one row of fields — and every box ends where its content
- * ends. The context row's own geometry stands here: its parts
- * stack on a narrow card and stand side by side once the card
- * runs wide (the same 1080px card breakpoint the pair used: the
- * record column there runs about 744px, leaving each part room
- * to read without cramming). Each part carries a divider line
- * above it, and the row's foot carries the closing line, so
- * every part stands divided above and below. */
-.history-context-fields {
+ * ends.
+ *
+ * The detail seat layout (Kasra's order, Dec 17 2026, approved
+ * from his before/after mock) supersedes the one panel and the
+ * context row's divider lines: the record's whole detail
+ * section — the post copy's fields and the Plan context fields
+ * alike — stands as individual `.inset-panel` seats on one
+ * uniform 1rem rhythm. The caption seat stands full width at
+ * the head; the hashtags and cover text form a pair of seats
+ * (the wide seat at two thirds, on the pair's standing 640px
+ * breakpoint); Audience, Location and Wardrobe form a row of
+ * three equal seats once the card runs wide (the same 1080px
+ * card breakpoint the context row used: the record column
+ * there runs about 744px, leaving each seat room to read
+ * without cramming); the demo brief and Goal close as a pair
+ * (the brief wide, the goal narrow). Below the breakpoints
+ * every row stacks to one column, one seat per line. A seat's
+ * own border is a box edge, so no divider lines stand between
+ * the fields anymore. */
+.history-detail-grid {
+    display: grid;
+    gap: 1rem;
+}
+/* The context's closing rows inside the kit's grid: their own
+   grid so the rows keep the uniform rhythm inside the nest. */
+.history-detail-context {
+    display: grid;
+    gap: 1rem;
+}
+.history-detail-pair {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    position: relative;
-    margin-bottom: 0.75rem;
+    gap: 1rem;
+    min-width: 0;
 }
-/* The context row's lines (Dec 12 2026, the one divider
-   system): each cell carries the polished fading hairline
-   above it and the row's foot carries the closing line — the
-   same lines the borders drew, in the unified treatment. */
-.history-context-fields::after {
-    content: "";
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 1px;
-    background: linear-gradient(to right, transparent, var(--hairline) 18%, var(--hairline) 82%, transparent);
+@media (min-width: 640px) {
+    .history-detail-pair {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    }
+}
+.history-detail-three {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    min-width: 0;
+}
+/* A seat carries the inset panel's own 20px gutter, so a spec
+   row standing inside one gives up the block padding it wore
+   as a divided row of the old panel. */
+.history-detail-seat {
+    min-width: 0;
+}
+.history-detail-seat > .post-kit-row {
+    padding-block: 0;
+}
+/* The retired wide pair's wrap guarantee, restated for the
+   seat pair: the seats' words wrap anywhere, so a long
+   hashtag string folds inside its own seat and never pushes
+   the cover text out or clips. */
+.history-detail-pair .post-kit-row span {
+    overflow-wrap: anywhere;
 }
 .history-context-cell {
     display: grid;
@@ -1491,44 +1520,19 @@ h1,
        straight line and every value starts on one shared
        top line — a shorter value no longer stretches its
        cell's rows and pushes its value down beside its
-       neighbours. */
+       neighbours. The cell now wears the seat's own face
+       (`.inset-panel`), whose gutter replaces the block
+       padding the divided row carried. */
     align-content: start;
     gap: 0.375rem;
-    position: relative;
-    padding-block: 0.75rem;
     min-width: 0;
 }
-.history-context-cell::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 1px;
-    background: linear-gradient(to right, transparent, var(--hairline) 18%, var(--hairline) 82%, transparent);
-}
-/* Inside the one nest (Kasra's order, Dec 15 2026): when
-   the fields list stands inside the post copy's box — the
-   list not wearing `.inset-panel` itself — the per-cell
-   top lines and the list's closing foot line go: nothing
-   stands above the fields inside the nest for the lines
-   to divide, and the foot line would float over the
-   box's bottom padding with nothing beneath it. The kit
-   box's divide hairline and its border do the closing
-   there. A list wearing its own box (a context-only
-   row) keeps the Dec 12 lines whole. */
-.history-context-fields:not(.inset-panel) .history-context-cell::before,
-.history-context-fields:not(.inset-panel)::after {
-    content: none;
-}
 @container (min-width: 1080px) {
-    /* Kasra's order, Dec 13 2026: Audience, Location and
-       Wardrobe stand side by side on ONE row — three columns —
-       for each video in History; any further fields (demo
-       brief, Goal) wrap under them. */
-    .history-context-fields {
+    /* Dec 13 2026: the three stand side by side on ONE row;
+       since Dec 17 2026 the row is the detail grid's row of
+       three seats. */
+    .history-detail-three {
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        column-gap: 1rem;
     }
 }
 
@@ -1743,6 +1747,18 @@ h1,
 .voice-miss, .voice-now {
     outline: 2px solid var(--brand-indigo);
     outline-offset: 4px;
+}
+/* The click panel's reading face (Dec 17 2026, Kasra's order):
+   the choice the guide is reading aloud right now wears the
+   walk's own indigo outline — at a button's tighter offset —
+   over the indigo wash, with its digit disc filled by the
+   button's own classes. A state, not a costume: the class is
+   added and removed by the walk alone, following the spoken
+   line. */
+.voice-way-reading {
+    outline: 2px solid var(--brand-indigo);
+    outline-offset: 2px;
+    background-color: var(--indigo-8);
 }
 
 /* ---------- Skeleton resolve: the placeholder fades (ADR 0166) ----------

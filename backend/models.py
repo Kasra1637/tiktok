@@ -689,12 +689,23 @@ class StudioGenerationRequest(BaseModel):
         supported_resolutions accept one (heygen-video-1: 480p for testing,
         768p default); anything else is refused with a 400 naming the
         allowed values. Omitted means the model's catalog default.
+    backdrop_offset_seconds / backdrop_end_seconds: the Generation
+        section's backdrop stretch (Dec 17 2026) — which stretch of
+        the picked demo plays behind the presenter, chosen before
+        the render in the panel that submits it. The submit freezes
+        the pair onto the generation row beside the other backdrop
+        picks, and the persist composite reads them off the row
+        exactly as it reads a locked-in adjust's. Omitted (or a
+        place backdrop) means the demo plays from its start to its
+        end, as renders always have.
     """
     model: Optional[str] = None
     duration_seconds: Optional[int] = None
     generate_audio: Optional[bool] = None
     idempotency_key: Optional[str] = None
     resolution: Optional[str] = None
+    backdrop_offset_seconds: Optional[float] = None
+    backdrop_end_seconds: Optional[float] = None
 
 
 class CreateHookCtaProjectRequest(BaseModel):

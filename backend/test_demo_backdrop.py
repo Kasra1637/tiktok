@@ -565,6 +565,95 @@ class TestSubmitBackdrop:
         assert row["backdrop_presenter_position"] == "bottom_right"
         assert row["backdrop_demo_fit"] == "fill"
 
+    @needs_ffmpeg
+    def test_a_demo_submit_freezes_the_picked_stretch(
+            self, api, monkeypatch, tmp_path):
+        # The backdrop stretch (Dec 17 2026, Kasra's order): the
+        # Generation section's pre-render pick rides the request
+        # and freezes onto the row, where the persist composite
+        # reads it exactly as it reads a locked-in adjust's.
+        from models import StudioGenerationRequest, UpdateStudioProjectRequest
+        _mock_submit(api, monkeypatch)
+        project, profile = _ready_project(api, "Backdrop Submit Stretch")
+        asset_id = _backdrop_asset(api, profile["id"], _make_clip(tmp_path / "demo.mov"))
+        _run(api.update_studio_project(
+            project["id"],
+            UpdateStudioProjectRequest(
+                backdrop_mode="demo", backdrop_demo_asset_id=asset_id),
+            ANON))
+        _run(api.submit_project_generation(
+            project_id=project["id"],
+            payload=StudioGenerationRequest(
+                backdrop_offset_seconds=2.5, backdrop_end_seconds=9.5),
+            user_id=ANON))
+        row = _run(api._fetch_one(
+            "SELECT * FROM generations WHERE studio_project_id = ?",
+            (project["id"],)))
+        assert row["backdrop_demo_offset_seconds"] == 2.5
+        assert row["backdrop_demo_end_seconds"] == 9.5
+
+    @needs_ffmpeg
+    def test_a_demo_submit_without_a_stretch_freezes_none(
+            self, api, monkeypatch, tmp_path):
+        from models import StudioGenerationRequest, UpdateStudioProjectRequest
+        _mock_submit(api, monkeypatch)
+        project, profile = _ready_project(api, "Backdrop Submit No Stretch")
+        asset_id = _backdrop_asset(api, profile["id"], _make_clip(tmp_path / "demo.mov"))
+        _run(api.update_studio_project(
+            project["id"],
+            UpdateStudioProjectRequest(
+                backdrop_mode="demo", backdrop_demo_asset_id=asset_id),
+            ANON))
+        _run(api.submit_project_generation(
+            project_id=project["id"], payload=StudioGenerationRequest(),
+            user_id=ANON))
+        row = _run(api._fetch_one(
+            "SELECT * FROM generations WHERE studio_project_id = ?",
+            (project["id"],)))
+        assert row["backdrop_demo_offset_seconds"] is None
+        assert row["backdrop_demo_end_seconds"] is None
+
+    @needs_ffmpeg
+    def test_an_end_not_past_the_start_freezes_as_no_end(
+            self, api, monkeypatch, tmp_path):
+        from models import StudioGenerationRequest, UpdateStudioProjectRequest
+        _mock_submit(api, monkeypatch)
+        project, profile = _ready_project(api, "Backdrop Submit Crossed Stretch")
+        asset_id = _backdrop_asset(api, profile["id"], _make_clip(tmp_path / "demo.mov"))
+        _run(api.update_studio_project(
+            project["id"],
+            UpdateStudioProjectRequest(
+                backdrop_mode="demo", backdrop_demo_asset_id=asset_id),
+            ANON))
+        _run(api.submit_project_generation(
+            project_id=project["id"],
+            payload=StudioGenerationRequest(
+                backdrop_offset_seconds=9.5, backdrop_end_seconds=2.5),
+            user_id=ANON))
+        row = _run(api._fetch_one(
+            "SELECT * FROM generations WHERE studio_project_id = ?",
+            (project["id"],)))
+        assert row["backdrop_demo_offset_seconds"] == 9.5
+        assert row["backdrop_demo_end_seconds"] is None
+
+    def test_a_place_submit_carries_no_stretch(self, api, monkeypatch):
+        # The stretch exists only under the demo backdrop: a
+        # place render freezes none, whatever the request says.
+        from models import StudioGenerationRequest
+        _mock_submit(api, monkeypatch)
+        project, profile = _ready_project(api, "Backdrop Place Stretch")
+        _run(api.submit_project_generation(
+            project_id=project["id"],
+            payload=StudioGenerationRequest(
+                backdrop_offset_seconds=2.5, backdrop_end_seconds=9.5),
+            user_id=ANON))
+        row = _run(api._fetch_one(
+            "SELECT * FROM generations WHERE studio_project_id = ?",
+            (project["id"],)))
+        assert row["backdrop_mode"] == "place"
+        assert row["backdrop_demo_offset_seconds"] is None
+        assert row["backdrop_demo_end_seconds"] is None
+
     @pytest.mark.parametrize("failure", ["missing row", "missing file", "corrupt", "archived", "different app", "different owner", "image"])
     def test_unavailable_demo_does_not_submit_to_provider(self, api, monkeypatch, tmp_path, failure):
         from fastapi import HTTPException

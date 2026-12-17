@@ -161,7 +161,7 @@ SWAP_ISSUE = (
     "the set is one construction repeated: a sensation, then "
     "'am I … my words before they fade?' with only the sensation "
     "and the verb swapped")
-# Its rebuild: the same object (my words) and race (fade), three
+# Its rebuild: the same race (fade), three
 # different doors in.
 SWAP_FIXED_2 = "Why does my jaw ache while my words fade before I speak?"
 SWAP_FIXED_3 = "Dry throat — do my words fade before I catch them?"

@@ -51,6 +51,16 @@ import { api, getErrorMessage } from "../lib/api";
  * breakpoint the pair stacks back to one field per row, hashtags
  * first. Every other seat leaves it off.
  *
+ * The wide seat's fields box itself is superseded (Kasra's
+ * order, Dec 17 2026, approved from his before/after mock):
+ * where this flag stands, the one spec-sheet panel is gone and
+ * every field stands in its own `.inset-panel` seat on the
+ * detail grid's uniform rhythm — the caption full width at the
+ * head, the hashtags and cover text as the pair of seats, and
+ * the record's context fields closing the grid as seat rows of
+ * their own. The flag is the seat layout's gate, so every other
+ * surface keeps the one panel exactly as it stands.
+ *
  * `hideCoverText` is the same card's later order (Kasra, Dec 12
  * 2026): the cover text stands ONCE — the Export ready panel above
  * is its single seat — so this section renders no cover row at
@@ -66,6 +76,9 @@ import { api, getErrorMessage } from "../lib/api";
  * caller passes the fields as a node; the box's divide
  * hairline separates them from the pair above. Every other
  * seat leaves it off, and the section renders as it always has.
+ * Since the Dec 17 2026 seat layout the nest is the detail
+ * grid: the node lands as the grid's closing rows, its fields
+ * standing as seats like the copy's own.
  */
 export function PostKitSection({ postKit: initialKit, generationId, onUpdated, ttsText = "", headingIcon = null, pairHashtagsCover = false, pairHashtagsCoverWide = false, hideCoverText = false, contextFields = null }) {
   const { copiedKey, copy } = useCopyButton();
@@ -98,6 +111,36 @@ export function PostKitSection({ postKit: initialKit, generationId, onUpdated, t
   // The pair forms only when both fields stand: a lone field keeps
   // its stacked row, paired with nothing.
   const pairFields = (pairHashtagsCover || pairHashtagsCoverWide) && !hideCoverText && hashtags.length > 0 && !!coverText;
+
+  const captionField = caption ? (
+    <div className="post-kit-row post-kit-row-stacked">
+      {/* The description's length against TikTok's limit
+          rides the label line (ADR 0353): since Kasra's
+          Dec 5 2026 order the kit's caption field carries a
+          long teaching description whose only bound is the
+          2,200-character posting limit, and the count lets
+          the founder see the finished description sits
+          under it. */}
+      <div className="flex items-baseline justify-between gap-2">
+        <dt className="eyebrow">Caption</dt>
+        <span
+          className="font-normal normal-case tracking-normal text-muted-foreground"
+          data-testid="postkit-caption-count"
+        >
+          {String(caption).length} / 2,200
+        </span>
+      </div>
+      {/* The caption contains its own length (Kasra's
+          standing rule, Dec 10 2026): captions are always
+          long, so the caption's box caps its height and
+          scrolls inside itself — a long caption can never
+          grow this panel or stretch any section standing
+          beside it, on any surface the kit stands on. */}
+      <dd className="post-kit-caption min-w-0 break-words text-base leading-relaxed text-foreground/90">
+        <span key={String(caption)} className="generated-highlight">{String(caption)}</span>
+      </dd>
+    </div>
+  ) : null;
 
   const hashtagsField = hashtags.length > 0 ? (
     <div className="post-kit-row post-kit-row-stacked">
@@ -191,55 +234,62 @@ export function PostKitSection({ postKit: initialKit, generationId, onUpdated, t
           (ADR 0159), and the panel carries no explainer line — the copy
           stands on its own. The generated values themselves wear the one
           generated-text highlight (ADR 0258): plain words, light wash,
-          no box of their own inside the panel. */}
-      <dl
-        className="inset-panel divide-fade"
-        data-testid="post-kit-fields"
-      >
-        {caption && (
-          <div className="post-kit-row post-kit-row-stacked">
-            {/* The description's length against TikTok's limit
-                rides the label line (ADR 0353): since Kasra's
-                Dec 5 2026 order the kit's caption field carries a
-                long teaching description whose only bound is the
-                2,200-character posting limit, and the count lets
-                the founder see the finished description sits
-                under it. */}
-            <div className="flex items-baseline justify-between gap-2">
-              <dt className="eyebrow">Caption</dt>
-              <span
-                className="font-normal normal-case tracking-normal text-muted-foreground"
-                data-testid="postkit-caption-count"
-              >
-                {String(caption).length} / 2,200
-              </span>
+          no box of their own inside the panel.
+          History's record panel alone (the wide flag) trades the
+          panel for the detail seat grid (Kasra's order, Dec 17
+          2026): the same fields, each in its own inset-panel seat
+          — the caption full width at the head, the hashtags and
+          cover text as the pair of seats — and the record's
+          context fields closing the grid as seat rows. A lone
+          field of the pair keeps its own full-width seat. */}
+      {pairHashtagsCoverWide ? (
+        <dl className="history-detail-grid" data-testid="post-kit-fields">
+          {captionField && (
+            <div className="inset-panel history-detail-seat">
+              {captionField}
             </div>
-            {/* The caption contains its own length (Kasra's
-                standing rule, Dec 10 2026): captions are always
-                long, so the caption's box caps its height and
-                scrolls inside itself — a long caption can never
-                grow this panel or stretch any section standing
-                beside it, on any surface the kit stands on. */}
-            <dd className="post-kit-caption min-w-0 break-words text-base leading-relaxed text-foreground/90">
-              <span key={String(caption)} className="generated-highlight">{String(caption)}</span>
-            </dd>
-          </div>
-        )}
+          )}
 
-        {pairFields ? (
-          <div className={pairHashtagsCoverWide ? "post-kit-pair post-kit-pair-wide" : "post-kit-pair"}>
-            {hashtagsField}
-            {coverField}
-          </div>
-        ) : (
-          <>
-            {hashtagsField}
-            {coverField}
-          </>
-        )}
+          {pairFields ? (
+            <div className="history-detail-pair">
+              <div className="inset-panel history-detail-seat">{hashtagsField}</div>
+              <div className="inset-panel history-detail-seat">{coverField}</div>
+            </div>
+          ) : (
+            <>
+              {hashtagsField && (
+                <div className="inset-panel history-detail-seat">{hashtagsField}</div>
+              )}
+              {coverField && (
+                <div className="inset-panel history-detail-seat">{coverField}</div>
+              )}
+            </>
+          )}
 
-        {contextFields}
-      </dl>
+          {contextFields}
+        </dl>
+      ) : (
+        <dl
+          className="inset-panel divide-fade"
+          data-testid="post-kit-fields"
+        >
+          {captionField}
+
+          {pairFields ? (
+            <div className="post-kit-pair">
+              {hashtagsField}
+              {coverField}
+            </div>
+          ) : (
+            <>
+              {hashtagsField}
+              {coverField}
+            </>
+          )}
+
+          {contextFields}
+        </dl>
+      )}
     </div>
   );
 }

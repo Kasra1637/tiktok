@@ -2195,6 +2195,75 @@ class TestCreativePlanBudget:
         assert [p["max_tokens"] for p in rec.payloads] == [32768, 65536, 6000, 32768, 2500, 2500]
 
 
+class TestRewriteBudget:
+    """
+    Production failure, 2026-12-17: the clearer line truncated live
+    again — Kasra's clearer-hook click answered "The clearer line ran
+    long and was cut off before it finished." The rewrite family had
+    started at REWRITE_MAX_TOKENS = 6000 since the 2026-11-13 failure
+    (ADR 0129), but the rewrite prompts grew after that sizing — the
+    steering blocks, the picked-angle ground, the Opening Tools — and
+    the model's reasoning grew with them: the first attempt at 6000
+    AND the retry at its doubled 12000 both came back cut, so the
+    TruncatedResponse reached the founder. The start now stands at
+    24000, twice the largest budget observed to truncate for this
+    family — the family's standing rule, the same one that sized 6000
+    and PLAN_MAX_TOKENS — and the retry doubles it to 48000.
+    """
+
+    def test_the_rewrite_budget_clears_the_retry_that_truncated(self):
+        """Guard the number itself, and the seats that route through it."""
+        import ai_service
+        src = (BACKEND_DIR / "ai_service.py").read_text(encoding="utf-8")
+        assert ai_service.REWRITE_MAX_TOKENS >= 24000, (
+            f"REWRITE_MAX_TOKENS is {ai_service.REWRITE_MAX_TOKENS}; the "
+            f"old 6000 start AND its doubled 12000 retry both truncated "
+            f"live on 2026-12-17, so the start must stand at twice the "
+            f"12000, not at it"
+        )
+        assert src.count("max_tokens=REWRITE_MAX_TOKENS") == 5, (
+            "the cover suggestion, the hook rewrite, the line rewrite, "
+            "the whole-script remake and the bake-off's hook correction "
+            "must route through REWRITE_MAX_TOKENS"
+        )
+        assert src.count("Think briefly") == 4, (
+            "the four founder-facing rewrite prompts — hook, line, "
+            "whole script, cover — each carry the brief-thinking "
+            "steering, so the budget is spent on the line, not the "
+            "preamble"
+        )
+
+    def test_a_reply_that_truncated_at_the_old_budgets_lands(self, monkeypatch):
+        """The user-visible failure becomes a result on the first attempt.
+
+        The budget gate truncates any call under its reasoning demand
+        (20000): the pre-fix attempts at 6000 and the doubled 12000
+        both sit under it, so the old code raises TruncatedResponse
+        here and the founder sees the cut-off message. At the new
+        start the first attempt already clears the gate, the line
+        lands, and no retry is spent.
+        """
+        import ai_service
+        angle = {
+            "user_problem": "I keep losing count of my good days",
+            "hook_promise": "counting on her fingers at the mural",
+            "target_audience": "people with ADHD",
+        }
+        body = json.dumps({"hook_line": "I'm trying to keep count of my good days."})
+        rec = _patch_budget_gate(monkeypatch, body)
+        result = _run(ai_service.rewrite_hook_line(
+            {"brand_name": "Journal"}, angle,
+            "Saturday afternoon at the mural, I keep losing count.",
+            objective="address_user_problem",
+        ))
+        assert result == "I'm trying to keep count of my good days."
+        assert len(rec.payloads) == 1, "a good reply must not cost a retry"
+        assert rec.payloads[0]["max_tokens"] == ai_service.REWRITE_MAX_TOKENS
+        assert rec.payloads[0]["max_tokens"] >= _BudgetGate.THRESHOLD
+        prompt = rec.payloads[0]["messages"][1]["content"]
+        assert "Think briefly" in prompt
+
+
 class TestPlanChainReasoningEffort:
     """
     ADR 0297's ruling: the plan-and-strategy chain runs at the
@@ -3707,6 +3776,18 @@ class TestStrategyBudget:
         # populated prompt now measures 62,687, so the ceiling
         # moves by a measured 1,400 to 63,350, keeping ~660 of
         # headroom.
+        #
+        # Kasra's Dec 17 2026 order removes the one-object rule
+        # whole (the Nov 29 2026 entry above): the shared block's
+        # ONE OBJECT bullet is restated as PLAIN EFFORT, VERBS
+        # THAT FIT — the plain effort, the literal verb-fit law
+        # and the universal structure stand, the object thread
+        # is gone — and the block shrinks by a measured 294
+        # (20,646 -> 20,352); the VISUAL BEAT block shrinks with
+        # it (553 -> 500 free, 805 -> 735 fixed) as the object
+        # leaves the beat's menu. The fully populated prompt now
+        # measures 62,665, so the ceiling stands at 63,350,
+        # keeping ~685 of headroom.
         CEILING = 63_350
         assert len(prompt) <= CEILING, (
             f"fully-populated strategy prompt is {len(prompt)} chars "

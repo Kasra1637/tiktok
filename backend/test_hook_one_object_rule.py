@@ -1,40 +1,33 @@
-"""Kasra's one-object hook rule (Nov 29 2026, his own dictated instruction).
+"""The one-object hook rule is REMOVED (Kasra's order, Dec 17 2026).
 
-The trigger was his own line, rated 6.5/10: "My breath catches, holding
-words that sound like me before heaviness slips?" — its middle is an
-abstract filler phrase no stranger can picture in one read, and its
-ending race changes object (heaviness cannot slip). His settlement
-allows the generator tuned only by instructions he dictates himself,
-and this one is his, word for word:
+The rule (Kasra's dictated sentence, Nov 29 2026) made every hook
+keep one object from start to end, the story hold that object, and
+the opening's visual beat bring the hook's object up into frame.
+Its live cost: the video model followed the direction seat and
+placed a small round container in the presenter's hand while she
+said "Dread makes me blank" — an object with no relevance to the
+line, pulling focus from the feeling. Kasra's settlement: "Remove
+that rule from all clips." No object is placed in the presenter's
+hand per clip any more; her hands stay empty unless a clip's own
+demo genuinely needs a thing in hand (the demo itself is
+untouched — the props a scene's own actions use stand as they
+always have).
 
-    "Land the effort in plain words, keep one object from start to
-    end, and make every verb fit that object literally, or rewrite
-    it before showing it."
+What survives in the shared spoken-line block
+(`_spoken_line_rules_block`), byte-for-byte in spirit and pinned
+below: the plain picturable effort, the literal verb-fit law (a
+verb fits what it acts on — breath catches, a name fades,
+heaviness cannot slip), the one-read clarity gate rewritten
+inside the same generation, and Kasra's universal structure
+minus its object thread — a body signal grounded in time, a verb
+in motion, the end a live race, her next step stated without
+settling the race, the picks modulating and never breaking it.
 
-The rule lives in the shared spoken-line block
-(`_spoken_line_rules_block`) — the one seat every hook-generating
-prompt carries: the Hook + CTA single hook and its bake-off, the
-hook rewrite, the Create plan and its bake-off, and the video
-strategy. (creative_quality.py's similar sentence is the Craft
-scorer's advice text, not a generation seat, and the rubric is not
-touched.) The fourth part — the one-read clarity gate — rides each
-surface's existing in-generation correction machinery as an
-instruction to the model writing the line; there is deliberately no
-deterministic clarity scorer, the same way Kasra's other dictated
-instructions (ADR 0340, 0346, 0350) work.
-
-The same bullet carries Kasra's universal structure (the "8.5
-pattern", from his line "Tight throat after dinner, I'm racing for
-my words before they vanish."): every hook opens on a concrete
-body signal grounded in time, a verb already in motion carries the
-effort, one clear object is held the whole way, and the end stays
-a live race on that same object. The Focus, Shape and
-Opening picks modulate that structure — flavour, subject,
-sentence form, first beat — and never break it; a pick that would
-pull the line off the structure loses to it, inside the same
-generation, before the line is shown. These tests pin the exact
-sentence, its substance and the universality in the block and in
-each surface's assembled prompt.
+These tests pin the removal (the rule's exact wording stands at
+zero in the block and in every surface's assembled prompt) and
+pin the surviving doctrine standing in the same seats: the
+HookSnap draft and bake-off, the hook rewrite, the Create plan
+and its bake-off, and the video strategy.
 """
 import asyncio
 import sys
@@ -43,16 +36,34 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ai_service
 
-KASRA_SENTENCE = (
-    "Land the effort in plain words, keep one object from start to "
-    "end, and make every verb fit that object literally, or rewrite "
-    "it before showing it."
+# The removed rule's exact wording — none of it may stand in the
+# generation doctrine any more.
+REMOVED = (
+    "ONE OBJECT, VERBS THAT FIT",
+    "keep one object from start to end",
+    "make every verb fit that object literally",
+    "one object is named plainly and held to the end",
+    "one clear object is named plainly",
+    "the one object from the effort to the vanishing",
+    "the words are the one object",
+    "rides this same object",
+    "never switches the object",
+    "a switched object",
+    "does not fit its object",
+    "Every verb fits its object",
 )
 
-# The rule's four parts, as phrases the bullet itself must carry:
-# the plain picturable effort, the banned abstract middle, the one
-# object held to the end, the literal verb fits, and the one-read
-# gate rewritten inside the same generation.
+# The bullet's surviving head sentence: the effort in plain words
+# and the verb-fit law, with the object clause gone.
+SURVIVING_SENTENCE = (
+    "Land the effort in plain words, and make every verb "
+    "fit what it acts on literally, or rewrite it before showing it."
+)
+
+# The surviving substance, as phrases the bullet itself must
+# carry: the plain picturable effort, the banned abstract middle,
+# the literal verb fits (subject form), and the one-read gate
+# rewritten inside the same generation.
 SUBSTANCE = (
     "trying to name it",
     "words that sound like me",
@@ -63,10 +74,11 @@ SUBSTANCE = (
     "same generation",
 )
 
-# The universal structure, as phrases the bullet itself must carry:
-# the 8.5 example standing as the pattern, the grounded body-signal
-# opening, the live-race ending, and the picks' standing under it —
-# they modulate, they never break it, and the structure wins.
+# The universal structure, as phrases the bullet itself must
+# carry: the 8.5 example standing as the pattern, the grounded
+# body-signal opening, the live-race ending, and the picks'
+# standing under it — they modulate, they never break it, and
+# the structure wins. No object thread stands among them.
 UNIVERSAL = (
     "whatever the founder's picks say",
     "Tight throat after dinner, I'm racing for my words before they vanish",
@@ -81,9 +93,16 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-def test_the_shared_block_carries_kasras_sentence_verbatim():
+def test_the_shared_block_carries_no_object_rule():
     block = ai_service._spoken_line_rules_block()
-    assert KASRA_SENTENCE in block
+    for phrase in REMOVED:
+        assert phrase not in block, f"{phrase!r} still stands in the spoken-line block"
+
+
+def test_the_shared_block_carries_the_surviving_sentence():
+    block = ai_service._spoken_line_rules_block()
+    assert SURVIVING_SENTENCE in block
+    assert "PLAIN EFFORT, VERBS THAT FIT" in block
 
 
 def test_the_shared_block_carries_the_rules_substance():
@@ -116,9 +135,18 @@ def _prompts_for(calls, context):
     return [c["prompt"] for c in calls if c.get("context") == context]
 
 
-def test_the_hook_snap_prompts_carry_the_rule(monkeypatch):
+def _assert_prompt_carries_the_settlement(prompt):
+    for phrase in REMOVED:
+        assert phrase not in prompt, f"{phrase!r} still stands in a generation prompt"
+    assert SURVIVING_SENTENCE in prompt
+    for phrase in UNIVERSAL:
+        assert phrase in prompt, f"{phrase!r} missing from a generation prompt"
+
+
+def test_the_hook_snap_prompts_carry_the_settlement(monkeypatch):
     """The Hook + CTA draft prompt and its bake-off prompt both
-    assemble from the shared block, so both carry the rule."""
+    assemble from the shared block, so both carry the removal and
+    the surviving doctrine."""
     hook_reply = {
         "hook_line": "I'm trying to clear my head before bed but my thoughts spin.",
         "hook_action": "Jerks upright in her chair, both hands flying up as the thought lands.",
@@ -144,20 +172,16 @@ def test_the_hook_snap_prompts_carry_the_rule(monkeypatch):
     _run(ai_service.generate_hook_line(project, profile))
     draft_prompts = _prompts_for(calls, "Hook line")
     assert draft_prompts, "the hook draft call never happened"
-    assert KASRA_SENTENCE in draft_prompts[0]
-    for phrase in UNIVERSAL:
-        assert phrase in draft_prompts[0], f"{phrase!r} missing from the hook draft prompt"
+    _assert_prompt_carries_the_settlement(draft_prompts[0])
     bakeoff_prompts = _prompts_for(calls, "Creative plan hook candidates")
     assert bakeoff_prompts, "the bake-off call never happened"
-    assert KASRA_SENTENCE in bakeoff_prompts[0]
-    for phrase in UNIVERSAL:
-        assert phrase in bakeoff_prompts[0], f"{phrase!r} missing from the bake-off prompt"
+    _assert_prompt_carries_the_settlement(bakeoff_prompts[0])
 
 
-def test_the_plan_prompts_carry_the_rule(monkeypatch):
+def test_the_plan_prompts_carry_the_settlement(monkeypatch):
     """The Create plan prompt and its bake-off prompt both carry
-    the rule (the plan dict is returned for every call, the proven
-    shape from test_craft_gap_prompts)."""
+    the settlement (the plan dict is returned for every call, the
+    proven shape from test_craft_gap_prompts)."""
     plan_reply = {
         "hook_line": "Naming what I felt never worked.",
         "script": "One sentence each night helped me understand the pattern. "
@@ -184,17 +208,13 @@ def test_the_plan_prompts_carry_the_rule(monkeypatch):
     ))
     plan_prompts = _prompts_for(recorded, "Creative plan")
     assert plan_prompts, "the plan call never happened"
-    assert KASRA_SENTENCE in plan_prompts[0]
-    for phrase in UNIVERSAL:
-        assert phrase in plan_prompts[0], f"{phrase!r} missing from the plan prompt"
+    _assert_prompt_carries_the_settlement(plan_prompts[0])
     bakeoff_prompts = _prompts_for(recorded, "Creative plan hook candidates")
     assert bakeoff_prompts, "the plan bake-off call never happened"
-    assert KASRA_SENTENCE in bakeoff_prompts[0]
-    for phrase in UNIVERSAL:
-        assert phrase in bakeoff_prompts[0], f"{phrase!r} missing from the plan bake-off prompt"
+    _assert_prompt_carries_the_settlement(bakeoff_prompts[0])
 
 
-def test_the_strategy_prompt_carries_the_rule(monkeypatch):
+def test_the_strategy_prompt_carries_the_settlement(monkeypatch):
     captured = {}
 
     async def fake_chat_json(system_message, prompt, context, **kwargs):
@@ -222,14 +242,13 @@ def test_the_strategy_prompt_carries_the_rule(monkeypatch):
         hook_seconds=3,
     ))
     assert "Video strategy" in captured
-    assert KASRA_SENTENCE in captured["Video strategy"]
-    for phrase in UNIVERSAL:
-        assert phrase in captured["Video strategy"], f"{phrase!r} missing from the strategy prompt"
+    _assert_prompt_carries_the_settlement(captured["Video strategy"])
 
 
-def test_the_hook_rewrite_prompt_carries_the_rule(monkeypatch):
+def test_the_hook_rewrite_prompt_carries_the_settlement(monkeypatch):
     """The rewrite helper rewrites hooks, so its assembled prompt
-    carries the rule too — the trigger line itself is the input."""
+    carries the settlement too — the trigger line itself is the
+    input."""
     captured = {}
 
     async def fake_chat_json(system_message, prompt, context, **kwargs):
@@ -243,6 +262,4 @@ def test_the_hook_rewrite_prompt_carries_the_rule(monkeypatch):
         "My breath catches, holding words that sound like me before heaviness slips?",
     ))
     assert out.startswith("My breath catches")
-    assert KASRA_SENTENCE in captured["prompt"]
-    for phrase in UNIVERSAL:
-        assert phrase in captured["prompt"], f"{phrase!r} missing from the rewrite prompt"
+    _assert_prompt_carries_the_settlement(captured["prompt"])

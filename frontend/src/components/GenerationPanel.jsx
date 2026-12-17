@@ -8,7 +8,6 @@ import { api, getErrorMessage, mediaUrl, downloadMediaUrl, durableMediaUrl } fro
 import { recordSignal } from "../lib/feedback";
 import { directionDrifted } from "../lib/strategyStaleness";
 import { PostKitSection } from "./PostKitSection";
-import { BackdropAdjustSection } from "./BackdropAdjustSection";
 import { PostedLinkSection } from "./PostedLinkSection";
 import { CONTROL_CLASS } from "./formControls";
 import {
@@ -16,8 +15,9 @@ import {
 } from "../lib/videoLength";
 import {
   Clapperboard, AlertTriangle, Download, RotateCcw,
-  Play, Info, Clock, Smartphone, Check, Sparkles, Monitor,
+  Play, Info, Clock, Smartphone, Check, Sparkles, Monitor, Layers,
 } from "lucide-react";
+import { formatTime } from "../demoCta/constants";
 import { GroupLabel } from "./SectionCard";
 import { PickDropDown } from "./studio/PickSelect";
 import { GenerateAnotherConfirmDialog } from "./studio/GenerateAnotherConfirmDialog";
@@ -284,6 +284,15 @@ function resolutionStorageKey(projectId) {
   return `studio-video-resolution:${projectId}`;
 }
 
+/** localStorage keys holding one project's chosen backdrop stretch. */
+function backdropOffsetStorageKey(projectId) {
+  return `studio-backdrop-offset:${projectId}`;
+}
+
+function backdropEndStorageKey(projectId) {
+  return `studio-backdrop-end:${projectId}`;
+}
+
 export function GenerationPanel({ project, onGenerationChange, onProjectChange, hasUnsavedEdits = false, onNavigate, onRenderActionChange, onReviewNote }) {
   const [models, setModels] = useState(null);
   const [modelError, setModelError] = useState(null);
@@ -293,6 +302,21 @@ export function GenerationPanel({ project, onGenerationChange, onProjectChange, 
   // "" means the catalog default; anything else must be one of the model's
   // supported_resolutions or the server refuses the render.
   const [selectedResolution, setSelectedResolution] = useState("");
+  // The backdrop stretch (Dec 17 2026, Kasra's order): which
+  // stretch of the picked demo plays behind the presenter, chosen
+  // here — in the section that renders — rather than after the
+  // fact. A per-render choice like the resolution: held per
+  // project in localStorage, and sent on the render request only
+  // when it carries something. 0 is the demo's start; a null end
+  // is its full length.
+  const [backdropOffset, setBackdropOffset] = useState(0);
+  const [backdropEnd, setBackdropEnd] = useState(null);
+  // The picked demo's own length, read from the asset library —
+  // the sliders' range and the helper line's end when no end is
+  // picked. 0 is "not read yet" (or unreadable): no stretch
+  // controls stand on a length nobody knows.
+  const [backdropDemoDuration, setBackdropDemoDuration] = useState(0);
+  const [backdropPickBusy, setBackdropPickBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   // Set when the finished clip cannot be played inline, so the panel replaces a
   // dead-looking player with the truth instead of leaving a dead control.
@@ -340,6 +364,22 @@ export function GenerationPanel({ project, onGenerationChange, onProjectChange, 
     project?.backdrop_mode === "demo" &&
     !String(project?.backdrop_demo_asset_id || "").trim();
   const blocked = overflowBlocked || backdropDemoMissing;
+  // The backdrop panel's own readings of the same project fields:
+  // the picked demo's id (the duration read below keys on it) and
+  // the stretch's standing display values — the end as the demo's
+  // own length while none is picked, and the marked window on the
+  // demo's timeline, the adjust section's own arithmetic.
+  const backdropDemoAssetId = String(project?.backdrop_demo_asset_id || "").trim();
+  const backdropEndDisplay = backdropEnd ?? backdropDemoDuration;
+  const backdropSegment =
+    backdropDemoDuration > 0
+      ? {
+          left: (backdropOffset / backdropDemoDuration) * 100,
+          width:
+            (Math.max(0, backdropEndDisplay - backdropOffset) /
+              backdropDemoDuration) * 100,
+        }
+      : null;
   // The length this project will render at, and whether the selected model
   // can do it in one pass. Shown before the click because the endpoint
   // refuses anything longer with a 400: the founder should read that here
@@ -519,6 +559,57 @@ export function GenerationPanel({ project, onGenerationChange, onProjectChange, 
     };
   }, [projectId, modelRetry]);
 
+  // The saved stretch survives a reload, per project, under the
+  // same rule as the model and resolution choices above: a value
+  // that is not a usable number reads as no stretch at all.
+  useEffect(() => {
+    let offset = 0;
+    let end = null;
+    try {
+      if (projectId) {
+        const rawOffset = window.localStorage.getItem(backdropOffsetStorageKey(projectId));
+        const parsedOffset = rawOffset === null ? NaN : Number(rawOffset);
+        if (Number.isFinite(parsedOffset) && parsedOffset > 0) offset = parsedOffset;
+        const rawEnd = window.localStorage.getItem(backdropEndStorageKey(projectId));
+        const parsedEnd = rawEnd === null ? NaN : Number(rawEnd);
+        if (Number.isFinite(parsedEnd) && parsedEnd > 0) end = parsedEnd;
+      }
+    } catch {
+      /* a stretch that does not persist is still a stretch for this render */
+    }
+    setBackdropOffset(offset);
+    setBackdropEnd(end);
+  }, [projectId]);
+
+  // The picked demo's length, from the same library read the
+  // wizard's own demo label resolves from: the asset list for
+  // the project's app, matched on the frozen pick's id. Without
+  // it the stretch controls have no range to offer, so they
+  // stand down — the pick above and the missing-demo line keep
+  // their say either way.
+  const backdropProfileId = project?.brand_profile_id || "";
+  useEffect(() => {
+    if (project?.backdrop_mode !== "demo" || !backdropDemoAssetId || !backdropProfileId) {
+      setBackdropDemoDuration(0);
+      return undefined;
+    }
+    let cancelled = false;
+    api
+      .getAssets(backdropProfileId)
+      .then((data) => {
+        if (cancelled) return;
+        const asset = (data.assets || []).find((entry) => entry.id === backdropDemoAssetId);
+        const duration = Number(asset?.duration_seconds || 0);
+        setBackdropDemoDuration(Number.isFinite(duration) && duration > 0 ? duration : 0);
+      })
+      .catch(() => {
+        if (!cancelled) setBackdropDemoDuration(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [project?.backdrop_mode, backdropDemoAssetId, backdropProfileId]);
+
   // schedulePoll is declared BEFORE the effect that depends on it. A dependency
   // array is evaluated during render, so listing this effect above the `const`
   // read the binding in its temporal dead zone and threw a ReferenceError on
@@ -603,20 +694,6 @@ export function GenerationPanel({ project, onGenerationChange, onProjectChange, 
       return next;
     });
   }, [onGenerationChange]);
-
-  // A backdrop lock-in changed the standing video itself: re-read
-  // the generation so the finished player and the record show the
-  // video that now stands at its key.
-  const handleBackdropLockedIn = useCallback(async () => {
-    const id = generation?.id;
-    if (!id) return;
-    try {
-      const updated = await api.getGeneration(id);
-      onPollSettled(updated);
-    } catch {
-      /* the panel's own poll reconciles on its next pass */
-    }
-  }, [generation?.id, onPollSettled]);
 
   const pollOnce = useCallback(async (id) => {
     try {
@@ -780,6 +857,69 @@ export function GenerationPanel({ project, onGenerationChange, onProjectChange, 
     setPreviewBroken(false);
   }, [trackedGenerationId]);
 
+  // The backdrop pick's write from this seat: the same project
+  // field the Audience & template step's pick writes, through
+  // the same project save, with the settled row adopted up —
+  // the mark-ready write's pattern. One field, one state: a
+  // flip here is the flip the direction step reads, and the
+  // server's own read-time rules (the strategy going stale,
+  // the fixed camera) follow it exactly as they follow the
+  // other seat's.
+  const applyBackdropMode = async (value) => {
+    if (!projectId || backdropPickBusy) return;
+    setBackdropPickBusy(true);
+    setError(null);
+    try {
+      const settled = await api.updateStudioProject(projectId, { backdrop_mode: value });
+      if (settled) onProjectChange?.(settled);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setBackdropPickBusy(false);
+    }
+  };
+
+  const persistBackdropOffset = (value) => {
+    try {
+      if (!projectId) return;
+      if (value > 0) window.localStorage.setItem(backdropOffsetStorageKey(projectId), String(value));
+      else window.localStorage.removeItem(backdropOffsetStorageKey(projectId));
+    } catch {
+      /* a stretch that does not persist is still a stretch for this render */
+    }
+  };
+
+  const persistBackdropEnd = (value) => {
+    try {
+      if (!projectId) return;
+      if (value != null) window.localStorage.setItem(backdropEndStorageKey(projectId), String(value));
+      else window.localStorage.removeItem(backdropEndStorageKey(projectId));
+    } catch {
+      /* a stretch that does not persist is still a stretch for this render */
+    }
+  };
+
+  // The stretch sliders keep the adjust section's own rules:
+  // the start never reaches the end, and an end dragged to the
+  // demo's own length is no end at all — the full stretch.
+  const handleBackdropOffsetChange = (event) => {
+    let next = Number(event.target.value);
+    if (backdropEnd != null) next = Math.min(next, backdropEnd - 0.1);
+    next = Math.max(0, next);
+    setBackdropOffset(next);
+    persistBackdropOffset(next);
+  };
+
+  const handleBackdropEndChange = (event) => {
+    const next = Number(event.target.value);
+    const resolved =
+      next >= backdropDemoDuration
+        ? null
+        : Math.max(next, backdropOffset + 0.1);
+    setBackdropEnd(resolved);
+    persistBackdropEnd(resolved);
+  };
+
 const handleGenerate = async () => {
     // The saved-but-un-readied plan (readyOnGenerate above): this click
     // is its way back. Marking ready re-checks every requirement on the
@@ -856,6 +996,17 @@ const handleGenerate = async () => {
         // catalog does not list. The server forces the same off for
         // a silent project, so retries keep the pick too.
         ...(project?.voice_mode === "silent" ? { generate_audio: false } : {}),
+        // The backdrop stretch, sent only when it carries
+        // something (Dec 17 2026): an untouched stretch sends
+        // nothing and the demo plays whole, as renders always
+        // have. The server freezes what it is sent onto the
+        // row, beside the frozen pick, for the composite.
+        ...(project?.backdrop_mode === "demo" && backdropOffset > 0
+          ? { backdrop_offset_seconds: backdropOffset }
+          : {}),
+        ...(project?.backdrop_mode === "demo" && backdropEnd != null
+          ? { backdrop_end_seconds: backdropEnd }
+          : {}),
         idempotency_key: intentKey.current,
       });
       // The intent is spent. A later deliberate re-roll mints its own key, so
@@ -1250,6 +1401,100 @@ const handleGenerate = async () => {
           )}
         </div>
       )}
+
+      {/* The backdrop adjustment inside the Generation section
+          (Dec 17 2026, Kasra's order, approved from the mock):
+          one inset panel under the resolution and above the
+          render button, so its settings feed the render itself.
+          It holds the backdrop pick — the same pick that stands
+          on the Audience & template step, writing the same
+          project field through the same save (see
+          applyBackdropMode), never a second state — and, while
+          the demo stands with its clip picked and its length
+          read, the stretch of it the next render plays, in the
+          adjust section's own face. Nothing else joins it. */}
+      <div className="inset-panel space-y-3" data-testid="gen-backdrop-panel">
+        <div className="space-y-2">
+          <GroupLabel icon={Layers}>Backdrop</GroupLabel>
+          <PickDropDown
+            options={[
+              { value: "place", label: "Real place behind the character" },
+              { value: "demo", label: "App demo behind the character" },
+            ]}
+            current={project?.backdrop_mode === "demo" ? "demo" : "place"}
+            onChange={applyBackdropMode}
+            disabled={busy || Boolean(inFlight) || backdropPickBusy || !projectId}
+            testId="gen-backdrop-mode"
+            ariaLabel="Backdrop"
+            note="What stands behind the presenter — the place itself, or your app demo playing behind her."
+          />
+        </div>
+        {project?.backdrop_mode === "demo" && backdropDemoAssetId && backdropDemoDuration > 0 && (
+          <>
+            <div className="divider-fade-line" aria-hidden="true" />
+            <div className="space-y-2">
+              <p className="text-sm font-semibold">Pick its stretch</p>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm">Starts at</span>
+                  <span className="rounded-full border border-[color:var(--hairline)] px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
+                    {formatTime(backdropOffset)}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={backdropDemoDuration}
+                  step={0.1}
+                  value={backdropOffset}
+                  data-testid="gen-backdrop-offset"
+                  aria-label="Starts at"
+                  className="trim-range w-full"
+                  disabled={busy || Boolean(inFlight)}
+                  onChange={handleBackdropOffsetChange}
+                />
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm">Ends at</span>
+                  <span className="rounded-full border border-[color:var(--hairline)] px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
+                    {formatTime(backdropEndDisplay)}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={backdropDemoDuration}
+                  step={0.1}
+                  value={backdropEndDisplay}
+                  data-testid="gen-backdrop-end"
+                  aria-label="Ends at"
+                  className="trim-range w-full"
+                  disabled={busy || Boolean(inFlight)}
+                  onChange={handleBackdropEndChange}
+                />
+              </div>
+              <div
+                data-testid="gen-backdrop-window-bar"
+                className="relative h-2 w-full overflow-hidden rounded-full bg-[color:var(--hairline)]"
+              >
+                {backdropSegment && (
+                  <div
+                    data-testid="gen-backdrop-window-segment"
+                    className="absolute inset-y-0 bg-[color:var(--brand-indigo)]"
+                    style={{ left: `${backdropSegment.left}%`, width: `${backdropSegment.width}%` }}
+                  />
+                )}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Your video uses {formatTime(backdropOffset)} to{" "}
+                {formatTime(backdropEndDisplay)} of the backdrop video. Past
+                the end, it loops back to the start.
+              </p>
+            </div>
+          </>
+        )}
+      </div>
 
       {generateReady && onReviewNote && project?.quality_report?.pre_render_note?.reason && (
         <div className="space-y-1 text-sm" data-testid="pre-render-note">
@@ -1653,20 +1898,6 @@ const handleGenerate = async () => {
         </div>
       )}
 
-      {/* The backdrop adjust step, under the post copy in the same
-          content column. It mounts only for a finished demo-backdrop
-          render, and the section itself renders nothing until its
-          own read says this render's character clip was kept — old
-          renders never see it. */}
-      {finishedVideo && generation?.backdrop_mode === "demo" && (
-        <div className="mt-3 min-w-0 divider-fade pt-3 lg:col-start-1 lg:row-start-3 lg:mt-0">
-          <BackdropAdjustSection
-            generationId={generation.id}
-            onLockedIn={handleBackdropLockedIn}
-            downloadUrl={saveUrl}
-          />
-        </div>
-      )}
       </div>
 
       <GenerateAnotherConfirmDialog

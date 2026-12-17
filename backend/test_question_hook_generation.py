@@ -19,7 +19,7 @@ Two gaps the order closes:
     named pain, asked the way she asks it in the moment, built on
     the universal structure (a concrete body signal first, time
     grounding never a place, a verb in motion carrying the trying
-    AND its cost — ADR 0344 — one object held to the end, the live
+    AND its cost — ADR 0344 — the live
     race at the end), so the demo that follows lands as its
     answer. Never a quiz question, never a question about the app,
     never a question the demo cannot answer. The formed-question
@@ -107,8 +107,8 @@ PROFILE = {
 
 # A formed question inside every HookSnap budget (12 words, 60
 # characters at 5 seconds) and the plan's gates: the auxiliary
-# turned back on its subject, the trying and its cost carried,
-# one object held to the end.
+# turned back on its subject, the trying and its cost carried
+# to the end.
 QUESTION_HOOK = "Am I trying to name this feeling before it fades?"
 assert len(QUESTION_HOOK) <= 60 and len(QUESTION_HOOK.split()) <= 12
 

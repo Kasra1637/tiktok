@@ -615,6 +615,16 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
   // when its fields box renders (a caption, a hashtag or a
   // cover line standing), so the context is handed into the
   // box exactly when the box will stand.
+  // The seat layout (Kasra's order, Dec 17 2026, approved
+  // from his before/after mock) supersedes the divider lines
+  // and the fields' own box above: every field now stands in
+  // its own `.inset-panel` seat on the detail grid's uniform
+  // rhythm — Audience, Location and Wardrobe as a row of
+  // three equal seats, the demo brief and Goal closing as a
+  // pair (the brief wide, the goal narrow) — in both seats:
+  // closing the kit's seat grid when the kit stands, and as
+  // the standalone seat grid when it does not. Same fields,
+  // same words, same order; only the seats changed.
   const hasContextFields = !!(row.audience || row.demo_brief || row.location || row.wardrobe || row.goal);
   const kitFieldsStand = !!(
     (typeof row.post_kit?.caption === "string" && row.post_kit.caption.trim())
@@ -622,38 +632,48 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
     || (Array.isArray(row.post_kit?.hashtags) && row.post_kit.hashtags.some((t) => String(t || "").trim()))
     || (typeof row.post_kit?.cover_text === "string" && row.post_kit.cover_text.trim())
   );
-  const contextCells = (
-    <>
+  const contextRowThree = (row.audience || row.location || row.wardrobe) ? (
+    <div className="history-detail-three">
       {row.audience && (
-        <div className="history-context-cell">
+        <div className="inset-panel history-context-cell">
           <dt className="eyebrow">Audience</dt>
           <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">{row.audience}</dd>
         </div>
       )}
       {row.location && (
-        <div className="history-context-cell" data-testid={`history-location-${row.id}`}>
+        <div className="inset-panel history-context-cell" data-testid={`history-location-${row.id}`}>
           <dt className="eyebrow">Location</dt>
           <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">{row.location}</dd>
         </div>
       )}
       {row.wardrobe && (
-        <div className="history-context-cell" data-testid={`history-wardrobe-${row.id}`}>
+        <div className="inset-panel history-context-cell" data-testid={`history-wardrobe-${row.id}`}>
           <dt className="eyebrow">Wardrobe</dt>
           <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">{row.wardrobe}</dd>
         </div>
       )}
+    </div>
+  ) : null;
+  const contextRowPair = (row.demo_brief || row.goal) ? (
+    <div className="history-detail-pair">
       {row.demo_brief && (
-        <div className="history-context-cell">
+        <div className="inset-panel history-context-cell">
           <dt className="eyebrow">Your demo brief</dt>
           <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90"><span className="generated-highlight">{row.demo_brief}</span></dd>
         </div>
       )}
       {row.goal && (
-        <div className="history-context-cell" data-testid={`history-goal-${row.id}`}>
+        <div className="inset-panel history-context-cell" data-testid={`history-goal-${row.id}`}>
           <dt className="eyebrow">Goal</dt>
           <dd className="min-w-0 break-words text-base leading-relaxed text-foreground/90">{row.goal}</dd>
         </div>
       )}
+    </div>
+  ) : null;
+  const contextRows = (
+    <>
+      {contextRowThree}
+      {contextRowPair}
     </>
   );
   // The journey line's kit item walks to the control that owns it:
@@ -1125,15 +1145,18 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                             one box under that pair (Kasra's order,
                             Dec 15 2026): one nest for the copy and
                             its context, handed in here exactly when
-                            the kit's fields box stands. */}
+                            the kit's fields box stands. Since the
+                            Dec 17 2026 seat layout the box is the
+                            detail seat grid, and the context rows
+                            close it as seats of their own. */}
                         <PostKitSection
                           postKit={row.post_kit}
                           generationId={row.id}
                           onUpdated={(kit) => onUpdated(row.id, { post_kit: kit })}
                           pairHashtagsCoverWide
                           contextFields={hasContextFields && kitFieldsStand ? (
-                            <div className="history-context-fields" data-testid="history-context">
-                              {contextCells}
+                            <div className="history-detail-context" data-testid="history-context">
+                              {contextRows}
                             </div>
                           ) : null}
                         />
@@ -1146,16 +1169,18 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                       className={(row.post_kit || row.story_kit || showEmptyKit || showEmptyStoryKit) ? "divider-fade" : undefined}
                       data-testid="history-context"
                     >
-                      {/* The context's fields keep their own nested
-                          box only when no kit fields box stands to
-                          take them in (the one-nest seat above,
-                          Kasra's order, Dec 15 2026); the "Plan
-                          context" heading and its target icon are
-                          gone in both seats — the fields name
-                          themselves. The row's own divider lines
-                          stand as they were. */}
-                      <dl className="inset-panel history-context-fields">
-                        {contextCells}
+                      {/* The context's fields keep their own seat
+                          only when no kit fields box stands to take
+                          them in (the one-nest seat above, Kasra's
+                          order, Dec 15 2026); the "Plan context"
+                          heading and its target icon are gone in
+                          both seats — the fields name themselves.
+                          Since the Dec 17 2026 seat layout the own
+                          seat is the standalone detail seat grid:
+                          no outer panel of its own, the fields
+                          standing as seats in the grid. */}
+                      <dl className="history-detail-grid">
+                        {contextRows}
                       </dl>
                     </div>
                   )}

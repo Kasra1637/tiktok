@@ -3024,6 +3024,8 @@ async def submit_project_generation(
         duration=int(wanted or 0) or None,
         generate_audio=payload.generate_audio,
         resolution=payload.resolution,
+        backdrop_offset_seconds=payload.backdrop_offset_seconds,
+        backdrop_end_seconds=payload.backdrop_end_seconds,
          strategy=strategy or None,
          idempotency_key=payload.idempotency_key or "",
          request_id=(request.state.request_id if request is not None and getattr(request, "state", None) else "") or _request_id(),

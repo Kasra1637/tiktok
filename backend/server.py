@@ -1525,6 +1525,8 @@ async def _submit_generation(
     attempt: int = 1,
     generate_audio: Optional[bool] = None,
     resolution: Optional[str] = None,
+    backdrop_offset_seconds: Optional[float] = None,
+    backdrop_end_seconds: Optional[float] = None,
     strategy: Optional[dict] = None,
     continuity: Optional[dict] = None,
     continuity_frame: Optional[Path] = None,
@@ -1649,6 +1651,40 @@ async def _submit_generation(
     backdrop_presenter_size = BACKDROP_DEFAULT_SIZE
     backdrop_presenter_position = BACKDROP_DEFAULT_POSITION
     backdrop_demo_fit = BACKDROP_DEFAULT_FIT
+    # The backdrop stretch (Dec 17 2026, Kasra's order): which
+    # stretch of the demo plays behind her, picked in the
+    # Generation section before the render and carried on the
+    # request like the resolution. It resolves here, beside the
+    # other backdrop picks, and freezes onto the row below, so
+    # the persist composite reads it off the row exactly as it
+    # reads a locked-in adjust's values — one seat, one rule.
+    # It exists only under the demo backdrop: a place render
+    # carries none, whatever the request says. The values clamp
+    # the way the adjust lock-in clamps them (never negative,
+    # never past the same ceiling), and an end not past the
+    # start is no end — the composite's own rule, applied here
+    # so the row records the window that will actually play.
+    # An untouched stretch freezes as NULLs, so the row reads
+    # exactly as rows always have.
+    backdrop_offset = 0.0
+    backdrop_end = None
+    if backdrop_mode == "demo":
+        try:
+            backdrop_offset = float(backdrop_offset_seconds or 0)
+        except (TypeError, ValueError):
+            backdrop_offset = 0.0
+        backdrop_offset = min(3600.0, max(0.0, backdrop_offset))
+        if backdrop_end_seconds is not None:
+            try:
+                backdrop_end = float(backdrop_end_seconds)
+            except (TypeError, ValueError):
+                backdrop_end = None
+            if backdrop_end is not None:
+                backdrop_end = min(3600.0, max(0.0, backdrop_end))
+                if backdrop_end <= backdrop_offset:
+                    backdrop_end = None
+    frozen_backdrop_offset = backdrop_offset if backdrop_offset > 0 else None
+    frozen_backdrop_end = backdrop_end
     backdrop_scope = ((backdrop_demo_asset_id, project.get("brand_profile_id"), user_id)
                       if backdrop_mode == "demo" else None)
     # The backdrop forces the fixed camera (Kasra's order, Dec 9
@@ -2076,8 +2112,8 @@ async def _submit_generation(
             segment_role, segment_index, strategy_version, continuity, trim_to_seconds,
             attempt, prompt_used, adjustments, retryable, approved,
             requested_at, created_at, updated_at, user_id, idempotency_key, camera_setup, location, wardrobe, final_beat, quality_report, voice_mode, backdrop_mode, backdrop_demo_asset_id, backdrop_presenter_size, backdrop_presenter_position, backdrop_demo_fit,
-            hook_line, script, cta, objective, audience, demo_brief, voice_direction, sound_direction, content_angle_id, hook_moment, kind, surface)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"""
+            hook_line, script, cta, objective, audience, demo_brief, voice_direction, sound_direction, content_angle_id, hook_moment, kind, surface, backdrop_demo_offset_seconds, backdrop_demo_end_seconds)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"""
     generation_values = (generation_id, project["id"], project.get("brand_profile_id"),
          project.get("template_id"), project.get("template_version"),
          project.get("script_version"), model_key, cap["id"],
@@ -2104,7 +2140,9 @@ async def _submit_generation(
          content_angle_id or None,
          frozen_hook_moment or None,
          project.get("kind") or None,
-         project.get("surface") or None)
+         project.get("surface") or None,
+         frozen_backdrop_offset,
+         frozen_backdrop_end)
     try:
         if backdrop_scope:
             # Pair this write with the library DELETE guard. If the clip was

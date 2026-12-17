@@ -4,16 +4,18 @@ the last of the three remaining tips from the Kallaway hook
 video): the opening's filming instructions carry ONE deliberate
 small visual beat in the first seconds, from the visual-hook
 family that fits a one-take take — she leans in toward the
-lens, gestures toward the camera, or brings the hook's one
-object up into frame. (The family's other members — cuts and
-on-screen text — are banned by the standing one-take and
-no-text rules, so the interrupt is carried by purposeful
-movement.)
+lens, or gestures toward the camera. (The family's other
+members — cuts and on-screen text — are banned by the
+standing one-take and no-text rules, so the interrupt is
+carried by purposeful movement. A third member, bringing an
+object up into frame, stood here until Kasra's Dec 17 2026
+order removed the one-object rule whole: no rule places
+anything in her hand, so the beat is movement only.)
 
 The beat is PLANNED where the scene and filming instructions
 are written: the strategy and plan prompts steer the writer to
 plan it into the opening action, fitted to the scene and the
-hook's object, and HookSnap's hook_action bullet carries the
+hook, and HookSnap's hook_action bullet carries the
 same instruction. From there it rides into every render prompt
 as the strategy's own hook_action words — variable text the
 builders carry whole at every tier — blended with the standing
@@ -39,8 +41,8 @@ squeezed tier and the beat steers through the strategy's own
 words, which is where this tip puts it.
 
 The claims under test:
-  * The writing block names the beat, its three movement
-    forms, its fit to the scene and the hook's object, and
+  * The writing block names the beat, its movement
+    forms, its fit to the scene and the hook, and
     its one-beat / first-seconds bound.
   * The strategy prompt, the plan prompt and HookSnap's hook
     prompt all carry the instruction (captured prompts).
@@ -70,11 +72,11 @@ def _run(coro):
 
 
 # A strategy whose hook_action carries a planned visual beat:
-# the lean-in and the hook's one object (the notebook) brought
-# up into frame, inside the opening's own movement.
+# the lean-in and a quick gesture, inside the opening's own
+# movement.
 BEAT_ACTION = (
-    "She leans in toward the lens, bringing the notebook up "
-    "into frame, already mid-word as the thought lands."
+    "She leans in toward the lens, one hand snapping up in a "
+    "quick gesture, already mid-word as the thought lands."
 )
 
 STRATEGY = {
@@ -87,7 +89,7 @@ STRATEGY = {
         "location": "a kitchen table at dawn",
         "lighting": "soft morning light",
         "wardrobe": "a plain rust-coloured overshirt",
-        "props": "a notebook",
+        "props": "none",
     },
     "performance": {
         "movement": "small, quick movements; hands busy throughout",
@@ -117,15 +119,19 @@ class TestTheWritingBlock:
         assert "VISUAL BEAT" in block
         assert "leans in toward the lens" in block
         assert "gestures toward the camera" in block
-        assert "object up into frame" in block
+        # The object member is off the menu whole (Kasra's
+        # Dec 17 2026 removal): no form of the beat places
+        # anything in her hand.
+        assert "object up into frame" not in block
+        assert "hook's one object" not in block
 
-    def test_the_block_fits_the_beat_to_scene_and_object(self):
+    def test_the_block_fits_the_beat_to_scene_and_hook(self):
         block = ai_service._visual_beat_rules_block()
-        # Chosen for THIS scene and THIS hook's object, written
+        # Chosen for THIS scene and THIS hook, written
         # into the opening action itself — one beat, first
         # seconds only, everything after untouched.
         assert "THIS scene" in block
-        assert "THIS hook's object" in block
+        assert "THIS hook" in block
         assert "one beat only" in block.lower()
         assert "first seconds only" in block
 
@@ -253,8 +259,9 @@ class TestTheWritingPromptsCarryTheBeat:
         # written on this surface.
         assert "ONE deliberate visual beat" in captured["prompt"]
         assert "leans in toward the lens" in captured["prompt"]
-        assert "brings the hook's one object up into frame" in (
+        assert "brings the hook's one object up into frame" not in (
             captured["prompt"])
+        assert "object up into frame" not in captured["prompt"]
 
 
 class TestTheFixedCameraBeat:
@@ -263,9 +270,9 @@ class TestTheFixedCameraBeat:
     at generation time. Under a FIXED camera the lean-in is
     off the menu — leaning toward the lens is camera movement,
     and the fixed camera owns framing and every movement — so
-    the beat is planned as the gesture toward the camera or
-    the hook's object brought into frame instead, and the
-    conflict the render guard (require_camera_setup_directions)
+    the beat is planned as the gesture toward the camera
+    instead, and the conflict the render guard
+    (require_camera_setup_directions)
     used to refuse at render time is never written. The guard
     itself stands as the safety net. Under a free camera the
     lean stays on the menu, exactly as the tip wrote it. The
@@ -277,16 +284,17 @@ class TestTheFixedCameraBeat:
     def test_the_fixed_block_takes_the_lean_off_the_menu(self):
         block = ai_service._visual_beat_rules_block("fixed")
         assert "VISUAL BEAT" in block
-        # The offered forms are the gesture and the object —
-        # the lean is named only as what is off the menu.
+        # The offered form is the gesture — the lean is named
+        # only as what is off the menu, and no object form
+        # stands in either variant (Dec 17 2026 removal).
         assert "gestures toward the camera" in block
-        assert "object up into frame" in block
+        assert "object up into frame" not in block
         assert "she leans in toward the lens" not in block
         assert "off the menu" in block
         assert "FIXED" in block
         # The beat's bounds stand as they stood.
         assert "THIS scene" in block
-        assert "THIS hook's object" in block
+        assert "THIS hook" in block
         assert "one beat only" in block.lower()
         assert "first seconds only" in block
 
@@ -430,10 +438,10 @@ class TestTheRenderPromptsCarryTheBeat:
         prompt = _segment()
         # The strategy's hook_action reaches the prompt whole,
         # as the opening's physical score — the planned beat
-        # rides in it: the lean-in and the object into frame.
+        # rides in it: the lean-in and the gesture.
         assert "What the person physically does in the opening" in prompt
         assert "leans in toward the lens" in prompt
-        assert "bringing the notebook up into frame" in prompt
+        assert "snapping up in a quick gesture" in prompt
 
     def test_the_beat_rides_at_the_catalog_ceiling_too(self):
         for level in ("steady", "lively", "bold"):

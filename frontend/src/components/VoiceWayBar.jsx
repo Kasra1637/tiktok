@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { Check } from "lucide-react";
 import {
   buildQuestions,
@@ -9,7 +8,7 @@ import {
   matchOptionIndex,
   missVerdict,
   pauseVoiceSpeech,
-  questionSpeechText,
+  questionSpeechLines,
   requestVoiceMicrophone,
   resumeVoiceSpeech,
   setVoiceSpeechProvider,
@@ -22,26 +21,35 @@ import { api } from "../lib/api";
 
 /**
  * The Voice way's walk (Dec 4 2026, Kasra's order; the reading
- * bar removed Dec 14 2026, Kasra's order).
+ * bar removed Dec 14 2026, Kasra's order; the click panel
+ * Dec 17 2026, Kasra's order, approved from the mock).
  *
- * No top bar stands over the step any more: the founder never
- * sees a section the voice reads from. While the walk stands
- * on a question, that question's own section on the page wears
- * the indigo outline, and the walk's faces — the no-hear note,
- * the opening and listening pills, the working line, the heard
- * line, the missed strip — stand in a small strip inside that
- * section. The page feeds the walk the step's questions as
- * descriptors — live options, the standing pick, the section
- * each question lives in — and the walk applies every answer
- * through the page's own handlers (`onApply`), so a spoken pick
- * and a tapped pick are the same pick as far as the draft, the
- * autosave and the green check know. The walk itself owns only
- * the conversation: asking, hearing, saying the pick back, the
- * one retry, and the missed-twice hand-off to the founder's tap
- * on the standing control, whose landing it watches for in the
- * question's own value. Tapping the strip takes control of the
- * turn the same way: the speaking and hearing stop, and the
- * pick goes to the founder's tap.
+ * The walk's face is the answer panel at the bar's own seat,
+ * directly under the Voice way row: the current question at its
+ * head, its choices as numbered buttons under it, and the walk's
+ * faces — the no-hear note, the opening and listening pills, the
+ * working line, the heard line, the missed line — inside the
+ * same panel. While the walk stands on a question, that
+ * question's own section on the page still wears the indigo
+ * outline, so the founder sees where the voice is. The page
+ * feeds the walk the step's questions as descriptors — live
+ * options, the standing pick, the section each question lives
+ * in — and the walk applies every answer through the page's own
+ * handlers (`onApply`), so a spoken pick and a tapped pick are
+ * the same pick as far as the draft, the autosave and the green
+ * check know: a numbered button calls the very `applyPick` a
+ * spoken answer lands in, after cutting the turn's speech and
+ * hearing the way the old strip's tap did. The walk itself owns
+ * only the conversation: asking, hearing, saying the pick back,
+ * the one retry, and the missed-twice hand-off to the founder's
+ * tap, whose landing it watches for in the question's own
+ * value — on the standing control or on the panel's buttons
+ * alike.
+ *
+ * The question is spoken in lines (the head, then one line per
+ * choice) so the panel can light the choice being read while it
+ * is read: the standing pick wears the picked face, the choice
+ * sounding wears the reading face, and both can stand at once.
  *
  * Nothing is recorded: a recognition result drives one pick and is
  * gone, and no transcript is kept anywhere.
@@ -97,7 +105,21 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop, paused, onPauseCha
   );
   const [refreshCount, setRefreshCount] = useState(0);
   const [reaskId, setReaskId] = useState(null);
+  // The choice being read aloud (Dec 17 2026): the index of the
+  // option whose spoken line is sounding, or -1 while the head
+  // line (or the refresh hint) sounds, or nothing does. The
+  // panel's reading face stands on this alone.
+  const [readingIndex, setReadingIndex] = useState(-1);
   const sessionRef = useRef({ key: "" });
+  // The spoken-line chain's guard: asking speaks its lines one
+  // at a time, and anything that ends the turn — a landed pick,
+  // a panel tap, the walk moving on — bumps the chain, so a
+  // retired line's end can never speak the next line over the
+  // say-back. A segment that came due while the pause hold
+  // stood waits in `pendingSegmentRef` for the resume.
+  const chainRef = useRef(0);
+  const pendingSegmentRef = useRef(null);
+  const pausedRef = useRef(paused);
   const stopListenRef = useRef(null);
   const cycleBaseRef = useRef({ value: "", satisfied: false });
   const exhaustedRef = useRef(false);
@@ -129,8 +151,18 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop, paused, onPauseCha
   // pick and a finished turn clear it through `clearPause`, so
   // the next question never inherits a pause from the last.
   useEffect(() => {
-    if (paused) pauseVoiceSpeech();
-    else resumeVoiceSpeech();
+    pausedRef.current = paused;
+    if (paused) {
+      pauseVoiceSpeech();
+      return;
+    }
+    resumeVoiceSpeech();
+    // A spoken line that came due while the hold stood speaks
+    // now, from the resume — the chain it belongs to re-checks
+    // its own guards before it sounds.
+    const pending = pendingSegmentRef.current;
+    pendingSegmentRef.current = null;
+    if (typeof pending === "function") pending();
   }, [paused]);
 
   const clearPause = () => {
@@ -179,7 +211,14 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop, paused, onPauseCha
     setMicLive(false);
   };
 
+  const retireChain = () => {
+    chainRef.current += 1;
+    pendingSegmentRef.current = null;
+    setReadingIndex(-1);
+  };
+
   const advance = (question) => {
+    retireChain();
     clearPause();
     sessionRef.current.key = "";
     setConsumed((prev) => (prev.includes(question.id) ? prev : [...prev, question.id]));
@@ -190,6 +229,7 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop, paused, onPauseCha
   };
 
   const applyPick = (question, option, alreadyApplied) => {
+    retireChain();
     stopListening();
     // A landed pick ends the asking turn: the pause hold was
     // that turn's, and the say-back below is the walk's next
@@ -329,12 +369,23 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop, paused, onPauseCha
       return;
     }
     setPhase("asking");
-    // One line per asking: a retry carries its "I did not catch
-    // that." on the front of the question itself, so the founder
-    // hears one breath, not two queued fragments.
-    const asked = questionSpeechText(current);
-    speakVoiceLines([misses > 0 ? `I did not catch that. ${asked}` : asked], () => {
+    // The asking speaks in lines (Dec 17 2026): the head, then
+    // one line per choice, so the panel lights the choice being
+    // read while it sounds. A retry carries its "I did not
+    // catch that." on the front of the head line, so the founder
+    // hears it as one breath with the question, not a fragment
+    // queued ahead of it. The lines speak one at a time — each
+    // line's end speaks the next — and the hearing opens only
+    // when the last line has sounded, exactly where the single
+    // joined line used to end.
+    const lines = questionSpeechLines(current);
+    if (misses > 0 && lines.length) {
+      lines[0] = `I did not catch that. ${lines[0]}`;
+    }
+    const chain = chainRef.current;
+    const finishAsk = () => {
       if (sessionRef.current.key !== key) return;
+      setReadingIndex(-1);
       if (!voiceRecognitionSupported()) {
         // This browser cannot hear answers: the founder taps the
         // standing controls and the walk keeps asking.
@@ -376,7 +427,28 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop, paused, onPauseCha
         }
         beginHearing();
       });
-    });
+    };
+    const speakSegment = (index) => {
+      if (chainRef.current !== chain) return;
+      if (sessionRef.current.key !== key) return;
+      if (index >= lines.length) {
+        finishAsk();
+        return;
+      }
+      if (pausedRef.current) {
+        // The hold landed between lines: this line waits for
+        // the resume instead of sounding over it.
+        pendingSegmentRef.current = () => speakSegment(index);
+        return;
+      }
+      // The head line lights nothing; a choice's line lights
+      // that choice; the refresh hint lights nothing again.
+      setReadingIndex(
+        index >= 1 && index <= current.options.length ? index - 1 : -1
+      );
+      speakVoiceLines([lines[index]], () => speakSegment(index + 1));
+    };
+    speakSegment(0);
     // The cycle's inputs are the question's identity, its readiness,
     // the miss count and the refresh count; the phase gate and the
     // session key keep every other render out of the conversation.
@@ -451,40 +523,24 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop, paused, onPauseCha
     };
   });
 
-  // The strip's host: the current question's own section. The
-  // walk's faces render into it through the portal below — a
-  // small strip standing inside the section the voice is
-  // reading, never a bar over the step. The host is re-read on
-  // every render for the same reason the light is: a replaced
-  // section node takes the strip with it, and the strip must
-  // stand in the node now in the page. A question whose
-  // section is not on the page (a step the wizard has not
-  // mounted) simply has no strip until it stands.
-  const [stripHost, setStripHost] = useState(null);
-  // No dependency list, deliberately: the re-read must happen
-  // on every render, and the guard inside keeps it from
-  // looping — the state only moves when the node does.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const el = current?.sectionTarget
-      ? document.querySelector(current.sectionTarget)
-      : null;
-    if (el !== stripHost) setStripHost(el);
-  });
-
-  // Taking control of the turn (Dec 14 2026, Kasra's order):
-  // a tap on the strip stops the turn where it stands — the
-  // speaking is cut, the hearing closes — and the pick goes
-  // to the founder's tap on the standing control, which the
-  // tap watch below already reads as the walk's answer. Only
-  // the asking half of a turn can be taken over: the heard
-  // say-back finishes on its own, and the missed state is
-  // already waiting on the tap.
-  const takeControl = () => {
-    if (phase !== "asking") return;
+  // A tap on a numbered panel button (Dec 17 2026, Kasra's
+  // order): the answer the founder would have said, landed by
+  // hand — the whole point of the panel is that the pick no
+  // longer depends on the app hearing it. The tap takes the
+  // turn over first, in the old strip tap's order: the speaking
+  // is cut and the hearing closes, then the pick lands through
+  // the very `applyPick` a spoken answer lands in, so the
+  // draft, the autosave and the green check cannot tell a tap
+  // from a spoken answer. Only a standing question can be
+  // answered: while a pick's say-back sounds (the heard phase)
+  // the turn is already the founder's answer, and a question
+  // whose choices are still being made (the waiting phase)
+  // shows its working face instead of buttons.
+  const handlePanelPick = (question, option) => {
+    if (phase !== "asking" && phase !== "missed" && phase !== "tapwait") return;
     stopListening();
     stopVoiceSpeech();
-    setPhase("tapwait");
+    applyPick(question, option, false);
   };
 
   // The step's questions are all answered: hand the walk back to
@@ -510,53 +566,133 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop, paused, onPauseCha
   );
 
   if (!current) return null;
-  if (!stripHost) return null;
 
-  // The walk's faces, standing in the current question's own
-  // section (Dec 14 2026, Kasra's order): the no-hear note, the
-  // opening and listening pills, the working line, the heard
-  // line and the missed strip — every word the old top bar
-  // carried, in the section the voice is reading, under the
-  // section's own heading and controls, which stay the
-  // question's face. The strip is the tap seat for taking
-  // control of the turn.
-  return createPortal(
-    <div
-      className="mt-3 w-full basis-full space-y-3"
-      data-testid="voice-way-strip"
-      onClick={takeControl}
-      title="Click to take control"
-    >
+  // The answer panel (Dec 17 2026, Kasra's order, approved from
+  // the mock): the walk's one face, standing at the bar's own
+  // seat under the Voice way row in the inset panel's face. The
+  // question stands at its head with the hearing's pill beside
+  // it; the choices stand under it as numbered buttons — a
+  // 44px digit disc, the choice's name in the angle cards'
+  // title face, its basis line muted under the name — and the
+  // walk's other faces (the no-hear note, the working line, the
+  // heard line, the missed line) stand in the same panel, over
+  // the foot line that teaches the tap. The standing pick wears
+  // the picked face (the drop-down menu's indigo fill, border
+  // and check); the choice being read wears the reading face
+  // (the walk's own indigo outline, the wash, the filled digit,
+  // the listening dots); both can stand at once, as drawn. A
+  // long choice list scrolls inside the panel — every choice
+  // stays reachable and numbered — and a question whose choices
+  // are not ready yet shows the working face in the buttons'
+  // place.
+  const waiting = phase === "waiting" || !current.ready;
+  return (
+    <div className="inset-panel space-y-4" data-testid="voice-way-panel">
       {noHearKind && (
         <p className="text-sm text-muted-foreground" data-testid="voice-way-no-hear">
           {NO_HEAR_NOTES[noHearKind] || NO_HEAR_NOTES.unsupported}
         </p>
       )}
-      {hearing && !micLive && (
-        <span
-          className="inline-flex items-center gap-2 rounded-full border border-[color:var(--hairline)] px-3 py-1 text-xs text-muted-foreground"
-          data-testid="voice-way-opening"
-        >
-          Opening the microphone
-        </span>
-      )}
-      {micLive && (
-        <span
-          className="inline-flex items-center gap-2 rounded-full border border-[color:var(--hairline)] px-3 py-1 text-xs text-muted-foreground"
-          data-testid="voice-way-listening"
-        >
-          <span className="flex items-center gap-1" aria-hidden="true">
-            <span className="voice-listen-dot" />
-            <span className="voice-listen-dot" />
-            <span className="voice-listen-dot" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="font-display text-base font-semibold tracking-tight">
+          {current.question}
+        </p>
+        {hearing && !micLive && (
+          <span
+            className="inline-flex items-center gap-2 rounded-full border border-[color:var(--hairline)] px-3 py-1 text-xs text-muted-foreground"
+            data-testid="voice-way-opening"
+          >
+            Opening the microphone
           </span>
-          Listening — say your pick
-        </span>
-      )}
-      {phase === "waiting" && (
+        )}
+        {micLive && (
+          <span
+            className="inline-flex items-center gap-2 rounded-full border border-[color:var(--hairline)] px-3 py-1 text-xs text-muted-foreground"
+            data-testid="voice-way-listening"
+          >
+            <span className="flex items-center gap-1" aria-hidden="true">
+              <span className="voice-listen-dot" />
+              <span className="voice-listen-dot" />
+              <span className="voice-listen-dot" />
+            </span>
+            Listening — say your pick, or tap one
+          </span>
+        )}
+      </div>
+      {waiting ? (
         <p className="text-sm text-muted-foreground" data-testid="voice-way-working">
           Working on it
         </p>
+      ) : (
+        <div
+          className="grid max-h-96 gap-3 overflow-y-auto pr-1 sm:grid-cols-2"
+          data-testid="voice-way-options"
+        >
+          {current.options.map((option, index) => {
+            const picked = option.value === current.currentValue;
+            const reading = readingIndex === index && phase === "asking";
+            return (
+              <button
+                key={`${index}-${option.value}`}
+                type="button"
+                data-testid={`voice-way-option-${index + 1}`}
+                data-picked={picked ? "true" : undefined}
+                data-reading={reading ? "true" : undefined}
+                aria-pressed={picked}
+                className={`flex min-h-[4.5rem] w-full items-center gap-3.5 rounded-xl border px-4 py-3.5 text-left sm:min-h-[4.875rem] ${
+                  reading ? "voice-way-reading" : ""
+                } ${
+                  picked
+                    ? "border-[color:var(--indigo-35)]"
+                    : "border-[color:var(--hairline)]"
+                } ${
+                  reading
+                    ? ""
+                    : picked
+                      ? "bg-[color:var(--indigo-15)]"
+                      : "bg-[hsl(var(--secondary)/0.3)]"
+                }`}
+                onClick={() => handlePanelPick(current, option)}
+              >
+                <span
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border font-display text-base font-semibold ${
+                    reading
+                      ? "border-transparent bg-[color:var(--brand-indigo)] text-white"
+                      : picked
+                        ? "border-[color:var(--indigo-35)]"
+                        : "border-[color:var(--hairline-strong)]"
+                  }`}
+                  aria-hidden="true"
+                >
+                  {index + 1}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-display text-base font-semibold tracking-tight">
+                    {option.label}
+                  </span>
+                  {option.detail ? (
+                    <span className="mt-0.5 block text-sm leading-relaxed text-muted-foreground">
+                      {option.detail}
+                    </span>
+                  ) : null}
+                </span>
+                {picked && (
+                  <Check
+                    className="h-[18px] w-[18px] shrink-0 text-[color:var(--brand-indigo)]"
+                    aria-hidden="true"
+                  />
+                )}
+                {reading && (
+                  <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
+                    <span className="voice-listen-dot" />
+                    <span className="voice-listen-dot" />
+                    <span className="voice-listen-dot" />
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       )}
       {phase === "heard" && (
         <div className="flex items-center gap-2 text-sm" data-testid="voice-way-heard">
@@ -568,16 +704,19 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop, paused, onPauseCha
       )}
       {phase === "missed" && (
         <div
-          // The strip hugs its words (Dec 13 2026, Kasra's order):
-          // the border surrounds the text it carries and never
-          // stretches the section's full width around a short line.
+          // The missed line hugs its words (Dec 13 2026, Kasra's
+          // order): the border surrounds the text it carries and
+          // never stretches the panel's full width around a short
+          // line.
           className="w-fit max-w-full rounded-xl border border-dashed border-[color:var(--brand-indigo)] px-3 py-2 text-sm"
           data-testid="voice-way-missed"
         >
           I did not catch that — tap your pick.
         </div>
       )}
-    </div>,
-    stripHost
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Tap a number, or say it out loud — the pick lands the same either way.
+      </p>
+    </div>
   );
 }

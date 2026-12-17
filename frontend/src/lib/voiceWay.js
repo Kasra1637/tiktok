@@ -210,15 +210,25 @@ function spokenSentence(text) {
  * ruling): the walk never stops to ask whether the founder wants
  * fresh choices — it names the way once, at the question where the
  * way exists, and the founder uses it or not.
+ *
+ * The lines come back split (Dec 17 2026, Kasra's order): the head
+ * (reading + question) as one line, then one line per choice, then
+ * the refresh hint — because the click panel lights the choice
+ * being read while it is read, and the walk speaks the lines in
+ * order to know which one is sounding. `questionSpeechText` is
+ * the same words joined, for any seat that wants the whole turn
+ * as one line; the two can never drift apart.
  */
-export function questionSpeechText(question) {
-  const parts = [];
+export function questionSpeechLines(question) {
+  const lines = [];
+  const head = [];
   for (const line of question?.reading || []) {
     const sentence = spokenSentence(line);
-    if (sentence) parts.push(sentence);
+    if (sentence) head.push(sentence);
   }
   const asked = spokenSentence(question?.question || "");
-  if (asked) parts.push(asked);
+  if (asked) head.push(asked);
+  if (head.length) lines.push(head.join(" "));
   (question?.options || []).forEach((option, index) => {
     const label = spokenSentence(option?.label || "");
     if (!label) return;
@@ -227,16 +237,20 @@ export function questionSpeechText(question) {
     // the card read whole — title, then subtitle — never the
     // title alone with the subtitle left on the screen.
     const detail = spokenSentence(option?.detail || "");
-    parts.push(
+    lines.push(
       detail
         ? `${SPOKEN_NUMBERS[index] || index + 1}: ${label} ${detail}`
         : `${SPOKEN_NUMBERS[index] || index + 1}: ${label}`
     );
   });
   if (question?.refreshable) {
-    parts.push(spokenSentence("You can say new options to hear fresh choices"));
+    lines.push(spokenSentence("You can say new options to hear fresh choices"));
   }
-  return parts.join(" ");
+  return lines;
+}
+
+export function questionSpeechText(question) {
+  return questionSpeechLines(question).join(" ");
 }
 
 /** The say-back after a pick lands. No save wording, ever: the green check is the only save signal. */

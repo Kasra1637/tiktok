@@ -171,7 +171,6 @@ for (const name of ["primary-foreground", "destructive-foreground"]) {
 const TEXT_WHITE_SEATS = {
   "components/AppShell.jsx": "skip link text on the indigo fill (seat a); mobile logo tile glyph (seat b)",
   "components/Chip.jsx": "the selected chip's text on the indigo fill (seat a)",
-  "components/BackdropAdjustSection.jsx": "the live stage's play bar over the video — its play glyph and time readout on the dark scrim (seat b)",
   "components/LazyHeroVideo.jsx": "the play/pause glyph over the hero video (seat b)",
   "components/LegalPage.jsx": "the logo tile glyph (seat b)",
   "components/Marketing.jsx": "the logo tile glyphs (seat b)",
@@ -187,7 +186,7 @@ const TEXT_WHITE_SEATS = {
   "pages/SignIn.jsx": "the logo tile glyph (seat b)",
   "pages/SignUp.jsx": "the logo tile glyph (seat b)",
   "components/ErrorBoundary.jsx": "the reload button's text on its #818CF8 fill (seat a)",
-  "components/VoiceWayBar.jsx": "the heard line's Check glyph on its green fill (seat b)",
+  "components/VoiceWayBar.jsx": "the heard line's Check glyph on its green fill (seat b); the click panel's reading digit on the indigo fill (seat a, Dec 17 2026 — the approved mock's filled disc)",
 };
 const SRC_DIR = path.join(__dirname, "..", "src");
 function walk(dir) {

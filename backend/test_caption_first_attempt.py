@@ -100,7 +100,7 @@ STRANGER_PHRASES = (
     "learned the thing",
 )
 MATCH_PHRASES = (
-    "the same effort and the same object the hook names",
+    "the same effort the hook names",
     "never a generic description that could sit under any clip",
 )
 DOCTRINE_PHRASES = (
