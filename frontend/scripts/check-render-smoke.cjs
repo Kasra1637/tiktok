@@ -1439,6 +1439,19 @@ async function main() {
       if (toggle.querySelector(".pick-note")) {
         throw new Error("a line stands under the Voice way toggle");
       }
+      // The switch's seat is sticky (Dec 16 2026, Kasra's live
+      // report): the row stood in the plain flow above the canvas
+      // with no top-edge protection, so in a step's working scroll
+      // position it ended cut off at the viewport's top edge. The
+      // wrapper parks at the top of the scroll — below the shell's
+      // sticky mobile strip on phones (top-14, the strip's h-14),
+      // at the very top where no strip stands (lg:top-0) — so the
+      // whole control sits fully visible at any width.
+      const seat = row.parentElement;
+      const seatClass = (seat && seat.getAttribute("class")) || "";
+      if (!seatClass.includes("sticky") || !seatClass.includes("top-14") || !seatClass.includes("lg:top-0")) {
+        throw new Error(`the Voice way switch's seat lost its sticky top-edge protection: ${JSON.stringify(seatClass)}`);
+      }
       await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
       const unavailable = ctx.container.querySelector('[data-testid="voice-way-unavailable"]');
       if (!unavailable) throw new Error("a browser that cannot speak gets no plain statement");
@@ -2089,8 +2102,10 @@ async function main() {
     // walk's strip stands inside it; when the walk moves to the
     // next question, the light and the strip move with it and
     // the old section stands plain again. Driven on the Review
-    // step: the Shape question, then the walk's last question at
-    // the submit seat, on the Shape check's own fixture.
+    // step: its one question at the submit seat (the Shape
+    // question stood ahead of it until Dec 16 2026, when the
+    // app took the hook's form over and the question left the
+    // walk), on the plan trigger check's own fixture.
     global.__SMOKE_PARAMS = "?project=p1";
     let saved = { ...BASE_PROJECT };
     const stub = stubVoiceApis();
@@ -2119,43 +2134,52 @@ async function main() {
       if (ctx.container.querySelector('[data-testid="voice-way-bar"]')) {
         throw new Error("a top reading bar still stands over the step");
       }
-      const askIndex = await walkToQuestion(ctx, stub, "Which shape should the hook take?");
-      const shapeSection = ctx.container.querySelector('[data-testid="plan-shape"]');
-      if (!shapeSection) throw new Error("the shape section is not on the page");
-      if (!shapeSection.className.includes("voice-now")) {
-        throw new Error("the shape section is not lit while its question is asked");
+      // No shape section stands on the plan area any more
+      // (Dec 16 2026): the app resolves the hook's form itself,
+      // so the walk never asks for it — Review's walk carries
+      // the one question below, and the plan trigger in front
+      // of it fires with no shape answer owed.
+      if (ctx.container.querySelector('[data-testid="plan-shape"]')) {
+        throw new Error("a shape section still stands on the Review plan area");
       }
-      if (!shapeSection.querySelector('[data-testid="voice-way-strip"]')) {
+      // No "lit before its question" seat stands here any
+      // more: with the Shape question gone, the submit
+      // question is the walk's first and only Review question,
+      // so its section wears the light from the moment the
+      // walk stands on it — while the plan it waits on is
+      // still being made — and the light is that question's
+      // own. What this check pins now is the light's whole
+      // life on that one question: lit with its strip while
+      // the question stands, the heard line inside it, and
+      // both gone when the walk ends.
+      const askIndex = await walkToQuestion(ctx, stub, "Make it, or change it?");
+      if (stub.spoken.some((u) => (u.text || "").includes("Which shape should the hook take?"))) {
+        throw new Error("the walk still asks the shape question");
+      }
+      const submitSection = ctx.container.querySelector("#review-submit");
+      if (!submitSection) throw new Error("the submit section is not on the page");
+      if (!submitSection.className.includes("voice-now")) {
+        throw new Error("the submit section is not lit while its question is asked");
+      }
+      if (!submitSection.querySelector('[data-testid="voice-way-strip"]')) {
         throw new Error("the walk's strip does not stand in the lit section");
-      }
-      const submitEarly = ctx.container.querySelector("#review-submit");
-      if (submitEarly && submitEarly.className.includes("voice-now")) {
-        throw new Error("the submit section is lit before its question is asked");
       }
       await endSpokenLine(stub, askIndex);
       await sayToWalk(stub, "two");
-      const heard = ctx.container.querySelector('[data-testid="voice-way-heard"]');
-      if (!heard || (heard.textContent || "").trim() !== "You picked: Statement") {
-        throw new Error("the heard line does not stand in the lit section");
+      // The Review question is the walk's final question, and
+      // a final question gets no say-back (VoiceWayBar's
+      // standing rule): the pick ends the walk at once —
+      // Change it hands the page back to the founder — so no
+      // heard line stands, and the light and the strip leave
+      // the section with the walk.
+      if (ctx.container.querySelector('[data-testid="voice-way-heard"]')) {
+        throw new Error("a heard line stands for the final question — it ends the walk with no say-back");
       }
-      // The heard say-back still stands on the Shape question;
-      // ending it fires the plan trigger, the plan lands, and
-      // the walk moves to its last question at the submit seat.
-      await endSpokenLine(stub, stub.spoken.length - 1);
-      await walkToQuestion(ctx, stub, "Make it, or change it?");
-      const submitSection = ctx.container.querySelector("#review-submit");
-      if (!submitSection) throw new Error("the submit section is not on the page");
-      if (shapeSection.className.includes("voice-now")) {
-        throw new Error("the shape section stayed lit after the walk moved on");
+      if (submitSection.className.includes("voice-now")) {
+        throw new Error("the submit section stayed lit after the walk ended");
       }
-      if (!submitSection.className.includes("voice-now")) {
-        throw new Error("the submit section is not lit once its question is asked");
-      }
-      if (!submitSection.querySelector('[data-testid="voice-way-strip"]')) {
-        throw new Error("the walk's strip did not move to the submit section");
-      }
-      if (shapeSection.querySelector('[data-testid="voice-way-strip"]')) {
-        throw new Error("the walk's strip still stands in the shape section");
+      if (submitSection.querySelector('[data-testid="voice-way-strip"]')) {
+        throw new Error("the walk's strip still stands in the submit section");
       }
       });
     } finally {
@@ -2260,15 +2284,15 @@ async function main() {
     }
   });
 
-  await check("the voice walk asks the Shape question before the plan trigger and the plan is built on the answer", async (ctx) => {
-    // The Review half of the follow-up (Dec 5 2026): the Shape
-    // question stands ahead of the walk's plan trigger, so the
-    // plan the trigger fires is built on the founder's spoken
-    // shape — the answer lands through the slider's own dispatch
-    // and its save lands first, because generation reads the
-    // stored row; the order of the two recorded calls is the
-    // proof. Only then does the walk read the fresh plan aloud
-    // and ask its last question.
+  await check("the voice walk fires the plan trigger with no Shape question asked and no shape written", async (ctx) => {
+    // The Review half of the Dec 5 2026 follow-up, inverted by
+    // the auto shape round (Dec 16 2026): the Shape question
+    // stood ahead of the walk's plan trigger until the app
+    // took the hook's form over — now nothing is owed before
+    // the trigger, the walk never speaks the question, and no
+    // shape save lands in the session for the plan to be built
+    // on: the plan resolves the form itself. The walk then
+    // reads the fresh plan aloud and asks its last question.
     global.__SMOKE_PARAMS = "?project=p1";
     const events = [];
     let saved = { ...BASE_PROJECT };
@@ -2283,7 +2307,7 @@ async function main() {
           return saved;
         },
         generatePlanAndStrategy: async () => {
-          events.push(`plan-generated:${saved.hook_shape || ""}`);
+          events.push("plan-generated");
           saved = {
             ...saved,
             script_version: 1,
@@ -2297,43 +2321,25 @@ async function main() {
         await mount(CreateVideo, {})(ctx);
         await openStep(ctx, "Review & submit");
         await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
-        const askIndex = await walkToQuestion(ctx, stub, "Which shape should the hook take?");
-        if (events.some((e) => e.startsWith("plan-generated"))) {
-          throw new Error("the plan trigger fired before the Shape question was answered");
-        }
-        const asked = stub.spoken[askIndex].text;
-        if (!asked.includes("One: Question.") || !asked.includes("Two: Statement.") || !asked.includes("Three: Command.")) {
-          throw new Error(`the spoken shapes are not the closed set in order: ${JSON.stringify(asked)}`);
-        }
-        await endSpokenLine(stub, askIndex);
-        await sayToWalk(stub, "two");
-        const heard = ctx.container.querySelector('[data-testid="voice-way-heard"]');
-        if (!heard || (heard.textContent || "").trim() !== "You picked: Statement") {
-          throw new Error("the heard line does not name the spoken shape");
-        }
-        // The save lands, then the trigger fires on the saved
-        // row: the generation must read the answer, in that order.
-        let generated = "";
+        // The trigger fires on its own: no question stands
+        // before it, so the plan lands while the walk waits.
+        let generated = false;
         for (let i = 0; i < 80 && !generated; i++) {
-          generated = events.find((e) => e.startsWith("plan-generated")) || "";
+          generated = events.includes("plan-generated");
           if (!generated) await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
         }
-        if (!generated) throw new Error("the plan trigger never fired after the Shape answer");
-        if (generated !== "plan-generated:statement") {
-          throw new Error(`the plan was generated on ${JSON.stringify(generated)}, not on the spoken shape`);
-        }
-        if (events.indexOf("shape-saved:statement") === -1 || events.indexOf("shape-saved:statement") > events.indexOf(generated)) {
-          throw new Error("the plan was generated before the shape save landed");
-        }
-        if (saved.hook_shape !== "statement") {
-          throw new Error(`the spoken shape never saved as hook_shape: ${JSON.stringify(saved.hook_shape)}`);
+        if (!generated) throw new Error("the plan trigger never fired with the walk standing on Review");
+        if (events.some((e) => e.startsWith("shape-saved"))) {
+          throw new Error("a shape save landed in the session — the plan must not be built on one");
         }
         // The walk reads the fresh plan and asks its last
-        // question — after the Shape question, never before it.
+        // question — and the Shape question is never spoken.
         const finalIndex = await walkToQuestion(ctx, stub, "Make it, or change it?");
-        if (finalIndex < askIndex) throw new Error("the final question was asked before the Shape question");
         if (!stub.spoken[finalIndex].text.includes("Tight chest at dawn")) {
           throw new Error("the final question does not read the generated plan");
+        }
+        if (stub.spoken.some((u) => u.text.includes("Which shape should the hook take?"))) {
+          throw new Error("the walk still asks the Shape question");
         }
       });
     } finally {
@@ -2342,15 +2348,17 @@ async function main() {
     }
   });
 
-  await check("the voice walk asks no Moment question, and no Shape question when the Shape pick stands", async (ctx) => {
-    // The untouched walk (Dec 5 2026): a project whose Shape pick
-    // already stands is not asked for it again — and the Moment
-    // question is never spoken at all, standing pick or not:
-    // Kasra removed the Moment pick from Create that day, so the
-    // stored hook_moment on this fixture is history the walk
-    // walks past. The walk runs its standing questions in their
-    // order and reaches the Review step's last question without
-    // either question being spoken.
+  await check("the voice walk asks no Moment question and no Shape question", async (ctx) => {
+    // The untouched walk (Dec 5 2026; the Shape half restated
+    // Dec 16 2026): the Moment question is never spoken at all —
+    // Kasra removed the Moment pick from Create on Dec 5 2026,
+    // so the stored hook_moment on this fixture is history the
+    // walk walks past — and the Shape question is never spoken
+    // either, standing pick or not: the app resolves the form
+    // itself now, so the stored hook_shape on this fixture is
+    // the same kind of history. The walk runs its standing
+    // questions in their order and reaches the Review step's
+    // last question without either question being spoken.
     const MOMENTS = ["Lying awake at night", "Right after a hard conversation", "On the train home after a long shift", "Waking up with a tight chest"];
     global.__SMOKE_PARAMS = "?project=p1";
     let saved = {
@@ -2393,7 +2401,7 @@ async function main() {
           throw new Error("the walk asked the Moment question — the pick is removed from Create");
         }
         if (stub.spoken.some((u) => u.text.includes("Which shape should the hook take?"))) {
-          throw new Error("the walk asked the Shape question over a standing pick");
+          throw new Error("the walk asked the Shape question — the form is the app's now");
         }
       });
     } finally {
@@ -2806,7 +2814,7 @@ async function main() {
     }
   });
 
-  await check("the Shape pick stands on Create and saves through the project update, and no Moment group stands in the row", async (ctx) => {
+  await check("no Shape pick stands on Create, and no Moment group stands in the row", async (ctx) => {
     // Kasra's order (Dec 4 2026) brought two of HookSnap's four
     // steering picks to Create; his order the next day (Dec 5
     // 2026, from his own screenshot) took the Moment pick back
@@ -2816,15 +2824,12 @@ async function main() {
     // plan's hook is built on the pick. The direction row is
     // Camera setup, Voice, Backdrop, Location and Wardrobe
     // again, and no Moment group stands in it in either
-    // backdrop mode. Shape stays: it stands in the Review
-    // step's plan area, before the first generation and every
-    // regeneration, with HookSnap's exact closed set, and it
-    // writes through the existing project update like every
-    // other pick — even when it lands on Question, the value
-    // the read path heals an unset row to: the pick is
-    // deliberate, so it stores, or plan generation (which reads
-    // the raw stored value) would never see it. HookSnap's
-    // Moment pick is untouched and stands on its own page.
+    // backdrop mode. The Shape pick stood in the Review step's
+    // plan area from Dec 4 2026 until Dec 16 2026, when Kasra
+    // ordered the app to choose the hook's form itself: no
+    // shape control stands on Create now, and nothing on the
+    // page writes hook_shape. HookSnap's Moment pick is
+    // untouched and stands on its own page.
     global.__SMOKE_PARAMS = "?project=p1";
     let saved = { ...PROJECT_WITH_STRATEGY, camera_setup: "handheld" };
     try {
@@ -2851,37 +2856,21 @@ async function main() {
         if (ctx.container.querySelector('[data-testid="create-moment-refresh"]')) {
           throw new Error("the Moment refresh still stands in Create's direction row");
         }
-        // Shape: the slider stands in the Review plan area with the
-        // closed set. No Regenerate plan link stands under it any
-        // more (Kasra's order, Dec 6 2026): the sticky bar's button
-        // is the only door to a fresh plan.
+        // No Shape pick stands in the Review plan area any
+        // more (Dec 16 2026): the control, its drop-down and
+        // its stops are gone whole. No Regenerate plan link
+        // stands in the plan area either (Kasra's order, Dec 6
+        // 2026): the sticky bar's button is the only door to a
+        // fresh plan.
         await openStep(ctx, "Review & submit");
-        const shapeGroup = ctx.container.querySelector('[data-testid="plan-shape"]');
-        if (!shapeGroup) throw new Error("the Shape pick is missing from the Review plan area");
-        // The unified selection design (Dec 11 2026): the closed
-        // set stands behind the one drop-down button — open its
-        // list and read the options it offers.
-        await clickEl(ctx, shapeGroup.querySelector('[data-testid="plan-shape-button"]'));
-        const shapeStops = [...shapeGroup.querySelectorAll('[role="option"]')].map((b) => b.dataset.value);
-        if (shapeStops.join(",") !== "question,statement,command") {
-          throw new Error(`the Shape list's options are ${shapeStops.join(",") || "none"}, not HookSnap's closed set in order`);
+        if (ctx.container.querySelector('[data-testid="plan-shape"]')) {
+          throw new Error("the Shape pick still stands in the Review plan area");
         }
-        await clickEl(ctx, shapeGroup.querySelector('[data-testid="plan-shape-button"]'));
+        if (ctx.container.querySelector('[data-testid="plan-shape-button"]')) {
+          throw new Error("the Shape drop-down still stands in the Review plan area");
+        }
         if (ctx.container.querySelector('[data-testid="plan-regenerate-button"]')) {
           throw new Error("the Regenerate plan link still stands in the plan area");
-        }
-        // Picking Statement writes hook_shape; picking Question
-        // after it writes too — the deliberate pick stores even
-        // on the healed default's own value.
-        await pickPairButton(ctx, "plan-shape", "statement");
-        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
-        if (saved.hook_shape !== "statement") {
-          throw new Error(`picking Statement did not save hook_shape, got ${JSON.stringify(saved.hook_shape)}`);
-        }
-        await pickPairButton(ctx, "plan-shape", "question");
-        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
-        if (saved.hook_shape !== "question") {
-          throw new Error(`picking Question did not save hook_shape, got ${JSON.stringify(saved.hook_shape)}`);
         }
       });
     } finally {
@@ -2889,7 +2878,7 @@ async function main() {
     }
   });
 
-  await check("the Opening Tools stand in Create's hook picks row beside the Shape pick — four tools, all off, the leads linked (Dec 10 2026; the seat Dec 11 2026)", async (ctx) => {
+  await check("the Opening Tools stand alone in Create's hook picks row — four tools, all off, the leads linked (Dec 10 2026; the seat Dec 11 2026; the row theirs alone Dec 16 2026)", async (ctx) => {
     // Kasra's order (Dec 10 2026): the same row stands on Create
     // with all four tools — Charged middle beats included,
     // because Create's plan writes the script middle the tool
@@ -2905,10 +2894,11 @@ async function main() {
     // The seat (Kasra's order, Dec 11 2026, from his live
     // screenshots — the two containers unified): Create's hook
     // picks area is the plan tab's top seat, so the tools stand
-    // in that pick row as its second column beside the Shape
-    // pick — the pair spelling, and no line under the row
-    // (Kasra's order, Dec 12 2026). The Script panel seat
-    // under Remake the script
+    // in that pick row — beside the Shape pick until Dec 16
+    // 2026, when the shape pick left the app and the row became
+    // the tools' alone — the pair spelling, and no line under
+    // the row (Kasra's order, Dec 12 2026). The Script panel
+    // seat under Remake the script
     // (earlier the same day) is vacated; the words, toggles and
     // steering are unchanged.
     global.__SMOKE_PARAMS = "?project=p1";
@@ -2937,18 +2927,18 @@ async function main() {
         }
         // The seat itself (Kasra's order, Dec 11 2026): the
         // tools stand in the plan tab's hook picks row — the
-        // pair-spelled .pick-row whose first column is the
-        // Shape pick — as the row's second column, and no
-        // longer anywhere in the Script panel.
+        // pair-spelled .pick-row — as its only column since
+        // the Shape pick left (Dec 16 2026), and no longer
+        // anywhere in the Script panel.
         const pickRow = tools.closest(".pick-row");
         if (!pickRow || !pickRow.className.includes("section-pair")) {
           throw new Error("the Opening Tools do not stand in Create's hook picks row");
         }
-        if (pickRow.children.length !== 2 || pickRow.children[1] !== tools) {
-          throw new Error("the Opening Tools are not the picks row's second column");
+        if (pickRow.children.length !== 1 || pickRow.children[0] !== tools) {
+          throw new Error("the Opening Tools are not the picks row's only column");
         }
-        if (!pickRow.children[0].querySelector('[data-testid="plan-shape"]')) {
-          throw new Error("the Shape pick does not stand in the row beside the Opening Tools");
+        if (pickRow.querySelector('[data-testid="plan-shape"]')) {
+          throw new Error("the Shape pick still stands in the row beside the Opening Tools");
         }
         const rewrite = ctx.container.querySelector('[data-testid="script-rewrite"]');
         if (!rewrite) throw new Error("the Remake the script block did not render on Create");
@@ -3002,20 +2992,25 @@ async function main() {
     }
   });
 
-  await check("Create's freshness Generate stands by the hook line only while the Shape or tools differ from the plan's birth selection (Dec 11 2026)", async (ctx) => {
+  await check("Create's freshness Generate stands by the hook line only while the tools differ from the plan's birth selection (Dec 11 2026)", async (ctx) => {
     // Kasra's order (Dec 11 2026): the plan stamps the picks it
-    // consumed — the Shape pick and the Opening Tools — on the
-    // row. While the live picks on Review differ from that
-    // stamp, the standing hook line predates them and the
+    // consumed — the Opening Tools, and the shape it resolved —
+    // on the row. While the live picks on Review differ from
+    // that stamp, the standing hook line predates them and the
     // freshness Generate button stands beside the line in the
     // first-generation accent face; its tap is the plan
     // regeneration under the current picks (the direct
     // generation, not the plan panel's confirm dialog), which
     // re-stamps the line and hides the button. No pick change
-    // fires a generation on its own.
+    // fires a generation on its own. Since Dec 16 2026 the
+    // comparison reads the tools alone: the shape is resolved
+    // from them, so this fixture's stamp records Question
+    // while the row's stored pick says Statement — picking-era
+    // history on both sides — and the button must not stand
+    // over the shape difference.
     global.__SMOKE_PARAMS = "?project=p1";
     const stampOf = (row) => ({
-      hook_focus: "", hook_shape: row.hook_shape || "question",
+      hook_focus: "",
       hook_opening: "", hook_moment: "",
       tools: {
         belief: row.opening_tool_belief === "on",
@@ -3026,9 +3021,9 @@ async function main() {
     });
     let saved = {
       ...PROJECT_WITH_STRATEGY, camera_setup: "handheld",
-      hook_shape: "question",
+      hook_shape: "statement",
     };
-    saved.hook_birth_picks = stampOf(saved);
+    saved.hook_birth_picks = { ...stampOf(saved), hook_shape: "question", energy: "lively" };
     const passes = [];
     try {
       await withApi({
@@ -3044,8 +3039,8 @@ async function main() {
           return saved;
         },
         generatePlanAndStrategy: async () => {
-          passes.push(saved.hook_shape);
-          saved = { ...saved, hook_birth_picks: stampOf(saved) };
+          passes.push(1);
+          saved = { ...saved, hook_birth_picks: { ...stampOf(saved), hook_shape: "statement", energy: "lively" } };
           return saved;
         },
         markProjectReady: async () => saved,
@@ -3698,7 +3693,6 @@ async function main() {
     }
     const hoverSeats = [
       [picks, "The outcome the hook aims at", "Result"],
-      [picks, "The hook's form", "Shape"],
       [picks, "How the hook starts", "Opening"],
       [read("components/studio/OpeningToolsControl.jsx"), "Extra ways to open the video", "Opening Tools"],
       [read("components/studio/EnergyControl.jsx"), "How alive she is on screen", "Energy"],
@@ -3715,6 +3709,13 @@ async function main() {
       if (src.includes(`note="${text}`)) {
         throw new Error(`the ${name} explanation still stands under its toggle — it lives behind the eye now (Dec 14 2026)`);
       }
+    }
+    // The Shape seat left the list on Dec 16 2026: the pick
+    // is gone whole (the app resolves the hook's form), so
+    // its explanation is gone with it — pinned absent here
+    // so the face cannot quietly grow back.
+    if (picks.includes("The hook's form")) {
+      throw new Error("the Shape pick's explanation is back — the shape pick left the app on Dec 16 2026 and its eye line went with it");
     }
     if (review.includes("note=")) {
       throw new Error("a standing note still rides a direction or Moment pick — both live behind the eye now (Dec 14 2026)");
@@ -4369,6 +4370,10 @@ async function main() {
         // angle." (55 chars, still inside the budget), and the
         // freshness stamp names what refreshed: "Angles
         // refreshed". Placement, stamp and one-line shape stand.
+        // Dec 16 2026 (Kasra's order): those words now stand
+        // only while no angle stands picked; with a pick
+        // standing the line names the goal pick instead (see
+        // the assertions below).
         const threeDays = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
         const rows = [ANGLE, ANGLE_B].map((a) => ({ ...a, created_at: threeDays }));
         try {
@@ -4381,13 +4386,41 @@ async function main() {
               await passAngleGate(ctx);
               const hint = ctx.container.querySelector('[data-testid="angles-aim-hint"]');
               if (!hint) throw new Error("the aim hint is missing above Regenerate");
-              if ((hint.textContent || "").trim() !== "Pick an angle first — the goal is fitted to your angle.") {
-                throw new Error(`the aim hint does not carry its new words: ${JSON.stringify(hint.textContent)}`);
+              // Dec 16 2026 (Kasra's order): the hint's words match
+              // the standing state. A loaded set parks on its first
+              // angle (Dec 6 2026), so an angle already stands
+              // picked here and the line names the goal pick as the
+              // next step — "Angle picked — pick the goal fitted to
+              // your angle next." (55 chars, same budget) — instead
+              // of telling the founder to pick an angle they
+              // already have picked. The no-pick words stand in
+              // the dangling-pick mount below; a picked goal
+              // retires the line whole, pinned by "regenerating
+              // without a picked goal names the aim".
+              if ((hint.textContent || "").trim() !== "Angle picked — pick the goal fitted to your angle next.") {
+                throw new Error(`the aim hint does not name the goal pick with an angle standing picked: ${JSON.stringify(hint.textContent)}`);
               }
               const button = ctx.container.querySelector('[data-testid="regenerate-angles-button"]');
               if (!button) throw new Error("the Regenerate angles link is gone");
               if (!(button.compareDocumentPosition(hint) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
                 throw new Error("the refresh line does not stand under the heading row (ADR 0372's line, ADR 0382's placement)");
+              }
+            }
+          );
+          // Second mount, a link naming an angle this set no
+          // longer carries: no card stands picked, so the line
+          // keeps its Dec 4 2026 words, byte-identical.
+          await act(async () => ctx.root.render(null));
+          await withApi(
+            { getContentAngles: async () => ({ angles: rows }) },
+            async () => {
+              global.__SMOKE_PARAMS = "?angle=not-in-this-set";
+              await mount(CreateVideo, {})(ctx);
+              await openStep(ctx, "Audience & template");
+              const hint = ctx.container.querySelector('[data-testid="angles-aim-hint"]');
+              if (!hint) throw new Error("the aim hint is missing with no angle picked");
+              if ((hint.textContent || "").trim() !== "Pick an angle first — the goal is fitted to your angle.") {
+                throw new Error(`the aim hint does not carry its no-pick words: ${JSON.stringify(hint.textContent)}`);
               }
             }
           );
@@ -4504,8 +4537,8 @@ async function main() {
           const HookPicksControl = load("components/studio/HookPicksControl.jsx").default;
           const picksProps = {
             focusOptions: ["Clearing the day's thoughts out loud", "Fall asleep without replaying the day"],
-            focus: "", shape: "statement", opening: "action",
-            onFocusChange: () => {}, onShapeChange: () => {}, onOpeningChange: () => {},
+            focus: "", opening: "action",
+            onFocusChange: () => {}, onOpeningChange: () => {},
             onRefreshFocus: () => {}, hasHook: true,
           };
           await mount(HookPicksControl, { ...picksProps, focusRefreshAsLink: true })(ctx);
@@ -4643,8 +4676,8 @@ async function main() {
         const HookPicksControl = load("components/studio/HookPicksControl.jsx").default;
         const picksProps = {
           focusOptions: ["Clearing the day's thoughts out loud", "Fall asleep without replaying the day"],
-          focus: "", shape: "statement", opening: "action",
-          onFocusChange: () => {}, onShapeChange: () => {}, onOpeningChange: () => {},
+          focus: "", opening: "action",
+          onFocusChange: () => {}, onOpeningChange: () => {},
           onRefreshFocus: () => {}, hasHook: true,
         };
         await mount(HookPicksControl, { ...picksProps, focusRefreshing: true })(ctx);
@@ -9760,6 +9793,12 @@ async function main() {
     if (!chip || !/locked/i.test(chip.textContent || "")) {
       throw new Error("the locked step's header no longer names its lock");
     }
+    // Dec 16 2026 (Kasra's order): the chip reads in full — no
+    // max-width cut and no truncate; the pill grows or wraps so a
+    // sentence-length pick is never cut mid-word.
+    if (chip.classList.contains("truncate") || chip.classList.contains("max-w-44")) {
+      throw new Error("the section header chip still cuts its pick short");
+    }
     if (!stepPill(ctx, "Audience & template").disabled) {
       throw new Error("the locked step's rail segment is not disabled");
     }
@@ -10338,9 +10377,17 @@ async function main() {
       if (!pct || !pct.classList.contains("hidden") || !pct.classList.contains("sm:inline")) {
         throw new Error("a rail segment's percentage does not step aside on phones");
       }
-      const state = seg.querySelector('span.truncate[aria-hidden="true"]');
-      if (!state || !state.classList.contains("hidden") || !state.classList.contains("sm:block")) {
+      const state = [...seg.querySelectorAll('span[aria-hidden="true"]')].find(
+        (el) => el.classList.contains("hidden") && el.classList.contains("sm:block")
+      );
+      if (!state) {
         throw new Error("a rail segment's state line does not step aside on phones");
+      }
+      // Dec 16 2026 (Kasra's order): the state line wraps in full —
+      // a sentence-length pick ("See Emotion Intensity In The
+      // Moment") was cut mid-word by the old truncate.
+      if (state.classList.contains("truncate")) {
+        throw new Error("a rail segment's state line still truncates its pick");
       }
       // ADR 0319: on phones the label is one word that fits whole; the
       // full name waits for sm. The founder's screenshot showed the
@@ -10615,6 +10662,22 @@ async function main() {
           }
           if (!/rebuild/i.test(hint)) {
             throw new Error(`the bar's line does not name the owed rebuild: ${JSON.stringify(hint)}`);
+          }
+          // One next step on the whole screen (Dec 16 2026): while the
+          // rebuild is owed the rail must not call Review done either —
+          // no 100% share, no "Plan saved" pill — and the Review body
+          // must not claim "Ready for generation." over the same plan.
+          const segment = ctx.container.querySelector('[data-testid="studio-progress-segment-review"]');
+          if (!segment) throw new Error("the progress rail carries no Review segment");
+          if (segment.getAttribute("data-state") === "done") {
+            throw new Error("the rail calls Review done while a rebuild is owed");
+          }
+          const segmentLabel = segment.getAttribute("aria-label") || "";
+          if (/100% complete/.test(segmentLabel) || /Plan saved/.test(segmentLabel)) {
+            throw new Error(`the rail claims the plan stands while a rebuild is owed: ${JSON.stringify(segmentLabel)}`);
+          }
+          if ((ctx.container.textContent || "").includes("Ready for generation.")) {
+            throw new Error("the Review body claims Ready for generation while a rebuild is owed");
           }
         }
       );
@@ -16329,7 +16392,23 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
           if (!/goal/i.test(hint.textContent)) {
             throw new Error(`the hint names no goal: ${hint.textContent}`);
           }
+          // The loaded set parks on its first angle, so the
+          // standing pick already names the goal pick in the
+          // Dec 16 2026 picked-state words.
+          if ((hint.textContent || "").trim() !== "Angle picked — pick the goal fitted to your angle next.") {
+            throw new Error(`the hint does not carry its picked-state words: ${JSON.stringify(hint.textContent)}`);
+          }
           await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-option-a1"]'), "no angle row to pick");
+          await act(async () => {});
+          // Dec 16 2026 (Kasra's order): with the angle picked
+          // and no goal yet, the hint names the goal pick in its
+          // picked-state words — it no longer tells the founder
+          // to pick the angle already standing picked.
+          const pickedHint = ctx.container.querySelector('[data-testid="angles-aim-hint"]');
+          if (!pickedHint) throw new Error("no aim hint with an angle picked and no goal picked");
+          if ((pickedHint.textContent || "").trim() !== "Angle picked — pick the goal fitted to your angle next.") {
+            throw new Error(`the hint does not name the goal pick once an angle stands picked: ${JSON.stringify(pickedHint.textContent)}`);
+          }
           await passGoalGate(ctx);
           const goal = ctx.container.querySelector('[data-testid^="recommended-goal-"]');
           if (!goal) throw new Error("no goal card to pick");
@@ -16345,13 +16424,17 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     );
   });
 
-  // With an angle picked and no goal yet, the step's guidance names
-  // the goal as the next pick without pointing at a picker that is
-  // not on screen from that spot: the goal cards stand inside the
-  // direction section, so the line used to say "Pick a goal above"
-  // pointed at a hidden control (Dec 4 2026, Kasra's order — the
-  // copy must point where the goal actually is, or not point).
-  await check("the goal guidance names the next pick without pointing above", async (ctx) => {
+  // With an angle picked and no goal yet, no guidance line stands
+  // in the step at all (Dec 16 2026, Kasra's order): a "Pick a goal —
+  // tailored templates are one click away." line stood under the
+  // direction section (the Dec 4 2026 wording, written so the copy
+  // never pointed at a hidden control) and repeated the sticky
+  // bar's own pill for the same state — two near-same lines telling
+  // the founder to pick a goal at the bottom of one step. The line
+  // is removed whole; the bar's pill is the one voice for the next
+  // step, and this check pins both halves of that: no "Pick a goal"
+  // paragraph in the step, and the bar's hint carrying its words.
+  await check("the goal step carries no guidance line of its own — the bar's pill is the one voice", async (ctx) => {
     await withApi(
       {
         getContentAngles: async () => ({ angles: [ANGLE, ANGLE_B], objective_evidence: {} }),
@@ -16367,11 +16450,12 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
           await act(async () => {});
           const step = ctx.container.querySelector('[data-testid="audience-goal-step"]');
           const lines = [...step.querySelectorAll("p")].map((p) => (p.textContent || "").trim());
-          if (!lines.includes("Pick a goal — tailored templates are one click away.")) {
-            throw new Error(`the goal guidance does not carry its new words: ${JSON.stringify(lines.filter((l) => l.includes("goal")))}`);
+          if (lines.some((l) => l.includes("Pick a goal"))) {
+            throw new Error(`a guidance line still stands in the step above the bar: ${JSON.stringify(lines.filter((l) => l.includes("goal")))}`);
           }
-          if (lines.some((l) => l.includes("Pick a goal above"))) {
-            throw new Error("the goal guidance still points above at a hidden control");
+          const hint = ctx.container.querySelector('[data-testid="wizard-footer-hint"]');
+          if (!hint || (hint.textContent || "").trim() !== "Pick a goal — the templates rank for it.") {
+            throw new Error(`the bar's pill is not the one voice naming the goal pick: ${hint ? JSON.stringify(hint.textContent) : "no hint stands"}`);
           }
         } finally {
           global.__SMOKE_PARAMS = "";
@@ -20528,6 +20612,30 @@ async function runSidebarNavChecks() {
   );
 
   await check(
+    "the sidebar's labels and hints read in full, never cut mid-word",
+    async () => {
+      // Dec 16 2026 (Kasra's order): the Profile hint stood cut as
+      // "Your unique facts, audience, an…" in his live run. The
+      // NavItem label and hint wrap instead of truncating — same
+      // sizes, colours and leading, no truncate on either span.
+      // Source-level like the nav checks around it.
+      const src = fs.readFileSync(
+        path.join(__dirname, "..", "src", "components", "Sidebar.jsx"),
+        "utf8"
+      );
+      if (!/text-sm leading-tight \$\{active \? "font-semibold" : "font-normal"\}/.test(src)) {
+        throw new Error("the sidebar item label no longer wraps in full at its standing face");
+      }
+      if (!/className="text-xs leading-tight text-muted-foreground">\{item\.hint\}/.test(src)) {
+        throw new Error("the sidebar item hint no longer wraps in full at its standing face");
+      }
+      if (/truncate text-sm leading-tight|className="truncate text-xs leading-tight/.test(src)) {
+        throw new Error("a sidebar label or hint truncates again — labels read in full (Dec 16 2026)");
+      }
+    }
+  );
+
+  await check(
     "the Create sidebar entry is a plain link with no pop-up",
     async () => {
       // ADR 0324 (superseding ADRs 0251/0259/0273): the Create
@@ -21061,9 +21169,11 @@ async function runHookCtaChecks() {
   // its create-time value — the voice on talking (Kasra's order,
   // Nov 27 2026: toggles rest on the left by default; ADR 0248's
   // silent start superseded), the shape a
-  // question and the opening an action (the first stops since the
-  // App's choice removal, Nov 28 2026 — the serialized read heals
-  // a fresh row's stored values to exactly these), the length at
+  // question and the opening an action (the opening is the first
+  // stop since the App's choice removal, Nov 28 2026; the shape
+  // is the app's resolution since Dec 16 2026 — a fresh row is
+  // born with Cost-first on, so the serialized read serves
+  // Question for it), the length at
   // the create's 5 seconds, no place, wardrobe or focus chosen.
   // (The tone column reads null: the Tone pick was removed Nov 30
   // 2026, and a fresh row's stored tone is NULL, read as stored.)
@@ -21538,7 +21648,7 @@ async function runHookCtaChecks() {
   });
 
   await check("HookSnap saves its settings before generating and stops on a failed save", async (ctx) => {
-    let row = hookRow({ id: "hook-cta-1", hook_line: HOOK, hook_shape: "question" });
+    let row = hookRow({ id: "hook-cta-1", hook_line: HOOK, hook_opening: "action" });
     const sequence = [];
     let refuse = true;
     await inHookCta(ctx, {
@@ -21547,32 +21657,32 @@ async function runHookCtaChecks() {
       createHookCtaProject: async () => row,
       getGenerations: async () => ({ generations: [] }),
       updateStudioProject: async (_id, patch) => {
-        sequence.push(`save:${patch.hook_shape}`);
+        sequence.push(`save:${patch.hook_opening}`);
         if (refuse) throw new Error("Couldn't save this draft.");
         row = { ...row, ...patch };
         return row;
       },
       generateHookLine: async () => {
-        sequence.push(`generate:${row.hook_shape}`);
+        sequence.push(`generate:${row.hook_opening}`);
         return row;
       },
     }, "", async () => {
-      await pickPairButton(ctx, "hook-picks-shape", "statement");
+      await pickPairButton(ctx, "hook-picks-opening", "feeling");
       const generate = () => ctx.container.querySelector('[data-testid="hook-generate-new"]');
       await clickEl(ctx, generate());
-      if (sequence.join(",") !== "save:statement") throw new Error(`generation escaped a failed save: ${sequence}`);
+      if (sequence.join(",") !== "save:feeling") throw new Error(`generation escaped a failed save: ${sequence}`);
       const notice = ctx.container.querySelector('[data-testid="hook-generate-error"]');
       if (!notice?.textContent.includes("Couldn't save this draft.")) throw new Error("the failed save was not shown beside Generate");
       refuse = false;
       await clickEl(ctx, generate());
-      if (sequence.join(",") !== "save:statement,save:statement,generate:statement") {
+      if (sequence.join(",") !== "save:feeling,save:feeling,generate:feeling") {
         throw new Error(`the retry did not save the current pick before generating: ${sequence}`);
       }
     });
   });
 
   await check("HookSnap saves its settings in order when Generate joins an autosave", async (ctx) => {
-    let row = hookRow({ id: "hook-cta-1", hook_line: HOOK, hook_shape: "question" });
+    let row = hookRow({ id: "hook-cta-1", hook_line: HOOK, hook_opening: "action" });
     const sequence = [];
     let finishFirstSave;
     const firstSave = new Promise((resolve) => { finishFirstSave = resolve; });
@@ -21582,28 +21692,28 @@ async function runHookCtaChecks() {
       createHookCtaProject: async () => row,
       getGenerations: async () => ({ generations: [] }),
       updateStudioProject: async (_id, patch) => {
-        sequence.push(`save:${patch.hook_shape}`);
+        sequence.push(`save:${patch.hook_opening}`);
         if (sequence.length === 1) await firstSave;
         row = { ...row, ...patch };
         return row;
       },
       generateHookLine: async () => {
-        sequence.push(`generate:${row.hook_shape}`);
+        sequence.push(`generate:${row.hook_opening}`);
         return row;
       },
     }, "", async () => {
       const click = (name) => clickEl(ctx, ctx.container.querySelector(`[data-testid="${name}"]`));
       try {
-        await pickPairButton(ctx, "hook-picks-shape", "statement");
+        await pickPairButton(ctx, "hook-picks-opening", "feeling");
         await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1200)); });
-        if (sequence.join(",") !== "save:statement") throw new Error(`autosave never started: ${sequence}`);
+        if (sequence.join(",") !== "save:feeling") throw new Error(`autosave never started: ${sequence}`);
         await click("hook-generate-new");
-        await pickPairButton(ctx, "hook-picks-shape", "question");
-        if (sequence.join(",") !== "save:statement") throw new Error(`another request raced the autosave: ${sequence}`);
+        await pickPairButton(ctx, "hook-picks-opening", "reaction");
+        if (sequence.join(",") !== "save:feeling") throw new Error(`another request raced the autosave: ${sequence}`);
       } finally {
         await act(async () => finishFirstSave());
       }
-      if (sequence.join(",") !== "save:statement,save:question,generate:question") {
+      if (sequence.join(",") !== "save:feeling,save:reaction,generate:reaction") {
         throw new Error(`generation did not use the last acknowledged pick: ${sequence}`);
       }
     });
@@ -21611,7 +21721,7 @@ async function runHookCtaChecks() {
 
   await check("HookSnap flushes an unsaved pick when the page is left (ADR 0390)", async (ctx) => {
     const saves = [];
-    const row = hookRow({ id: "hook-cta-1", hook_line: HOOK, hook_shape: "question" });
+    const row = hookRow({ id: "hook-cta-1", hook_line: HOOK, hook_opening: "action" });
     await inHookCta(ctx, {
       getAppProfiles: async () => ({ profiles: [PROFILE] }),
       getAppProfile: async () => PROFILE,
@@ -21622,11 +21732,11 @@ async function runHookCtaChecks() {
         return { ...row, ...patch };
       },
     }, "", async () => {
-      await pickPairButton(ctx, "hook-picks-shape", "statement");
+      await pickPairButton(ctx, "hook-picks-opening", "feeling");
       if (saves.length) throw new Error("the pick saved before the page was left");
       await act(async () => { ctx.root.unmount(); });
       await act(async () => {});
-      if (!saves.some((patch) => patch.hook_shape === "statement")) {
+      if (!saves.some((patch) => patch.hook_opening === "feeling")) {
         throw new Error(`leaving the page dropped the unsaved pick: ${JSON.stringify(saves)}`);
       }
     });
@@ -21985,6 +22095,8 @@ async function runHookCtaChecks() {
         // Tone removal (Nov 30 2026) took the fourth group out,
         // until the Opening Tools joined it as the fourth area
         // (Kasra's order, Dec 11 2026, from his live screenshots).
+        // The Shape area left the row on Dec 16 2026, when the
+        // app took the hook's form over: three areas stand now.
         // (ADR 0366 stood Tone
         // and Shape in a pair with Focus full-width above them; the
         // slider round and then this order supersede that on this
@@ -21995,21 +22107,21 @@ async function runHookCtaChecks() {
           throw new Error("the Focus pick does not stand inside the pick row — Kasra moved it onto the row");
         }
         const cells = [...trio.children];
-        if (cells.length !== 4) throw new Error("the picks row does not hold four areas");
+        if (cells.length !== 3) throw new Error("the picks row does not hold three areas");
         if (!cells[0].querySelector('[data-testid^="hook-picks-focus"]')) {
           throw new Error("the row's first area is not Focus");
         }
         if (cells[1].querySelector('[data-testid^="hook-picks-tone"]')) {
           throw new Error("the row still carries a Tone area — the pick was removed (Nov 30 2026)");
         }
-        if (!cells[1].querySelector('[data-testid^="hook-picks-shape"]')) {
-          throw new Error("the row's second area is not Shape");
+        if (trio.querySelector('[data-testid^="hook-picks-shape"]')) {
+          throw new Error("the row still carries a Shape area — the pick was removed (Dec 16 2026)");
         }
-        if (!cells[2].querySelector('[data-testid^="hook-picks-opening"]')) {
-          throw new Error("the row's third area is not Opening");
+        if (!cells[1].querySelector('[data-testid^="hook-picks-opening"]')) {
+          throw new Error("the row's second area is not Opening");
         }
-        if (cells[3].getAttribute("data-testid") !== "hook-cta-opening-tools") {
-          throw new Error("the row's fourth area is not the Opening Tools");
+        if (cells[2].getAttribute("data-testid") !== "hook-cta-opening-tools") {
+          throw new Error("the row's third area is not the Opening Tools");
         }
         // The Result group's header wears the one face, and its
         // pick is the unified slider (Nov 27 2026) — no pop-up
@@ -22091,18 +22203,21 @@ async function runHookCtaChecks() {
     }
   });
 
-  await check("HookSnap's hook picks are drop-downs — Result, Shape and Opening on one line (Dec 11 2026)", async (ctx) => {
+  await check("HookSnap's hook picks are drop-downs — Result and Opening on one line (Dec 11 2026)", async (ctx) => {
     // The unified selection design (Kasra's order, Dec 11 2026,
     // approved from his mock): inside the Hook container every
     // list pick is ONE drop-down button showing only its current
     // choice, its list hidden until opened — the drag sliders
     // this row wore since Nov 27 2026 are gone from this page.
     // The row still stands in the trio on one line (Focus first
-    // since later Nov 27 2026, three groups since the Tone
-    // removal, Nov 30 2026), the closed sets are the standing
+    // since later Nov 27 2026), the closed sets are the standing
     // ones with the removed App's choice nowhere, each button
     // names the standing pick, and picking from a list saves
     // through the same draft PATCH the pills and sliders used.
+    // The Shape drop-down stood between Result and Opening
+    // until Dec 16 2026, when the app took the hook's form
+    // over: no shape seat stands in the row now, and no patch
+    // in this check's flow carries hook_shape.
     const row = hookRow({ id: "hook-cta-1", hook_line: HOOK });
     const patches = [];
     await inHookCta(
@@ -22140,9 +22255,11 @@ async function runHookCtaChecks() {
         // order, so the lists carry the real picks alone and
         // every button stands on the first of them, naming it.
         const groups = [
-          { key: "shape", stops: ["question", "statement", "command"], names: ["Question", "Statement", "Command"] },
           { key: "opening", stops: ["action", "feeling", "reaction"], names: ["Action", "Feeling", "Reaction"] },
         ];
+        if (card.querySelector('[data-testid="hook-picks-shape"]')) {
+          throw new Error("a Shape pick still stands in the HookSnap row");
+        }
         for (const group of groups) {
           const seat = card.querySelector(`[data-testid="hook-picks-${group.key}"]`);
           if (!seat) throw new Error(`the ${group.key} pick did not render`);
@@ -22207,17 +22324,12 @@ async function runHookCtaChecks() {
         if (!ctx.container.querySelector('[data-testid="hook-picks-stale-note"]')) {
           throw new Error("changing the opening over a written hook raised no stale note");
         }
-        // The last options save through the same PATCH: Command
-        // rides as hook_shape, Reaction as hook_opening, and each
-        // names itself on its button.
-        await pickPairButton(ctx, "hook-picks-shape", "command");
-        await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
-        if (!patches.some((p) => p.hook_shape === "command")) {
-          throw new Error(`the command pick never saved from its list: ${JSON.stringify(patches)}`);
-        }
-        const shapeButton = card.querySelector('[data-testid="hook-picks-shape-button"]');
-        if (!shapeButton || !shapeButton.textContent.includes("Command")) {
-          throw new Error("the shape button does not name Command after the pick");
+        // The last option saves through the same PATCH:
+        // Reaction rides as hook_opening, and it names itself
+        // on its button. No patch in the whole flow carries
+        // hook_shape — the page writes no shape any more.
+        if (patches.some((p) => "hook_shape" in p)) {
+          throw new Error(`a shape write rode the draft PATCH: ${JSON.stringify(patches)}`);
         }
         await pickPairButton(ctx, "hook-picks-opening", "reaction");
         await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
@@ -22323,29 +22435,31 @@ async function runHookCtaChecks() {
         if (!tools.textContent.includes("Opening Tools")) {
           throw new Error("the row is not named Opening Tools");
         }
-        // The seat: the tools are the picks row's fourth
-        // column — the row is the card's .pick-row on the quad
-        // spelling, its first three columns the Result, Shape
-        // and Opening picks, its fourth the tools themselves.
+        // The seat: the tools are the picks row's third
+        // column — the row is the card's .pick-row on the trio
+        // spelling, its first two columns the Result and
+        // Opening picks, its third the tools themselves. (The
+        // row wore the quad spelling with a Shape column until
+        // Dec 16 2026, when the shape pick left the app.)
         const pickRow = tools.closest(".pick-row");
-        if (!pickRow || !pickRow.className.includes("section-quad")) {
-          throw new Error("the Opening Tools do not stand in the hook picks row on the quad spelling");
+        if (!pickRow || !pickRow.className.includes("section-trio") || pickRow.className.includes("section-quad")) {
+          throw new Error("the Opening Tools do not stand in the hook picks row on the trio spelling");
         }
-        if (pickRow.children.length !== 4 || pickRow.children[3] !== tools) {
-          throw new Error("the Opening Tools are not the picks row's fourth column");
+        if (pickRow.children.length !== 3 || pickRow.children[2] !== tools) {
+          throw new Error("the Opening Tools are not the picks row's third column");
         }
-        // The first three columns are the picks: the Result
+        // The first two columns are the picks: the Result
         // column names itself by its head's hint (its menu
         // stands only while the profile carries lines), the
-        // Shape and Opening columns by their drop-downs.
+        // Opening column by its drop-down.
         if (!pickRow.children[0].querySelector('[data-testid="hook-picks-focus-info"]')) {
           throw new Error("the Result pick does not stand in the row beside the Opening Tools");
         }
-        if (!pickRow.children[1].querySelector('[data-testid="hook-picks-shape"]')) {
-          throw new Error("the Shape pick does not stand in the row beside the Opening Tools");
-        }
-        if (!pickRow.children[2].querySelector('[data-testid="hook-picks-opening"]')) {
+        if (!pickRow.children[1].querySelector('[data-testid="hook-picks-opening"]')) {
           throw new Error("the Opening pick does not stand in the row beside the Opening Tools");
+        }
+        if (pickRow.querySelector('[data-testid="hook-picks-shape"]')) {
+          throw new Error("a Shape pick still stands in the row beside the Opening Tools");
         }
         // The unified selection design (Dec 11 2026): ONE button
         // showing the row's state — "2 tools on" on a fresh
@@ -22448,11 +22562,15 @@ async function runHookCtaChecks() {
     // no pick change ever fires a generation on its own.
     const STAMP = {
       hook_focus: "", hook_shape: "question", hook_opening: "action",
-      hook_moment: "",
+      hook_moment: "", energy: "lively",
       tools: { belief: false, cost: false, charges: false, frame: false },
     };
+    // The row's stored shape says Statement while the stamp
+    // records Question: picking-era history on both sides, and
+    // since Dec 16 2026 the comparison never reads either —
+    // the button must not stand over the shape difference.
     let row = hookRow({
-      id: "hook-cta-1", hook_line: HOOK, hook_shape: "question",
+      id: "hook-cta-1", hook_line: HOOK, hook_shape: "statement",
       hook_opening: "action", hook_birth_picks: STAMP,
     });
     const calls = [];
@@ -22496,9 +22614,9 @@ async function runHookCtaChecks() {
         const note = () => ctx.container.querySelector('[data-testid="hook-picks-stale-note"]');
         if (fresh()) throw new Error("the freshness Generate stands while the picks match the birth selection");
         if (note()) throw new Error("the stale note stands while the picks match the birth selection");
-        // Change the Shape pick: the button and the note stand,
+        // Change the Opening pick: the button and the note stand,
         // and no generation has fired from the change alone.
-        await pickPairButton(ctx, "hook-picks-shape", "statement");
+        await pickPairButton(ctx, "hook-picks-opening", "feeling");
         if (!fresh()) throw new Error("changing a pick did not raise the freshness Generate");
         if (fresh().textContent.trim() !== "Generate") {
           throw new Error("the freshness button is not worded Generate");
@@ -22524,9 +22642,9 @@ async function runHookCtaChecks() {
         }
         if (fresh()) throw new Error("the freshness Generate still stands after the current-picks generation re-stamped the line");
         // Off the stamp and back onto it: shown, then hidden.
-        await pickPairButton(ctx, "hook-picks-shape", "question");
+        await pickPairButton(ctx, "hook-picks-opening", "action");
         if (!fresh()) throw new Error("moving off the birth selection did not raise the freshness Generate again");
-        await pickPairButton(ctx, "hook-picks-shape", "statement");
+        await pickPairButton(ctx, "hook-picks-opening", "feeling");
         if (fresh()) throw new Error("returning the picks to the birth selection did not hide the freshness Generate");
       }
     );
@@ -22534,11 +22652,12 @@ async function runHookCtaChecks() {
 
   await check("the hook picks wear their new icons and an eye each (Nov 28 2026)", async (ctx) => {
     // Kasra's orders (Nov 28 2026, live call): the hook picks'
-    // icons speak plainer — Shape an outline
-    // shapes glyph, Opening a spark (he rejected an open-door
-    // glyph himself: it reads as opening the video, not the
-    // hook's first beat). (Tone's sound wave left with the pick
-    // itself on Nov 30 2026.) The words stay exactly as they are.
+    // icons speak plainer — Opening a spark (he rejected an
+    // open-door glyph himself: it reads as opening the video,
+    // not the hook's first beat). (Tone's sound wave left with
+    // the pick itself on Nov 30 2026, and Shape's outline
+    // shapes glyph left with its pick on Dec 16 2026.) The
+    // words stay exactly as they are.
     // Beside each pick's title stands a small round hint button.
     // It first wore the lucide Info glyph; later the same day
     // (text chat) Kasra switched it to the EYE — his direct
@@ -22551,10 +22670,9 @@ async function runHookCtaChecks() {
     // The standing notes these picks carried since Dec 12 2026
     // moved behind the same eyes on Dec 14 2026 (Kasra's
     // order): Result's eye now speaks its note's words, and
-    // Shape's and Opening's eyes already spoke theirs.
+    // Opening's eye already spoke its own.
     const PICKS = [
       { key: "focus", name: "Result", icon: "lucide-focus", line: "The outcome the hook aims at — the line is written to work toward it." },
-      { key: "shape", name: "Shape", icon: "lucide-shapes", line: "The hook's form — a question, a statement or a command." },
       { key: "opening", name: "Opening", icon: "lucide-sparkles", line: "How the hook starts — mid-action, on a feeling or on a reaction." },
     ];
     const row = hookRow({ id: "hook-cta-1", hook_line: HOOK });
@@ -22591,7 +22709,7 @@ async function runHookCtaChecks() {
           }
         }
         // No standing explanation note stands anywhere in the
-        // hook card (Dec 14 2026): Result, Shape, Opening and
+        // hook card (Dec 14 2026): Result, Opening and
         // the Opening Tools all speak through their eyes alone.
         if (card.querySelector(".pick-note")) {
           throw new Error("a standing explanation note stands in the hook card — every one lives behind its eye now (Dec 14 2026)");
@@ -22604,17 +22722,26 @@ async function runHookCtaChecks() {
         if (card.querySelector('[data-testid^="hook-picks-tone"]')) {
           throw new Error("a Tone pick element still stands — the pick was removed (Nov 30 2026)");
         }
+        // No Shape group stands either (Dec 16 2026): the app
+        // resolves the hook's form itself, so neither its label
+        // nor any of its elements renders anywhere in the card.
+        if (labels.some((el) => el.textContent.trim() === "Shape")) {
+          throw new Error("the Shape group label still stands — the pick was removed (Dec 16 2026)");
+        }
+        if (card.querySelector('[data-testid^="hook-picks-shape"]')) {
+          throw new Error("a Shape pick element still stands — the pick was removed (Dec 16 2026)");
+        }
         // The overview is reachable, not just labelled: focus
-        // the Shape eye (the keyboard path — a tap focuses the
+        // the Opening eye (the keyboard path — a tap focuses the
         // button the same way) and read the shared tooltip where
         // Radix portals it.
-        const shapeHint = card.querySelector('[data-testid="hook-picks-shape-info"]');
-        await act(async () => { shapeHint.focus(); });
+        const openingHint = card.querySelector('[data-testid="hook-picks-opening-info"]');
+        await act(async () => { openingHint.focus(); });
         await act(async () => { await new Promise((r) => setTimeout(r, 900)); });
         const tips = [...ctx.container.ownerDocument.querySelectorAll('[role="tooltip"]')]
           .map((n) => n.textContent).join(" ");
-        if (!tips.includes("The hook's form — a question, a statement or a command.")) {
-          throw new Error(`the Shape overview never showed in a tooltip: ${JSON.stringify(tips)}`);
+        if (!tips.includes("How the hook starts — mid-action, on a feeling or on a reaction.")) {
+          throw new Error(`the Opening overview never showed in a tooltip: ${JSON.stringify(tips)}`);
         }
       }
     );
@@ -22898,15 +23025,18 @@ async function runHookCtaChecks() {
         }
         // Every head in the row wears the one fixed height, so
         // the five buttons share one baseline (Dec 11 2026 fix
-        // round) — and The Hook row's four heads wear it too
-        // (the Opening Tools' head joined the row later the
-        // same day, Kasra's layout order).
+        // round) — and The Hook row's heads wear it too (the
+        // Opening Tools' head joined the row later the same
+        // day, Kasra's layout order; the Shape head stood
+        // between Result and Opening until Dec 16 2026, when
+        // the shape pick left the app and the row's heads
+        // became three).
         if (card.querySelectorAll(".pick-head").length !== 5) {
           throw new Error("the direction row's five heads do not all stand at the one fixed height");
         }
         const hookCard = doc.querySelector('[data-testid="hook-cta-hook-card"]');
-        if (!hookCard || hookCard.querySelectorAll(".pick-head").length !== 4) {
-          throw new Error("The Hook row's four heads (Result, Shape, Opening, Opening Tools) do not all stand at the one fixed height");
+        if (!hookCard || hookCard.querySelectorAll(".pick-head").length !== 3) {
+          throw new Error("The Hook row's three heads (Result, Opening, Opening Tools) do not all stand at the one fixed height");
         }
       }
     );
@@ -25297,8 +25427,8 @@ async function runHookCtaChecks() {
   await check("the hook picks render in the Hook card, save through the draft, and stand saved before the hook is written", async (ctx) => {
     // The steering picks (ADR 0247): focus (one of the app's own
     // outcome lines, read from the profile detail — the list
-    // endpoint is a trimmed projection without them), tone and
-    // shape. Each pick rides the draft autosave like every other
+    // endpoint is a trimmed projection without them) and
+    // opening. Each pick rides the draft autosave like every other
     // pick on the page, and Generate flushes the save first, so the
     // row the hook is written from already carries them.
     const OUTCOME = "Clearing the day's thoughts out loud";
@@ -25329,17 +25459,21 @@ async function runHookCtaChecks() {
       async () => {
         const card = ctx.container.querySelector('[data-testid="hook-cta-hook-card"]');
         if (!card) throw new Error("the Hook card did not render");
-        // The unified selection design (Dec 11 2026): the three
-        // picks stand as their drop-down seats in the card; the
+        // The unified selection design (Dec 11 2026): the picks
+        // stand as their drop-down seats in the card; the
         // per-option testids this loop once read live in the
-        // lists behind the buttons now.
-        for (const testid of ["hook-picks-focus", "hook-picks-opening", "hook-picks-shape"]) {
+        // lists behind the buttons now. No shape seat stands
+        // (Dec 16 2026): the app resolves the hook's form itself.
+        for (const testid of ["hook-picks-focus", "hook-picks-opening"]) {
           if (!card.querySelector(`[data-testid="${testid}"]`)) {
             throw new Error(`the ${testid} pick did not render in the Hook card`);
           }
           if (!card.querySelector(`[data-testid="${testid}-button"]`)) {
             throw new Error(`the ${testid} pick carries no drop-down button in the Hook card`);
           }
+        }
+        if (card.querySelector('[data-testid="hook-picks-shape"]')) {
+          throw new Error("a shape pick stands in the Hook card — the app resolves the form itself (Dec 16 2026)");
         }
         // ADR 0325 (Kasra's ruling, Nov 24 2026, superseding ADR
         // 0320 on this surface): on the HookSnap page the Focus
@@ -25357,27 +25491,30 @@ async function runHookCtaChecks() {
         }
         // The taps move each pick OFF its standing first stop
         // (Nov 28 2026): the draft stands on the first focus line
-        // and Question already, so tapping those would
+        // and Action already, so tapping those would
         // restate the standing pick and save nothing — the beats
-        // pick the second focus line and Statement instead,
+        // pick the second focus line and Feeling instead,
         // which is what a founder's first real tap does.
         const SECOND_LINE = "Fall asleep without replaying the day";
         await pickPairButton(ctx, "hook-picks-focus", SECOND_LINE);
-        await pickPairButton(ctx, "hook-picks-shape", "statement");
+        await pickPairButton(ctx, "hook-picks-opening", "feeling");
         await act(async () => { await new Promise((r) => setTimeout(r, 1400)); });
         const patches = events.filter((e) => e.patch).map((e) => e.patch);
         if (!patches.some((p) => p.hook_focus === SECOND_LINE)) {
           throw new Error(`the focus pick never saved: ${JSON.stringify(patches)}`);
         }
-        if (!patches.some((p) => p.hook_shape === "statement")) {
-          throw new Error(`the shape pick never saved: ${JSON.stringify(patches)}`);
+        if (!patches.some((p) => p.hook_opening === "feeling")) {
+          throw new Error(`the opening pick never saved: ${JSON.stringify(patches)}`);
+        }
+        if (patches.some((p) => "hook_shape" in p)) {
+          throw new Error(`a shape write rode the draft PATCH: ${JSON.stringify(patches)}`);
         }
         await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-generate"]'));
         await act(async () => {});
         const generateAt = events.findIndex((e) => e.generate);
         if (generateAt < 0) throw new Error("the Generate hook click never called the hook endpoint");
         const savedBefore = events.slice(0, generateAt).filter((e) => e.patch).map((e) => e.patch);
-        if (!savedBefore.some((p) => p.hook_shape === "statement")) {
+        if (!savedBefore.some((p) => p.hook_opening === "feeling")) {
           throw new Error("the hook was written before its picks had saved");
         }
         // ADR 0325: the refresh stands with a hook on file too —
@@ -25754,7 +25891,7 @@ async function runHookCtaChecks() {
         if (ctx.container.querySelector('[data-testid="hook-picks-stale-note"]')) {
           throw new Error("the stale note shows before any pick changed");
         }
-        await pickPairButton(ctx, "hook-picks-shape", "command");
+        await pickPairButton(ctx, "hook-picks-opening", "feeling");
         await act(async () => {});
         const note = ctx.container.querySelector('[data-testid="hook-picks-stale-note"]');
         if (!note) throw new Error("the stale note did not show after the pick changed");
@@ -30552,6 +30689,92 @@ async function runDemoCtaChecks() {
       clip.restore();
       global.FormData = nodeFormData;
       delete global.__SMOKE_DRAFTS;
+    }
+  });
+
+  await check("a clip whose metadata has not landed stands as no black panel in the Demo + CTA frame (Dec 16 2026)", async (ctx) => {
+    // Kasra's live report (Dec 16 2026): the editor's preview stood
+    // as a solid black panel — the clip's dimensions in the section
+    // line above it, an empty canvas, no frames painted and no
+    // transport under it — while the clip behind it had no playable
+    // frames yet, and it sat over the page beside the script and
+    // hook sections. The frame now wears black only once the probe
+    // has read the clip's metadata; before that the loading face
+    // stands in the frame, and a clip the probe names unplayable
+    // falls to the empty face with its error named — never a black
+    // box with nothing in it.
+    const clip = installLoadedClipStubs({ width: 1080, height: 1920 });
+    const Editor = load("demoCta/DemoCtaEditor.jsx").DemoCtaEditor;
+    try {
+      await withApi(
+        { getGenerations: async () => ({ generations: [COMPLETED] }) },
+        async () => {
+          await mount(Editor, {})(ctx);
+          const input = ctx.container.querySelector('[data-testid="demo-cta-file-input"]');
+          if (!input) throw new Error("no file input");
+          const file = new dom.window.File([new Uint8Array(16)], "clip.mp4", { type: "video/mp4" });
+          Object.defineProperty(input, "files", { value: [file], configurable: true });
+          await act(async () => {
+            input.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+          });
+          await clip.flush();
+          // The clip's bytes stand in the editor but its probe has
+          // not answered: no black on the frame, no canvas inside
+          // it, no player under it — the loading face stands in
+          // the frame instead.
+          const frame = ctx.container.querySelector(".demo-cta-frame");
+          if (!frame) throw new Error("the frame did not stand for the loading clip");
+          if (frame.className.includes("bg-black")) {
+            throw new Error("the frame wears black before the clip's metadata lands — the empty black panel is back");
+          }
+          if (frame.querySelector("canvas")) {
+            throw new Error("the preview canvas stands before the clip's metadata lands — it can only paint black");
+          }
+          if (!frame.querySelector('[role="status"]')) {
+            throw new Error("no loading face stands in the frame while the clip's metadata is on its way");
+          }
+          if (ctx.container.querySelector('[data-testid="demo-cta-player"]')) {
+            throw new Error("the player stands before the clip's metadata lands");
+          }
+          // The probe answers: the black frame, the canvas and the
+          // player stand exactly as they stood before this round.
+          const probe = clip.createdVideos.find((v) => v.onloadedmetadata);
+          if (!probe) throw new Error("the uploaded clip was never probed");
+          await act(async () => {
+            probe.onloadedmetadata();
+          });
+          await clip.flush();
+          await clip.flush();
+          if (!frame.className.includes("bg-black")) {
+            throw new Error("the frame lost its black face once the clip's metadata landed");
+          }
+          if (!frame.querySelector("canvas")) {
+            throw new Error("the preview canvas did not stand once the clip's metadata landed");
+          }
+          if (!ctx.container.querySelector('[data-testid="demo-cta-player"]')) {
+            throw new Error("the player did not stand once the clip's metadata landed");
+          }
+          // A clip the probe names unplayable: the frame leaves
+          // black at once and the empty face stands in its place.
+          if (typeof probe.onerror !== "function") throw new Error("the probe carries no error face to drive");
+          await act(async () => {
+            probe.onerror();
+          });
+          await clip.flush();
+          if (frame.className.includes("bg-black")) {
+            throw new Error("the frame stays black for a clip that cannot be played");
+          }
+          if (frame.querySelector("canvas")) {
+            throw new Error("the preview canvas stands for a clip that cannot be played");
+          }
+          if (!ctx.container.querySelector('[data-testid="demo-cta-frame-empty"]')) {
+            throw new Error("the empty face does not stand for a clip that cannot be played");
+          }
+        }
+      );
+    } finally {
+      await act(async () => ctx.root.unmount());
+      clip.restore();
     }
   });
 
