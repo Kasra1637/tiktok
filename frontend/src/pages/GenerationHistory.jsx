@@ -791,7 +791,10 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                     setCheckingRecovery(false);
                   }}
                   className="history-preview"
-                  // Contain the complete frame, never crop the creator's footage.
+                  // Wide face (900px up): the clip fills the stage
+                  // height and cover crops its sides to the frame.
+                  // Stacked below 900px it still contains the
+                  // complete frame, never cropped.
                 />
                 {!hasPlayed && row.objective && (
                   <span

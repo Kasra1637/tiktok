@@ -1398,21 +1398,30 @@ h1,
         --history-stage-pad: 12px;
         /* No fixed box and no second background beside the record: the
            stage hugs the clip and the clip mounts straight on the card
-           surface, so nothing reads as dead space around it. */
+           surface, so nothing reads as dead space around it. The stage
+           takes the media column's leftover height (flex), so the clip
+           can stand level with the record beside it. */
         min-height: 0;
+        flex: 1 1 auto;
         padding: var(--history-stage-pad);
         background: transparent;
     }
+    .history-preview-frame:has(> .history-preview) {
+        /* Only the frame that actually carries the clip fills the
+           stage's height; the no-clip notice frame sharing this class
+           keeps its 9:16 geometry. */
+        height: 100%;
+    }
     .history-preview {
         width: 100%;
-        height: auto;
-        aspect-ratio: 9 / 16;
-        object-fit: contain;
-        /* No height cap on the element (ADR 0137): the width is the
-           column's, edge to edge, and the height is whatever 9:16
-           makes it — a cap here would letterbox the footage inside a
-           full-width element. The proportion is set by the column's
-           width instead (ADR 0149). */
+        height: 100%;
+        object-fit: cover;
+        /* The clip fills the stage's full height and cover crops its
+           side edges to the frame (Kasra's order, Dec 17 2026): the
+           video stands level with the record beside it and no black
+           band shows under the picture. Nothing is stretched. The
+           stacked face below 900px still contains the complete frame
+           in its reserved 9:16 box. */
     }
     .history-body {
         padding: 24px 24px 28px;

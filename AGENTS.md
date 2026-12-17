@@ -4396,3 +4396,16 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   keep `.history-context-cell` (label/value packed at
   the top) wearing the seat face. Words, fields and
   behaviour unchanged — layout only.
+- History clip fills its height (Dec 17 2026, Kasra's
+  order): on the wide card (900px up) the History clip
+  no longer stands in its 9:16 box beside a taller
+  record, letterboxing off-ratio footage over black.
+  The stage takes the media column's leftover height,
+  the frame carrying the clip fills it, and the clip
+  fills the frame with object-fit: cover, so the two
+  sides end level and no black band shows under the
+  picture. Cover crops the clip's side edges — the
+  taller the record, the more side is cut; nothing is
+  stretched. The stacked face below 900px is unchanged
+  (contain, complete frame, reserved 9:16 box), and
+  the no-clip notice frame keeps its 9:16 geometry.

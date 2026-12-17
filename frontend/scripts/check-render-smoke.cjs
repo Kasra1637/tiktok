@@ -38296,8 +38296,8 @@ async function runDemoCtaChecks() {
     if (!/\.history-row-grid\s*\{[^}]*align-items:\s*start/.test(css)) {
       throw new Error("the card columns stretch to the taller side, leaving dead space under the shorter column's content");
     }
-    if (!/@media\s*\(min-width:\s*900px\)[\s\S]*?\.history-preview\s*\{[\s\S]*?width:\s*100%[\s\S]*?aspect-ratio:\s*9\s*\/\s*16/.test(css)) {
-      throw new Error("the wide clip does not fill its column; the fixed-height box leaves dead stage beside it");
+    if (!/@media\s*\(min-width:\s*900px\)[\s\S]*?\.history-preview\s*\{[\s\S]*?width:\s*100%[\s\S]*?height:\s*100%[\s\S]*?object-fit:\s*cover/.test(css)) {
+      throw new Error("the wide clip does not fill the stage height; the shorter 9:16 box leaves a black band under the picture");
     }
     const stackedPreview = css.match(/\.history-preview\s*\{[^}]*\}/);
     if (!stackedPreview || !/aspect-ratio:\s*9\s*\/\s*16/.test(stackedPreview[0])) {
