@@ -521,19 +521,6 @@ const apiStub = {
   // their own saved state.
   getGeneration: async (id) => ({ id, video_verdict: null, video_verdict: null }),
   retryGeneration: async () => SEGMENT,
-  // The backdrop adjust step reads its own state on mount; by
-  // default no render can be adjusted, so panels that mount beside
-  // it see nothing. The step's own checks override the read.
-  getBackdropAdjust: async () => ({
-    generation_id: "gen-1", adjustable: false, offset_seconds: 0, end_seconds: null, layout: null,
-    demo_duration_seconds: null, demo_url: null, delivered_duration_seconds: 0,
-    presenter_url: null, presenter_start_seconds: 0, presenter_limit_seconds: 0,
-    candidate: { state: "none", url: null, offset_seconds: null, end_seconds: null, layout: null, error: null },
-  }),
-  previewBackdropAdjust: async () => ({}),
-  lockInBackdropAdjust: async () => ({}),
-  resetBackdropAdjust: async () => ({}),
-  discardBackdropAdjust: async () => ({}),
   markProjectReady: async () => PROJECT_WITH_STRATEGY,
   recordSignal: () => {},
 };
@@ -1452,6 +1439,14 @@ async function main() {
       if (!seatClass.includes("sticky") || !seatClass.includes("top-14") || !seatClass.includes("lg:top-0")) {
         throw new Error(`the Voice way switch's seat lost its sticky top-edge protection: ${JSON.stringify(seatClass)}`);
       }
+      // The seat wears no face of its own (Dec 17 2026, Kasra's
+      // order): the frosted band the seat briefly carried behind
+      // the switch — bg-background/90 with the blur — is removed;
+      // he saw no benefit in the darker background. The parking
+      // above stands untouched.
+      if (seatClass.includes("bg-background/90") || seatClass.includes("backdrop-blur")) {
+        throw new Error(`the Voice way switch's seat still wears its removed frosted band: ${JSON.stringify(seatClass)}`);
+      }
       await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
       const unavailable = ctx.container.querySelector('[data-testid="voice-way-unavailable"]');
       if (!unavailable) throw new Error("a browser that cannot speak gets no plain statement");
@@ -1487,7 +1482,8 @@ async function main() {
       // No reading bar stands over the step (Dec 14 2026,
       // Kasra's order): no "Now asking" seat anywhere, and the
       // angle question's own section wears the walk's light
-      // with the walk's strip standing inside it.
+      // while the walk's answer panel stands at the bar's seat
+      // (Dec 17 2026, Kasra's order).
       if (ctx.container.querySelector('[data-testid="voice-way-bar"]')) {
         throw new Error("a top reading bar still stands over the step");
       }
@@ -1499,15 +1495,37 @@ async function main() {
       if (!angleSection.className.includes("voice-now")) {
         throw new Error("the angle section does not wear the walk's light");
       }
-      if (!angleSection.querySelector('[data-testid="voice-way-strip"]')) {
-        throw new Error("the walk's strip does not stand in the angle section");
+      // The answer panel (Dec 17 2026, Kasra's order): the walk's
+      // face stands at the bar's own seat under the Voice way
+      // row — the question at its head, the choices as numbered
+      // buttons — and never inside the question's section, which
+      // keeps only its light.
+      const panel = ctx.container.querySelector('[data-testid="voice-way-panel"]');
+      if (!panel) throw new Error("the walk's answer panel does not stand at the bar's seat");
+      if (angleSection.contains(panel)) {
+        throw new Error("the answer panel stands in the angle section instead of at the bar's seat");
+      }
+      if (!(panel.textContent || "").includes("Which angle should lead?")) {
+        throw new Error("the panel's head does not carry the question being asked");
+      }
+      const optionButtons = [...panel.querySelectorAll('[data-testid^="voice-way-option-"]')];
+      if (optionButtons.length !== 2) {
+        throw new Error(`the panel does not offer the question's two choices as buttons: ${optionButtons.length}`);
+      }
+      if (!(optionButtons[0].textContent || "").includes("Too many lists") || !(optionButtons[1].textContent || "").includes("One-tap timer")) {
+        throw new Error("the panel's buttons do not carry the choices in order");
       }
       if (!stub.spoken.length) throw new Error("the walk spoke nothing");
       if (!stub.spoken[0].text.includes("Which angle should lead?")) {
         throw new Error(`the spoken line is not the bar's question: ${JSON.stringify(stub.spoken[0].text)}`);
       }
-      if (!stub.spoken[0].text.includes("One: Too many lists.") || !stub.spoken[0].text.includes("Two: One-tap timer.")) {
-        throw new Error(`the spoken choices are not numbered in order: ${JSON.stringify(stub.spoken[0].text)}`);
+      // The question is spoken in lines now (Dec 17 2026): the
+      // head first, then one line per choice. Sound the whole
+      // question, then judge the words over all its lines.
+      await endAllSpokenLines(stub);
+      const spokenText = stub.spoken.map((u) => u.text).join(" ");
+      if (!spokenText.includes("One: Too many lists.") || !spokenText.includes("Two: One-tap timer.")) {
+        throw new Error(`the spoken choices are not numbered in order: ${JSON.stringify(spokenText)}`);
       }
       // The Audience angle read whole (Dec 13 2026, Kasra's order):
       // each angle's subtitle — the basis line its card stands
@@ -1516,29 +1534,28 @@ async function main() {
       const basisEl = ctx.container.querySelector('[data-testid="angle-row-basis-a1"]');
       if (!basisEl) throw new Error("the angle card shows no basis line to read");
       const basisText = (basisEl.textContent || "").replace(/\s+/g, " ").trim();
-      if (!basisText || !stub.spoken[0].text.replace(/\s+/g, " ").includes(basisText)) {
-        throw new Error(`the spoken choices skip the card's subtitle: ${JSON.stringify(stub.spoken[0].text)} vs card ${JSON.stringify(basisText)}`);
+      if (!basisText || !spokenText.replace(/\s+/g, " ").includes(basisText)) {
+        throw new Error(`the spoken choices skip the card's subtitle: ${JSON.stringify(spokenText)} vs card ${JSON.stringify(basisText)}`);
       }
       if (ctx.container.querySelector('[data-testid="voice-way-tag"]')) {
         throw new Error("the asking tag still stands with the removed bar");
       }
-      await endSpokenLine(stub, 0);
       const pill = ctx.container.querySelector('[data-testid="voice-way-listening"]');
-      if (!pill) throw new Error("the strip shows no listening pill after the question");
-      if (!angleSection.contains(pill)) {
-        throw new Error("the listening pill does not stand in the angle section");
+      if (!pill) throw new Error("the panel shows no listening pill after the question");
+      if (!panel.contains(pill)) {
+        throw new Error("the listening pill does not stand in the answer panel");
       }
-      if ((pill.textContent || "").trim() !== "Listening — say your pick") {
+      if ((pill.textContent || "").trim() !== "Listening — say your pick, or tap one") {
         throw new Error(`the listening pill does not carry its settled words: ${JSON.stringify(pill.textContent)}`);
       }
       await sayToWalk(stub, "two");
       const heard = ctx.container.querySelector('[data-testid="voice-way-heard"]');
-      if (!heard) throw new Error("the strip shows no heard line after the answer");
+      if (!heard) throw new Error("the panel shows no heard line after the answer");
       if ((heard.textContent || "").trim() !== "You picked: One-tap timer") {
         throw new Error(`the heard line does not name the pick: ${JSON.stringify(heard.textContent)}`);
       }
-      const stripNow = ctx.container.querySelector('[data-testid="voice-way-strip"]');
-      if (stripNow && (stripNow.textContent || "").includes("Saved")) {
+      const panelNow = ctx.container.querySelector('[data-testid="voice-way-panel"]');
+      if (panelNow && (panelNow.textContent || "").includes("Saved")) {
         throw new Error("the walk uses save wording — the green check is the only save signal");
       }
       const angleChip = ctx.container.querySelector('[data-testid="audience-substep-angle"]');
@@ -1601,8 +1618,9 @@ async function main() {
           throw new Error(`the toggle does not read Pause again after the resume: ${JSON.stringify(toggle.textContent)}`);
         }
         // The held line finishes, and the walk goes on exactly
-        // as it would have: the hearing opens, the answer lands.
-        await endSpokenLine(stub, 0);
+        // as it would have: the question's remaining lines sound
+        // in order, the hearing opens, the answer lands.
+        await endAllSpokenLines(stub);
         const pill = ctx.container.querySelector('[data-testid="voice-way-listening"]');
         if (!pill) throw new Error("the walk did not go on to listen after the resume");
         await sayToWalk(stub, "two");
@@ -1680,13 +1698,13 @@ async function main() {
       if (ctx.container.querySelector('[data-testid="voice-way-bar"]')) {
         throw new Error("a top reading bar still stands over the step");
       }
-      if (!ctx.container.querySelector('[data-testid="voice-way-strip"]')) {
-        throw new Error("turning the Voice way on shows no strip in the question's section");
+      if (!ctx.container.querySelector('[data-testid="voice-way-panel"]')) {
+        throw new Error("turning the Voice way on shows no answer panel at the bar's seat");
       }
       if (!stub.spoken.length || !stub.spoken[0].text.includes("Which angle should lead?")) {
         throw new Error(`the walk's first spoken question is not the angle question: ${JSON.stringify(stub.spoken[0] && stub.spoken[0].text)}`);
       }
-      await endSpokenLine(stub, 0);
+      await endAllSpokenLines(stub);
       await sayToWalk(stub, "two");
       const heard = ctx.container.querySelector('[data-testid="voice-way-heard"]');
       if (!heard || (heard.textContent || "").trim() !== "You picked: One-tap timer") {
@@ -1729,27 +1747,30 @@ async function main() {
         if (!picker.className.includes("voice-now")) {
           throw new Error("the picker section does not wear the walk's light");
         }
-        if (!picker.querySelector('[data-testid="voice-way-strip"]')) {
-          throw new Error("the walk's strip does not stand in the picker section");
+        const panel = ctx.container.querySelector('[data-testid="voice-way-panel"]');
+        if (!panel) {
+          throw new Error("the walk's answer panel does not stand at the bar's seat");
         }
         if (!stub.spoken.length || !stub.spoken[0].text.includes("Which app is this video for?")) {
           throw new Error(`the walk's first spoken question is not the profile question: ${JSON.stringify(stub.spoken[0] && stub.spoken[0].text)}`);
         }
-        if (!stub.spoken[0].text.includes("One: Taskly.") || !stub.spoken[0].text.includes("Two: Listwise.")) {
-          throw new Error(`the spoken choices are not the apps in order: ${JSON.stringify(stub.spoken[0].text)}`);
+        await endAllSpokenLines(stub);
+        const spokenText = stub.spoken.map((u) => u.text).join(" ");
+        if (!spokenText.includes("One: Taskly.") || !spokenText.includes("Two: Listwise.")) {
+          throw new Error(`the spoken choices are not the apps in order: ${JSON.stringify(spokenText)}`);
         }
-        await endSpokenLine(stub, 0);
         const pill = ctx.container.querySelector('[data-testid="voice-way-listening"]');
-        if (!pill) throw new Error("the strip shows no listening pill after the question");
-        if (!picker.contains(pill)) {
-          throw new Error("the listening pill does not stand in the picker section");
+        if (!pill) throw new Error("the panel shows no listening pill after the question");
+        if (!panel.contains(pill)) {
+          throw new Error("the listening pill does not stand in the answer panel");
         }
         await sayToWalk(stub, "two");
         // The say-back names the spoken pick: the answer landed
         // through selectProfile, whose own step advance then
         // carries the founder (and the walk) to the angle step.
-        if (!stub.spoken[1] || stub.spoken[1].text !== "You picked: Listwise.") {
-          throw new Error(`the spoken answer did not land through the profile pick's own handler: ${JSON.stringify(stub.spoken[1] && stub.spoken[1].text)}`);
+        const sayBack = stub.spoken.find((u) => u.text === "You picked: Listwise.");
+        if (!sayBack) {
+          throw new Error(`the spoken answer did not land through the profile pick's own handler: ${JSON.stringify(stub.spoken.map((u) => u.text))}`);
         }
         await act(async () => {});
         if (!ctx.container.querySelector("#substep-angle")) {
@@ -1816,8 +1837,8 @@ async function main() {
       if (ctx.container.querySelector('[data-testid="voice-way-bar"]')) {
         throw new Error("a top reading bar still stands over the step");
       }
-      if (!ctx.container.querySelector('[data-testid="voice-way-strip"]')) {
-        throw new Error("turning the Voice way on shows no strip in the question's section");
+      if (!ctx.container.querySelector('[data-testid="voice-way-panel"]')) {
+        throw new Error("turning the Voice way on shows no answer panel at the bar's seat");
       }
       // While the question is still being spoken the mic has not
       // opened: no Listening pill — the walk may not
@@ -1825,9 +1846,9 @@ async function main() {
       if (ctx.container.querySelector('[data-testid="voice-way-listening"]')) {
         throw new Error("the Listening pill stands before the microphone opened");
       }
-      await endSpokenLine(stub, 0);
+      await endAllSpokenLines(stub);
       const pill = ctx.container.querySelector('[data-testid="voice-way-listening"]');
-      if (!pill) throw new Error("the strip shows no listening pill once the mic is open");
+      if (!pill) throw new Error("the panel shows no listening pill once the mic is open");
       await sayToWalk(stub, "1");
       const heard = ctx.container.querySelector('[data-testid="voice-way-heard"]');
       if (!heard || (heard.textContent || "").trim() !== "You picked: Too many lists") {
@@ -1846,7 +1867,7 @@ async function main() {
   await check("a microphone that cannot open says so in plain words and hands the pick to the tap", async (ctx) => {
     // The other half of the Dec 13 2026 fault: a hearing that
     // fails must end in words, never in a silent Listening face.
-    // The recognition reports no microphone at all; the strip must
+    // The recognition reports no microphone at all; the panel must
     // name that plainly, drop the Listening face, and carry on
     // by tap — the founder is never left answering a dead mic.
     global.__SMOKE_PARAMS = "?project=p1";
@@ -1857,9 +1878,9 @@ async function main() {
       }, async () => {
         await mount(CreateVideo, {})(ctx);
         await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
-      await endSpokenLine(stub, 0);
+      await endAllSpokenLines(stub);
       if (!ctx.container.querySelector('[data-testid="voice-way-listening"]')) {
-        throw new Error("the strip shows no listening pill once the mic is open");
+        throw new Error("the panel shows no listening pill once the mic is open");
       }
       const recognition = stub.recognitions[stub.recognitions.length - 1];
       if (!recognition) throw new Error("the walk never started listening");
@@ -1877,8 +1898,8 @@ async function main() {
       if (!angleSection || !angleSection.className.includes("voice-now")) {
         throw new Error("the walk stopped standing on the angle question after the microphone failed");
       }
-      if (!angleSection.querySelector('[data-testid="voice-way-strip"]')) {
-        throw new Error("the walk's strip left the angle section after the microphone failed");
+      if (!ctx.container.querySelector('[data-testid="voice-way-panel"]')) {
+        throw new Error("the walk's answer panel left the bar's seat after the microphone failed");
       }
       await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-option-a2"]'), "no angle row to tap");
       const heard = ctx.container.querySelector('[data-testid="voice-way-heard"]');
@@ -1918,8 +1939,8 @@ async function main() {
       if (ctx.container.querySelector('[data-testid="voice-way-bar"]')) {
         throw new Error("a top reading bar still stands over the step");
       }
-      if (!ctx.container.querySelector('[data-testid="voice-way-strip"]')) {
-        throw new Error("turning the Voice way on shows no strip in the question's section");
+      if (!ctx.container.querySelector('[data-testid="voice-way-panel"]')) {
+        throw new Error("turning the Voice way on shows no answer panel at the bar's seat");
       }
       // The ask: made once, for audio only, when the way was
       // switched on — before any hearing exists — and a granted
@@ -1938,9 +1959,9 @@ async function main() {
       if (!stub.spoken.length || !stub.spoken[0].voice || !String(stub.spoken[0].voice.name || "").includes("Zira")) {
         throw new Error(`the question was not asked in the woman's voice: ${JSON.stringify(stub.spoken[0] && stub.spoken[0].voice && stub.spoken[0].voice.name)}`);
       }
-      await endSpokenLine(stub, 0);
+      await endAllSpokenLines(stub);
       const pill = ctx.container.querySelector('[data-testid="voice-way-listening"]');
-      if (!pill) throw new Error("the strip shows no listening pill once the mic is open");
+      if (!pill) throw new Error("the panel shows no listening pill once the mic is open");
       await sayToWalk(stub, "1");
       const heard = ctx.container.querySelector('[data-testid="voice-way-heard"]');
       if (!heard || (heard.textContent || "").trim() !== "You picked: Too many lists") {
@@ -1958,7 +1979,7 @@ async function main() {
 
   await check("a refused microphone is named at the ask and the pick goes to the tap", async (ctx) => {
     // The founder answers the browser's ask with no (Dec 14
-    // 2026): the strip names it in plain words, no hearing ever
+    // 2026): the panel names it in plain words, no hearing ever
     // opens — no Listening face, no opening face, not one
     // recognition — and the walk keeps asking while the founder
     // taps, from the very first question.
@@ -1973,7 +1994,7 @@ async function main() {
       if (stub.micAsks.length !== 1) {
         throw new Error(`the walk did not ask for the microphone: ${stub.micAsks.length} asks`);
       }
-      await endSpokenLine(stub, 0);
+      await endAllSpokenLines(stub);
       const note = ctx.container.querySelector('[data-testid="voice-way-no-hear"]');
       if (!note) throw new Error("a refused microphone earns no plain-words note");
       if (!(note.textContent || "").includes("cannot hear answers")) {
@@ -1992,8 +2013,8 @@ async function main() {
       if (!angleSection || !angleSection.className.includes("voice-now")) {
         throw new Error("the walk stopped standing on the angle question after the refusal");
       }
-      if (!angleSection.querySelector('[data-testid="voice-way-strip"]')) {
-        throw new Error("the walk's strip left the angle section after the refusal");
+      if (!ctx.container.querySelector('[data-testid="voice-way-panel"]')) {
+        throw new Error("the walk's answer panel left the bar's seat after the refusal");
       }
       await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-option-a2"]'), "no angle row to tap");
       const heard = ctx.container.querySelector('[data-testid="voice-way-heard"]');
@@ -2019,7 +2040,7 @@ async function main() {
       }, async () => {
         await mount(CreateVideo, {})(ctx);
         await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
-      await endSpokenLine(stub, 0);
+      await endAllSpokenLines(stub);
       const note = ctx.container.querySelector('[data-testid="voice-way-no-hear"]');
       if (!note) throw new Error("a missing microphone earns no plain-words note");
       if (!(note.textContent || "").includes("No microphone could be found")) {
@@ -2035,8 +2056,8 @@ async function main() {
       if (!angleSection || !angleSection.className.includes("voice-now")) {
         throw new Error("the walk stopped standing on the angle question after the missing microphone");
       }
-      if (!angleSection.querySelector('[data-testid="voice-way-strip"]')) {
-        throw new Error("the walk's strip left the angle section after the missing microphone");
+      if (!ctx.container.querySelector('[data-testid="voice-way-panel"]')) {
+        throw new Error("the walk's answer panel left the bar's seat after the missing microphone");
       }
       });
     } finally {
@@ -2047,7 +2068,7 @@ async function main() {
 
   await check("two missed answers light the section and a tap carries the walk on", async (ctx) => {
     // The missed-twice path from the approved mock: one retry, then
-    // the strip's exact words and the question's own section lit,
+    // the missed line's exact words and the question's own section lit,
     // and the founder's tap on the standing control — never a
     // voice-only fallback — carries the walk to the heard line.
     // Mounted, like the angle-question check above, on a resumed
@@ -2061,20 +2082,21 @@ async function main() {
       }, async () => {
         await mount(CreateVideo, {})(ctx);
         await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
-      await endSpokenLine(stub, 0);
+      await endAllSpokenLines(stub);
       await sayToWalk(stub, "banana hammock");
-      if (!stub.spoken[1] || !stub.spoken[1].text.startsWith("I did not catch that.")) {
-        throw new Error(`the first miss did not re-ask the question: ${JSON.stringify(stub.spoken[1] && stub.spoken[1].text)}`);
+      const reaskIndex = stub.spoken.findIndex((u) => (u.text || "").startsWith("I did not catch that."));
+      if (reaskIndex === -1) {
+        throw new Error(`the first miss did not re-ask the question: ${JSON.stringify(stub.spoken.map((u) => u.text))}`);
       }
-      await endSpokenLine(stub, 1);
+      await endAllSpokenLines(stub, reaskIndex);
       await sayToWalk(stub, "purple monkey dishwasher");
-      const strip = ctx.container.querySelector('[data-testid="voice-way-missed"]');
-      if (!strip) throw new Error("two misses show no tap strip");
-      if ((strip.textContent || "").trim() !== "I did not catch that — tap your pick.") {
-        throw new Error(`the strip does not carry the settled words: ${JSON.stringify(strip.textContent)}`);
+      const missed = ctx.container.querySelector('[data-testid="voice-way-missed"]');
+      if (!missed) throw new Error("two misses show no missed line");
+      if ((missed.textContent || "").trim() !== "I did not catch that — tap your pick.") {
+        throw new Error(`the missed line does not carry the settled words: ${JSON.stringify(missed.textContent)}`);
       }
-      if (!strip.className.includes("w-fit")) {
-        throw new Error("the strip's border stretches past its words instead of hugging them");
+      if (!missed.className.includes("w-fit")) {
+        throw new Error("the missed line's border stretches past its words instead of hugging them");
       }
       const section = ctx.container.querySelector("#substep-angle");
       if (!section || !section.className.includes("voice-miss")) {
@@ -2098,10 +2120,11 @@ async function main() {
   await check("the walk lights the question's own section, and the light moves with the walk", async (ctx) => {
     // Dec 14 2026, Kasra's order, pinned end to end: no top bar
     // stands over the step — the section the voice is reading
-    // wears the light, exactly one section at a time, and the
-    // walk's strip stands inside it; when the walk moves to the
-    // next question, the light and the strip move with it and
-    // the old section stands plain again. Driven on the Review
+    // wears the light, exactly one section at a time; when the
+    // walk moves to the next question, the light moves with it
+    // and the old section stands plain again. The walk's faces
+    // stand in the answer panel at the bar's seat since
+    // Dec 17 2026, and the panel leaves with the walk. Driven on the Review
     // step: its one question at the submit seat (the Shape
     // question stood ahead of it until Dec 16 2026, when the
     // app took the hook's form over and the question left the
@@ -2149,9 +2172,9 @@ async function main() {
       // walk stands on it — while the plan it waits on is
       // still being made — and the light is that question's
       // own. What this check pins now is the light's whole
-      // life on that one question: lit with its strip while
-      // the question stands, the heard line inside it, and
-      // both gone when the walk ends.
+      // life on that one question: lit while the question
+      // stands, its answer panel standing at the bar's seat,
+      // and both gone when the walk ends.
       const askIndex = await walkToQuestion(ctx, stub, "Make it, or change it?");
       if (stub.spoken.some((u) => (u.text || "").includes("Which shape should the hook take?"))) {
         throw new Error("the walk still asks the shape question");
@@ -2161,25 +2184,25 @@ async function main() {
       if (!submitSection.className.includes("voice-now")) {
         throw new Error("the submit section is not lit while its question is asked");
       }
-      if (!submitSection.querySelector('[data-testid="voice-way-strip"]')) {
-        throw new Error("the walk's strip does not stand in the lit section");
+      if (!ctx.container.querySelector('[data-testid="voice-way-panel"]')) {
+        throw new Error("the walk's answer panel does not stand at the bar's seat while the question is asked");
       }
-      await endSpokenLine(stub, askIndex);
+      await endAllSpokenLines(stub, askIndex);
       await sayToWalk(stub, "two");
       // The Review question is the walk's final question, and
       // a final question gets no say-back (VoiceWayBar's
       // standing rule): the pick ends the walk at once —
       // Change it hands the page back to the founder — so no
-      // heard line stands, and the light and the strip leave
-      // the section with the walk.
+      // heard line stands, and the light and the panel leave
+      // with the walk.
       if (ctx.container.querySelector('[data-testid="voice-way-heard"]')) {
         throw new Error("a heard line stands for the final question — it ends the walk with no say-back");
       }
       if (submitSection.className.includes("voice-now")) {
         throw new Error("the submit section stayed lit after the walk ended");
       }
-      if (submitSection.querySelector('[data-testid="voice-way-strip"]')) {
-        throw new Error("the walk's strip still stands in the submit section");
+      if (ctx.container.querySelector('[data-testid="voice-way-panel"]')) {
+        throw new Error("the walk's answer panel still stands after the walk ended");
       }
       });
     } finally {
@@ -2188,13 +2211,15 @@ async function main() {
     }
   });
 
-  await check("tapping the strip takes control of the turn and hands the pick to the tap", async (ctx) => {
-    // Dec 14 2026, Kasra's order: the strip in the lit section
-    // is the tap seat for taking control — a tap while the
-    // guide is mid-question cuts the speaking at once, no
-    // hearing ever opens over the cut line, and the walk then
-    // waits on the founder's tap on the standing control,
-    // which lands as its answer through the standing handler.
+  await check("tapping a numbered panel button cuts the speech and lands the pick through the standing handler", async (ctx) => {
+    // Dec 17 2026, Kasra's order: the panel's numbered buttons
+    // are the tap seat now. A tap while the guide is
+    // mid-question cuts the speaking first — the cut line's end
+    // opens no hearing — and the pick then lands through the
+    // very applyPick a spoken answer lands in, so the heard
+    // line and the substep tick move exactly as they do for a
+    // spoken "two": the panel is a second mouth for the same
+    // answer, never a second path.
     global.__SMOKE_PARAMS = "?project=p1";
     const stub = stubVoiceApis();
     try {
@@ -2204,22 +2229,27 @@ async function main() {
         await mount(CreateVideo, {})(ctx);
         await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
       await act(async () => {});
-      const strip = ctx.container.querySelector('[data-testid="voice-way-strip"]');
-      if (!strip) throw new Error("the walk's strip does not stand in the angle section");
-      await clickEl(ctx, strip, "no strip to tap");
+      const panel = ctx.container.querySelector('[data-testid="voice-way-panel"]');
+      if (!panel) throw new Error("the walk's answer panel does not stand at the bar's seat");
+      const button = panel.querySelector('[data-testid="voice-way-option-2"]');
+      if (!button) throw new Error("the panel offers no second numbered button");
+      await clickEl(ctx, button, "no numbered panel button to tap");
       // The cut line never opens a hearing: ending the spoken
       // question now must not bring the Listening face up.
       await endSpokenLine(stub, 0);
       if (ctx.container.querySelector('[data-testid="voice-way-listening"]')) {
-        throw new Error("the Listening face stands after the founder took control");
+        throw new Error("the Listening face stands after the panel tap cut the speech");
       }
       if (stub.recognitions.length !== 0) {
-        throw new Error("a hearing opened after the founder took control");
+        throw new Error("a hearing opened after the panel tap cut the speech");
       }
-      await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-option-a2"]'), "no angle row to tap");
       const heard = ctx.container.querySelector('[data-testid="voice-way-heard"]');
       if (!heard || (heard.textContent || "").trim() !== "You picked: One-tap timer") {
-        throw new Error("the tap did not carry the walk on after taking control");
+        throw new Error("the panel tap did not land the pick the spoken answer lands");
+      }
+      const angleChip = ctx.container.querySelector('[data-testid="audience-substep-angle"]');
+      if (!angleChip || angleChip.getAttribute("data-state") !== "done") {
+        throw new Error("the panel tap did not land through the angle pick's own handler");
       }
       });
     } finally {
@@ -2228,6 +2258,76 @@ async function main() {
     }
   });
 
+
+  await check("the click panel lights the choice being read, and the standing pick wears its face at the same time", async (ctx) => {
+    // Dec 17 2026, Kasra's order, as drawn in the approved
+    // mock: the question is spoken in lines — the head, then
+    // one line per choice — and the button whose line is
+    // sounding wears the reading face while it sounds, moving
+    // to the next button as the reading moves. The standing
+    // pick wears the picked face the whole time: a parked pick
+    // is not an answer, so both faces stand at once, on
+    // different buttons, exactly as drawn. Mounted on the fresh
+    // wizard, whose first angle stands parked.
+    global.__SMOKE_PARAMS = "";
+    const stub = stubVoiceApis();
+    try {
+      await mount(CreateVideo, {})(ctx);
+      const parkedCard = ctx.container.querySelector('[data-testid="angle-option-a1"]');
+      if (!parkedCard || parkedCard.getAttribute("aria-pressed") !== "true") {
+        throw new Error("the fresh wizard did not park on its first angle — this seat is not the parked one");
+      }
+      await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
+      const panel = ctx.container.querySelector('[data-testid="voice-way-panel"]');
+      if (!panel) throw new Error("the walk's answer panel does not stand at the bar's seat");
+      const first = panel.querySelector('[data-testid="voice-way-option-1"]');
+      const second = panel.querySelector('[data-testid="voice-way-option-2"]');
+      if (!first || !second) throw new Error("the panel does not offer the two choices as numbered buttons");
+      // The parked pick's face: the first button stands picked
+      // while its question is still being asked.
+      if (first.getAttribute("data-picked") !== "true") {
+        throw new Error("the standing pick's button does not wear the picked face");
+      }
+      if (!first.className.includes("bg-[color:var(--indigo-15)]") || !first.querySelector("svg")) {
+        throw new Error("the picked face is not the menu's indigo fill with its check");
+      }
+      // The head line is sounding: no choice is being read yet.
+      if (panel.querySelector('[data-reading="true"]')) {
+        throw new Error("a choice wears the reading face while the head line sounds");
+      }
+      await endSpokenLine(stub, 0);
+      // The first choice's line is sounding: its button reads.
+      if (first.getAttribute("data-reading") !== "true" || !first.className.includes("voice-way-reading")) {
+        throw new Error("the first choice's button does not wear the reading face while its line sounds");
+      }
+      if (second.getAttribute("data-reading") === "true") {
+        throw new Error("the second choice reads before its line sounds");
+      }
+      // Both faces at once, as drawn: the first button is still
+      // the standing pick while it is the one being read.
+      if (first.getAttribute("data-picked") !== "true") {
+        throw new Error("the standing pick lost its face while its line sounded");
+      }
+      await endSpokenLine(stub, 1);
+      // The reading moves with the voice.
+      if (second.getAttribute("data-reading") !== "true" || !second.className.includes("voice-way-reading")) {
+        throw new Error("the reading face did not move to the second choice with its line");
+      }
+      if (first.getAttribute("data-reading") === "true") {
+        throw new Error("the first choice kept the reading face after its line ended");
+      }
+      await endAllSpokenLines(stub);
+      if (panel.querySelector('[data-reading="true"]')) {
+        throw new Error("a choice still reads after the question has fully sounded");
+      }
+      if (!ctx.container.querySelector('[data-testid="voice-way-listening"]')) {
+        throw new Error("the walk did not go on to listen after the reading");
+      }
+    } finally {
+      stub.restore();
+      global.__SMOKE_PARAMS = "";
+    }
+  });
 
   await check("the voice walk asks neither Location nor Moment while the demo stands", async (ctx) => {
     // The mirror seat (Dec 5 2026): with the demo behind the
@@ -3563,7 +3663,7 @@ async function main() {
     const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
     const fadeX = "linear-gradient(to right, transparent, var(--hairline) 18%, var(--hairline) 82%, transparent)";
     const fadeY = "linear-gradient(to bottom, transparent, var(--hairline) 20%, var(--hairline) 80%, transparent)";
-    for (const selector of [".divider-fade::before", ".divider-fade-b::after", ".divide-fade > * + *::before", ".divider-fade-line {", ".history-media::after", ".history-context-cell::before", ".history-context-fields::after", ".history-media-feedback::before"]) {
+    for (const selector of [".divider-fade::before", ".divider-fade-b::after", ".divide-fade > * + *::before", ".divider-fade-line {", ".history-media::after", ".history-media-feedback::before"]) {
       const at = css.indexOf(selector);
       if (at < 0) throw new Error(`index.css carries no ${selector} — a divider seat lost the polished line (Dec 12 2026)`);
       if (!css.slice(at, at + 500).includes(fadeX)) {
@@ -5730,10 +5830,13 @@ async function main() {
     }
   });
 
-  await check("the empty plan's heading wears the eyebrow face, lite (ADR 0368)", async (ctx) => {
-    // ADR 0368: "This plan is empty" takes the eyebrow face with no
-    // icon — the lite form. Its own check (its own mount): a second
-    // mount inside one check shares the first mount's tree, and the
+  await check("the empty plan carries no notice panel — the version line names the state alone", async (ctx) => {
+    // The empty plan's notice panel is removed (Dec 17 2026,
+    // Kasra's order): the panel headed "This plan is empty" (ADR
+    // 0368's eyebrow face stood here) only repeated what the
+    // version line above it already says, so nothing stands in
+    // its place. Its own check (its own mount): a second mount
+    // inside one check shares the first mount's tree, and the
     // page would keep the settled plan it already holds.
     global.__SMOKE_PARAMS = "?project=p1&step=review";
     try {
@@ -5746,10 +5849,12 @@ async function main() {
         async () => {
           await mount(CreateVideo)(ctx);
           await act(async () => {});
-          const notice = ctx.container.querySelector('[data-testid="plan-empty-notice"]');
-          if (!notice) throw new Error("the empty-plan notice did not render");
-          const heading = [...notice.querySelectorAll(".eyebrow")].find((el) => el.textContent.trim() === "This plan is empty");
-          if (!heading) throw new Error("the empty-plan heading does not wear the eyebrow face (ADR 0368)");
+          if (ctx.container.querySelector('[data-testid="plan-empty-notice"]')) {
+            throw new Error("the empty plan still shows its removed notice panel");
+          }
+          if ((ctx.container.textContent || "").includes("This plan is empty")) {
+            throw new Error("the removed notice panel's heading still stands on the page");
+          }
         }
       );
     } finally {
@@ -6493,221 +6598,11 @@ async function main() {
     }
   });
 
-  await check("the backdrop adjust step stands only for a render that can be adjusted", async (ctx) => {
-    // The step lights up only for a finished demo-backdrop render
-    // whose character clip was kept (renders persisted after the
-    // retention shipped). Its own read decides: not adjustable,
-    // nothing stands — no placeholder pressed on anyone.
-    const BackdropAdjustSection = load("components/BackdropAdjustSection.jsx").BackdropAdjustSection;
-    const notAdjustable = {
-      generation_id: "gen-old", adjustable: false, offset_seconds: 0, end_seconds: null, layout: null,
-      demo_duration_seconds: null, demo_url: null, delivered_duration_seconds: 0,
-      presenter_url: null, presenter_start_seconds: 0, presenter_limit_seconds: 0,
-      candidate: { state: "none", url: null, offset_seconds: null, end_seconds: null, layout: null, error: null },
-    };
-    await withApi(
-      { getBackdropAdjust: async () => notAdjustable },
-      () => mount(BackdropAdjustSection, { generationId: "gen-old" })(ctx)
-    );
-    await act(async () => {});
-    if (ctx.container.querySelector('[data-testid="backdrop-adjust-section"]')) {
-      throw new Error("the adjust step stands for a render that cannot be adjusted");
-    }
-    await act(async () => { ctx.root.render(null); });
-    await withApi(
-      {
-        getBackdropAdjust: async () => ({
-          ...notAdjustable,
-          generation_id: "gen-adj", adjustable: true,
-          demo_duration_seconds: 20,
-          demo_url: "/api/media/assets/demo-1?exp=1&sig=abc",
-          presenter_url: "/api/media/backdrop-presenters/gen-adj.presenter.mp4?exp=1&sig=abc",
-          delivered_duration_seconds: 15,
-        }),
-      },
-      () => mount(BackdropAdjustSection, { generationId: "gen-adj" })(ctx)
-    );
-    await act(async () => {});
-    const section = ctx.container.querySelector('[data-testid="backdrop-adjust-section"]');
-    if (!section) {
-      throw new Error("the adjust step does not stand for an adjustable render");
-    }
-    // The Dec 7 2026 face (Kasra's approved mock): one heading
-    // line, the live stage, and the three numbered steps.
-    expectText(ctx, "Line the demo up behind the character.", "the heading line does not stand");
-    expectText(ctx, "The finished video, live — drag the demo inside it.", "the stage caption does not stand");
-    expectText(ctx, "Place it", "the first step does not stand");
-    expectText(ctx, "Pick its stretch", "the second step does not stand");
-    expectText(ctx, "Lock it in", "the third step does not stand");
-    expectText(ctx, "Your video keeps its last locked-in look until you lock a new one.", "the foot line does not stand");
-    if (!ctx.container.querySelector('[data-testid="backdrop-adjust-presenter-canvas"]')) {
-      throw new Error("the live stage carries no presenter layer");
-    }
-    if (ctx.container.querySelector('[data-testid="backdrop-adjust-preview"]')) {
-      throw new Error("the retired Preview button still stands");
-    }
-    // The layout controls stand at the built-in defaults: the demo
-    // at full size, filling the frame, exactly as it renders today.
-    const size = ctx.container.querySelector('[data-testid="backdrop-adjust-size"]');
-    if (!size || size.value !== "100") {
-      throw new Error("the size control does not stand at the full-frame default");
-    }
-    // The stretch stands untouched: the start at 0 and the end at
-    // the demo's full length.
-    const start = ctx.container.querySelector('[data-testid="backdrop-adjust-offset"]');
-    if (!start || start.value !== "0") {
-      throw new Error("the start control does not stand at 0");
-    }
-    const end = ctx.container.querySelector('[data-testid="backdrop-adjust-end"]');
-    if (!end || end.value !== "20") {
-      throw new Error("the end control does not stand at the demo's full length");
-    }
-    // Lock in rests dimmed until the first change, and its note
-    // says so.
-    const lockIn = ctx.container.querySelector('[data-testid="backdrop-adjust-lock-in"]');
-    if (!lockIn || !lockIn.disabled) {
-      throw new Error("lock in stands open before a setting moves");
-    }
-    expectText(ctx, "Lock in wakes from your first change — you are already previewing.", "the lock-in wake note does not stand at rest");
-  });
-
-  await check("the backdrop adjust window bar marks the picked stretch", async (ctx) => {
-    // Dec 7 2026 (superseding the wrap check): the bar marks the
-    // ONE stretch the founder picked — the demo is 20s, the start
-    // stands at 5s and the end at 12s, so the marked stretch runs
-    // from 25% to 60% of the bar, and the note names the stretch.
-    const BackdropAdjustSection = load("components/BackdropAdjustSection.jsx").BackdropAdjustSection;
-    await withApi(
-      {
-        getBackdropAdjust: async () => ({
-          generation_id: "gen-stretch", adjustable: true, offset_seconds: 5, end_seconds: 12, layout: null,
-          demo_duration_seconds: 20,
-          demo_url: "/api/media/assets/demo-1?exp=1&sig=abc",
-          presenter_url: "/api/media/backdrop-presenters/gen-stretch.presenter.mp4?exp=1&sig=abc",
-          presenter_start_seconds: 0, presenter_limit_seconds: 0,
-          delivered_duration_seconds: 15,
-          candidate: { state: "none", url: null, offset_seconds: null, end_seconds: null, layout: null, error: null },
-        }),
-      },
-      () => mount(BackdropAdjustSection, { generationId: "gen-stretch" })(ctx)
-    );
-    await act(async () => {});
-    const segments = ctx.container.querySelectorAll('[data-testid="backdrop-adjust-window-segment"]');
-    if (segments.length !== 1) {
-      throw new Error(`the picked stretch does not stand as one segment (saw ${segments.length})`);
-    }
-    if (segments[0].style.left !== "25%" || segments[0].style.width !== "35%") {
-      throw new Error(`the marked stretch is wrong: ${segments[0].style.left}/${segments[0].style.width}`);
-    }
-    expectText(ctx, "Your video uses 0:05.0 to 0:12.0 of the demo. Past the end, it loops back to the start.", "the stretch note does not name the picked window");
-    // Both stretch controls stand at the stored picks.
-    const start = ctx.container.querySelector('[data-testid="backdrop-adjust-offset"]');
-    const end = ctx.container.querySelector('[data-testid="backdrop-adjust-end"]');
-    if (!start || start.value !== "5") throw new Error("the start control does not stand at the stored start");
-    if (!end || end.value !== "12") throw new Error("the end control does not stand at the stored end");
-  });
-
-  await check("the backdrop adjust lock-in and reset calls land", async (ctx) => {
-    // Dec 7 2026 (superseding the preview/discard flow check):
-    // there is no Preview press — the stage IS the preview — so
-    // the flow is: move a setting, Lock in wakes, the lock-in
-    // call carries the settings, and Reset restores the untouched
-    // state in the panel.
-    const BackdropAdjustSection = load("components/BackdropAdjustSection.jsx").BackdropAdjustSection;
-    const noCandidate = { state: "none", url: null, offset_seconds: null, end_seconds: null, layout: null, error: null };
-    const base = {
-      generation_id: "gen-flow", adjustable: true, offset_seconds: 0, end_seconds: null, layout: null,
-      demo_duration_seconds: 20,
-      demo_url: "/api/media/assets/demo-1?exp=1&sig=abc",
-      presenter_url: "/api/media/backdrop-presenters/gen-flow.presenter.mp4?exp=1&sig=abc",
-      presenter_start_seconds: 0, presenter_limit_seconds: 0,
-      delivered_duration_seconds: 15,
-      candidate: noCandidate,
-    };
-    let lockedIn = null;
-    let resets = 0;
-    await withApi(
-      {
-        getBackdropAdjust: async () => base,
-        lockInBackdropAdjust: async (id, payload) => {
-          lockedIn = payload;
-          return {
-            ...base,
-            offset_seconds: payload.offset_seconds,
-            end_seconds: payload.end_seconds,
-            layout: payload.layout,
-          };
-        },
-        resetBackdropAdjust: async () => { resets += 1; return base; },
-      },
-      async () => {
-    await mount(BackdropAdjustSection, {
-      generationId: "gen-flow",
-      downloadUrl: "/api/media/videos/gen-flow.mp4?exp=1&sig=abc",
-    })(ctx);
-    await act(async () => {});
-    const setRange = async (testid, value) => {
-      const input = ctx.container.querySelector(`[data-testid="${testid}"]`);
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(input, String(value));
-        input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
-      });
-    };
-    const lockInButton = () => ctx.container.querySelector('[data-testid="backdrop-adjust-lock-in"]');
-    // The standing download seat stands under the stage.
-    const download = [...ctx.container.querySelectorAll("a")].find(
-      (a) => (a.textContent || "").includes("Download MP4"));
-    if (!download || !(download.getAttribute("href") || "").includes("/api/media/videos/gen-flow.mp4")) {
-      throw new Error("the download seat does not stand under the stage");
-    }
-    // The retired preview machinery stands nowhere.
-    for (const gone of ["backdrop-adjust-preview", "backdrop-adjust-discard", "backdrop-adjust-candidate-video"]) {
-      if (ctx.container.querySelector(`[data-testid="${gone}"]`)) {
-        throw new Error(`the retired ${gone} still stands`);
-      }
-    }
-    // Move the start: Lock in wakes and its note turns ready.
-    await setRange("backdrop-adjust-offset", 5);
-    if (lockInButton().disabled) {
-      throw new Error("lock in stays dimmed after the first change");
-    }
-    expectText(ctx, "Ready when you are — this look is what locks in.", "the ready note does not stand after a change");
-    // Lock in: the call carries the settings the panel stands on.
-    await clickEl(ctx, lockInButton());
-    await act(async () => {});
-    if (!lockedIn || lockedIn.offset_seconds !== 5 || lockedIn.end_seconds !== null
-        || !lockedIn.layout || lockedIn.layout.scale !== 1) {
-      throw new Error(`the lock-in did not carry the panel's settings: ${JSON.stringify(lockedIn)}`);
-    }
-    if (!lockInButton().disabled) {
-      throw new Error("lock in stays awake after the locked-in settings land");
-    }
-    // Move the end, then Reset: the reset call lands and every
-    // control returns to the untouched state.
-    await setRange("backdrop-adjust-end", 12);
-    if (lockInButton().disabled) {
-      throw new Error("lock in stays dimmed after the end moves");
-    }
-    await clickEl(ctx, ctx.container.querySelector('[data-testid="backdrop-adjust-reset"]'));
-    await act(async () => {});
-    if (resets !== 1) throw new Error("the reset call did not land");
-    const offsetInput = ctx.container.querySelector('[data-testid="backdrop-adjust-offset"]');
-    const endInput = ctx.container.querySelector('[data-testid="backdrop-adjust-end"]');
-    const sizeInput = ctx.container.querySelector('[data-testid="backdrop-adjust-size"]');
-    if (!offsetInput || offsetInput.value !== "0") {
-      throw new Error("reset did not return the demo start to 0");
-    }
-    if (!endInput || endInput.value !== "20") {
-      throw new Error("reset did not return the demo end to the full length");
-    }
-    if (!sizeInput || sizeInput.value !== "100") {
-      throw new Error("reset did not return the demo size to the default");
-    }
-      }
-    );
-  });
-
-  await check("the review panel stands the backdrop adjust step for a finished backdrop render", async (ctx) => {
+  await check("the review panel stands no backdrop adjust step for a finished backdrop render", async (ctx) => {
+    // Kasra's order (Dec 17 2026): the adjust step is removed whole —
+    // the finished video already stands right, so a finished
+    // demo-backdrop render stands its preview and its Download with
+    // no adjust section under them, no stage, no lock-in.
     const GenerationPanel = load("components/GenerationPanel.jsx").default;
     const finished = {
       ...SEGMENT, id: "gen-panel-adj", status: "completed",
@@ -6717,25 +6612,18 @@ async function main() {
       {
         getGenerations: async () => ({ generations: [finished] }),
         getGeneration: async () => finished,
-        getBackdropAdjust: async () => ({
-          generation_id: "gen-panel-adj", adjustable: true, offset_seconds: 0, end_seconds: null, layout: null,
-          demo_duration_seconds: 20,
-          demo_url: "/api/media/assets/demo-1?exp=1&sig=abc",
-          presenter_url: "/api/media/backdrop-presenters/gen-panel-adj.presenter.mp4?exp=1&sig=abc",
-          presenter_start_seconds: 0, presenter_limit_seconds: 0,
-          delivered_duration_seconds: 15,
-          candidate: { state: "none", url: null, offset_seconds: null, end_seconds: null, layout: null, error: null },
-        }),
       },
       () => mount(GenerationPanel, { project: PROJECT_WITH_STRATEGY })(ctx)
     );
     await act(async () => {});
     await act(async () => {});
-    if (!ctx.container.querySelector('[data-testid="backdrop-adjust-section"]')) {
-      throw new Error("the finished backdrop render does not stand the adjust step");
+    if (ctx.container.querySelector('[data-testid="backdrop-adjust-section"]')) {
+      throw new Error("the finished backdrop render still stands the removed adjust step");
+    }
+    if ((ctx.container.textContent || "").includes("Adjust the backdrop")) {
+      throw new Error("the finished backdrop render still names the removed adjust step");
     }
   });
-
   await check("a long durable save is named honestly while the panel waits", async (ctx) => {
     // ADR 0179: ADR 0171 made a failing poll speak, but a save that
     // simply runs long said nothing — the founder watched "Saving your
@@ -7895,6 +7783,159 @@ async function main() {
         throw new Error(`render request carried resolution ${JSON.stringify(sent.resolution)}, expected "480p"`);
       }
     });
+  });
+
+  await check("the backdrop panel stands in the generation section with the pick and the stretch", async (ctx) => {
+    // The backdrop adjustment inside the Generation section
+    // (Dec 17 2026, Kasra's order, approved from the mock): one
+    // inset panel under the resolution holding the backdrop
+    // pick in its standing drop-down face, and — the demo
+    // standing with its clip picked — the stretch of the demo
+    // this render will play, in the adjust section's own face:
+    // Starts at / Ends at sliders, the marked window, and the
+    // helper line naming the backdrop video.
+    dom.window.localStorage.removeItem("studio-backdrop-offset:p1");
+    dom.window.localStorage.removeItem("studio-backdrop-end:p1");
+    await withApi({
+      getGenerations: async () => ({ generations: [] }),
+      getStudioVideoModels: async () => ({ default: "heygen-video-1", models: [HEYGEN_CAPABILITY] }),
+      getAssets: async () => ({ assets: [{ id: "demo-clip-1", kind: "screen_recording", duration_seconds: 15 }] }),
+    }, async () => {
+      await mount(GenerationPanel, {
+        project: { ...PROJECT_WITH_STRATEGY, backdrop_mode: "demo", backdrop_demo_asset_id: "demo-clip-1" },
+      })(ctx);
+      await act(async () => {});
+      await act(async () => {});
+      const panel = ctx.container.querySelector('[data-testid="gen-backdrop-panel"]');
+      if (!panel) throw new Error("no backdrop panel in the generation section");
+      const pickButton = panel.querySelector('[data-testid="gen-backdrop-mode-button"]');
+      if (!pickButton || (pickButton.textContent || "").trim() !== "App demo behind the character") {
+        throw new Error("the panel's backdrop pick does not stand on the demo wording");
+      }
+      if (!panel.querySelector('[data-testid="gen-backdrop-offset"]')) {
+        throw new Error("the stretch has no Starts at slider");
+      }
+      if (!panel.querySelector('[data-testid="gen-backdrop-end"]')) {
+        throw new Error("the stretch has no Ends at slider");
+      }
+      if (!panel.querySelector('[data-testid="gen-backdrop-window-segment"]')) {
+        throw new Error("the stretch has no marked window");
+      }
+      if (!panel.textContent.includes("Your video uses 0:00.0 to 0:15.0 of the backdrop video. Past the end, it loops back to the start.")) {
+        throw new Error("the stretch helper line does not name the whole demo as the standing stretch");
+      }
+    });
+  });
+
+  await check("the generation section's backdrop pick writes the one project field", async (ctx) => {
+    // The panel's pick is the flow's pick, not a second state:
+    // it writes backdrop_mode through the project save and the
+    // settled row is adopted up, exactly as the mark-ready
+    // write does — so the Audience & template step's seat and
+    // this one can never disagree.
+    let saved = null;
+    let adopted = null;
+    await withApi({
+      getGenerations: async () => ({ generations: [] }),
+      getStudioVideoModels: async () => ({ default: "heygen-video-1", models: [HEYGEN_CAPABILITY] }),
+      updateStudioProject: async (id, payload) => {
+        saved = { id, payload };
+        return { ...PROJECT_WITH_STRATEGY, backdrop_mode: payload.backdrop_mode };
+      },
+    }, async () => {
+      await mount(GenerationPanel, {
+        project: { ...PROJECT_WITH_STRATEGY },
+        onProjectChange: (fresh) => { adopted = fresh; },
+      })(ctx);
+      await pickDropDownOption(ctx, "gen-backdrop-mode", "demo", "no demo option in the generation section's backdrop pick");
+      if (!saved || saved.id !== "p1" || saved.payload.backdrop_mode !== "demo") {
+        throw new Error(`the panel's pick saved ${JSON.stringify(saved)}, expected backdrop_mode=demo on p1`);
+      }
+      if (!adopted || adopted.backdrop_mode !== "demo") {
+        throw new Error("the settled project was not adopted up from the panel's pick");
+      }
+    });
+  });
+
+  await check("the backdrop stretch reaches the render request", async (ctx) => {
+    // The stretch is a per-render choice like the resolution:
+    // held per project, restored on mount, and carried on the
+    // generate call only under the demo backdrop — the server
+    // freezes what it is sent onto the row for the composite.
+    dom.window.localStorage.setItem("studio-backdrop-offset:p1", "2.5");
+    dom.window.localStorage.setItem("studio-backdrop-end:p1", "7.5");
+    let sent = null;
+    await withApi({
+      getGenerations: async () => ({ generations: [] }),
+      getStudioVideoModels: async () => ({ default: "heygen-video-1", models: [HEYGEN_CAPABILITY] }),
+      getAssets: async () => ({ assets: [{ id: "demo-clip-1", kind: "screen_recording", duration_seconds: 15 }] }),
+      generateVideo: async (projectId, payload) => {
+        sent = payload;
+        return { ...SEGMENT };
+      },
+    }, async () => {
+      await mount(GenerationPanel, {
+        project: { ...PROJECT_WITH_STRATEGY, backdrop_mode: "demo", backdrop_demo_asset_id: "demo-clip-1" },
+      })(ctx);
+      await act(async () => {});
+      await act(async () => {});
+      const panel = ctx.container.querySelector('[data-testid="gen-backdrop-panel"]');
+      if (!panel || !panel.textContent.includes("Your video uses 0:02.5 to 0:07.5 of the backdrop video.")) {
+        throw new Error("the saved stretch does not stand in the panel");
+      }
+      const btn = renderButton(ctx);
+      if (!btn || btn.disabled) throw new Error("Generate is not live on a ready demo-backdrop project");
+      await act(async () => {
+        btn.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+      });
+      await act(async () => {});
+      await act(async () => {});
+      if (!sent) throw new Error("Generate never called the endpoint");
+      if (sent.backdrop_offset_seconds !== 2.5 || sent.backdrop_end_seconds !== 7.5) {
+        throw new Error(`render request carried stretch ${JSON.stringify({ offset: sent.backdrop_offset_seconds, end: sent.backdrop_end_seconds })}, expected 2.5 to 7.5`);
+      }
+    });
+    dom.window.localStorage.removeItem("studio-backdrop-offset:p1");
+    dom.window.localStorage.removeItem("studio-backdrop-end:p1");
+  });
+
+  await check("a place project sends no backdrop stretch", async (ctx) => {
+    // The other half of the stretch's seat: under the place
+    // backdrop there is no backdrop video, so the panel offers
+    // no stretch and the render request carries none — even
+    // with a stretch still saved for the project from a demo
+    // render before it.
+    dom.window.localStorage.setItem("studio-backdrop-offset:p1", "2.5");
+    dom.window.localStorage.setItem("studio-backdrop-end:p1", "7.5");
+    let sent = null;
+    await withApi({
+      getGenerations: async () => ({ generations: [] }),
+      getStudioVideoModels: async () => ({ default: "heygen-video-1", models: [HEYGEN_CAPABILITY] }),
+      generateVideo: async (projectId, payload) => {
+        sent = payload;
+        return { ...SEGMENT, status: "submitted" };
+      },
+    }, async () => {
+      await mount(GenerationPanel, { project: { ...PROJECT_WITH_STRATEGY } })(ctx);
+      const panel = ctx.container.querySelector('[data-testid="gen-backdrop-panel"]');
+      if (!panel) throw new Error("no backdrop panel for a place project");
+      if (panel.querySelector('[data-testid="gen-backdrop-offset"]')) {
+        throw new Error("a place project offers a stretch with no backdrop video to stretch");
+      }
+      const btn = renderButton(ctx);
+      if (!btn || btn.disabled) throw new Error("Generate is not live on a ready place project");
+      await act(async () => {
+        btn.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+      });
+      await act(async () => {});
+      await act(async () => {});
+      if (!sent) throw new Error("Generate never called the endpoint");
+      if ("backdrop_offset_seconds" in sent || "backdrop_end_seconds" in sent) {
+        throw new Error("a place render carried a backdrop stretch");
+      }
+    });
+    dom.window.localStorage.removeItem("studio-backdrop-offset:p1");
+    dom.window.localStorage.removeItem("studio-backdrop-end:p1");
   });
 
   await check("a silent project submits its render audio off", async (ctx) => {
@@ -9970,7 +10011,7 @@ async function main() {
   // quarter, moving to a step walks there, and the bar's fill tracks the same
   // states so the readouts can never disagree. The pills are gone — the
   // section headers already carry the picks.
-  await check("the progress bar is the nav, each segment stating its own share", async (ctx) => {
+  await check("the progress bar is the nav, each segment stating its state in words", async (ctx) => {
     global.__SMOKE_PARAMS = "";
     await mount(CreateVideo, {})(ctx);
     // Not done even as chrome: the pills were a second nav with the same
@@ -9984,22 +10025,26 @@ async function main() {
     if (segments.length !== STEP_LABELS.length) {
       throw new Error(`expected ${STEP_LABELS.length} progress segments, saw ${segments.length}`);
     }
-    // Each segment states its OWN share of the work (Dec 5 2026,
-    // superseding the cumulative quarters this check used to pin):
-    // on this fixture the first step stands done — its app is
-    // already picked — so it claims its whole share, and the
-    // steps not yet started claim nothing. No segment claims a
-    // quarter it has not earned.
-    const expected = ["100%", "0%", "0%", "0%"];
+    // No segment states a percentage (Dec 17 2026, Kasra's
+    // order): the share figure that stood beside the label and
+    // in the aria line (Dec 5 2026: done 100, in view 50, else
+    // 0) is removed whole — on his live page "50% complete"
+    // disagreed with the section's own "1 of 4 done". A segment
+    // now speaks its state in words alone, seen and announced
+    // alike, and no figure stands anywhere on it.
     segments.forEach((seg, i) => {
       const label = (seg.textContent || "").trim();
-      if (!label.endsWith(expected[i])) {
+      if (/\d+%/.test(label)) {
         throw new Error(
-          `segment ${i + 1} does not state its own share ${expected[i]}: ${JSON.stringify(label)}`
+          `segment ${i + 1} still states a percentage: ${JSON.stringify(label)}`
         );
       }
+      const aria = seg.getAttribute("aria-label") || "";
+      if (/\d+%/.test(aria) || /% complete/.test(aria)) {
+        throw new Error(`segment ${i + 1} still speaks a percentage: ${JSON.stringify(aria)}`);
+      }
       if (seg.tagName !== "BUTTON") throw new Error(`progress segment ${i + 1} is not navigable`);
-      if (!seg.getAttribute("aria-label")) throw new Error(`progress segment ${i + 1} lost its state`);
+      if (!aria) throw new Error(`progress segment ${i + 1} lost its state`);
     });
     // ADR 0328: a locked segment is seen, not clicked — it renders
     // disabled, so no click can open its step; an unlocked segment is
@@ -10052,7 +10097,7 @@ async function main() {
   });
 
   // The rail is orientation, not an overlay: the segmented bar is the nav,
-  // each segment states its own share, and nothing stands after the last
+  // each segment states its state in words, and nothing stands after the last
   // segment — the rail's total readout is removed whole (Dec 13 2026,
   // Kasra's order: no digit to the right of Demo + CTA). It scrolls with
   // the canvas (a pinned bar over the plan form read as a floating second
@@ -10373,9 +10418,13 @@ async function main() {
     const segments = ctx.container.querySelectorAll('[data-testid^="studio-progress-segment-"]');
     if (segments.length !== 4) throw new Error(`the rail does not show four segments: ${segments.length}`);
     for (const seg of segments) {
+      // No percentage stands on a segment at any width (Dec 17
+      // 2026, Kasra's order): the figure that used to step aside
+      // below sm is removed whole, so no span on a segment reads
+      // as one.
       const pct = [...seg.querySelectorAll("span")].find((el) => /^\d+%$/.test(el.textContent.trim()));
-      if (!pct || !pct.classList.contains("hidden") || !pct.classList.contains("sm:inline")) {
-        throw new Error("a rail segment's percentage does not step aside on phones");
+      if (pct) {
+        throw new Error("a rail segment still states a percentage");
       }
       const state = [...seg.querySelectorAll('span[aria-hidden="true"]')].find(
         (el) => el.classList.contains("hidden") && el.classList.contains("sm:block")
@@ -10692,7 +10741,9 @@ async function main() {
     // switch the plan on file was "Plan v1 · empty" — blank hook,
     // script and cover — yet the step read ready, the bar lit Go to
     // render, and Save edits stood dead with nothing to save. An
-    // empty plan now hides the whole form behind one notice, the
+    // empty plan now hides the whole form (the notice panel that
+    // once stood in the form's place is removed, Dec 17 2026 —
+    // the version line names the state alone), the
     // sticky bar's Regenerate plan button breathes its slow glow
     // (Kasra's order, Dec 6 2026 — the section's text link is gone,
     // the bar's button is the only door), and the step counts as
@@ -10705,10 +10756,8 @@ async function main() {
       }, async () => {
         await mount(CreateVideo, {})(ctx);
         await openStep(ctx, "Review & submit");
-        const notice = ctx.container.querySelector('[data-testid="plan-empty-notice"]');
-        if (!notice) throw new Error("the empty plan shows no notice");
-        if (!notice.textContent.includes("This plan is empty")) {
-          throw new Error("the notice does not name the empty plan");
+        if (ctx.container.querySelector('[data-testid="plan-empty-notice"]')) {
+          throw new Error("the empty plan still shows its removed notice panel");
         }
         if (ctx.container.querySelector("#review-hook_line")) {
           throw new Error("the empty plan still shows the hook field");
@@ -11468,15 +11517,16 @@ async function main() {
 
   // A review missing only the photo says exactly that — never a save it does
   // not owe — and a blocked review never offers the render shortcut.
-  await check("each rail segment's number is that step's own share of the work", async (ctx) => {
-    // Kasra's live catch (Dec 5 2026): the segments printed
-    // CUMULATIVE quarters — the last step read "Not started, 100%
-    // complete" and the Review step called itself "done, 75%
-    // complete" while the founder stood on it. One set of numbers:
-    // each segment carries its OWN share (done 100, the step in
-    // view 50, anything else 0), so the segment and its aria line
-    // can never disagree. The rail's total — once the mean of the
-    // shares — is removed whole (Dec 13 2026, Kasra's order).
+  await check("no rail segment states a percentage — its state stands in words alone", async (ctx) => {
+    // Kasra's live catch (Dec 5 2026) first made each segment
+    // carry its OWN share (done 100, the step in view 50,
+    // anything else 0) instead of cumulative quarters. The
+    // figure itself is now removed whole (Dec 17 2026, Kasra's
+    // order): on his live page a segment's "50% complete"
+    // disagreed with its section's own "1 of 4 done", so no
+    // percentage is displayed in the four segments at all —
+    // the state words alone speak, seen and announced alike.
+    // The rail's total is likewise gone (Dec 13 2026).
     global.__SMOKE_PARAMS = "?project=p1";
     try {
       await withApi(
@@ -11486,35 +11536,22 @@ async function main() {
           await act(async () => {});
           const segments = [...ctx.container.querySelectorAll("[data-testid^='studio-progress-segment-']")];
           if (segments.length !== 4) throw new Error(`expected four rail segments, saw ${segments.length}`);
-          const shares = [];
           for (const segment of segments) {
             const aria = segment.getAttribute("aria-label") || "";
-            const match = aria.match(/(\d+)% complete/);
-            if (!match) throw new Error(`a segment's aria line carries no share: ${JSON.stringify(aria)}`);
-            const share = Number(match[1]);
-            const state = segment.getAttribute("data-state");
-            const inView = segment.getAttribute("aria-current") === "step";
-            const expected = state === "done" ? 100 : inView ? 50 : 0;
-            if (share !== expected) {
-              throw new Error(`segment ${segment.dataset.testid} (${state}${inView ? ", in view" : ""}) reads ${share}% complete, expected its own share ${expected}%: ${JSON.stringify(aria)}`);
+            if (!aria) throw new Error(`a segment lost its spoken state: ${segment.dataset.testid}`);
+            if (/\d+%/.test(aria) || /% complete/.test(aria)) {
+              throw new Error(`segment ${segment.dataset.testid} still speaks a percentage: ${JSON.stringify(aria)}`);
             }
             const visible = [...segment.querySelectorAll("span")]
               .map((el) => (el.textContent || "").trim())
               .find((text) => /^\d+%$/.test(text));
-            if (visible !== `${share}%`) {
-              throw new Error(`segment ${segment.dataset.testid} shows ${JSON.stringify(visible)} beside an aria share of ${share}%`);
+            if (visible) {
+              throw new Error(`segment ${segment.dataset.testid} still shows a percentage: ${JSON.stringify(visible)}`);
             }
-            shares.push(share);
           }
-          // No total stands anywhere: the shares are the only numbers
-          // the rail deals (Dec 13 2026, Kasra's order).
+          // No total stands anywhere either (Dec 13 2026, Kasra's order).
           if (ctx.container.querySelector('[data-testid="studio-progress-pct"]')) {
-            throw new Error("the rail still carries a total readout beside the segment shares");
-          }
-          // The last step, untouched, must not claim the whole work:
-          const finish = segments.find((s) => s.dataset.testid === "studio-progress-segment-finish");
-          if (finish && /100% complete/.test(finish.getAttribute("aria-label") || "") && finish.getAttribute("data-state") !== "done") {
-            throw new Error("an unfinished last step claims 100% complete");
+            throw new Error("the rail still carries a total readout");
           }
         }
       );
@@ -41618,9 +41655,15 @@ await check(
     // Dec 15 2026): the context fields close the kit's own
     // fields box under the pair, the second box is gone, and
     // the "Plan context" heading and its target icon are
-    // removed whole — the fields name themselves. jsdom runs
-    // no layout, so the pins are the structure the rules act
-    // on; the visual equality is the served-page check.
+    // removed whole — the fields name themselves. The seat
+    // layout (Kasra's order, Dec 17 2026, approved from his
+    // before/after mock) then superseded the box itself: the
+    // one spec-sheet panel is gone, every field stands in its
+    // own `.inset-panel` seat on the detail grid's uniform
+    // rhythm, and the context fields close the grid as a row
+    // of three seats and a closing pair. jsdom runs no layout,
+    // so the pins are the structure the rules act on; the
+    // visual equality is the served-page check.
     const GenerationHistory = load("pages/GenerationHistory.jsx").default;
     const previousParams = global.__SMOKE_PARAMS;
     try {
@@ -41642,45 +41685,58 @@ await check(
         const postCopy = panel.querySelector('[data-testid="history-post-copy-goal-1"]');
         const context = panel.querySelector('[data-testid="history-context"]');
         if (!postCopy || !context) throw new Error("the container lost a section");
-        const contextList = panel.querySelector(".history-context-fields");
-        if (!contextList || contextList !== context) throw new Error("Plan context's fields do not stand in the one-row fields seat");
-        // One nest (Kasra's order, Dec 15 2026): the record's
-        // copy and its context stand in ONE `.inset-panel` box —
-        // the kit's fields box holds the caption, the hashtags/
+        const contextList = panel.querySelector(".history-detail-context");
+        if (!contextList || contextList !== context) throw new Error("Plan context's fields do not stand in the seat grid's closing rows");
+        // One nest (Kasra's order, Dec 15 2026) in the seat
+        // layout (Kasra's order, Dec 17 2026): the record's
+        // copy and its context stand in ONE container — the
+        // kit's seat grid holds the caption, the hashtags/
         // cover pair and the context fields as its closing
-        // group; the context carries no box of its own, and the
-        // kit's box is the panel's only nested box.
+        // rows — and every field stands in its own
+        // `.inset-panel` seat: no single spec-sheet panel, and
+        // no field without a seat of its own. The goal-1
+        // fixture carries all eight fields, so the panel
+        // holds exactly eight seats.
         const kitFields = postCopy.querySelector('[data-testid="post-kit-fields"]');
-        if (!kitFields || !kitFields.classList.contains("inset-panel")) throw new Error("Post copy's fields lost their nested container");
-        if (!kitFields.contains(contextList)) throw new Error("Plan context's fields do not stand inside the post copy's one box");
-        if (contextList.classList.contains("inset-panel")) throw new Error("Plan context's fields still carry a second box of their own");
-        if (panel.querySelectorAll(".inset-panel").length !== 1) throw new Error("the record panel does not hold its copy and context in one single nested box");
+        if (!kitFields || !kitFields.classList.contains("history-detail-grid")) throw new Error("Post copy's fields do not stand in the detail seat grid");
+        if (kitFields.classList.contains("inset-panel")) throw new Error("Post copy's fields still stand in the one spec-sheet panel — the seats replaced it Dec 17 2026");
+        if (!kitFields.contains(contextList)) throw new Error("Plan context's fields do not stand inside the post copy's seat grid");
+        if (contextList.classList.contains("inset-panel")) throw new Error("Plan context's fields still carry a box of their own around their seats");
+        if (panel.querySelectorAll(".inset-panel").length !== 8) throw new Error("the record panel does not hold every field in its own seat (eight fields, eight seats)");
         if (panel.textContent.includes("Plan context")) throw new Error("the Plan context heading still stands in the record panel");
         // The record's post copy pairs its hashtags and cover
         // text on one row under the caption (Kasra's order,
-        // Dec 15 2026): the caption keeps its own full-width row
-        // at the head, the pair stands under it wearing the wide
-        // stage's class, the hashtags stand first in the pair and
-        // the cover text second, and the stylesheet's wide rule
-        // gives the hashtags two thirds against the cover's
-        // third with the ladder's 20px between the seats.
-        const headRows = [...kitFields.querySelectorAll(":scope > .post-kit-row")];
-        if (headRows.length !== 1 || !headRows[0].textContent.includes("Caption")) {
-          throw new Error("the caption no longer stands alone at the post copy's head, full width above the pair");
+        // Dec 15 2026), as seats since Dec 17 2026: the caption
+        // keeps its own full-width seat at the head, the pair of
+        // seats stands under it, the hashtags stand first in the
+        // pair and the cover text second, and the stylesheet's
+        // wide rule gives the hashtags two thirds against the
+        // cover's third on the grid's uniform 1rem rhythm.
+        const headSeat = kitFields.querySelector(":scope > .history-detail-seat");
+        if (!headSeat || !headSeat.classList.contains("inset-panel") || !headSeat.textContent.includes("Caption")) {
+          throw new Error("the caption no longer stands alone at the post copy's head, in its own seat above the pair");
         }
-        const pair = kitFields.querySelector(":scope > .post-kit-pair");
-        if (!pair || !pair.classList.contains("post-kit-pair-wide")) {
-          throw new Error("the record's hashtags and cover text do not share the wide pair row under the caption");
+        const pair = kitFields.querySelector(":scope > .history-detail-pair");
+        if (!pair) {
+          throw new Error("the record's hashtags and cover text do not share the seat pair row under the caption");
         }
-        const pairLabels = [...pair.querySelectorAll(":scope > .post-kit-row")].map((r) => r.querySelector("dt")?.textContent);
+        const pairLabels = [...pair.querySelectorAll(".post-kit-row")].map((r) => r.querySelector("dt")?.textContent);
         if (pairLabels.join(",") !== "Hashtags,Cover text") {
           throw new Error(`the pair's fields stand in the wrong order (saw: ${pairLabels.join(", ")})`);
         }
+        if ([...pair.children].some((seat) => !seat.classList.contains("inset-panel"))) {
+          throw new Error("a field of the pair does not stand in its own seat");
+        }
         const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
-        const wideAt = css.indexOf(".post-kit-pair-wide {");
-        const wideRule = wideAt === -1 ? "" : css.slice(wideAt, css.indexOf("}", wideAt));
-        if (!wideRule.includes("minmax(0, 2fr) minmax(0, 1fr)") || !wideRule.includes("gap: 1.25rem")) {
-          throw new Error("the wide pair's rule does not give the hashtags two thirds against the cover's third with 20px between the seats");
+        const pairAt = css.indexOf(".history-detail-pair {");
+        const pairRule = pairAt === -1 ? "" : css.slice(pairAt, css.indexOf("}", pairAt));
+        if (!pairRule.includes("gap: 1rem")) {
+          throw new Error("the seat pair does not stand on the detail grid's uniform 1rem rhythm");
+        }
+        const pairWideAt = css.indexOf(".history-detail-pair {", pairAt + 1);
+        const pairWideRule = pairWideAt === -1 ? "" : css.slice(pairWideAt, css.indexOf("}", pairWideAt));
+        if (!pairWideRule.includes("minmax(0, 2fr) minmax(0, 1fr)")) {
+          throw new Error("the seat pair's wide rule does not give the hashtags two thirds against the cover's third");
         }
         // The three columns share Audience's measure (Kasra's
         // order, Dec 15 2026): a cell's title and value pack at
@@ -41692,18 +41748,19 @@ await check(
         if (!cellRule.includes("align-content: start")) {
           throw new Error("the context cells do not pack their title and value at the top on one shared gap");
         }
-        // The floating lines are gone inside the nest (Kasra's
-        // order, Dec 15 2026): the fields list standing in the
-        // kit's box — not wearing a box of its own — drops the
-        // per-cell top lines and its closing foot line, while
-        // a list wearing its own box keeps them.
-        const nestRuleAt = css.indexOf(".history-context-fields:not(.inset-panel)");
-        const nestRule = nestRuleAt === -1 ? "" : css.slice(nestRuleAt, css.indexOf("}", nestRuleAt));
-        if (!nestRule.includes(".history-context-cell::before") || !nestRule.includes("::after") || !nestRule.includes("content: none")) {
-          throw new Error("the merged fields list still carries its floating cell lines or its foot line");
+        // The floating lines are gone whole (Kasra's order,
+        // Dec 17 2026): the old fields list and its per-cell
+        // lines stand nowhere in the stylesheet — the seats'
+        // own borders divide the fields now — and the row of
+        // three seats forms at the card container breakpoint.
+        if (css.includes(".history-context-fields")) {
+          throw new Error("the old fields list still stands in the stylesheet — the seat grid replaced it Dec 17 2026");
+        }
+        if (!/@container \(min-width: 1080px\)[\s\S]{0,300}?\.history-detail-three\s*\{\s*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\);/.test(css)) {
+          throw new Error("the row of three seats does not form at the card container breakpoint");
         }
         if (!(pair.compareDocumentPosition(contextList) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING)) {
-          throw new Error("the context fields do not close the one box under the hashtags and cover pair");
+          throw new Error("the context fields do not close the seat grid under the hashtags and cover pair");
         }
         const rows = [...context.querySelectorAll(".history-context-cell")];
         const labels = rows.map((r) => r.querySelector("dt")?.textContent);
@@ -41715,6 +41772,26 @@ await check(
         }
         if (!rows[rows.length - 1].textContent.includes("Leaves them wanting the answer")) {
           throw new Error("the Goal line does not carry the plan's own goal words");
+        }
+        // The context's seats stand in their rows (Kasra's
+        // order, Dec 17 2026): Audience, Location and Wardrobe
+        // as the row of three equal seats, the demo brief and
+        // Goal closing as a pair — every field in its own seat.
+        const threeRow = contextList.querySelector(":scope > .history-detail-three");
+        const threeLabels = threeRow ? [...threeRow.querySelectorAll("dt")].map((dt) => dt.textContent) : [];
+        if (threeLabels.join(",") !== "Audience,Location,Wardrobe") {
+          throw new Error(`the context's three seats do not stand as Audience, Location, Wardrobe (saw: ${threeLabels.join(", ")})`);
+        }
+        if (!threeRow || [...threeRow.children].some((seat) => !seat.classList.contains("inset-panel"))) {
+          throw new Error("a field of the three does not stand in its own seat");
+        }
+        const closingPair = contextList.querySelector(":scope > .history-detail-pair");
+        const closingLabels = closingPair ? [...closingPair.querySelectorAll("dt")].map((dt) => dt.textContent) : [];
+        if (closingLabels.join(",") !== "Your demo brief,Goal") {
+          throw new Error(`the context does not close with the demo brief and Goal as a pair of seats (saw: ${closingLabels.join(", ")})`);
+        }
+        if (!closingPair || [...closingPair.children].some((seat) => !seat.classList.contains("inset-panel"))) {
+          throw new Error("a field of the closing pair does not stand in its own seat");
         }
         const context2 = ctx.container.querySelector('#generation-goal-2 [data-testid="history-context"]');
         if (!context2) throw new Error("the goal-less card lost its Plan context");
@@ -42006,9 +42083,13 @@ await check(
         if (context.textContent.includes("Plan context")) {
           throw new Error("the plan-context heading still stands over a context-only row");
         }
-        const ownBox = context.querySelector(".history-context-fields");
-        if (!ownBox || !ownBox.classList.contains("inset-panel")) {
-          throw new Error("a context-only row's fields lost their own nested box");
+        const ownGrid = context.querySelector(".history-detail-grid");
+        if (!ownGrid) {
+          throw new Error("a context-only row's fields lost their own seat grid");
+        }
+        const ownSeats = [...ownGrid.querySelectorAll(".history-context-cell")];
+        if (ownSeats.length !== 1 || !ownSeats[0].classList.contains("inset-panel")) {
+          throw new Error("a context-only row's field does not stand in its own seat");
         }
       });
     } finally {
@@ -42155,8 +42236,8 @@ await check(
           // inside the record panel, each ending where its
           // content ends — and since the one-nest order (Dec 15
           // 2026) the plan context fields close the kit's own
-          // fields box, the box's divide hairline standing
-          // between the pair and the fields.
+          // fields box, in the seat layout (Dec 17 2026) as the
+          // closing seat rows of the kit's detail grid.
           const panel = copy.parentElement;
           if (!panel || panel.dataset.testid !== "history-record-panel-fold-1" || !panel.contains(context)) {
             throw new Error("post copy and plan context do not stand in the one record container");
@@ -42211,9 +42292,10 @@ await check(
         if (full.querySelector(".history-record-sections")) {
           throw new Error("the old sections wrapper still stands — the seats merged into one container Dec 10 2026");
         }
-        const fields = full.querySelector(".history-context-fields");
-        if (!fields || ![...fields.children].every((c) => c.classList.contains("history-context-cell"))) {
-          throw new Error("the plan context fields do not stand as cells of the one-row fields seat");
+        const fields = full.querySelector('[data-testid="history-context"]');
+        const fieldCells = fields ? [...fields.querySelectorAll(".history-context-cell")] : [];
+        if (!fields || fieldCells.length !== 2 || !fieldCells.every((c) => c.classList.contains("inset-panel"))) {
+          throw new Error("the plan context fields do not stand as seats of the detail grid");
         }
         const media = full.querySelector(".history-media");
         const panel = full.querySelector('[data-testid="history-detail-panel"]');
@@ -42253,14 +42335,15 @@ await check(
           throw new Error("pair-failed offers a post copy seat for a render that never finished");
         }
       });
-      // The fields row template lives in the stylesheet at the
-      // card container breakpoint: the card is the container, so
-      // the plan context fields form their one row only when the
-      // record is genuinely wide. The paired sections rules are
-      // gone from the stylesheet whole.
+      // The three-seat row template lives in the stylesheet at
+      // the card container breakpoint: the card is the
+      // container, so the plan context's three seats form their
+      // one row only when the record is genuinely wide. The
+      // paired sections rules are gone from the stylesheet
+      // whole.
       const css = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
-      if (!/@container \(min-width: 1080px\)[\s\S]{0,300}?\.history-context-fields\s*\{\s*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\);/.test(css)) {
-        throw new Error("the plan context fields do not form their one row of three at the card container breakpoint");
+      if (!/@container \(min-width: 1080px\)[\s\S]{0,300}?\.history-detail-three\s*\{\s*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\);/.test(css)) {
+        throw new Error("the plan context's three seats do not form their one row of three at the card container breakpoint");
       }
       if (/\.history-record-sections/.test(css.replace(/\/\*[\s\S]*?\*\//g, ""))) {
         throw new Error("the paired sections rules still stand in the stylesheet — the seats merged Dec 10 2026");
@@ -44163,6 +44246,18 @@ async function endSpokenLine(stub, index) {
   await act(async () => {});
 }
 
+/** End every spoken line from `from` on, as the engine would in
+ *  order. Since Dec 17 2026 a question is spoken in lines — the
+ *  head, then one line per choice — and each line's end speaks
+ *  the next, so the list grows while it is walked; the loop
+ *  re-reads its length until the question has fully sounded and
+ *  the hearing (or the tap-wait) stands in its place. */
+async function endAllSpokenLines(stub, from = 0) {
+  for (let i = from; i < stub.spoken.length; i += 1) {
+    await endSpokenLine(stub, i);
+  }
+}
+
 /** Speak an answer into the recognition the walk most recently started. */
 async function sayToWalk(stub, transcript) {
   const recognition = stub.recognitions[stub.recognitions.length - 1];
@@ -44197,10 +44292,13 @@ async function walkToQuestion(ctx, stub, questionText, answers = {}) {
       continue;
     }
     // The reading bar is gone (Dec 14 2026): the question being
-    // asked is read from the walk's own last spoken line, which
-    // carries the question's text as the founder hears it.
-    const lastSpoken = stub.spoken[stub.spoken.length - 1];
-    const text = lastSpoken ? (lastSpoken.text || "") : "";
+    // asked is read from the walk's own spoken lines, which carry
+    // the question's text as the founder hears it. Since Dec 17
+    // 2026 the question sounds in lines (head, then one per
+    // choice), so the line carrying the question's text is
+    // searched back through everything spoken, not just the last
+    // line — the last line is the final choice's, by then.
+    const text = stub.spoken.map((u) => u.text || "").join("\n");
     if (ctx.container.querySelector('[data-testid="voice-way-listening"]')) {
       const asked = Object.keys(answers).find((fragment) => text.includes(fragment));
       await sayToWalk(stub, asked ? answers[asked] : "one");
