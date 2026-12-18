@@ -399,6 +399,106 @@ class TestPostKitSingleCaption:
         assert _run(api.get_generation(gen["id"], ANON)).get("post_kit") == LEGACY_KIT
 
 
+class TestPostKitCoverTextEdit:
+    """The founder's hand edit of the kit's cover line (Dec 17 2026).
+
+    History's cover seat saves through the cover-text endpoint: only
+    the kit's cover_text changes, the rest of the frozen kit stands,
+    and a refused edit leaves the stored kit untouched.
+    """
+
+    def _completed_gen(self, api, monkeypatch, kit, name="Post Kit Cover Edit"):
+        from models import StudioGenerationRequest
+
+        async def fake_kit(project, profile):
+            return dict(kit)
+
+        monkeypatch.setattr(api, "generate_video", _fake_generate_video)
+        monkeypatch.setattr(api, "poll_video_job", _fake_poll)
+        monkeypatch.setattr(api.ai_service, "generate_post_kit", fake_kit)
+        project = _ready_project(api, name)
+        gen = _run(api.submit_project_generation(
+            project_id=project["id"], payload=StudioGenerationRequest(), user_id=ANON))
+        completed = _run(api.poll_generation(gen["id"], ANON))
+        assert completed["status"] == "completed"
+        return gen
+
+    def _edit(self, api, gen_id, text, user_id=ANON):
+        from models import PostKitCoverTextRequest
+
+        return _run(api.update_post_kit_cover_text(
+            gen_id, PostKitCoverTextRequest(cover_text=text), user_id))
+
+    def _edit_err(self, api, gen_id, text, user_id=ANON):
+        err = None
+        try:
+            self._edit(api, gen_id, text, user_id)
+        except Exception as e:  # noqa: BLE001 — asserting the loud failure
+            err = e
+        return err
+
+    def test_cover_edit_replaces_only_the_cover_line(self, api, monkeypatch):
+        gen = self._completed_gen(api, monkeypatch, KIT)
+        res = self._edit(api, gen["id"], "Start without stalling")
+        expected = {**KIT, "cover_text": "Start without stalling"}
+        assert res.get("post_kit") == expected
+        # The read-back through the existing endpoint serves the edited
+        # kit, and the stored JSON carries it — caption and hashtags
+        # byte-identical to the kit the render froze with.
+        assert _run(api.get_generation(gen["id"], ANON)).get("post_kit") == expected
+        stored = _run(api._fetch_one(
+            "SELECT post_kit FROM generations WHERE id = ?", (gen["id"],)))
+        assert json.loads(stored["post_kit"]) == expected
+
+    def test_cover_edit_trims_the_typed_line(self, api, monkeypatch):
+        gen = self._completed_gen(api, monkeypatch, KIT, "Post Kit Cover Trim")
+        res = self._edit(api, gen["id"], "  Start without stalling  ")
+        assert res["post_kit"]["cover_text"] == "Start without stalling"
+
+    def test_cover_edit_missing_generation_is_404(self, api):
+        err = self._edit_err(api, str(uuid.uuid4()), "Start without stalling")
+        assert err is not None and getattr(err, "status_code", None) == 404
+
+    def test_cover_edit_another_users_render_is_404(self, api, monkeypatch):
+        gen = self._completed_gen(api, monkeypatch, KIT, "Post Kit Cover Owner")
+        err = self._edit_err(api, gen["id"], "Start without stalling", "someone-else")
+        assert err is not None and getattr(err, "status_code", None) == 404
+        assert _run(api.get_generation(gen["id"], ANON)).get("post_kit") == KIT
+
+    def test_cover_edit_empty_line_is_400_and_keeps_the_kit(self, api, monkeypatch):
+        gen = self._completed_gen(api, monkeypatch, KIT, "Post Kit Cover Empty")
+        err = self._edit_err(api, gen["id"], "   ")
+        assert err is not None and getattr(err, "status_code", None) == 400
+        assert _run(api.get_generation(gen["id"], ANON)).get("post_kit") == KIT
+
+    def test_cover_edit_over_long_line_is_400_and_keeps_the_kit(self, api, monkeypatch):
+        gen = self._completed_gen(api, monkeypatch, KIT, "Post Kit Cover Long")
+        err = self._edit_err(api, gen["id"], "a" * 36)
+        assert err is not None and getattr(err, "status_code", None) == 400
+        assert _run(api.get_generation(gen["id"], ANON)).get("post_kit") == KIT
+
+    def test_cover_edit_too_many_words_is_400_and_keeps_the_kit(self, api, monkeypatch):
+        gen = self._completed_gen(api, monkeypatch, KIT, "Post Kit Cover Words")
+        err = self._edit_err(api, gen["id"], "one two three four five six seven")
+        assert err is not None and getattr(err, "status_code", None) == 400
+        assert _run(api.get_generation(gen["id"], ANON)).get("post_kit") == KIT
+
+    def test_cover_edit_without_a_kit_is_404(self, api, monkeypatch):
+        gen = self._completed_gen(api, monkeypatch, KIT, "Post Kit Cover None")
+        _run(api._execute(
+            "UPDATE generations SET post_kit = NULL WHERE id = ?", (gen["id"],)))
+        err = self._edit_err(api, gen["id"], "Start without stalling")
+        assert err is not None and getattr(err, "status_code", None) == 404
+
+    def test_cover_edit_unfinished_render_is_409(self, api, monkeypatch):
+        gen = self._completed_gen(api, monkeypatch, KIT, "Post Kit Cover Gated")
+        _run(api._execute(
+            "UPDATE generations SET status = ? WHERE id = ?", ("failed", gen["id"])))
+        err = self._edit_err(api, gen["id"], "Start without stalling")
+        assert err is not None and getattr(err, "status_code", None) == 409
+        assert _run(api.get_generation(gen["id"], ANON)).get("post_kit") == KIT
+
+
 class TestPostKitCaptionGuards:
     """The model response is validated before it can become post copy."""
 

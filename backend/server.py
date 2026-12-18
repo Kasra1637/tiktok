@@ -99,6 +99,7 @@ from routers.post_kit import (
     _parse_post_kit,
     _schedule_post_kit,
     regenerate_post_kit,
+    update_post_kit_cover_text,
 )
 api_router.include_router(post_kit_router)
 from routers.health import (

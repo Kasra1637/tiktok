@@ -29400,6 +29400,24 @@ async function runDemoCtaChecks() {
     }
   );
 
+  // The cover edit is History's seat alone (Kasra's order, Dec 17
+  // 2026): the output moment's kit stays frozen — no edit control
+  // stands on its cover row.
+  await check(
+    "the output moment's cover text stays read-only",
+    async (ctx) => {
+      await mountStudio(ctx, [{ ...COMPLETED, post_kit: POST_KIT }]);
+      const section = ctx.container.querySelector('[data-testid="post-kit"]');
+      if (!section) throw new Error("no post kit at the output moment");
+      if (section.querySelector('[data-testid="postkit-cover-edit"]')) {
+        throw new Error("the output moment grew a cover editor — the edit is History's alone");
+      }
+      if (section.querySelector('[data-testid="postkit-cover-input"]')) {
+        throw new Error("the output moment grew a cover input — the edit is History's alone");
+      }
+    }
+  );
+
   await check(
     "a finished post kit shows its description's length against the posting limit",
     async (ctx) => {
@@ -41823,6 +41841,61 @@ await check(
         throw new Error("the attached record leaks the retired caption layout");
       }
       assertFrozenKit(ctx.container.querySelector('[data-testid="post-kit"]'), "History");
+      });
+    } finally {
+      global.__SMOKE_PARAMS = previousParams;
+    }
+  });
+
+  // The History cover seat is editable in place (Kasra's order,
+  // Dec 17 2026): the founder opens the editor on the cover row,
+  // types a new line and saves it through the cover-text endpoint;
+  // the seat then shows the saved line, the editor closes, and the
+  // rest of the kit — caption and hashtags — stands untouched.
+  await check("History edits the cover text in place and saves it to the kit", async (ctx) => {
+    const GenerationHistory = load("pages/GenerationHistory.jsx").default;
+    const previousParams = global.__SMOKE_PARAMS;
+    try {
+      let savedWith = null;
+      await withApi({
+        getGenerationHistory: async () => ({ generations: [{ ...COMPLETED, id: "cover-1", post_kit: POST_KIT }] }),
+        getAppProfiles: async () => ({ profiles: [PROFILE] }),
+        updatePostKitCoverText: async (id, text) => {
+          savedWith = { id, text };
+          return { post_kit: { ...POST_KIT, cover_text: text } };
+        },
+      }, async () => {
+        global.__SMOKE_PARAMS = "";
+        await mount(GenerationHistory)(ctx);
+        const section = ctx.container.querySelector('[data-testid="post-kit"]');
+        if (!section) throw new Error("no post kit on the History card");
+        const editButton = section.querySelector('[data-testid="postkit-cover-edit"]');
+        if (!editButton) throw new Error("the History cover seat offers no edit");
+        await clickEl(ctx, editButton);
+        const input = section.querySelector('[data-testid="postkit-cover-input"]');
+        if (!input) throw new Error("the cover editor did not open");
+        if (input.value !== POST_KIT.cover_text) {
+          throw new Error(`the editor starts on "${input.value}", not the saved cover text`);
+        }
+        await typeInto(ctx, input, "Start without stalling");
+        await clickEl(ctx, section.querySelector('[data-testid="postkit-cover-save"]'));
+        if (!savedWith || savedWith.id !== "cover-1" || savedWith.text !== "Start without stalling") {
+          throw new Error("the save did not carry the typed cover text to the endpoint");
+        }
+        if (section.querySelector('[data-testid="postkit-cover-input"]')) {
+          throw new Error("the cover editor stayed open after the save");
+        }
+        const coverSpan = [...section.querySelectorAll("span")].find((s) => s.textContent === "Start without stalling");
+        if (!coverSpan) throw new Error("the seat does not show the saved cover text");
+        if ([...section.querySelectorAll("span")].some((s) => s.textContent === POST_KIT.cover_text)) {
+          throw new Error("the old cover text still stands as its own line");
+        }
+        if (!section.textContent.includes(POST_KIT.caption)) {
+          throw new Error("the caption changed with the cover edit");
+        }
+        if (!section.textContent.includes("#FocusTimer")) {
+          throw new Error("the hashtags changed with the cover edit");
+        }
       });
     } finally {
       global.__SMOKE_PARAMS = previousParams;

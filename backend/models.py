@@ -823,6 +823,17 @@ class TikTokViewsRequest(BaseModel):
     tiktok_views: Optional[StrictInt] = None
 
 
+class PostKitCoverTextRequest(BaseModel):
+    """The founder's own cover text for one finished render, typed over
+    the frozen kit's line in History.
+
+    Replaces only the kit's `cover_text`; every other field of the kit
+    stands. An empty or over-long line is refused at the endpoint, not
+    coerced, so a typo never becomes data.
+    """
+    cover_text: str = ""
+
+
 class BackdropAdjustLayoutRequest(BaseModel):
     """The demo window's placement for the backdrop adjust: `scale`
     is its width as a fraction of the canvas width, `x`/`y` place it

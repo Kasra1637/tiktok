@@ -1151,12 +1151,18 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                             the kit's fields box stands. Since the
                             Dec 17 2026 seat layout the box is the
                             detail seat grid, and the context rows
-                            close it as seats of their own. */}
+                            close it as seats of their own. The
+                            cover text seat alone is editable here
+                            (Kasra's order, Dec 17 2026): the
+                            founder can replace the kit's cover
+                            line in place and save it back to the
+                            stored kit. */}
                         <PostKitSection
                           postKit={row.post_kit}
                           generationId={row.id}
                           onUpdated={(kit) => onUpdated(row.id, { post_kit: kit })}
                           pairHashtagsCoverWide
+                          editableCoverText
                           contextFields={hasContextFields && kitFieldsStand ? (
                             <div className="history-detail-context" data-testid="history-context">
                               {contextRows}

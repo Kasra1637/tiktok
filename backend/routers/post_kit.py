@@ -22,7 +22,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 import ai_service
 from ai_service import TEXT_MODEL
 from auth import get_current_user_id
-from models import now_iso
+from models import PostKitCoverTextRequest, now_iso
 
 logger = logging.getLogger(__name__)
 
@@ -206,6 +206,58 @@ async def regenerate_post_kit(
         raise HTTPException(status_code=502, detail=f"Could not regenerate post copy: {str(e)[:800]}")
     if not isinstance(kit, dict):
         raise HTTPException(status_code=502, detail="Could not regenerate post copy: empty response.")
+    await _execute(
+        "UPDATE generations SET post_kit = ?, updated_at = ? WHERE id = ?",
+        (json.dumps(kit), now_iso(), generation_id),
+    )
+    return {"post_kit": kit}
+
+
+@router.post("/generations/{generation_id}/post-kit/cover-text")
+async def update_post_kit_cover_text(
+    generation_id: str, payload: PostKitCoverTextRequest,
+    user_id: str = Depends(get_current_user_id),
+):
+    """Replace the cover text of a render's saved post kit, nothing else.
+
+    The founder's hand edit from History (Kasra's order, Dec 17 2026):
+    the kit stays frozen except this one line, which the founder owns
+    outright — the Export panel paints the same stored value, so the
+    edit is the cover everywhere the kit is read. No model call: the
+    words are the founder's, taken as typed once they fit the cover's
+    standing limits (the same bounds a generated cover is held to).
+    A refused edit answers loudly and leaves the stored kit untouched.
+    """
+    _require_configured()
+    row = await _fetch_one(
+        "SELECT post_kit, status FROM generations WHERE id = ? AND user_id = ?",
+        (generation_id, user_id),
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Generation not found")
+    if str(row.get("status") or "") not in ("completed", "archived"):
+        raise HTTPException(
+            status_code=409, detail="Only finished renders can edit post copy."
+        )
+    kit = _parse_post_kit(row.get("post_kit"))
+    if kit is None:
+        raise HTTPException(
+            status_code=404, detail="This render has no post copy to edit."
+        )
+    cover = (payload.cover_text or "").strip()
+    if not cover:
+        raise HTTPException(status_code=400, detail="Cover text cannot be empty.")
+    if len(cover) > ai_service.COVER_TEXT_MAX_CHARS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cover text holds at most {ai_service.COVER_TEXT_MAX_CHARS} characters.",
+        )
+    if len(cover.split()) > ai_service.COVER_TEXT_MAX_WORDS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cover text holds at most {ai_service.COVER_TEXT_MAX_WORDS} words.",
+        )
+    kit = {**kit, "cover_text": cover}
     await _execute(
         "UPDATE generations SET post_kit = ?, updated_at = ? WHERE id = ?",
         (json.dumps(kit), now_iso(), generation_id),

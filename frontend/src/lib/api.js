@@ -452,6 +452,8 @@ export const api = {
   pollGeneration: (id) => client.post(`/generations/${id}/poll`, null, { timeout: SAVE_POLL_TIMEOUT }).then((r) => r.data),
   regeneratePostKit: (id) =>
     client.post(`/generations/${id}/post-kit/regenerate`, null, { timeout: AI_CALL_TIMEOUT }).then((r) => r.data),
+  updatePostKitCoverText: (id, cover_text) =>
+    client.post(`/generations/${id}/post-kit/cover-text`, { cover_text }).then((r) => r.data),
   retryGeneration: (id) => client.post(`/generations/${id}/retry`).then((r) => r.data),
   retryGenerationStorage: (id) =>
     // Not a bare re-upload: when the provider download was what failed there is

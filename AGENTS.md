@@ -4421,3 +4421,17 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   stand unchanged; a best reply carrying any other
   charge beside the lead still refuses. Full Video is
   untouched. Pinned in test_cost_first_lead.py.
+- History cover text editable in place (Dec 17 2026,
+  Kasra's order): in History's post copy the cover text
+  seat alone gains an edit — the founder can replace
+  the frozen kit's cover line where it stands and save
+  it through POST /generations/{id}/post-kit/cover-text,
+  which rewrites only the kit's cover_text under the
+  cover's standing limits (35 characters, 6 words) and
+  returns the kit, so the record commits the saved kit
+  through the same onUpdated a regenerate uses. The
+  caption, the hashtags and every other seat of the
+  section (studio output, Demo + CTA) stay read-only
+  exactly as they stood; the Export panel still paints
+  the same stored kit value, so the edit is the cover
+  everywhere the kit is read.
