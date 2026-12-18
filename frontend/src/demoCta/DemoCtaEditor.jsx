@@ -106,6 +106,8 @@ import {
 import { createSequencePlayer } from "./sequencePlayer";
 import { LibraryPicker, isVideoAsset as isLibraryVideoAsset } from "./LibraryPicker";
 import { api, getErrorMessage, mediaUrl } from "../lib/api";
+import { resolveActiveProfileId } from "../lib/profileSelection";
+import { readCurrentAppId } from "../lib/currentApp";
 import { TrimTimeline } from "./TrimTimeline";
 
 const SECTIONS_KEY = "hookforge.demoCta.openSections.v4";
@@ -917,6 +919,40 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   const [hookText, setHookText] = useState(DEFAULTS.hookText);
   const [openingProfileId, setOpeningProfileId] = useState(generation?.brand_profile_id || null);
   const openingMessages = useOpeningMessages({ profileId: openingProfileId, text: hookText, onText: setHookText });
+  // The library pop-up's app when no app is attached. Uploads live
+  // under their app, so a session that pins no render — the sidebar's
+  // Add Demo route, a blank standalone editor — left openingProfileId
+  // null and the pop-up dead-ended on "no app is attached", with the
+  // founder's own uploads standing in the library unreachable. The
+  // Assets page opened the same bare way answers "which app" with
+  // the standing resolution (lib/profileSelection): the remembered
+  // app, else the newest approved, else the newest. The pop-up reads
+  // through that same answer, and only the pop-up: a pick fetches
+  // the asset's own bytes and lands like any device add, while the
+  // opening messages and the ADR 0274 filing keep reading
+  // openingProfileId itself, so a standalone session still suggests
+  // nothing per-app and files nothing. With no app on file at all
+  // the resolution is empty and the pop-up keeps its honest face.
+  const [standaloneLibraryProfileId, setStandaloneLibraryProfileId] = useState(null);
+  useEffect(() => {
+    if (openingProfileId) return undefined;
+    let cancelled = false;
+    api
+      .getAppProfiles()
+      .then((data) => {
+        if (cancelled) return;
+        const resolved = resolveActiveProfileId({
+          rememberedId: readCurrentAppId(),
+          profiles: data?.profiles || [],
+        });
+        if (resolved) setStandaloneLibraryProfileId(resolved);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [openingProfileId]);
+  const libraryProfileId = openingProfileId || standaloneLibraryProfileId;
   const [hookDuration, setHookDuration] = useState(DEFAULTS.hookDuration);
   const [hookOffsetX, setHookOffsetX] = useState(DEFAULTS.hookOffsetX);
   const [hookOffsetY, setHookOffsetY] = useState(DEFAULTS.hookOffsetY);
@@ -4926,7 +4962,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     <LibraryPicker
       open={pickerSlot !== null}
       slot={pickerSlot === "append" ? "second" : "base"}
-      profileId={openingProfileId}
+      profileId={libraryProfileId}
       selectedAssetIds={pickerSlot === "base"
         ? (baseMedia?.assetId ? [baseMedia.assetId] : [])
         : appendItems.map((item) => item.assetId || null)}

@@ -32116,6 +32116,157 @@ async function runDemoCtaChecks() {
     }
   });
 
+  await check("the standalone editor's library pop-up lists the founder's uploads and a pick lands in the clip (Dec 18 2026)", async (ctx) => {
+    // Kasra's live report (Dec 18 2026): entering Demo + CTA through
+    // the sidebar's Add Demo link pins no render, so no app was
+    // attached and the library pop-up dead-ended on "no app is
+    // attached to this edit yet" — none of his already uploaded
+    // assets showed, in either slot. Uploads live under their app;
+    // the Assets page opened the same bare way answers "which app"
+    // with the standing resolution (the remembered app, else the
+    // newest approved, else the newest), and the pop-up now reads
+    // through that same answer when — and only when — no app is
+    // attached. A pick fetches the asset's own bytes and lands like
+    // any device add, so the standalone save path carries it
+    // unchanged. An attached editor never resolves: its pop-up
+    // lists the attached app's assets exactly as before.
+    const clip = installLoadedClipStubs({ width: 1080, height: 1920 });
+    global.__SMOKE_DRAFTS = new Map();
+    const RealImage = dom.window.Image;
+    class FakeImage {
+      constructor() { this.naturalWidth = 1080; this.naturalHeight = 1920; this.width = 1080; this.height = 1920; }
+      set src(_value) { setTimeout(() => this.onload && this.onload(), 0); }
+      get src() { return ""; }
+    }
+    dom.window.Image = FakeImage;
+    global.Image = FakeImage;
+    const originalFetch = global.fetch;
+    global.fetch = async (url) => ({
+      ok: true,
+      blob: async () => new Blob([new Uint8Array(8)], { type: String(url).includes(".png") ? "image/png" : "video/mp4" }),
+    });
+    const SOLO_ASSETS = [
+      { id: "solo-vid-1", kind: "screen_recording", status: "active", label: "Solo clip one", name: "solo-one.mp4", media_url: "https://cdn.example/solo-one.mp4", duration_seconds: 5 },
+      { id: "solo-vid-2", kind: "screen_recording", status: "active", label: "Solo clip two", name: "solo-two.mp4", media_url: "https://cdn.example/solo-two.mp4", duration_seconds: 7 },
+      { id: "solo-img-1", kind: "screenshot", status: "active", label: "Solo shot", name: "solo-shot.png", media_url: "https://cdn.example/solo-shot.png" },
+    ];
+    const ATTACHED_ASSETS = [
+      { id: "att-vid-1", kind: "screen_recording", status: "active", label: "Attached clip", name: "att-one.mp4", media_url: "https://cdn.example/att-one.mp4", duration_seconds: 3 },
+    ];
+    const assetCalls = [];
+    const Editor = load("demoCta/DemoCtaEditor.jsx").DemoCtaEditor;
+    const doc = dom.window.document;
+    const picker = () => doc.querySelector('[data-testid="library-picker"]');
+    const tile = (id) => doc.querySelector(`[data-testid="library-picker-asset-${id}"]`);
+    const firedProbes = new WeakSet();
+    const fireNewProbes = async () => {
+      for (const v of clip.createdVideos) {
+        if (v.onloadedmetadata && !firedProbes.has(v)) {
+          firedProbes.add(v);
+          await act(async () => v.onloadedmetadata());
+        }
+      }
+      await clip.flush();
+    };
+    const openSection = async (testId, why) => {
+      const toggle = ctx.container.querySelector(`[data-testid="${testId}"] button`);
+      if (toggle && toggle.getAttribute("aria-expanded") !== "true") {
+        await clickEl(ctx, toggle, why);
+      }
+    };
+    try {
+      await withApi(
+        {
+          // One app on file (b2, approved) — the standalone
+          // resolution's only candidate. The attached half below
+          // pins a render from a different app (b1) on purpose:
+          // its pop-up must still read b1, never the resolution.
+          getAppProfiles: async () => ({ profiles: [{ id: "b2", brand_name: "Solo", status: "approved" }] }),
+          getAssets: async (profileId) => {
+            assetCalls.push(profileId);
+            if (profileId === "b2") return { assets: SOLO_ASSETS };
+            if (profileId === "b1") return { assets: ATTACHED_ASSETS };
+            return { assets: [] };
+          },
+          getGenerations: async () => ({ generations: [] }),
+        },
+        async () => {
+          // The standalone half: no generation, the Add Demo seat.
+          await mount(Editor, {})(ctx);
+          await clip.flush();
+          await clip.flush();
+          await clip.flush();
+          // A base from the device first — Kasra's own path in —
+          // so the second clip's doors stand.
+          const input = ctx.container.querySelector('[data-testid="demo-cta-file-input"]');
+          if (!input) throw new Error("no file input");
+          const file = new dom.window.File([new Uint8Array(16)], "device.mp4", { type: "video/mp4" });
+          Object.defineProperty(input, "files", { value: [file], configurable: true });
+          await act(async () => {
+            input.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+          });
+          await fireNewProbes();
+          await clip.flush();
+          // The base slot's pop-up lists the founder's uploads, read
+          // through the resolved app — no "no app is attached" face.
+          await openSection("demo-cta-source", "open the base clip group");
+          await clickEl(ctx, ctx.container.querySelector('[data-testid="base-library-button"]'), "open the library for the base clip");
+          await clip.flush();
+          if (!picker()) throw new Error("the standalone base clip's door opened no library pop-up");
+          if (picker().textContent.includes("no app is attached")) throw new Error("the standalone pop-up still dead-ends on the no-app face");
+          if (!tile("solo-vid-1") || !tile("solo-vid-2") || !tile("solo-img-1")) throw new Error("the standalone pop-up did not list the founder's uploaded assets");
+          if (!assetCalls.includes("b2")) throw new Error(`the standalone pop-up never read the resolved app's library: ${JSON.stringify(assetCalls)}`);
+          if (!tile("solo-img-1").disabled) throw new Error("an image tile was pickable for the standalone base clip");
+          // A pick lands in the base, exactly like an attached pick.
+          await clickEl(ctx, tile("solo-vid-1"), "pick a library clip for the standalone base");
+          await fireNewProbes();
+          await clip.flush();
+          if (!ctx.container.querySelector('span[title="Solo clip one"]')) throw new Error("the standalone base did not take the library pick");
+          await clickEl(ctx, doc.querySelector('[data-testid="library-picker-close"]'), "close the library pop-up");
+          // The second slot's pop-up lists the same uploads, and
+          // picks accumulate into the sequence in order.
+          await clickEl(ctx, ctx.container.querySelector('[data-testid="append-images-button"]'), "open the library for the second clip");
+          await clip.flush();
+          if (!picker()) throw new Error("the standalone second clip's door opened no library pop-up");
+          if (picker().textContent.includes("no app is attached")) throw new Error("the second clip's pop-up dead-ends on the no-app face");
+          await clickEl(ctx, tile("solo-vid-2"), "pick a clip for the standalone second slot");
+          await clip.flush();
+          await clickEl(ctx, tile("solo-img-1"), "add a still to the standalone sequence");
+          await fireNewProbes();
+          await clip.flush();
+          const stripTiles = [...doc.querySelectorAll('[data-testid="library-picker-sequence"] [draggable]')];
+          if (stripTiles.length !== 2) throw new Error(`the standalone sequence strip carries ${stripTiles.length} picks, not two`);
+          const stripText = stripTiles.map((el) => el.textContent).join("|");
+          if (!(stripText.indexOf("Solo clip two") < stripText.indexOf("Solo shot"))) throw new Error(`the standalone strip's order is wrong: ${stripText}`);
+          await act(async () => ctx.root.unmount());
+          // The attached half: a pinned render's pop-up reads the
+          // render's own app and nothing else — the resolution
+          // never engages.
+          assetCalls.length = 0;
+          ctx.root = createRoot(ctx.container);
+          await mount(Editor, { generation: { id: "gen-attached", brand_profile_id: "b1" } })(ctx);
+          await clip.flush();
+          await clip.flush();
+          await openSection("demo-cta-source", "open the attached base clip group");
+          await clickEl(ctx, ctx.container.querySelector('[data-testid="base-library-button"]'), "open the library for the attached base clip");
+          await clip.flush();
+          if (!picker()) throw new Error("the attached base clip's door opened no library pop-up");
+          if (!tile("att-vid-1")) throw new Error("the attached pop-up did not list the attached app's assets");
+          if (tile("solo-vid-1")) throw new Error("the attached pop-up listed the resolved app's assets instead of its own");
+          if (assetCalls.some((id) => id !== "b1")) throw new Error(`the attached pop-up read another app's library: ${JSON.stringify(assetCalls)}`);
+          await act(async () => ctx.root.unmount());
+        }
+      );
+    } finally {
+      await act(async () => ctx.root.unmount());
+      dom.window.Image = RealImage;
+      global.Image = RealImage;
+      global.fetch = originalFetch;
+      clip.restore();
+      delete global.__SMOKE_DRAFTS;
+    }
+  });
+
   await check("the library pop-up shows only skeleton tiles while it loads, then the full face (Nov 29 2026)", async (ctx) => {
     // Kasra's order (Nov 29 2026): while the library loads, the
     // founder sees skeleton tiles in the page's own style — never

@@ -4462,3 +4462,17 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   finished here". Uploads and the editor stand exactly
   as they were; the finishing step's seats inside the
   flows are unchanged. Pinned in check-render-smoke.cjs.
+- Standalone library picker (Dec 18 2026, Kasra's
+  order): the Demo + CTA library pop-up dead-ended on
+  "no app is attached" on the standalone route, so a
+  founder's already uploaded assets never showed in
+  either clip slot. When no app is attached the pop-up
+  now reads through the Assets page's own standing
+  resolution (lib/profileSelection: the remembered
+  app, else the newest approved, else the newest) and
+  lists that app's active clip assets; a pick fetches
+  the asset's own bytes and lands like any device add.
+  The opening messages and the ADR 0274 filing keep
+  reading the attached app alone, and an attached
+  editor's pop-up is unchanged. Pinned in
+  check-render-smoke.cjs.
