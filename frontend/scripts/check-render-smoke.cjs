@@ -20540,9 +20540,9 @@ async function runSidebarNavChecks() {
       const items = [...block.matchAll(/to:\s*"([^"]+)",\s*label:\s*"([^"]+)"/g)].map(
         (m) => ({ to: m[1], label: m[2] })
       );
-      if (items.length !== 6) {
+      if (items.length !== 7) {
         throw new Error(
-          `parsed ${items.length} nav items from Sidebar.jsx, expected 6. The ` +
+          `parsed ${items.length} nav items from Sidebar.jsx, expected 7. The ` +
             "pattern no longer matches the model, so this check would pass on nothing."
         );
       }
@@ -20558,10 +20558,14 @@ async function runSidebarNavChecks() {
       // so leading with it would open on an empty ledger during setup.
       // The third seat is Create's route, which since Dec 12 2026 is the
       // chooser at /choose — the wizard keeps /create behind its card.
+      // The fourth seat is Add Demo's (Kasra's order, Dec 18 2026): the
+      // standalone Demo + CTA editor, standing directly above History,
+      // where the exports it saves land.
       const expected = [
         "/dashboard",
         "/brand",
         "/choose",
+        "/demo-cta",
         "/history",
         "/assets",
         "/analytics",
@@ -20629,9 +20633,7 @@ async function runSidebarNavChecks() {
       // 2026, superseding ADR 0324's placement of it): the page keeps
       // its /hook-cta route and is reached through the Create
       // chooser's Quick Hook card alone. The entry, its testId and
-      // its Zap icon leave the sidebar model whole. The Demo + CTA
-      // sidebar link stays gone too (ADR 0324) — the finishing step
-      // is reached inside the flows, never from the sidebar.
+      // its Zap icon leave the sidebar model whole.
       if (/to: "\/hook-cta"/.test(block) || src.includes("hooksnap-nav-link")) {
         throw new Error(
           "the HookSnap link is back in the sidebar. Kasra removed it " +
@@ -20639,10 +20641,19 @@ async function runSidebarNavChecks() {
             "Hook card, its route unchanged."
         );
       }
-      if (/to: "\/demo-cta"/.test(block) || src.includes("demo-cta-nav-link")) {
+      // Add Demo (Kasra's order, Dec 18 2026, superseding ADR 0324's
+      // removal of the Demo + CTA sidebar link): the standalone
+      // editor stands in the list under the name Kasra gave the
+      // action, so a founder can start from their own clips instead
+      // of a finished render. Route, label, icon, testId and hint
+      // are pinned exactly; the seat — directly above History — is
+      // pinned by the order check above. The finishing step's seats
+      // inside the flows are unchanged.
+      if (!/to: "\/demo-cta", label: "Add Demo", icon: Smartphone, testId: "demo-cta-nav-link", hint: "Your own clips, finished here"/.test(src)) {
         throw new Error(
-          "a Demo + CTA link is back in the sidebar. ADR 0324 removed it: " +
-            "the finishing step is reached inside the create flows."
+          "the Add Demo link changed its route, label, icon, testId or hint. " +
+            "demo-cta-nav-link is the sidebar's door to the standalone " +
+            "Demo + CTA editor (Kasra's order, Dec 18 2026)."
         );
       }
     }

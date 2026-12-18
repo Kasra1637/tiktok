@@ -4450,3 +4450,15 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   reposition and never opens the editor, and the cover
   line beside the phone stays display-only exactly as
   it stood. Pinned in check-render-smoke.cjs.
+- Add Demo sidebar link (Dec 18 2026, Kasra's order):
+  the sidebar gains one entry, Add Demo, standing
+  directly above History: it opens the standalone
+  Demo + CTA editor at /demo-cta, where a founder
+  starts from their own uploaded clips instead of a
+  finished render — superseding ADR 0324's no-link
+  seat for the finishing step. The label is two words
+  by his order, the one exception to ADR 0324's
+  one-word labels; its hint reads "Your own clips,
+  finished here". Uploads and the editor stand exactly
+  as they were; the finishing step's seats inside the
+  flows are unchanged. Pinned in check-render-smoke.cjs.

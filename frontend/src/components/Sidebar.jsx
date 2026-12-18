@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Clapperboard,
   Images,
+  Smartphone,
   Briefcase,
   History as HistoryIcon,
   TrendingUp,
@@ -35,15 +36,19 @@ import { draftHref, readRecentDraft, subscribeRecentDraft } from "../lib/recentD
  * beside the full one at the app's front door. History
  * records those renders and exports, and Analytics reads the
  * founder's own logged results. Demo + CTA — the finishing step that
- * turns a finished hook into an export — has no sidebar link of its
- * own (ADR 0324): it is reached inside the flows, and its route is
- * unchanged. The retired
+ * turns a finished hook into an export — stands in the list as
+ * Add Demo (Kasra's order, Dec 18 2026, superseding ADR 0324's
+ * no-link seat): it opens the standalone editor at /demo-cta, where
+ * a founder starts from their own clips. Its seats inside the
+ * flows are unchanged, and its routes are unchanged. The retired
  * Discover / Saved Hooks / Research Archive / Trend Research pages are gone, so
  * there is no Research group and no Insight link. Analytics is last, not an
  * Insight group.
  *
  * Every label is one word (ADR 0324): Dashboard, Profile, Create,
- * History, Assets, Analytics. "App Profile" and "Create
+ * History, Assets, Analytics — Add Demo is the one exception, two
+ * words by Kasra's Dec 18 2026 order, naming the action its link
+ * takes. "App Profile" and "Create
  * Video" named their pages in two words while the rest of the list
  * read in one, and "Hook + CTA" — the page's name since ADR 0244 —
  * listed its parts instead of its promise: HookSnap is Kasra's name
@@ -86,6 +91,11 @@ const NAV_ITEMS = [
      shortcut below keys on this entry's testId rather than its route,
      so it survives the move. */
   { to: "/choose", label: "Create", icon: Clapperboard, testId: "create-nav-link", hint: "Quick hook or full video", alsoActive: "/create" },
+  /* Add Demo (Kasra's order, Dec 18 2026): the standalone Demo + CTA
+     editor at /demo-cta, where a founder starts from their own clips
+     instead of a finished render. It stands directly above History,
+     where the exports it saves land. */
+  { to: "/demo-cta", label: "Add Demo", icon: Smartphone, testId: "demo-cta-nav-link", hint: "Your own clips, finished here" },
   { to: "/history", label: "History", icon: HistoryIcon, testId: "history-nav-link", hint: "Renders, exports, results" },
   /* Assets sits with the working pages, directly above Analytics: it holds
      the presenter photos the renders above are generated from, and the
