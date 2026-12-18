@@ -4409,3 +4409,15 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   stretched. The stacked face below 900px is unchanged
   (contain, complete frame, reserved 9:16 box), and
   the no-clip notice frame keeps its 9:16 geometry.
+- Failure close for Quick Hook (Dec 17 2026, Kasra's
+  order): the HookSnap draft loop's standing best-reply
+  rescue now engages on the one narrowed exhaustion —
+  both judged tries spent and the best reply failing
+  the cost-first lead alone (every other gate passed
+  on it) ships that reply, logged, instead of the hard
+  error Kasra hit twice live on Dec 16 2026. The
+  two-try budget, the cost-first check and its word
+  list, and every other charge's exhaustion refusal
+  stand unchanged; a best reply carrying any other
+  charge beside the lead still refuses. Full Video is
+  untouched. Pinned in test_cost_first_lead.py.

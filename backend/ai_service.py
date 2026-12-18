@@ -8577,6 +8577,14 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     this loop, the best reply the loop holds ships as the draft,
     logged — the later stages still judge it, and a stopped
     generation never errors over a line it could have shown.
+    A second, narrower exception stands since Dec 17 2026
+    (Kasra's order, the failure close): when the tries run out
+    and the best reply the loop holds failed the cost-first
+    lead alone — every other gate passed on it — that reply
+    ships as the draft, logged, the same pick the budget stop
+    ships; any other charge standing on the best reply keeps
+    the refusal, so exhaustion still never ships an over-long
+    or unfinished line.
     Since Dec 13 2026 the toggled Opening Tools lead binds this
     loop too (Kasra's order that day): Bundle C held the
     selection seats to the lead but exempted the draft, and the
@@ -8584,6 +8592,11 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     draft that drops the standing lead (cost-first above all)
     is charged by name and rewritten here like any other hard
     failure, and exhaustion refuses like the loop's own.
+    Dec 17 2026 narrowed that refusal for the cost-first lead
+    alone (the failure close above): exhaustion over that one
+    charge, with every other gate passed on the best reply,
+    ships it instead of refusing; the other leads and every
+    other charge refuse on exhaustion exactly as before.
     Since Dec 15 2026 the softening rule binds the loop too
     (Kasra's order, Dec 12 2026): a draft carrying a hard race
     word is charged by name in the same bill and rewritten
@@ -9003,9 +9016,13 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
     # real line standing): it is what ships when the generation
     # budget stops the loop (Dec 9 2026) — a stopped generation
     # never errors over a line it could have shown, and the
-    # stages below still judge and correct what ships.
+    # stages below still judge and correct what ships. It also
+    # ships on the one narrowed exhaustion (Dec 17 2026): the
+    # tries spent and that reply failing the cost-first lead
+    # alone — see the rescue below.
     best_reply = None
     best_issue_count = None
+    best_issues = None
     replies_seen = 0
     budget_stopped = False
     for _attempt in range(2):
@@ -9048,7 +9065,10 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
             # leading). The draft now answers to the lead like
             # every candidate: charged by name here, rewritten
             # inside this same loop, and refused on exhaustion
-            # like the loop's other hard charges.
+            # like the loop's other hard charges — with the one
+            # narrowing of Dec 17 2026: the cost-first charge
+            # alone, every other gate passed, ships the loop's
+            # best reply instead (see the rescue below).
             issues = (
                 _line_issues(reply["hook_line"])
                 + _tool_issues(reply["hook_line"]))
@@ -9060,6 +9080,7 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                 or len(issues) <= best_issue_count):
             best_reply = reply
             best_issue_count = len(issues)
+            best_issues = issues
         last_failure = "; ".join(issues)
         correction = (
             f"\n\nCorrection: your previous reply failed these checks: "
@@ -9088,6 +9109,26 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
         logger.warning(
             "Hook draft loop stopped by the generation budget; "
             "shipping the best reply it holds (%s).", last_failure)
+        draft = best_reply
+    if draft is None and best_reply is not None and (
+            best_issues == [_COST_LEAD_ISSUE]):
+        # The failure close (Kasra's order, Dec 17 2026): both
+        # judged tries are spent, and the best reply the loop
+        # holds failed the cost-first lead ALONE — every other
+        # gate passed on it. Refusing here handed the founder
+        # the hard error over a line the loop could have shown
+        # (his two live failures of Dec 16 2026), so the
+        # standing rescue ships its pick, exactly as the budget
+        # stop above ships it, and the stages below judge the
+        # draft as they judge any shipped draft. Any other
+        # charge standing on the best reply — a budget, a gate,
+        # the softening rule, another lead — keeps exhaustion's
+        # refusal below exactly as it stood: this seat closes
+        # the cost-first path only.
+        logger.warning(
+            "Hook draft loop spent its tries on the cost-first "
+            "lead alone; shipping the best reply it holds (%s).",
+            last_failure)
         draft = best_reply
     if draft is None:
         raise RuntimeError(

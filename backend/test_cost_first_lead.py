@@ -45,6 +45,17 @@ the hook softening check binds at the same seat with no tool
 and no toggle — a line carrying a hard race word is rewritten
 softer even with every tool off, and the tools-off pin below
 now stands on that shape.)
+
+The failure close (Kasra's order, Dec 17 2026) narrows the
+refusal above for the cost-first charge alone: both tries
+spent and the best reply the loop holds failing that lead
+alone — every other gate passed on it — ships that best
+reply, logged, the standing rescue's own pick, instead of
+raising. Kasra's line in the refusal pin below keeps its
+refusal: the softening charge stands beside the lead on it,
+and any other charge beside the lead keeps exhaustion's
+refusal exactly as it stood. The close is pinned in
+TestTheFailureClose below.
 """
 import asyncio
 import re
@@ -283,6 +294,89 @@ class TestTheDraftAnswersToTheLead:
         assert len(drafts) == 2
         assert "hard race word" in drafts[1]["prompt"]
         assert "names no cost of waiting" not in drafts[1]["prompt"]
+
+
+# ------------------------------------------- the failure close
+
+
+# Two feeling-led lines that pass every standing gate and fail
+# the cost-first check ALONE: no race word (the softening rule
+# stands clean on both), inside both budgets, formed questions
+# that ask about a thing. Proven against the check itself in
+# the first test below.
+FEELING_LED_ONE = (
+    "Flat again today, am I losing my words before I speak them?")
+FEELING_LED_TWO = (
+    "Words keep slipping, can I catch what this feeling means?")
+assert len(FEELING_LED_ONE) <= 60 and len(FEELING_LED_ONE.split()) <= 12
+assert len(FEELING_LED_TWO) <= 60 and len(FEELING_LED_TWO.split()) <= 12
+
+# A line that fails the cost lead AND both budgets at once:
+# the lead is not its only charge, so the close must not ship
+# it — exhaustion keeps its refusal.
+OVERLONG_COST_MISS = (
+    "Flat again today, am I losing all of my words before I "
+    "can even speak them out loud?")
+assert len(OVERLONG_COST_MISS) > 60
+assert len(OVERLONG_COST_MISS.split()) > 12
+
+
+class TestTheFailureClose:
+    """The failure close (Kasra's order, Dec 17 2026).
+
+    The narrowed path the Dec 13 2026 fix left standing:
+    cost-first on, both judged tries spent, and the candidates
+    failing the cost-first check — the endpoint raised the
+    hard error ("...names no cost of waiting") over lines
+    that passed every other gate, and Kasra hit it twice live
+    on Dec 16 2026. The draft loop's standing rescue — the
+    best reply it holds, the very pick the generation budget's
+    stop already ships — now engages on that exhaustion too:
+    when the best reply failed the cost-first lead ALONE, it
+    ships as the draft instead of raising, and the stages
+    below judge it as they judge any shipped draft. The
+    two-try budget, the check and its word list stand exactly
+    as they were, and so does every other charge's refusal:
+    a best reply carrying any other charge beside the lead
+    still refuses (Kasra's own line in the class above,
+    charged for softness beside the lead, keeps its refusal).
+    """
+
+    def test_the_close_walks_the_exact_path(self):
+        # Both lines fail the cost-first check alone — the
+        # check itself, read directly, says so, and the
+        # softening rule stands clean on both.
+        for line in (FEELING_LED_ONE, FEELING_LED_TWO):
+            assert ai_service._opening_lead_issues(
+                line, COST_TOOLS, "question") == [
+                    ai_service._COST_LEAD_ISSUE]
+            assert ai_service._hook_softness_issues(line) == []
+
+    def test_exhaustion_over_the_cost_lead_alone_ships_the_best_line(
+            self, monkeypatch):
+        calls = _stub_generation(
+            monkeypatch, [FEELING_LED_ONE, FEELING_LED_TWO])
+        out = _run(ai_service.generate_hook_line(
+            _kasras_project(), PROFILE))
+        # No hard error: the generation returns a line. Both
+        # tries failed the lead with one issue apiece, so the
+        # rescue's standing pick — fewest issues, the later
+        # reply on a tie — is the second line.
+        assert out["hook_line"] == FEELING_LED_TWO
+        # The two-try budget stands: exactly two draft writes,
+        # no extra call bought the rescue, and the second
+        # write's correction still names the charge (the check
+        # and its steering are unchanged).
+        drafts = _calls(calls, "Hook line")
+        assert len(drafts) == 2
+        assert "first clause names no cost of waiting" in drafts[1]["prompt"]
+
+    def test_a_best_reply_carrying_another_charge_still_refuses(
+            self, monkeypatch):
+        _stub_generation(monkeypatch, [OVERLONG_COST_MISS])
+        with pytest.raises(RuntimeError, match="names no cost of waiting"):
+            _run(ai_service.generate_hook_line(
+                _kasras_project(), PROFILE))
 
 
 # ------------------------------------------------- Create's plan
