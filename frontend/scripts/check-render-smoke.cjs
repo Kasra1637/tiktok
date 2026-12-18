@@ -36480,6 +36480,255 @@ async function runDemoCtaChecks() {
   // signature style — and leaves with a readable pick. The pick
   // itself is never blocked: the dark swatch takes its seat
   // like any other.
+  // The frame cover edit (Kasra's order, Dec 17 2026): the
+  // words painted on the Export phone are clickable — a plain
+  // click on them opens an editor over the frame holding the
+  // standing line, and a save writes the kit through the
+  // cover-text endpoint and commits it to the card's own copy,
+  // so the still, the card's cover line and the cover download
+  // all land on the new words. The cover line beside the phone
+  // stays display-only — the frame is the edit seat; the line
+  // only ever shows the value.
+  await check(
+    "clicking the cover words on the Export phone edits the kit's cover in place, and the still and the line follow (Dec 17 2026)",
+    async (ctx) => {
+      const kitCopy = {
+        caption: "That unnamed feeling fading fast, do you chase it too?",
+        hashtags: ["#alexithymia", "#emotions", "#journaling", "#mentalhealth", "#selfawareness"],
+        cover_text: "Trying to sleep, thoughts racing",
+      };
+      let savedWith = null;
+      await withApi(
+        {
+          updatePostKitCoverText: async (id, text) => {
+            savedWith = { id, text };
+            return { post_kit: { ...kitCopy, cover_text: text } };
+          },
+        },
+        async () => {
+          const { downloads } = await driveStyledCoverExport(
+            ctx,
+            { id: "cover-frame-edit-export", post_kit: kitCopy },
+            async (inspectCtx, clip, rec) => {
+              const container = inspectCtx.container;
+              const phone = container.querySelector('[data-testid="export-ready-phone"]');
+              if (!phone) throw new Error("no Export phone stands in the exported state");
+              // The still first: the click seat stands only
+              // once the painted words do.
+              let wordsButton = null;
+              const stillDeadline = Date.now() + 12000;
+              while (!wordsButton && Date.now() < stillDeadline) {
+                wordsButton = phone.querySelector('[data-testid="export-cover-frame-edit"]');
+                if (!wordsButton) {
+                  await new Promise((r) => setTimeout(r, 100));
+                  await clip.flush();
+                }
+              }
+              if (!wordsButton) throw new Error("no click seat stands over the painted cover words");
+              if (!phone.querySelector('[data-testid="export-cover-still"]')) {
+                throw new Error("the click seat stands without the cover still under it");
+              }
+              // The panel's standing seats are untouched: the
+              // frame slider and the style block stand, and the
+              // cover line is display-only — the kit's words
+              // and no field or button of its own.
+              for (const seat of ["export-cover-frame", "export-cover-style"]) {
+                if (!container.querySelector(`[data-testid="${seat}"]`)) {
+                  throw new Error(`the ${seat} seat is gone from the Export ready card`);
+                }
+              }
+              const line = container.querySelector('[data-testid="export-cover-text"]');
+              if (!line || !line.textContent.includes(kitCopy.cover_text)) {
+                throw new Error("the cover line does not show the kit's words");
+              }
+              if (line.querySelector("input, textarea, button")) {
+                throw new Error("the cover line grew an edit control — it stays display-only, the frame is the edit seat");
+              }
+              // A plain click on the words opens the editor on
+              // the frame, holding the standing line.
+              await clickEl(inspectCtx, wordsButton, "open the frame cover editor");
+              const editor = phone.querySelector('[data-testid="export-cover-frame-editor"]');
+              if (!editor) throw new Error("clicking the cover words did not open the frame editor");
+              const input = editor.querySelector('[data-testid="export-cover-frame-input"]');
+              if (!input) throw new Error("the frame editor holds no field");
+              if (input.value !== kitCopy.cover_text) {
+                throw new Error(`the frame editor starts on "${input.value}", not the standing cover`);
+              }
+              await typeInto(inspectCtx, input, "Edited right on the frame");
+              await clickEl(inspectCtx, editor.querySelector('[data-testid="export-cover-frame-save"]'), "save the frame cover edit");
+              if (!savedWith || savedWith.id !== "cover-frame-edit-export" || savedWith.text !== "Edited right on the frame") {
+                throw new Error("the frame save did not carry the typed line to the cover-text endpoint");
+              }
+              if (phone.querySelector('[data-testid="export-cover-frame-editor"]')) {
+                throw new Error("the frame editor stayed open after the save");
+              }
+              // The card's cover line follows the same value.
+              const lineAfter = container.querySelector('[data-testid="export-cover-text"]');
+              if (!lineAfter.textContent.includes("Edited right on the frame")) {
+                throw new Error("the cover line did not follow the frame edit — the seats disagree");
+              }
+              // And the still repaints with the new words: the
+              // download delivers this still's blob when it
+              // stands current, so the repaint is the download.
+              const repaintDeadline = Date.now() + 9000;
+              let repainted = false;
+              while (!repainted && Date.now() < repaintDeadline) {
+                if (rec.fills.some((t) => t.includes("EDITED RIGHT ON THE FRAME"))) repainted = true;
+                else {
+                  await new Promise((r) => setTimeout(r, 100));
+                  await clip.flush();
+                }
+              }
+              if (!repainted) throw new Error("the cover still never repainted with the edited words");
+            }
+          );
+          if (!downloads.some((d) => d.endsWith("-cover.png"))) {
+            throw new Error(`no cover download arrived (downloads seen: ${downloads.join(", ") || "none"})`);
+          }
+        }
+      );
+    }
+  );
+
+  // The click/drag separation on the phone (Kasra's orders,
+  // Dec 12 + Dec 17 2026): the drag owns the phone — a press
+  // that travels is a reposition, and the click it ends in must
+  // not open the frame editor; the keyboard face of the same
+  // seat still moves the cover step by step with the click seat
+  // standing; and a plain click afterwards still opens the
+  // editor, so the suppression is the drag's, not a dead seat.
+  await check(
+    "a drag on the cover words still repositions and never opens the editor, and a plain click still does (Dec 17 2026)",
+    async (ctx) => {
+      const kitCopy = {
+        caption: "That unnamed feeling fading fast, do you chase it too?",
+        hashtags: ["#alexithymia", "#emotions", "#journaling", "#mentalhealth", "#selfawareness"],
+        cover_text: "Trying to sleep, thoughts racing",
+      };
+      await driveStyledCoverExport(
+        ctx,
+        { id: "cover-frame-drag-export", post_kit: kitCopy },
+        async (inspectCtx, clip) => {
+          const container = inspectCtx.container;
+          const phone = container.querySelector('[data-testid="export-ready-phone"]');
+          const control = container.querySelector('[data-testid="export-cover-position"]');
+          if (!phone || !control) throw new Error("the Export phone or its drag seat is missing");
+          let wordsButton = null;
+          const deadline = Date.now() + 12000;
+          while (!wordsButton && Date.now() < deadline) {
+            wordsButton = phone.querySelector('[data-testid="export-cover-frame-edit"]');
+            if (!wordsButton) {
+              await new Promise((r) => setTimeout(r, 100));
+              await clip.flush();
+            }
+          }
+          if (!wordsButton) throw new Error("no click seat stands over the painted cover words");
+          const editorStands = () => !!phone.querySelector('[data-testid="export-cover-frame-editor"]');
+          // A travelled press on the words: down, a move well
+          // past a drag step, up — then the click the press
+          // ends in, which the drag's record must spend.
+          const press = async (type, y) => {
+            await act(async () => {
+              wordsButton.dispatchEvent(new dom.window.MouseEvent(type, { bubbles: true, clientY: y }));
+            });
+            await act(async () => {});
+          };
+          await press("pointerdown", 200);
+          await press("pointermove", 280);
+          await press("pointerup", 280);
+          await clickEl(inspectCtx, wordsButton, "the click a drag ends in");
+          if (editorStands()) throw new Error("the click a drag ended in opened the frame editor");
+          // The seat's keyboard face still moves the cover with
+          // the click seat standing, and opens nothing.
+          const stepsNow = () => Number(control.getAttribute("aria-valuenow"));
+          const before = stepsNow();
+          await act(async () => {
+            control.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+          });
+          await act(async () => {});
+          if (stepsNow() !== before + 1) throw new Error("the drag seat's keyboard face no longer moves the cover");
+          if (editorStands()) throw new Error("a keyboard move opened the frame editor");
+          // A plain click still opens it, and Cancel closes it
+          // without a write.
+          await clickEl(inspectCtx, wordsButton, "open the frame cover editor with a plain click");
+          if (!editorStands()) throw new Error("a plain click on the cover words did not open the frame editor");
+          await clickEl(inspectCtx, phone.querySelector('[data-testid="export-cover-frame-cancel"]'), "cancel the frame cover edit");
+          if (editorStands()) throw new Error("the frame editor stayed open after Cancel");
+        }
+      );
+    }
+  );
+
+  // With no kit standing, the frame edit writes the project
+  // (Kasra's order, Dec 17 2026): the card paints the project
+  // row's cover, and the frame save writes that same row through
+  // the standing studio save — the write the Review step's draft
+  // field makes — so the card's line lands on the new words with
+  // no kit anywhere in the path, and the cover build, which
+  // reads the same resolution, paints them.
+  await check(
+    "with no kit standing, the frame edit writes the project row's cover through the studio save (Dec 17 2026)",
+    async (ctx) => {
+      let projectWrite = null;
+      await withApi(
+        {
+          updateStudioProject: async (id, payload) => {
+            projectWrite = { id, payload };
+            return { id, ...payload };
+          },
+        },
+        async () => {
+          const { downloads } = await driveCoverExportForProject(
+            ctx,
+            {
+              generation: { id: "gen-frame-project", brand_profile_id: "b1", studio_project_id: "proj-frame-edit", status: "completed" },
+              project: { id: "proj-frame-edit", cover_text: "Chasing words before they fade" },
+              saveRow: { id: "frame-project-export" },
+            },
+            async (inspectCtx) => {
+              const container = inspectCtx.container;
+              const phone = container.querySelector('[data-testid="export-ready-phone"]');
+              if (!phone) throw new Error("no Export phone stands in the exported state");
+              const line = container.querySelector('[data-testid="export-cover-text"]');
+              if (!line || !line.textContent.includes("Chasing words before they fade")) {
+                throw new Error("the card does not paint the project's cover before the edit");
+              }
+              let wordsButton = null;
+              const deadline = Date.now() + 12000;
+              while (!wordsButton && Date.now() < deadline) {
+                wordsButton = phone.querySelector('[data-testid="export-cover-frame-edit"]');
+                if (!wordsButton) await new Promise((r) => setTimeout(r, 100));
+              }
+              if (!wordsButton) throw new Error("no click seat stands over the project's painted cover words");
+              await clickEl(inspectCtx, wordsButton, "open the frame cover editor");
+              const editor = phone.querySelector('[data-testid="export-cover-frame-editor"]');
+              if (!editor) throw new Error("clicking the cover words did not open the frame editor");
+              const input = editor.querySelector('[data-testid="export-cover-frame-input"]');
+              if (!input || input.value !== "Chasing words before they fade") {
+                throw new Error("the frame editor does not start on the project's cover");
+              }
+              await typeInto(inspectCtx, input, "Words typed on the frame");
+              await clickEl(inspectCtx, editor.querySelector('[data-testid="export-cover-frame-save"]'), "save the frame cover edit");
+              if (!projectWrite || projectWrite.id !== "proj-frame-edit" || projectWrite.payload.cover_text !== "Words typed on the frame") {
+                throw new Error("the frame save did not write the typed line to the project row");
+              }
+              if (phone.querySelector('[data-testid="export-cover-frame-editor"]')) {
+                throw new Error("the frame editor stayed open after the save");
+              }
+              const lineAfter = container.querySelector('[data-testid="export-cover-text"]');
+              if (!lineAfter.textContent.includes("Words typed on the frame")) {
+                throw new Error("the cover line did not follow the frame edit — the seats disagree");
+              }
+            }
+          );
+          if (!downloads.some((d) => d.endsWith("-cover.png"))) {
+            throw new Error(`no cover download arrived (downloads seen: ${downloads.join(", ") || "none"})`);
+          }
+        }
+      );
+    }
+  );
+
   await check(
     "the near-black cover accent carries its warning in the Cover style block, and no readable accent does (Bundle E, finding 20)",
     async (ctx) => {

@@ -37,6 +37,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
 import { Badge } from "../components/ui/badge";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { Progress } from "../components/ui/progress";
@@ -104,7 +105,7 @@ import {
 } from "./appendSequence";
 import { createSequencePlayer } from "./sequencePlayer";
 import { LibraryPicker, isVideoAsset as isLibraryVideoAsset } from "./LibraryPicker";
-import { api, mediaUrl } from "../lib/api";
+import { api, getErrorMessage, mediaUrl } from "../lib/api";
 import { TrimTimeline } from "./TrimTimeline";
 
 const SECTIONS_KEY = "hookforge.demoCta.openSections.v4";
@@ -145,6 +146,21 @@ const INPUT_CLASS =
 
 const TEXTAREA_CLASS =
   "w-full resize-none rounded-xl border border-[color:var(--hairline)] bg-secondary/40 px-3.5 py-2 text-base leading-snug shadow-[var(--shadow-xs)] transition-colors placeholder:text-muted-foreground hover:border-[color:var(--hairline-strong)] focus-visible:border-[color:var(--indigo-35)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--indigo-15)]";
+
+// The frame cover edit's limits (Kasra's order, Dec 17 2026): the
+// kit cover endpoint's own bounds (ai_service.COVER_TEXT_MAX_CHARS
+// / COVER_TEXT_MAX_WORDS), held on this side too. In the saved
+// state the endpoint refuses past them itself; in the unsaved
+// state the project write is held to the same numbers here, so
+// the two states can never disagree about what a cover may be.
+const FRAME_COVER_MAX_CHARS = 35;
+const FRAME_COVER_MAX_WORDS = 6;
+
+// A press on the painted cover words is a click only while it
+// stays within this travel: past it the press was the cover drag
+// (one drag step is 2% of the phone's shown height, near 11px),
+// and the click it ends in must not open the frame editor.
+const COVER_PRESS_SLOP_PX = 6;
 
 /**
  * Overlay font id → canvas font stack. Unknown ids fall back to the first
@@ -858,6 +874,23 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   const [projectCoverText, setProjectCoverText] = useState("");
   const [coverBusy, setCoverBusy] = useState(false);
   const [coverError, setCoverError] = useState(null);
+  // The frame cover edit (Kasra's order, Dec 17 2026): clicking
+  // the painted cover words on the Export phone opens an editor
+  // over the frame; its draft starts from the standing line, and
+  // a save writes the one resolved cover value (see
+  // saveFrameCover below), so the frame, the card's cover line
+  // and the cover download can never hold different words.
+  const [frameCoverEditing, setFrameCoverEditing] = useState(false);
+  const [frameCoverDraft, setFrameCoverDraft] = useState("");
+  const [frameCoverBusy, setFrameCoverBusy] = useState(false);
+  const [frameCoverError, setFrameCoverError] = useState(null);
+  // The press record the frame edit's click reads (see
+  // handleFrameCoverWordsClick below): the cover drag's handlers
+  // record every press on the phone seat, and a press that
+  // travels past the slop marks itself a drag — recorded apart
+  // from the drag state itself, so the click/drag separation
+  // holds even where the drag's own measure cannot run.
+  const coverPressRef = useRef(null);
   // The Export ready cover still (Kasra's order, Dec 10 2026): the
   // card's preview is the cover itself — one still frame of the
   // finished video with the cover text painted on it, never a
@@ -2473,6 +2506,86 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   // pick itself is never blocked or changed.
   const coverAccentIssue = coverAccentContrastIssue(coverAccent, textStyle, coverFontColor);
   const coverPositionRange = coverStepsRange(coverBounds, COVER_HEIGHT);
+  // The painted block as it stands on the frame (Kasra's order,
+  // Dec 17 2026): the same bounds the painter reads, at the
+  // stepped position it paints — the frame edit's click seat
+  // covers exactly this box on the phone, so the words the
+  // founder sees are the words the click lands on, and the seat
+  // follows the block when a drag moves it.
+  const coverBlock = coverText && coverBounds
+    ? getHookBounds(COVER_WIDTH, COVER_HEIGHT, coverText, 0, coverOffsetYForSteps(coverBounds, COVER_HEIGHT, coverOffsetSteps), fontStack(coverFont), coverScale, COVER_MAX_LINES)
+    : null;
+  // The frame edit's write follows the state, so the panel, the
+  // frame and the download hold one value in every state. While
+  // a kit stands it owns the cover (the resolution above reads
+  // it first), so the edit writes the kit through the History
+  // round's cover-text endpoint and commits the returned kit to
+  // this card's own copy — the still rebuilds off the key, the
+  // card's cover line follows the same value, and the caption
+  // box below syncs off the same saved row. With no kit the
+  // cover is the project row's, and the edit writes it through
+  // the standing studio save — the write the Review step's
+  // draft field makes — and the local project state, so the
+  // resolution above lands on the new line ahead of the
+  // generation read's older copy.
+  const kitStands = !!saved?.post_kit;
+  const canEditFrameCover = !!coverText && (kitStands || !!generation?.studio_project_id);
+  const startFrameCoverEdit = () => {
+    setFrameCoverDraft(coverText);
+    setFrameCoverError(null);
+    setFrameCoverEditing(true);
+  };
+  const cancelFrameCoverEdit = () => {
+    setFrameCoverEditing(false);
+    setFrameCoverError(null);
+  };
+  // A click on the painted words opens the editor; the click a
+  // drag ends in does not. The drag's own handlers record the
+  // press (coverPressRef, with the state above): a press that
+  // travelled past the slop was a drag, and its click is read
+  // and spent here instead of opening anything.
+  const handleFrameCoverWordsClick = () => {
+    const press = coverPressRef.current;
+    coverPressRef.current = null;
+    if (press?.moved) return;
+    startFrameCoverEdit();
+  };
+  const saveFrameCover = async () => {
+    if (frameCoverBusy) return;
+    const next = frameCoverDraft.trim();
+    if (!next) return;
+    if (next === coverText) {
+      setFrameCoverEditing(false);
+      return;
+    }
+    if (next.length > FRAME_COVER_MAX_CHARS) {
+      setFrameCoverError(`Cover text holds at most ${FRAME_COVER_MAX_CHARS} characters.`);
+      return;
+    }
+    if (next.split(/\s+/).length > FRAME_COVER_MAX_WORDS) {
+      setFrameCoverError(`Cover text holds at most ${FRAME_COVER_MAX_WORDS} words.`);
+      return;
+    }
+    setFrameCoverBusy(true);
+    setFrameCoverError(null);
+    try {
+      if (kitStands) {
+        const res = await api.updatePostKitCoverText(saved.id, next);
+        const nextKit = res && typeof res === "object" && res.post_kit ? res.post_kit : res;
+        setSaved((current) => (current ? { ...current, post_kit: nextKit } : current));
+      } else {
+        await api.updateStudioProject(generation?.studio_project_id, { cover_text: next });
+        setProjectCoverText(next);
+      }
+      setFrameCoverEditing(false);
+    } catch (err) {
+      // The stored value is untouched on a refusal, so the typed
+      // words stay in the open editor with the error.
+      setFrameCoverError(getErrorMessage(err));
+    } finally {
+      setFrameCoverBusy(false);
+    }
+  };
   // The cover text's drag (Kasra's order, Dec 12 2026): the
   // founder drags the cover on the phone itself, up and down —
   // the position stepper that stood beside the phone is gone.
@@ -2491,6 +2604,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   // moves five), Home and End rest at the band's edges.
   const coverDragRef = useRef(null);
   const onCoverDragStart = (event) => {
+    coverPressRef.current = { y: event.clientY, moved: false };
     if (!coverText || !coverBounds) return;
     const rect = event.currentTarget.getBoundingClientRect();
     if (!rect.height) return;
@@ -2498,6 +2612,8 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     event.currentTarget.setPointerCapture?.(event.pointerId);
   };
   const onCoverDragMove = (event) => {
+    const press = coverPressRef.current;
+    if (press && Math.abs(event.clientY - press.y) > COVER_PRESS_SLOP_PX) press.moved = true;
     const drag = coverDragRef.current;
     if (!drag || !coverBounds) return;
     const stepPx = drag.height * COVER_POSITION_STEP;
@@ -2509,6 +2625,10 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   };
   const onCoverDragEnd = () => { coverDragRef.current = null; };
   const onCoverPositionKeyDown = (event) => {
+    // While the frame editor stands open over the phone, this
+    // seat's keys are the editor's: an arrow or Home/End press
+    // inside its field moves the text cursor, never the cover.
+    if (frameCoverEditing) return;
     if (!coverText || !coverBounds) return;
     const jump = event.shiftKey ? 5 : 1;
     if (event.key === "ArrowUp") {
@@ -2535,6 +2655,15 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
     setCoverTime(null);
     setCoverStill(null);
   }, [result?.url]);
+
+  // A new export or a new save retires an open frame editor with
+  // the still: its draft was typed against the cover that stood
+  // then, the History seat's close-on-a-fresh-kit rule carried to
+  // this seat.
+  useEffect(() => {
+    setFrameCoverEditing(false);
+    setFrameCoverError(null);
+  }, [result?.url, saved?.id]);
 
   // The auto-pick names the first frame seat: the sharpest frame
   // past the hook window, the pick the cover build has always made
@@ -4555,6 +4684,92 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                           data-testid="export-cover-still-pending"
                           className="block aspect-[9/16] w-full max-w-[300px] shrink-0 rounded-xl border border-[color:var(--hairline)] bg-black"
                         />
+                      )}
+                      {/* The frame edit's click seat (Kasra's
+                          order, Dec 17 2026): the words on the
+                          still are painted into the picture, so
+                          the seat is an invisible button standing
+                          exactly over the painted block — its box
+                          is the block's own bounds as a share of
+                          the frame, so it follows the words when
+                          a drag moves them. A plain click opens
+                          the editor below; a press that travelled
+                          was the cover drag, and its click is
+                          spent by the drag's own record (see
+                          handleFrameCoverWordsClick). The seat
+                          stands only while the still stands and
+                          a write path does (the kit's endpoint,
+                          or the project behind the render). */}
+                      {coverStill && canEditFrameCover && coverBlock && !frameCoverEditing && (
+                        <button
+                          type="button"
+                          data-testid="export-cover-frame-edit"
+                          aria-label="Edit the cover text on the frame"
+                          title="Click to edit the cover text"
+                          onClick={handleFrameCoverWordsClick}
+                          className="absolute z-[5] rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--brand-indigo)]/60 hover:ring-2 hover:ring-[color:var(--brand-indigo)]/40"
+                          style={{
+                            left: `${(coverBlock.x / COVER_WIDTH) * 100}%`,
+                            top: `${(coverBlock.y / COVER_HEIGHT) * 100}%`,
+                            width: `${(coverBlock.w / COVER_WIDTH) * 100}%`,
+                            height: `${(coverBlock.h / COVER_HEIGHT) * 100}%`,
+                          }}
+                        />
+                      )}
+                      {/* The frame editor itself: it stands over
+                          the phone's screen in the screen's own
+                          tone while it is open, wearing the
+                          History seat's editor faces — the shared
+                          Input, the secondary Save/Cancel pair,
+                          the plain error line. Its pointer
+                          presses stop at its own edge: the drag
+                          seat around the phone never reads a
+                          press made inside the editor. */}
+                      {frameCoverEditing && (
+                        <div
+                          data-testid="export-cover-frame-editor"
+                          className="absolute inset-0 z-[6] flex flex-col justify-center gap-2 p-4"
+                          style={{ background: "hsl(228 14% 11% / 0.97)" }}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onPointerMove={(e) => e.stopPropagation()}
+                          onPointerUp={(e) => e.stopPropagation()}
+                        >
+                          <div className="eyebrow">Cover text</div>
+                          <Input
+                            value={frameCoverDraft}
+                            onChange={(e) => setFrameCoverDraft(e.target.value)}
+                            aria-label="Cover text on the frame"
+                            data-testid="export-cover-frame-input"
+                            disabled={frameCoverBusy}
+                            className="h-9"
+                          />
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              disabled={frameCoverBusy || !frameCoverDraft.trim()}
+                              busy={frameCoverBusy}
+                              onClick={saveFrameCover}
+                              data-testid="export-cover-frame-save"
+                            >
+                              {frameCoverBusy ? "Saving cover text" : "Save cover text"}
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              disabled={frameCoverBusy}
+                              onClick={cancelFrameCoverEdit}
+                              data-testid="export-cover-frame-cancel"
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                          {frameCoverError && (
+                            <p className="text-sm text-destructive-text" role="alert" data-testid="export-cover-frame-error">
+                              {frameCoverError}
+                            </p>
+                          )}
+                        </div>
                       )}
                     </PhoneMockup>
                   </div>

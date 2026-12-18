@@ -4435,3 +4435,18 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   exactly as they stood; the Export panel still paints
   the same stored kit value, so the edit is the cover
   everywhere the kit is read.
+- Export cover text editable on the frame (Dec 17
+  2026, Kasra's order): the words painted on the Export
+  phone are clickable — a plain click on them opens an
+  editor over the frame, and a save writes the value the
+  card itself resolves: with a kit standing, through the
+  cover-text endpoint into the panel's own kit copy;
+  with no kit, through the studio save into the project
+  row the card paints — both under the cover's standing
+  limits (35 characters, 6 words), so the still, the
+  card's cover line and the cover download land on one
+  value in every state. The drag keeps the phone: a
+  press that travels past a step spends its click on the
+  reposition and never opens the editor, and the cover
+  line beside the phone stays display-only exactly as
+  it stood. Pinned in check-render-smoke.cjs.
