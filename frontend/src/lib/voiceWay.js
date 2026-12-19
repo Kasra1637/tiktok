@@ -1,18 +1,20 @@
 /**
  * The Voice way's engine room (Dec 4 2026, Kasra's order).
  *
- * One switch on the Create page walks the whole flow by voice: the
- * app asks each question out loud with the same choices the screen
- * shows, the founder answers out loud, the app says the pick back
- * and applies it through the standing handlers, and the walk moves
- * to the next question. This module is everything that walk needs
- * that is not React: the pure matching and queue helpers (pinned in
+ * One switch on the Create page walks the whole flow with a guide
+ * who speaks: the app asks each question out loud with the same
+ * choices the screen shows, the founder answers by tapping — the
+ * panel's numbered buttons, or the standing control the question
+ * belongs to — the app says the pick back and applies it through
+ * the standing handlers, and the walk moves to the next question.
+ * This module is everything that walk needs that is not React: the
+ * pure queue and spoken-line helpers (pinned in
  * check-frontend-logic.cjs) and the thin browser-speech layer under
  * them.
  *
- * Hearing is the browser's own — `SpeechRecognition` where the
- * browser offers it — and nothing is recorded: a recognition result
- * drives a pick and is gone. Speaking prefers the made voice: when
+ * The walk never hears (Dec 18 2026, Kasra's order): it asks for
+ * no microphone and runs no speech recognition — the tap is the
+ * only way an answer lands. Speaking prefers the made voice: when
  * the page has registered a speech provider, each turn's text goes
  * to the app's own server, which makes the turn's audio with a
  * speech model and hands back sound to play. Any failure in that
@@ -23,156 +25,16 @@
  * surface the walk never runs on.
  */
 
-const NUMBER_WORDS = {
-  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7,
-  eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
-  first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6,
-  seventh: 7, eighth: 8, ninth: 9, tenth: 10, eleventh: 11, twelfth: 12,
-};
-
 const SPOKEN_NUMBERS = [
   "One", "Two", "Three", "Four", "Five", "Six",
   "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve",
 ];
 
 /**
- * The number a spoken answer names, or null when it names none.
- *
- * Pure. Digits, cardinal words and ordinals all count, anywhere in
- * the phrase ("option three", "the second one"). The trailing word
- * "one" in "the second one" is the pronoun, not a second number:
- * when an earlier candidate stands and the last token is that word,
- * it is dropped rather than read as the pick.
- */
-export function parseSpokenNumber(text) {
-  if (typeof text !== "string") return null;
-  const tokens = text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .split(/\s+/)
-    .filter(Boolean);
-  const found = [];
-  tokens.forEach((token, index) => {
-    if (/^\d+$/.test(token)) {
-      found.push({ value: Number(token), index, token });
-    } else if (Object.prototype.hasOwnProperty.call(NUMBER_WORDS, token)) {
-      found.push({ value: NUMBER_WORDS[token], index, token });
-    }
-  });
-  if (found.length === 0) return null;
-  const last = found[found.length - 1];
-  if (found.length > 1 && last.token === "one" && last.index === tokens.length - 1) {
-    found.pop();
-  }
-  return found[0].value;
-}
-
-/** A label or transcript reduced to what matching may compare. */
-export function normalizeForMatch(text) {
-  return String(text ?? "")
-    .toLowerCase()
-    .replace(/&/g, " and ")
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-/**
- * Which option a spoken answer picks, or -1 for a miss.
- *
- * Pure. `transcripts` is one transcript or the recognition's
- * alternatives, best first. The label itself, spoken whole, wins
- * first — an exact match, or the whole label inside the founder's
- * sentence (reading a card aloud) — because a label can itself
- * carry a number word ("One-tap timer" is a name, not seat one).
- * Then a spoken number picks its seat: the bar numbers every
- * choice, so "two" and "the second one" both mean the second.
- * Last, the label containing the whole answer (a shortened reading
- * of a long card). A miss is always -1, never a guess at the
- * nearest option: a wrong pick applied silently is worse than
- * asking again.
- */
-export function matchOptionIndex(transcripts, labels) {
-  const list = (Array.isArray(labels) ? labels : [])
-    .map((label) => String(label ?? ""));
-  if (list.length === 0) return -1;
-  const heard = (Array.isArray(transcripts) ? transcripts : [transcripts])
-    .map((t) => String(t ?? ""))
-    .filter((t) => t.trim());
-  const normalizedLabels = list.map(normalizeForMatch);
-  for (const transcript of heard) {
-    const said = normalizeForMatch(transcript);
-    if (!said) continue;
-    const exact = normalizedLabels.indexOf(said);
-    if (exact !== -1) return exact;
-    let best = -1;
-    normalizedLabels.forEach((label, index) => {
-      if (label.length >= 3 && said.includes(label)) {
-        if (best === -1 || label.length > normalizedLabels[best].length) best = index;
-      }
-    });
-    if (best !== -1) return best;
-  }
-  for (const transcript of heard) {
-    const number = parseSpokenNumber(transcript);
-    if (number !== null && number >= 1 && number <= list.length) {
-      return number - 1;
-    }
-  }
-  for (const transcript of heard) {
-    const said = normalizeForMatch(transcript);
-    if (!said || said.length < 3) continue;
-    const contained = normalizedLabels.findIndex((label) => label.includes(said));
-    if (contained !== -1) return contained;
-  }
-  return -1;
-}
-
-/**
- * What a miss earns: the first miss re-asks the question, the
- * second hands the pick to the founder's tap. `misses` counts the
- * miss that just happened.
- */
-export function missVerdict(misses) {
-  return Number(misses) >= 2 ? "missed" : "retry";
-}
-
-/**
- * Whether a spoken answer asks for a fresh set of choices rather
- * than naming one — the refresh the on-screen New options link
- * fires, asked for out loud (Dec 5 2026, Kasra's order).
- *
- * Pure. The phrases are the ones the walk itself teaches in its
- * hint line, plus the natural neighbours a founder would say. A
- * pick label never carries them, so hearing one is unambiguous:
- * it is a request for new options, never a pick.
- */
-const REFRESH_PHRASES = [
-  "new options",
-  "fresh choices",
-  "fresh options",
-  "new choices",
-  "new variation",
-  "new variations",
-  "new generation",
-  "different options",
-];
-
-export function isRefreshRequest(transcripts) {
-  const heard = (Array.isArray(transcripts) ? transcripts : [transcripts])
-    .map((t) => normalizeForMatch(t))
-    .filter(Boolean);
-  return heard.some(
-    (said) => said === "new ones" || REFRESH_PHRASES.some((phrase) => said.includes(phrase))
-  );
-}
-
-/**
  * The queue the walk asks, from the page's step descriptors.
  *
  * Pure. A descriptor is `{ id, question, options, currentValue,
- * satisfied, pending, applicable, reading, final, sectionTarget,
- * refreshable, onRefresh }`.
+ * satisfied, pending, applicable, reading, final, sectionTarget }`.
  * A question whose section does not apply in the project's current
  * state (the Location pick while the demo backdrop stands) is
  * never queued. Order is the descriptors' own — the page lists
@@ -205,19 +67,14 @@ function spokenSentence(text) {
  * What the founder hears for one question: its reading first (the
  * Review step reads the hook and the script before it asks), then
  * the question, then the choices numbered in the bar's own order.
- * A question whose pick carries a refresh ends with the one hint
- * line that teaches the refresh's spoken form (Dec 5 2026, Kasra's
- * ruling): the walk never stops to ask whether the founder wants
- * fresh choices — it names the way once, at the question where the
- * way exists, and the founder uses it or not.
  *
  * The lines come back split (Dec 17 2026, Kasra's order): the head
- * (reading + question) as one line, then one line per choice, then
- * the refresh hint — because the click panel lights the choice
- * being read while it is read, and the walk speaks the lines in
- * order to know which one is sounding. `questionSpeechText` is
- * the same words joined, for any seat that wants the whole turn
- * as one line; the two can never drift apart.
+ * (reading + question) as one line, then one line per choice —
+ * because the click panel lights the choice being read while it
+ * is read, and the walk speaks the lines in order to know which
+ * one is sounding. `questionSpeechText` is the same words joined,
+ * for any seat that wants the whole turn as one line; the two can
+ * never drift apart.
  */
 export function questionSpeechLines(question) {
   const lines = [];
@@ -243,9 +100,6 @@ export function questionSpeechLines(question) {
         : `${SPOKEN_NUMBERS[index] || index + 1}: ${label}`
     );
   });
-  if (question?.refreshable) {
-    lines.push(spokenSentence("You can say new options to hear fresh choices"));
-  }
   return lines;
 }
 
@@ -269,15 +123,6 @@ export function voiceSpeechSupported() {
     typeof window !== "undefined" &&
     "speechSynthesis" in window &&
     typeof window.SpeechSynthesisUtterance === "function"
-  );
-}
-
-/** True when this browser can hear answers; the walk taps instead when it cannot. */
-export function voiceRecognitionSupported() {
-  return (
-    typeof window !== "undefined" &&
-    (typeof window.SpeechRecognition === "function" ||
-      typeof window.webkitSpeechRecognition === "function")
   );
 }
 
@@ -666,9 +511,8 @@ export function stopVoiceSpeech() {
  * voice's queue pauses, and a turn still being made when the
  * pause lands stands loaded and silent instead of sounding
  * when it arrives. The walk freezes on the hold — nothing new
- * is spoken and no hearing opens — because the turn's end,
- * which every next step of the walk waits on, cannot arrive
- * while its sound is held.
+ * is spoken — because the turn's end, which every next step of
+ * the walk waits on, cannot arrive while its sound is held.
  */
 export function pauseVoiceSpeech() {
   speechPaused = true;
@@ -722,303 +566,4 @@ export function resumeVoiceSpeech() {
   } catch {
     // Housekeeping only: the hold is already cleared.
   }
-}
-
-/**
- * Ask the browser for the microphone, out loud (Dec 14 2026,
- * Kasra's live report). The hearing used to rely on the
- * recognition's own start to surface the browser's permission
- * ask — and on the founder's machine no ask ever appeared: the
- * walk went through its Listening faces over a microphone that
- * had never been granted, and nothing was heard, twice over.
- * The walk now asks for access itself, the moment it stands,
- * through the browser's own prompt (getUserMedia, audio only):
- * the founder grants or refuses knowingly, before the first
- * question is heard for.
- *
- * Resolves "granted" (the captured stream is released at once —
- * the recognition does its own capture; this ask is for the
- * permission, not the feed), "refused" (the founder, or the
- * browser for them, said no), "audio-capture" (no microphone
- * could be opened at all), or "unavailable" (this browser has
- * no getUserMedia surface to ask with — the hearing then stands
- * on the recognition's own start, exactly as before). Never
- * rejects: every answer the walk needs is one of those words.
- */
-export function requestVoiceMicrophone() {
-  const media =
-    typeof window !== "undefined" ? window.navigator?.mediaDevices : null;
-  if (!media || typeof media.getUserMedia !== "function") {
-    return Promise.resolve("unavailable");
-  }
-  let attempt;
-  try {
-    attempt = media.getUserMedia({ audio: true });
-  } catch {
-    return Promise.resolve("unavailable");
-  }
-  if (!attempt || typeof attempt.then !== "function") {
-    return Promise.resolve("unavailable");
-  }
-  return attempt.then(
-    (stream) => {
-      try {
-        const tracks =
-          stream && typeof stream.getTracks === "function"
-            ? stream.getTracks()
-            : [];
-        tracks.forEach((track) => {
-          try {
-            track.stop();
-          } catch {
-            // A track that will not stop is the browser's to
-            // reclaim; the grant is what this ask was for.
-          }
-        });
-      } catch {
-        // Same as above: releasing is housekeeping.
-      }
-      return "granted";
-    },
-    (error) => {
-      const name = error?.name || "";
-      if (name === "NotAllowedError" || name === "SecurityError") {
-        return "refused";
-      }
-      return "audio-capture";
-    }
-  );
-}
-
-/**
- * How many recognition sessions one answer may span. A browser
- * session ends on its own after a few seconds of quiet, and a
- * founder answering at their own pace — a pause, a breath, a slow
- * start — is not a miss: the hearing reopens while attempts
- * remain, and only a full span of sessions with nothing usable
- * is the miss the walk's retry machine judges.
- */
-const LISTEN_MAX_ATTEMPTS = 4;
-
-/**
- * The outer bound on one answer's whole hearing, across every
- * session it spans. A continuous session the browser accepts can
- * sit open indefinitely over a capture that yields no speech —
- * no result, no error, no end ever fires — and an unbounded
- * hearing is a Listening face that hears nothing, forever
- * (Dec 13 2026, Kasra's live report). The window closes that
- * span deliberately: whatever has not been heard by then is
- * reported, in kind, and the walk's retry machine takes it
- * from there.
- */
-const LISTEN_WINDOW_MS = 30000;
-
-/**
- * How long one session's start may take to prove itself. A
- * session that neither opens (its start event), errors nor ends
- * inside this span is stopped and counted as an ended attempt:
- * a start that never lands is not a hearing, and if no session
- * in the span ever opens, the span's miss says so by name
- * ("not-open") instead of reading as the founder's silence.
- */
-const LISTEN_OPEN_MS = 3000;
-
-/**
- * Listen for one answer. `onResult` receives the recognition's
- * alternatives, best first; `onOpen` fires once, when a session's
- * own start event proves the microphone truly opened — the only
- * moment the walk may call itself listening, because a start
- * request is an intention, not a fact. `onMiss` fires when the
- * whole span ends with nothing usable — silence across every
- * session, an error, a refusal — because the walk's retry
- * machine, not this layer, decides what a miss earns. `onMiss`
- * receives the recognition's own error name when an error ended
- * the hearing (a microphone refusal is "not-allowed", no
- * microphone at all is "audio-capture"), "not-open" when no
- * session in the span ever opened, "no-sound" when the window
- * closed over an opened microphone that yielded nothing, or
- * null when the span simply heard nothing: a refusal is not a
- * miss the founder made, and the walk answers it differently.
- * Returns the stop function; stopping never reports a miss.
- */
-export function listenVoiceOnce({ onResult, onMiss, onOpen, windowMs } = {}) {
-  if (!voiceRecognitionSupported()) {
-    if (typeof onMiss === "function") onMiss(null);
-    return () => {};
-  }
-  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let settled = false;
-  let stopped = false;
-  let attempts = 0;
-  let live = null;
-  let opened = false;
-  let windowTimer = null;
-  let openTimer = null;
-  const clearOpenTimer = () => {
-    if (openTimer === null) return;
-    try {
-      clearTimeout(openTimer);
-    } catch {
-      // No timer surface: the session guards still bound the span.
-    }
-    openTimer = null;
-  };
-  const clearTimers = () => {
-    clearOpenTimer();
-    if (windowTimer === null) return;
-    try {
-      clearTimeout(windowTimer);
-    } catch {
-      // Same as above: housekeeping only.
-    }
-    windowTimer = null;
-  };
-  const settle = (fn) => {
-    if (settled || stopped) return;
-    settled = true;
-    clearTimers();
-    if (typeof fn === "function") fn();
-  };
-  const miss = (kind) => {
-    settle(() => { if (typeof onMiss === "function") onMiss(kind || null); });
-  };
-  const stopLive = () => {
-    if (!live?.recognition) return;
-    try {
-      live.recognition.stop();
-    } catch {
-      // Already ended: nothing to stop.
-    }
-  };
-  // The window over the whole span: a session that hangs open
-  // past it — accepted by the browser, capturing nothing the
-  // walk can use — is closed from this side and reported, so
-  // the hearing always ends in a result, a named failure, or
-  // this named silence, never in a face that waits forever.
-  const spanMs =
-    typeof windowMs === "number" && windowMs > 0 ? windowMs : LISTEN_WINDOW_MS;
-  try {
-    windowTimer = setTimeout(() => {
-      windowTimer = null;
-      if (settled || stopped) return;
-      stopLive();
-      miss(opened ? "no-sound" : "not-open");
-    }, spanMs);
-  } catch {
-    windowTimer = null;
-  }
-  // One session ended with nothing usable. A microphone refusal
-  // — and a missing microphone — ends the hearing at once:
-  // reopening it would only fail the same way again, and both
-  // are reported by name. Anything else (the session's own
-  // quiet timeout, a passing error) reopens the hearing while
-  // attempts remain. A span in which no session ever opened
-  // does not read as silence: its miss is "not-open".
-  const endAttempt = (kind) => {
-    if (settled || stopped) return;
-    if (
-      kind === "not-allowed" ||
-      kind === "service-not-allowed" ||
-      kind === "audio-capture"
-    ) {
-      miss(kind);
-      return;
-    }
-    if (attempts >= LISTEN_MAX_ATTEMPTS) {
-      miss(kind || (opened ? null : "not-open"));
-      return;
-    }
-    startAttempt();
-  };
-  const startAttempt = () => {
-    if (settled || stopped) return;
-    attempts += 1;
-    let recognition = null;
-    try {
-      recognition = new Recognition();
-    } catch {
-      endAttempt(null);
-      return;
-    }
-    const session = { recognition, ended: false };
-    live = session;
-    const end = (kind) => {
-      if (session.ended) return;
-      session.ended = true;
-      clearOpenTimer();
-      endAttempt(kind);
-    };
-    recognition.lang = "en-US";
-    recognition.interimResults = false;
-    // Continuous: a pause inside the answer does not close the
-    // session at the first phrase boundary — the first finished
-    // phrase is the answer, and the session stays open for it.
-    recognition.continuous = true;
-    try {
-      recognition.maxAlternatives = 3;
-    } catch {
-      // A recognition that refuses the count still hears the best one.
-    }
-    // The microphone's own word that capture has begun: the
-    // first start event opens the hearing for the whole span,
-    // and only from here may the walk show itself listening.
-    recognition.onstart = () => {
-      clearOpenTimer();
-      if (opened) return;
-      opened = true;
-      if (!settled && !stopped && typeof onOpen === "function") onOpen();
-    };
-    recognition.onresult = (event) => {
-      const result = event?.results?.[event?.resultIndex || 0];
-      const transcripts = [];
-      if (result) {
-        for (let i = 0; i < result.length; i += 1) {
-          const text = result[i]?.transcript;
-          if (text) transcripts.push(text);
-        }
-      }
-      if (transcripts.length > 0) {
-        session.ended = true;
-        settle(() => { if (typeof onResult === "function") onResult(transcripts); });
-      } else {
-        end(null);
-      }
-    };
-    recognition.onerror = (event) => {
-      end(event?.error || null);
-    };
-    recognition.onend = () => {
-      end(null);
-    };
-    // The start must prove itself inside the open window: a
-    // session that has neither opened, errored nor ended by
-    // then is stopped and counted as an ended attempt, so a
-    // start that never lands burns the span's attempts like
-    // any other empty session instead of hanging it.
-    try {
-      openTimer = setTimeout(() => {
-        openTimer = null;
-        if (session.ended || settled || stopped) return;
-        try {
-          recognition.stop();
-        } catch {
-          // Already ended: the end below still counts the attempt.
-        }
-        end(null);
-      }, LISTEN_OPEN_MS);
-    } catch {
-      openTimer = null;
-    }
-    try {
-      recognition.start();
-    } catch {
-      end(null);
-    }
-  };
-  startAttempt();
-  return () => {
-    stopped = true;
-    clearTimers();
-    stopLive();
-  };
 }

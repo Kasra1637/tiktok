@@ -1501,50 +1501,16 @@ check("the future reads as just now, never negative",
 // ---------------------------------------------------------------------------
 // voiceWay - the Voice way's pure helpers
 // ---------------------------------------------------------------------------
-// The walk matches a spoken answer against the options the page offers.
-// A wrong match applies a pick the founder never made, so the matching
-// rules are pinned here at the level they live: the label itself when
-// it is spoken whole (a label can carry a number word — "One-tap
-// timer" is a name, not seat one), then the spoken number the bar's
-// numbering invites, then a forgiving partial match — and a miss is
-// always a miss, never a guess at the nearest option.
+// The walk asks each question out loud and takes the founder's tap
+// as its only answer (Dec 18 2026, Kasra's order — the hearing the
+// walk opened with is gone whole, and its absence is pinned in its
+// own section below). What stands here is what the walk still
+// does: the queue it asks, the lines the guide speaks, the
+// say-back, and the voice she speaks in.
 const VW = loadModule(path.resolve(__dirname, "..", "src", "lib", "voiceWay.js"));
 console.log("\n" + "=".repeat(70));
 console.log("frontend/src/lib/voiceWay.js");
 console.log("=".repeat(70));
-
-console.log("\nparseSpokenNumber - number words, digits and ordinals");
-check("a cardinal word parses", VW.parseSpokenNumber("two") === 2, VW.parseSpokenNumber("two"));
-check("a digit parses", VW.parseSpokenNumber("1") === 1, VW.parseSpokenNumber("1"));
-check("an ordinal parses", VW.parseSpokenNumber("third") === 3, VW.parseSpokenNumber("third"));
-check("a number rides inside a phrase", VW.parseSpokenNumber("option three") === 3);
-check("the trailing pronoun in 'the second one' is not a second number",
-  VW.parseSpokenNumber("the second one") === 2, VW.parseSpokenNumber("the second one"));
-check("a bare 'one' is the number one", VW.parseSpokenNumber("one") === 1);
-check("no number is null, never a guess", VW.parseSpokenNumber("banana hammock") === null);
-check("empty speech is null", VW.parseSpokenNumber("") === null);
-check("non-string input is null", VW.parseSpokenNumber(null) === null);
-
-console.log("\nmatchOptionIndex - the label spoken whole, then its number");
-const VW_LABELS = ["Too many lists", "One-tap timer", "A private space to talk alone"];
-check("a spoken number picks its seat", VW.matchOptionIndex("two", VW_LABELS) === 1);
-check("a spoken ordinal picks its seat", VW.matchOptionIndex("the third one", VW_LABELS) === 2);
-check("an exact label matches", VW.matchOptionIndex("One-tap timer", VW_LABELS) === 1);
-check("case and punctuation do not matter",
-  VW.matchOptionIndex("one-tap timer!", VW_LABELS) === 1);
-check("a label spoken inside a sentence matches",
-  VW.matchOptionIndex("I want the one-tap timer please", VW_LABELS) === 1);
-check("a number past the list is a miss, not the last seat",
-  VW.matchOptionIndex("seven", VW_LABELS) === -1);
-check("unrelated speech is a miss", VW.matchOptionIndex("banana hammock", VW_LABELS) === -1);
-check("a later recognition alternative can still match",
-  VW.matchOptionIndex(["banana", "too many lists"], VW_LABELS) === 0);
-check("an empty label list matches nothing", VW.matchOptionIndex("one", []) === -1);
-
-console.log("\nmissVerdict - one retry, then the tap");
-check("the first miss earns a retry", VW.missVerdict(1) === "retry", VW.missVerdict(1));
-check("the second miss goes to the tap", VW.missVerdict(2) === "missed", VW.missVerdict(2));
-check("further misses stay at the tap", VW.missVerdict(3) === "missed");
 
 console.log("\nbuildQuestions - the queue the walk asks, in order");
 const VW_DESCRIPTORS = [
@@ -1599,33 +1565,27 @@ check("a choice's detail rides its own line",
     question: "Which angle should lead?",
     options: [{ value: "a1", label: "Too many lists", detail: "suggested 1st of 2" }],
   })[1] === "One: Too many lists. suggested 1st of 2.");
-check("the refresh hint is the last line, never a choice's",
+check("no spoken-refresh hint rides any question's lines",
   VW.questionSpeechLines({
     question: "Which moment should the hook build on?",
     options: [{ value: "m1", label: "Lying awake at night" }],
     refreshable: true,
-  }).join("|") === "Which moment should the hook build on?|One: Lying awake at night.|You can say new options to hear fresh choices.");
+  }).join("|") === "Which moment should the hook build on?|One: Lying awake at night.");
 
-console.log("\nisRefreshRequest - the refresh asked for out loud");
-check("the taught phrase asks for fresh choices", VW.isRefreshRequest("new options") === true);
-check("the phrase rides inside a sentence", VW.isRefreshRequest("give me new options please") === true);
-check("fresh choices asks too", VW.isRefreshRequest(["fresh choices"]) === true);
-check("a later alternative can carry the request",
-  VW.isRefreshRequest(["banana", "new options"]) === true);
-check("a spoken number is a pick, not a refresh", VW.isRefreshRequest("two") === false);
-check("a label is not a refresh request", VW.isRefreshRequest("One-tap timer") === false);
-check("empty speech is not a refresh request", VW.isRefreshRequest("") === false);
-
-console.log("\nquestionSpeechText - the refresh hint line");
+console.log("\nquestionSpeechText - no hint line stands anywhere");
+// The spoken-refresh hint the walk used to teach ("You can say
+// new options to hear fresh choices") went with the hearing
+// (Dec 18 2026): no question's spoken text invites a spoken
+// answer, whatever the descriptor still carries.
 const VW_HINTED = VW.questionSpeechText({
   question: "Which moment should the hook build on?",
   options: [{ value: "m1", label: "Lying awake at night" }],
   refreshable: true,
 });
-check("a refreshable question ends with the hint line",
-  VW_HINTED.endsWith("You can say new options to hear fresh choices."), VW_HINTED);
-check("a question without a refresh carries no hint",
-  !VW_SPEECH.includes("new options"), VW_SPEECH);
+check("a question that once taught the refresh speaks its choices and stops",
+  VW_HINTED === "Which moment should the hook build on? One: Lying awake at night.", VW_HINTED);
+check("no question's text invites a spoken answer",
+  !VW_HINTED.includes("new options") && !VW_SPEECH.includes("new options"), VW_HINTED);
 
 console.log("\nspeakVoiceLines - the made voice first, the device voice behind it");
 // The made voice's engine contract, at the level it lives: a
@@ -1706,238 +1666,31 @@ check("the subtitle follows its title inside the numbered choice",
 check("an option with no subtitle still reads as before",
   VW_DETAILED.includes("Two: One-tap timer."), VW_DETAILED);
 
-console.log("\nlistenVoiceOnce - the hearing spans sessions, a refusal is named");
-// The hearing's contract, at the level it lives: one answer may
-// span several recognition sessions (a session ends on its own
-// after a few seconds of quiet, and a pause is not a miss), a
-// microphone refusal ends the hearing at once and is reported by
-// name rather than counted as speech that failed to match, and a
-// full span of empty sessions is the one plain miss.
-const VW3_RECOGNITIONS = [];
-class VW3FakeRecognition {
-  constructor() {
-    this.lang = "";
-    this.interimResults = false;
-    this.continuous = false;
-    this.maxAlternatives = 1;
-    this.onresult = null;
-    this.onerror = null;
-    this.onend = null;
-    VW3_RECOGNITIONS.push(this);
-  }
-  start() {}
-  stop() { if (this.onend) this.onend(); }
-}
-const VW3 = loadModule(path.resolve(__dirname, "..", "src", "lib", "voiceWay.js"), {
-  window: {
-    SpeechRecognition: VW3FakeRecognition,
-    speechSynthesis: { speak: () => {}, cancel: () => {}, getVoices: () => [] },
-    SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
-  },
-  setTimeout,
-  clearTimeout,
-});
-let vw3Heard = null;
-let vw3Miss = "unset";
-VW3.listenVoiceOnce({
-  onResult: (transcripts) => { vw3Heard = transcripts; },
-  onMiss: (kind) => { vw3Miss = kind; },
-});
-check("the hearing opens one session", VW3_RECOGNITIONS.length === 1, VW3_RECOGNITIONS.length);
-VW3_RECOGNITIONS[0].onend();
-check("a session ending in quiet reopens the hearing, not a miss",
-  VW3_RECOGNITIONS.length === 2 && vw3Miss === "unset" && vw3Heard === null,
-  `${VW3_RECOGNITIONS.length} sessions, miss=${JSON.stringify(vw3Miss)}`);
-VW3_RECOGNITIONS[1].onresult({
-  resultIndex: 0,
-  results: [[{ transcript: "two", confidence: 1 }]],
-});
-check("an answer in a later session is heard whole",
-  Array.isArray(vw3Heard) && vw3Heard[0] === "two", JSON.stringify(vw3Heard));
-check("a heard answer opens no further session", VW3_RECOGNITIONS.length === 2, VW3_RECOGNITIONS.length);
-VW3_RECOGNITIONS.length = 0;
-let vw3Refusal = "unset";
-VW3.listenVoiceOnce({
-  onResult: () => {},
-  onMiss: (kind) => { vw3Refusal = kind; },
-});
-VW3_RECOGNITIONS[0].onerror({ error: "not-allowed" });
-check("a microphone refusal is reported by name",
-  vw3Refusal === "not-allowed", JSON.stringify(vw3Refusal));
-check("a refusal is never retried into a second session",
-  VW3_RECOGNITIONS.length === 1, VW3_RECOGNITIONS.length);
-VW3_RECOGNITIONS.length = 0;
-let vw3SpanMiss = "unset";
-VW3.listenVoiceOnce({
-  onResult: () => {},
-  onMiss: (kind) => { vw3SpanMiss = kind; },
-});
-for (let i = 0; i < 4; i += 1) {
-  const session = VW3_RECOGNITIONS[VW3_RECOGNITIONS.length - 1];
-  // Each session opens (its start event) and then ends in
-  // quiet: an opened mic that hears nothing is a plain miss —
-  // the "not-open" name is only for a span that never opens.
-  if (session && session.onstart) session.onstart();
-  if (session && session.onend) session.onend();
-}
-check("a full span of quiet sessions is one plain miss",
-  vw3SpanMiss === null && VW3_RECOGNITIONS.length === 4,
-  `miss=${JSON.stringify(vw3SpanMiss)} sessions=${VW3_RECOGNITIONS.length}`);
+console.log("\nthe hearing is gone - the module offers no ear");
+// The click-only truth (Dec 18 2026, Kasra's order), pinned at
+// the level it lives: the walk never asks for the microphone
+// and never listens, so the module carries no hearing surface
+// at all — no recognition session, no microphone ask, no
+// spoken-answer matching — and its source names neither the
+// microphone surface nor the recognition surface. The tap is
+// the only answer the walk takes; what the walk still does
+// (the queue, the spoken lines, the say-back, the guide's
+// voice) is pinned in the sections around this one.
+check("no hearing helper stands on the module",
+  VW.listenVoiceOnce === undefined &&
+  VW.requestVoiceMicrophone === undefined &&
+  VW.voiceRecognitionSupported === undefined &&
+  VW.matchOptionIndex === undefined &&
+  VW.parseSpokenNumber === undefined &&
+  VW.isRefreshRequest === undefined &&
+  VW.missVerdict === undefined);
+const VW_SOURCE = require("fs").readFileSync(
+  path.resolve(__dirname, "..", "src", "lib", "voiceWay.js"), "utf8");
+check("the module never reaches for the microphone",
+  !VW_SOURCE.includes("getUserMedia"), "getUserMedia stands in voiceWay.js");
+check("the module never opens a recognition",
+  !VW_SOURCE.includes("SpeechRecognition"), "SpeechRecognition stands in voiceWay.js");
 
-console.log("\nlistenVoiceOnce - the mic must prove itself open, and silence is bounded");
-// The Dec 13 2026 live fault, pinned at the level it lives: the
-// walk showed Listening while the microphone had never opened —
-// the hearing asserted its state instead of earning it from the
-// mic's own start event, and a continuous session the browser
-// accepted could sit open over a silent capture forever, firing
-// no event the miss machine could judge. Fake timers drive the
-// hearing's two bounds (a start must prove itself, a span must
-// end) without waiting on real clocks.
-const VW4_RECOGNITIONS = [];
-class VW4FakeRecognition {
-  constructor() {
-    this.lang = "";
-    this.interimResults = false;
-    this.continuous = false;
-    this.maxAlternatives = 1;
-    this.onstart = null;
-    this.onresult = null;
-    this.onerror = null;
-    this.onend = null;
-    this.stopCalls = 0;
-    VW4_RECOGNITIONS.push(this);
-  }
-  start() {}
-  stop() { this.stopCalls += 1; }
-}
-const vw4Timers = new Map();
-let vw4TimerSeq = 0;
-const vw4SetTimeout = (fn, ms) => {
-  const id = ++vw4TimerSeq;
-  vw4Timers.set(id, { fn, ms });
-  return id;
-};
-const vw4ClearTimeout = (id) => { vw4Timers.delete(id); };
-const vw4FireTimer = (ms) => {
-  for (const [id, t] of vw4Timers) {
-    if (t.ms === ms) {
-      vw4Timers.delete(id);
-      t.fn();
-      return true;
-    }
-  }
-  return false;
-};
-const VW4 = loadModule(path.resolve(__dirname, "..", "src", "lib", "voiceWay.js"), {
-  window: {
-    SpeechRecognition: VW4FakeRecognition,
-    speechSynthesis: { speak: () => {}, cancel: () => {}, getVoices: () => [] },
-    SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
-  },
-  setTimeout: vw4SetTimeout,
-  clearTimeout: vw4ClearTimeout,
-});
-// The mic's start event is what opens the hearing: onOpen fires
-// on the first session's start, and only there.
-VW4_RECOGNITIONS.length = 0;
-vw4Timers.clear();
-let vw4Opened = 0;
-let vw4Miss = "unset";
-VW4.listenVoiceOnce({
-  onResult: () => {},
-  onMiss: (kind) => { vw4Miss = kind; },
-  onOpen: () => { vw4Opened += 1; },
-});
-check("no start event yet, no open hearing",
-  vw4Opened === 0 && VW4_RECOGNITIONS.length === 1,
-  `opened=${vw4Opened} sessions=${VW4_RECOGNITIONS.length}`);
-VW4_RECOGNITIONS[0].onstart();
-check("the first start event opens the hearing, once",
-  vw4Opened === 1, `opened=${vw4Opened}`);
-VW4_RECOGNITIONS[0].onend();
-VW4_RECOGNITIONS[1].onstart();
-check("a reopened session does not open the hearing twice",
-  vw4Opened === 1 && vw4Miss === "unset",
-  `opened=${vw4Opened} miss=${JSON.stringify(vw4Miss)}`);
-VW4_RECOGNITIONS[1].onresult({
-  resultIndex: 0,
-  results: [[{ transcript: "1", confidence: 1 }]],
-});
-// Kasra's exact failing case, at the hearing's level: the angle
-// question stands, the founder says "1", and the first option is
-// the pick the matcher returns — no click anywhere in the chain.
-let vw4Heard = null;
-VW4_RECOGNITIONS.length = 0;
-vw4Timers.clear();
-VW4.listenVoiceOnce({
-  onResult: (transcripts) => { vw4Heard = transcripts; },
-  onMiss: () => {},
-  onOpen: () => {},
-});
-VW4_RECOGNITIONS[0].onstart();
-VW4_RECOGNITIONS[0].onresult({
-  resultIndex: 0,
-  results: [[{ transcript: "1", confidence: 1 }]],
-});
-const VW4_ANGLE_LABELS = ["Too many lists", "One-tap timer", "Quiet focus", "Daily grind"];
-check("a spoken \"1\" at the angle question is heard",
-  Array.isArray(vw4Heard) && vw4Heard[0] === "1", JSON.stringify(vw4Heard));
-check("a spoken \"1\" picks the first angle",
-  VW4.matchOptionIndex(vw4Heard, VW4_ANGLE_LABELS) === 0,
-  `index=${VW4.matchOptionIndex(vw4Heard, VW4_ANGLE_LABELS)}`);
-check("a spoken \"one\" picks the first angle too",
-  VW4.matchOptionIndex(["one"], VW4_ANGLE_LABELS) === 0,
-  `index=${VW4.matchOptionIndex(["one"], VW4_ANGLE_LABELS)}`);
-// A span in which no session ever opens ends named, not silent:
-// each start that proves nothing is stopped and counted, and
-// the fourth empty attempt reports "not-open".
-VW4_RECOGNITIONS.length = 0;
-vw4Timers.clear();
-let vw4NeverMiss = "unset";
-VW4.listenVoiceOnce({
-  onResult: () => {},
-  onMiss: (kind) => { vw4NeverMiss = kind; },
-  onOpen: () => {},
-});
-for (let i = 0; i < 4; i += 1) {
-  if (!vw4FireTimer(3000)) break;
-}
-check("a hearing that never opens is a named miss, not silence",
-  vw4NeverMiss === "not-open" && VW4_RECOGNITIONS.length === 4,
-  `miss=${JSON.stringify(vw4NeverMiss)} sessions=${VW4_RECOGNITIONS.length}`);
-// A session that opens and then hangs — accepted, capturing
-// nothing, firing nothing — is closed by the span's window and
-// reported as the silence it was.
-VW4_RECOGNITIONS.length = 0;
-vw4Timers.clear();
-let vw4HungMiss = "unset";
-VW4.listenVoiceOnce({
-  onResult: () => {},
-  onMiss: (kind) => { vw4HungMiss = kind; },
-  onOpen: () => {},
-  windowMs: 5000,
-});
-VW4_RECOGNITIONS[0].onstart();
-check("the hung session is still open before the window closes",
-  vw4HungMiss === "unset" && VW4_RECOGNITIONS[0].stopCalls === 0,
-  `miss=${JSON.stringify(vw4HungMiss)} stops=${VW4_RECOGNITIONS[0].stopCalls}`);
-vw4FireTimer(5000);
-check("the window closes a hung hearing and names its silence",
-  vw4HungMiss === "no-sound" && VW4_RECOGNITIONS[0].stopCalls === 1,
-  `miss=${JSON.stringify(vw4HungMiss)} stops=${VW4_RECOGNITIONS[0].stopCalls}`);
-// No microphone at all ends the hearing at once, by name, the
-// way a refusal does — it is never retried into silence.
-VW4_RECOGNITIONS.length = 0;
-vw4Timers.clear();
-let vw4NoMicMiss = "unset";
-VW4.listenVoiceOnce({
-  onResult: () => {},
-  onMiss: (kind) => { vw4NoMicMiss = kind; },
-});
-VW4_RECOGNITIONS[0].onerror({ error: "audio-capture" });
-check("a missing microphone is reported by name at once",
-  vw4NoMicMiss === "audio-capture" && VW4_RECOGNITIONS.length === 1,
-  `miss=${JSON.stringify(vw4NoMicMiss)} sessions=${VW4_RECOGNITIONS.length}`);
 
 console.log("\nspeakVoiceLines - the device voice is a woman's, and the same one every turn");
 // The Dec 14 2026 live report, pinned at the level it lives:
@@ -2118,50 +1871,6 @@ check("a natural-class man's voice is never the stand-in",
   VW14_SPOKEN.length === 1 && VW14_SPOKEN[0].voice && VW14_SPOKEN[0].voice.name.includes("Zira"),
   VW14_SPOKEN.map((u) => u.voice && u.voice.name).join(" | "));
 
-console.log("\nrequestVoiceMicrophone - the walk asks for the microphone itself");
-// The other half of the Dec 14 2026 report: no permission ask
-// ever appeared on the founder's machine, because nothing in
-// the walk ever asked — the hearing relied on the recognition's
-// start to surface it. The ask itself is pinned here (it is
-// made once, for audio only, the moment the helper is called);
-// what each answer earns the walk is pinned on the page in the
-// render smoke, where the bar lives.
-const VW8_CALLS = [];
-const VW8 = loadModule(path.resolve(__dirname, "..", "src", "lib", "voiceWay.js"), {
-  window: {
-    navigator: {
-      mediaDevices: {
-        getUserMedia: (constraints) => {
-          VW8_CALLS.push(constraints);
-          return Promise.resolve({ getTracks: () => [{ stop: () => {} }] });
-        },
-      },
-    },
-    speechSynthesis: { speak: () => {}, cancel: () => {}, getVoices: () => [] },
-    SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
-  },
-  setTimeout,
-  clearTimeout,
-});
-const vw8Ask = VW8.requestVoiceMicrophone();
-check("the ask is made once, for audio only",
-  VW8_CALLS.length === 1 && VW8_CALLS[0] && VW8_CALLS[0].audio === true && !("video" in VW8_CALLS[0]),
-  JSON.stringify(VW8_CALLS));
-check("the ask answers as a promise of one of its words",
-  vw8Ask && typeof vw8Ask.then === "function");
-const VW9 = loadModule(path.resolve(__dirname, "..", "src", "lib", "voiceWay.js"), {
-  window: {
-    navigator: {},
-    speechSynthesis: { speak: () => {}, cancel: () => {}, getVoices: () => [] },
-    SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
-  },
-  setTimeout,
-  clearTimeout,
-});
-const vw9Ask = VW9.requestVoiceMicrophone();
-check("a browser with no ask to make still answers, never throws",
-  vw9Ask && typeof vw9Ask.then === "function");
-
 console.log("\npauseVoiceSpeech / resumeVoiceSpeech - the playback holds, on both paths");
 // The pause hold's engine contract (Dec 14 2026, Kasra's
 // order), pinned at the level it lives: pausing holds
@@ -2266,8 +1975,7 @@ check("a stop clears the hold for the next turn",
 
 console.log("\npauseVoiceSpeech - a hold lands on the fallback turn too");
 // The made voice's wait runs out under a pause (fake timers
-// drive the wait, the way the hearing's bounds are driven
-// above): the turn falls back to the device voice, and the
+// drive the wait): the turn falls back to the device voice, and the
 // hold the founder tapped in lands on that queue too, before
 // its first sound.
 const VW12_SPOKEN = [];

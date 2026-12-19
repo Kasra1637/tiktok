@@ -1727,16 +1727,15 @@ h1,
     .section-reveal-glow { animation: section-reveal-glow 900ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 }
 
-/* ---------- The Voice way: listening dots, and the question's own light ----------
-   The listening pill carries three indigo dots that
-   pulse in turn while the walk hears an answer; the pulse is gated
+/* ---------- The Voice way: reading dots, and the question's own light ----------
+   The choice being read carries three indigo dots that
+   pulse in turn while the guide reads it aloud; the pulse is gated
    on no-preference like every motion here, and under reduced motion
    the dots simply stand. The question's own section wears an
    indigo outline while the walk stands on it — the current
-   question's light (.voice-now), which moves with the walk, and
-   the missed-twice hand-off's light (.voice-miss) on the same
-   treatment — a state, not a costume: the classes are added and
-   removed by the walk alone. */
+   question's light (.voice-now), which moves with the walk — a
+   state, not a costume: the class is added and removed by the
+   walk alone. */
 .voice-listen-dot {
     width: 7px;
     height: 7px;
@@ -1753,21 +1752,25 @@ h1,
     .voice-listen-dot:nth-child(2) { animation-delay: 0.2s; }
     .voice-listen-dot:nth-child(3) { animation-delay: 0.4s; }
 }
-.voice-miss, .voice-now {
+.voice-now {
     outline: 2px solid var(--brand-indigo);
     outline-offset: 4px;
 }
-/* The click panel's reading face (Dec 17 2026, Kasra's order):
-   the choice the guide is reading aloud right now wears the
-   walk's own indigo outline — at a button's tighter offset —
-   over the indigo wash, with its digit disc filled by the
-   button's own classes. A state, not a costume: the class is
-   added and removed by the walk alone, following the spoken
-   line. */
+/* The click panel's reading face (Dec 17 2026, Kasra's order;
+   the ring moved inside Dec 18 2026, Kasra's order): the choice
+   the guide is reading aloud right now wears the indigo wash
+   and a ring drawn INSIDE the button — an inset shadow in the
+   walk's own indigo — with its border on the picked indigo and
+   its digit disc filled by the button's own classes. The ring
+   it replaces stood outside the button as an outline, and the
+   choices grid's own scroll box cut it at the top row and the
+   side; nothing about this face draws outside the button's box,
+   so no seat in the grid can ever cut it. A state, not a
+   costume: the class is added and removed by the walk alone,
+   following the spoken line. */
 .voice-way-reading {
-    outline: 2px solid var(--brand-indigo);
-    outline-offset: 2px;
     background-color: var(--indigo-8);
+    box-shadow: inset 0 0 0 2px var(--brand-indigo);
 }
 
 /* ---------- Skeleton resolve: the placeholder fades (ADR 0166) ----------

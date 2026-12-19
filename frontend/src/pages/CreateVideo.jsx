@@ -1750,7 +1750,6 @@ export default function CreateVideo() {
     pickScenePart,
     refreshingField,
     refreshError,
-    refreshDirectionField,
     refreshProps,
   } = useWizardDirections({
     profileId,
@@ -2338,16 +2337,17 @@ export default function CreateVideo() {
   const barStandsDown =
     isLastStep && !footerHint && !barAction && !showContinueArrow;
   /* The Voice way (Dec 4 2026, Kasra's order): one switch walks this
-     whole flow by voice — the app asks each question out loud with
-     the same choices the screen shows, the founder answers out
-     loud, and the pick lands through the standing handlers below,
-     so the draft, the autosave and the green check behave exactly
-     as they do for a tap. The bar (components/VoiceWayBar.jsx) owns
-     the conversation; this page owns the questions: descriptors
-     built from live state, in the order the page presents them,
-     each carrying the section it lives in for the missed-twice
-     light. A question whose section does not apply in the current
-     state is never asked — the Location pick while the demo
+     whole flow with a guide who speaks — the app asks each question
+     out loud with the same choices the screen shows, the founder
+     answers by tapping, and the pick lands through the standing
+     handlers below, so the draft, the autosave and the green check
+     behave exactly as they do for a tap. The bar
+     (components/VoiceWayBar.jsx) owns the conversation; this page
+     owns the questions: descriptors built from live state, in the
+     order the page presents them, each carrying the section it
+     lives in for the question's own light. A question whose
+     section does not apply in the current state is never asked
+     — the Location pick while the demo
      backdrop stands, whose place in the flow the demo pick takes.
      The Moment pick is the mirror case: its section stands in
      both backdrop modes, so its question is asked in both. (On
@@ -2580,7 +2580,7 @@ export default function CreateVideo() {
       {
         // The Energy pick rides the walk beside the voice pick
         // (Kasra's order, Dec 9 2026), asked and set the same
-        // way: the spoken answer lands through applyEnergy, the
+        // way: the walk's answer lands through applyEnergy, the
         // very dispatch the on-screen slider's change makes.
         id: "energy",
         question: "How alive should the character be?",
@@ -2626,12 +2626,6 @@ export default function CreateVideo() {
         currentValue: dirSel.location || "",
         satisfied: Boolean(dirSel.location),
         pending: !directionOptions,
-        // The pick carries the New options refresh (the direction
-        // hook's own per-field refresh, the on-screen link's very
-        // function), so the walk can fire it by voice and read the
-        // fresh set back (Dec 5 2026, Kasra's order).
-        refreshable: true,
-        onRefresh: refreshDirectionField("location"),
         sectionTarget: '[data-testid="review-location-direction"]',
       },
       {
@@ -2641,8 +2635,6 @@ export default function CreateVideo() {
         currentValue: dirSel.wardrobe || "",
         satisfied: Boolean(dirSel.wardrobe),
         pending: !directionOptions,
-        refreshable: true,
-        onRefresh: refreshDirectionField("wardrobe"),
         sectionTarget: '[data-testid="review-wardrobe"]',
       },
     ];

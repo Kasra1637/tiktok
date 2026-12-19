@@ -4476,3 +4476,21 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   reading the attached app alone, and an attached
   editor's pop-up is unchanged. Pinned in
   check-render-smoke.cjs.
+- Voice way click-only + reading ring inside + three
+  in one row (Dec 18 2026, Kasra's order): the walk
+  never asks for the microphone and never listens —
+  the hearing machinery (requestVoiceMicrophone,
+  listenVoiceOnce, the spoken-answer matching, the
+  opening/listening/no-hear/heard/missed faces) is
+  removed whole, and the numbered panel tap is the
+  only answer; the guide's own reading voice, the
+  say-back, Pause/Resume and the question's own
+  section light stand exactly as they were. The
+  reading face's ring now draws inside the button
+  (inset shadow on --brand-indigo, border on the
+  picked indigo) instead of an outline the choices
+  grid's scroll box cut off. A question with exactly
+  three choices shows all three in one row at sm and
+  up; every other count keeps the standing layout.
+  Pinned in check-render-smoke.cjs and
+  check-frontend-logic.cjs.
