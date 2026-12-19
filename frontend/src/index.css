@@ -1727,50 +1727,18 @@ h1,
     .section-reveal-glow { animation: section-reveal-glow 900ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 }
 
-/* ---------- The Voice way: reading dots, and the question's own light ----------
-   The choice being read carries three indigo dots that
-   pulse in turn while the guide reads it aloud; the pulse is gated
-   on no-preference like every motion here, and under reduced motion
-   the dots simply stand. The question's own section wears an
-   indigo outline while the walk stands on it — the current
-   question's light (.voice-now), which moves with the walk — a
-   state, not a costume: the class is added and removed by the
-   walk alone. */
-.voice-listen-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 9999px;
-    background: var(--brand-indigo);
-    opacity: 0.35;
-}
-@keyframes voice-listen-pulse {
-    0%, 100% { opacity: 0.25; }
-    50% { opacity: 1; }
-}
-@media (prefers-reduced-motion: no-preference) {
-    .voice-listen-dot { animation: voice-listen-pulse 1.2s ease-in-out infinite; }
-    .voice-listen-dot:nth-child(2) { animation-delay: 0.2s; }
-    .voice-listen-dot:nth-child(3) { animation-delay: 0.4s; }
-}
+/* ---------- The Voice Guide: the question's own light ----------
+   The question's own section wears an indigo outline while the
+   walk stands on it — the current question's light (.voice-now),
+   which moves with the walk — a state, not a costume: the class
+   is added and removed by the walk alone. The panel furniture
+   that stood here before it — the reading dots and the reading
+   ring on the panel's own copies of the choices — is removed
+   whole (Dec 18 2026, Kasra's order): the choices stand once, in
+   their sections, and this light is the walk's mark there. */
 .voice-now {
     outline: 2px solid var(--brand-indigo);
     outline-offset: 4px;
-}
-/* The click panel's reading face (Dec 17 2026, Kasra's order;
-   the ring moved inside Dec 18 2026, Kasra's order): the choice
-   the guide is reading aloud right now wears the indigo wash
-   and a ring drawn INSIDE the button — an inset shadow in the
-   walk's own indigo — with its border on the picked indigo and
-   its digit disc filled by the button's own classes. The ring
-   it replaces stood outside the button as an outline, and the
-   choices grid's own scroll box cut it at the top row and the
-   side; nothing about this face draws outside the button's box,
-   so no seat in the grid can ever cut it. A state, not a
-   costume: the class is added and removed by the walk alone,
-   following the spoken line. */
-.voice-way-reading {
-    background-color: var(--indigo-8);
-    box-shadow: inset 0 0 0 2px var(--brand-indigo);
 }
 
 /* ---------- Skeleton resolve: the placeholder fades (ADR 0166) ----------
@@ -3807,9 +3775,11 @@ h1,
     cursor: not-allowed;
     opacity: 0.5;
 }
-/* The Voice way's pause toggle (Dec 14 2026, Kasra's order):
-   it wears the drop-down's own face beside the switch, sized
-   to its word and centred, never stretched to a column. */
+/* The Voice Guide's control-bar buttons (Dec 14 2026, Kasra's
+   order; the bar Dec 18 2026, Kasra's order): the pick face
+   sized to its word and centred, never stretched to a column —
+   the seat the pause toggle first wore beside the switch, now
+   worn by the bar's Back and Forward beside the filled Pause. */
 .voice-pause-button {
     width: auto;
     justify-content: center;

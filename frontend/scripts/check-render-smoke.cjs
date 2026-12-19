@@ -1402,54 +1402,81 @@ async function main() {
     }
   });
 
-  await check("the Voice way switch stands over the wizard with no line under it", async (ctx) => {
-    // The Voice way (Dec 4 2026, Kasra's order, approved from the
-    // tightened mock): one control over the wizard's steps, its name
-    // the whole information — the app carries no explainer line under
-    // any toggle, and this one is no exception. The switch's face is
-    // the one drop-down button since the toggle sweep (Dec 12 2026):
-    // the button names the standing state, On and Off wait in its
-    // menu, and no note stands under it. jsdom has no
-    // speechSynthesis, so the same check pins the other face: a
-    // browser that cannot speak is told so plainly and no walk starts.
+  await check("the Voice Guide switch stands inside the solid guide container over the wizard", async (ctx) => {
+    // The Voice Guide (Dec 4 2026, Kasra's order; the container
+    // Dec 18 2026, Kasra's order, approved from the mock): one
+    // solid container over the wizard's steps, its head row —
+    // the guide's name and its switch — standing INSIDE the
+    // container at its head, the name the whole information (the
+    // app carries no explainer line under any toggle, and this
+    // one is no exception). The switch's face is the one
+    // drop-down button since the toggle sweep (Dec 12 2026):
+    // the button names the standing state, On and Off wait in
+    // its menu, and no note stands under it. The container is
+    // solid (Dec 18 2026): it wears the page containers' own
+    // surface at full strength (.surface-solid), with no
+    // transparency and no blur on it or on its sticky wrapper,
+    // so nothing of the page shows through the parked block.
+    // jsdom has no speechSynthesis, so the same check pins the
+    // other face: a browser that cannot speak is told so plainly
+    // inside the container and no walk starts.
     global.__SMOKE_PARAMS = "";
     try {
       await mount(CreateVideo, {})(ctx);
-      const row = ctx.container.querySelector('[data-testid="voice-way-row"]');
-      if (!row) throw new Error("the Voice way switch row is not on the Create page");
+      const panel = ctx.container.querySelector('[data-testid="voice-way-panel"]');
+      if (!panel) throw new Error("the Voice Guide container is not on the Create page");
+      const row = panel.querySelector('[data-testid="voice-way-row"]');
+      if (!row) throw new Error("the Voice Guide head row does not stand inside its container");
+      if (!(row.textContent || "").includes("Voice Guide")) {
+        throw new Error(`the head row does not carry the guide's name: ${JSON.stringify(row.textContent)}`);
+      }
+      if ((row.textContent || "").includes("Voice way")) {
+        throw new Error("the head row still names the guide by its old name");
+      }
       const toggle = row.querySelector('[data-testid="voice-way-toggle"]');
-      if (!toggle) throw new Error("the Voice way row carries no drop-down");
+      if (!toggle) throw new Error("the Voice Guide row carries no drop-down");
       const toggleButton = toggle.querySelector('[data-testid="voice-way-toggle-button"]');
       if (!toggleButton || (toggleButton.textContent || "").trim() !== "Off") {
-        throw new Error(`the Voice way drop-down does not stand at Off: ${JSON.stringify(toggleButton && toggleButton.textContent)}`);
+        throw new Error(`the Voice Guide drop-down does not stand at Off: ${JSON.stringify(toggleButton && toggleButton.textContent)}`);
       }
       if (toggle.querySelector(".pick-note")) {
-        throw new Error("a line stands under the Voice way toggle");
+        throw new Error("a line stands under the Voice Guide toggle");
       }
-      // The switch's seat is sticky (Dec 16 2026, Kasra's live
+      // The container's seat is sticky (Dec 16 2026, Kasra's live
       // report): the row stood in the plain flow above the canvas
       // with no top-edge protection, so in a step's working scroll
       // position it ended cut off at the viewport's top edge. The
       // wrapper parks at the top of the scroll — below the shell's
       // sticky mobile strip on phones (top-14, the strip's h-14),
       // at the very top where no strip stands (lg:top-0) — so the
-      // whole control sits fully visible at any width.
-      const seat = row.parentElement;
+      // whole container sits fully visible at any width.
+      const seat = panel.parentElement;
       const seatClass = (seat && seat.getAttribute("class")) || "";
       if (!seatClass.includes("sticky") || !seatClass.includes("top-14") || !seatClass.includes("lg:top-0")) {
-        throw new Error(`the Voice way switch's seat lost its sticky top-edge protection: ${JSON.stringify(seatClass)}`);
+        throw new Error(`the Voice Guide container's seat lost its sticky top-edge protection: ${JSON.stringify(seatClass)}`);
       }
-      // The seat wears no face of its own (Dec 17 2026, Kasra's
-      // order): the frosted band the seat briefly carried behind
-      // the switch — bg-background/90 with the blur — is removed;
-      // he saw no benefit in the darker background. The parking
-      // above stands untouched.
-      if (seatClass.includes("bg-background/90") || seatClass.includes("backdrop-blur")) {
-        throw new Error(`the Voice way switch's seat still wears its removed frosted band: ${JSON.stringify(seatClass)}`);
+      // The container is solid (Dec 18 2026, Kasra's order): the
+      // sections' own surface at full strength, and no
+      // translucent or blurred face on the container or its
+      // wrapper — the frosted band the seat briefly carried
+      // (bg-background/90 with the blur, removed Dec 17 2026)
+      // stays gone, and the panel's old translucent inset face
+      // goes with it.
+      const panelClass = panel.getAttribute("class") || "";
+      if (!panelClass.includes("surface-solid")) {
+        throw new Error(`the guide container does not wear the sections' solid surface: ${JSON.stringify(panelClass)}`);
       }
-      await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
-      const unavailable = ctx.container.querySelector('[data-testid="voice-way-unavailable"]');
-      if (!unavailable) throw new Error("a browser that cannot speak gets no plain statement");
+      if (panelClass.includes("inset-panel")) {
+        throw new Error("the guide container still wears the translucent inset panel face");
+      }
+      for (const [el, cls] of [[panel, panelClass], [seat, seatClass]]) {
+        if (cls.includes("bg-background/90") || cls.includes("backdrop-blur")) {
+          throw new Error(`a translucent or blurred face stands on the guide's parked block: ${JSON.stringify(cls)}`);
+        }
+      }
+      await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice Guide drop-down to turn on");
+      const unavailable = panel.querySelector('[data-testid="voice-way-unavailable"]');
+      if (!unavailable) throw new Error("a browser that cannot speak gets no plain statement inside the container");
       if (!(unavailable.textContent || "").includes("cannot speak")) {
         throw new Error(`the unavailable face does not say the browser cannot speak: ${JSON.stringify(unavailable.textContent)}`);
       }
@@ -1461,20 +1488,24 @@ async function main() {
     }
   });
 
-  await check("the voice walk asks the angle question and a tap on the panel picks through the standing handler", async (ctx) => {
+  await check("the voice walk asks the angle question and a tap on the section's own card picks through the standing handler", async (ctx) => {
     // The walk's core promise (click-only since Dec 18 2026,
-    // Kasra's order): the app asks out loud, the founder answers
-    // by tapping the panel's numbered button, and the answer lands
-    // through the very handler a tap on the card calls — the
-    // substep tick moving is the proof the pick travelled the
-    // standing path, not a panel-only copy. No hearing stands
-    // anywhere in the chain: no microphone is ever asked for, no
-    // recognition ever opens, and no listening face ever stands.
-    // The mount is a resumed project with NO saved angle: since
-    // Dec 6 2026 a set appearing in a fresh wizard parks on its
-    // first angle, and since Dec 13 2026 the walk asks the angle
-    // question over a parked pick too — that seat has its own
-    // check below; this seat is the plain unpicked one.
+    // Kasra's order; the choices in their sections since later
+    // that day, Kasra's order): the app asks out loud, the
+    // founder answers by tapping the choice's own card in its
+    // section, and the answer lands through the very handler a
+    // tap on the card calls — the substep tick moving is the
+    // proof the pick travelled the standing path. The guide
+    // container carries no copy of the choices: the duplication
+    // is gone, and the section is the one pick seat. No hearing
+    // stands anywhere in the chain: no microphone is ever asked
+    // for, no recognition ever opens, and no listening face
+    // ever stands. The mount is a resumed project with NO saved
+    // angle: since Dec 6 2026 a set appearing in a fresh wizard
+    // parks on its first angle, and since Dec 13 2026 the walk
+    // asks the angle question over a parked pick too — that
+    // seat has its own check below; this seat is the plain
+    // unpicked one.
     global.__SMOKE_PARAMS = "?project=p1";
     const stub = stubVoiceApis();
     try {
@@ -1486,8 +1517,7 @@ async function main() {
       // No reading bar stands over the step (Dec 14 2026,
       // Kasra's order): no "Now asking" seat anywhere, and the
       // angle question's own section wears the walk's light
-      // while the walk's answer panel stands at the bar's seat
-      // (Dec 17 2026, Kasra's order).
+      // while the guide container stands parked over the step.
       if (ctx.container.querySelector('[data-testid="voice-way-bar"]')) {
         throw new Error("a top reading bar still stands over the step");
       }
@@ -1499,25 +1529,33 @@ async function main() {
       if (!angleSection.className.includes("voice-now")) {
         throw new Error("the angle section does not wear the walk's light");
       }
-      // The answer panel (Dec 17 2026, Kasra's order): the walk's
-      // face stands at the bar's own seat under the Voice way
-      // row — the question at its head, the choices as numbered
-      // buttons — and never inside the question's section, which
-      // keeps only its light.
+      // The guide container (Dec 18 2026, Kasra's order): the
+      // walk's face inside it is the question line, the hint
+      // pointing at the section below, and the one control bar —
+      // and NO copy of the choices: no numbered buttons stand in
+      // the container any more, the choices live in their
+      // section alone.
       const panel = ctx.container.querySelector('[data-testid="voice-way-panel"]');
-      if (!panel) throw new Error("the walk's answer panel does not stand at the bar's seat");
+      if (!panel) throw new Error("the guide container does not stand over the step");
       if (angleSection.contains(panel)) {
-        throw new Error("the answer panel stands in the angle section instead of at the bar's seat");
+        throw new Error("the guide container stands in the angle section instead of over the step");
       }
-      if (!(panel.textContent || "").includes("Which angle should lead?")) {
-        throw new Error("the panel's head does not carry the question being asked");
+      const questionLine = panel.querySelector('[data-testid="voice-way-question"]');
+      if (!questionLine || !(questionLine.textContent || "").includes("Which angle should lead?")) {
+        throw new Error("the container's question line does not carry the question being asked");
       }
-      const optionButtons = [...panel.querySelectorAll('[data-testid^="voice-way-option-"]')];
-      if (optionButtons.length !== 2) {
-        throw new Error(`the panel does not offer the question's two choices as buttons: ${optionButtons.length}`);
+      if (panel.querySelector('[data-testid^="voice-way-option-"]')) {
+        throw new Error("a copy of the choices still stands inside the guide container");
       }
-      if (!(optionButtons[0].textContent || "").includes("Too many lists") || !(optionButtons[1].textContent || "").includes("One-tap timer")) {
-        throw new Error("the panel's buttons do not carry the choices in order");
+      if (!panel.querySelector('[data-testid="voice-way-hint"]')) {
+        throw new Error("no hint line points the founder at the section below");
+      }
+      if (!panel.querySelector('[data-testid="voice-way-control-bar"]')) {
+        throw new Error("the walk's one control bar does not stand in the container");
+      }
+      const stepCount = panel.querySelector('[data-testid="voice-way-step-count"]');
+      if (!stepCount || (stepCount.textContent || "").trim() !== "Step 1 of 10") {
+        throw new Error(`the foot row does not carry the walk's step count: ${JSON.stringify(stepCount && stepCount.textContent)}`);
       }
       if (!stub.spoken.length) throw new Error("the walk spoke nothing");
       if (!stub.spoken[0].text.includes("Which angle should lead?")) {
@@ -1560,14 +1598,14 @@ async function main() {
       if (stub.micAsks.length !== 0) {
         throw new Error("the walk asked for the microphone");
       }
-      await clickEl(ctx, panel.querySelector('[data-testid="voice-way-option-2"]'), "no second numbered button to tap");
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-option-a2"]'), "no second angle card to tap");
       // The say-back is spoken, and spoken only: no heard face
-      // stands in the panel any more.
+      // stands in the container any more.
       if (!stub.spoken.some((u) => u.text === "You picked: One-tap timer.")) {
         throw new Error(`the tap earned no spoken say-back: ${JSON.stringify(stub.spoken.map((u) => u.text))}`);
       }
       if (ctx.container.querySelector('[data-testid="voice-way-heard"]')) {
-        throw new Error("a heard face stands in the panel — the say-back is spoken only");
+        throw new Error("a heard face stands in the container — the say-back is spoken only");
       }
       const panelNow = ctx.container.querySelector('[data-testid="voice-way-panel"]');
       if (panelNow && (panelNow.textContent || "").includes("Saved")) {
@@ -1584,14 +1622,17 @@ async function main() {
     }
   });
 
-  await check("the pause toggle stands beside the Voice way switch and holds the turn where it stands", async (ctx) => {
-    // Dec 14 2026, Kasra's order: a Pause toggle beside the
-    // Voice way switch, standing only while the way is on.
-    // Tapping it while the guide speaks holds the playback at
-    // once, and the walk freezes with it — nothing opens over
-    // the held line, no new line is spoken, the question's
-    // section keeps its light — until Resume plays the very
-    // line on and the turn finishes as it would have, later.
+  await check("the pause toggle stands in the guide's control bar and holds the turn where it stands", async (ctx) => {
+    // Dec 14 2026, Kasra's order: a Pause toggle for the walk,
+    // standing only while the guide is on. Since Dec 18 2026
+    // (Kasra's order) it stands in the one control bar inside
+    // the guide container, between the Back and Forward arrows
+    // — not beside the switch. Tapping it while the guide
+    // speaks holds the playback at once, and the walk freezes
+    // with it — nothing opens over the held line, no new line
+    // is spoken, the question's section keeps its light — until
+    // Resume plays the very line on and the turn finishes as it
+    // would have, later.
     global.__SMOKE_PARAMS = "?project=p1";
     const stub = stubVoiceApis();
     try {
@@ -1600,13 +1641,18 @@ async function main() {
       }, async () => {
         await mount(CreateVideo, {})(ctx);
         const row = ctx.container.querySelector('[data-testid="voice-way-row"]');
-        if (!row) throw new Error("the Voice way switch row is not on the Create page");
-        if (row.querySelector('[data-testid="voice-way-pause"]')) {
-          throw new Error("the pause toggle stands while the Voice way is off");
+        if (!row) throw new Error("the Voice Guide head row is not on the Create page");
+        if (ctx.container.querySelector('[data-testid="voice-way-pause"]')) {
+          throw new Error("the pause toggle stands while the Voice Guide is off");
         }
-        await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
-        const toggle = row.querySelector('[data-testid="voice-way-pause"]');
-        if (!toggle) throw new Error("no pause toggle stands beside the Voice way switch");
+        await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice Guide drop-down to turn on");
+        const bar = ctx.container.querySelector('[data-testid="voice-way-control-bar"]');
+        if (!bar) throw new Error("the guide's control bar does not stand in the container");
+        const toggle = bar.querySelector('[data-testid="voice-way-pause"]');
+        if (!toggle) throw new Error("no pause toggle stands in the guide's control bar");
+        if (row.querySelector('[data-testid="voice-way-pause"]')) {
+          throw new Error("the pause toggle still stands in the head row beside the switch");
+        }
         if ((toggle.textContent || "").trim() !== "Pause") {
           throw new Error(`the toggle does not read Pause while the guide speaks: ${JSON.stringify(toggle.textContent)}`);
         }
@@ -1634,15 +1680,15 @@ async function main() {
         }
         // The held line finishes, and the walk goes on exactly
         // as it would have: the question's remaining lines sound
-        // in order, the panel stands on the question, and the
-        // founder's tap lands the answer.
+        // in order, the container stands on the question, and
+        // the founder's tap in the section lands the answer.
         await endAllSpokenLines(stub);
         if (ctx.container.querySelector('[data-testid="voice-way-listening"]')) {
           throw new Error("a listening face stands after the resume — the walk never listens");
         }
         const panel = ctx.container.querySelector('[data-testid="voice-way-panel"]');
-        if (!panel) throw new Error("the walk's answer panel left the bar's seat after the resume");
-        await clickEl(ctx, panel.querySelector('[data-testid="voice-way-option-2"]'), "no second numbered button to tap");
+        if (!panel) throw new Error("the guide container left its seat after the resume");
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-option-a2"]'), "no second angle card to tap");
         if (!stub.spoken.some((u) => u.text === "You picked: One-tap timer.")) {
           throw new Error("the walk did not finish the turn after the resume");
         }
@@ -1671,7 +1717,7 @@ async function main() {
         await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
         if (!stub.spoken.length) throw new Error("the walk spoke nothing");
         const toggle = ctx.container.querySelector('[data-testid="voice-way-pause"]');
-        if (!toggle) throw new Error("no pause toggle stands beside the Voice way switch");
+        if (!toggle) throw new Error("no pause toggle stands in the guide's control bar");
         await clickEl(ctx, toggle, "no pause toggle to tap");
         if ((toggle.textContent || "").trim() !== "Resume") {
           throw new Error("the toggle does not read Resume while the turn is held");
@@ -1701,7 +1747,8 @@ async function main() {
     // answer and open on the goal question, skipping the Audience
     // section whole. The parked pick is the flow's, not the
     // founder's: the angle question stands, is read with its
-    // subtitles, and the founder's tap on the panel is the pick.
+    // subtitles, and the founder's tap on the section's card is
+    // the pick.
     global.__SMOKE_PARAMS = "";
     const stub = stubVoiceApis();
     try {
@@ -1711,20 +1758,20 @@ async function main() {
       if (parkedCard.getAttribute("aria-pressed") !== "true") {
         throw new Error("the fresh wizard did not park on its first angle — this seat is not the parked one");
       }
-      await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
+      await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice Guide drop-down to turn on");
       if (ctx.container.querySelector('[data-testid="voice-way-bar"]')) {
         throw new Error("a top reading bar still stands over the step");
       }
       if (!ctx.container.querySelector('[data-testid="voice-way-panel"]')) {
-        throw new Error("turning the Voice way on shows no answer panel at the bar's seat");
+        throw new Error("turning the Voice Guide on shows no guide container over the step");
       }
       if (!stub.spoken.length || !stub.spoken[0].text.includes("Which angle should lead?")) {
         throw new Error(`the walk's first spoken question is not the angle question: ${JSON.stringify(stub.spoken[0] && stub.spoken[0].text)}`);
       }
       await endAllSpokenLines(stub);
       const panel = ctx.container.querySelector('[data-testid="voice-way-panel"]');
-      if (!panel) throw new Error("the walk's answer panel left the bar's seat");
-      await clickEl(ctx, panel.querySelector('[data-testid="voice-way-option-2"]'), "no second numbered button to tap");
+      if (!panel) throw new Error("the guide container left its seat");
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-option-a2"]'), "no second angle card to tap");
       if (!stub.spoken.some((u) => u.text === "You picked: One-tap timer.")) {
         throw new Error("the tapped answer did not replace the parked pick");
       }
@@ -1744,8 +1791,8 @@ async function main() {
     // app the video is for. The auto-choice is the flow's, not
     // the founder's — the parked angle's mirror: the question
     // stands, is read with its choices, and the founder's
-    // tap on the panel lands through selectProfile, the very
-    // handler a tap on the card calls.
+    // tap on the picker's card lands through selectProfile, the
+    // very handler a tap on the card calls.
     global.__SMOKE_PARAMS = "?step=profile";
     const stub = stubVoiceApis();
     try {
@@ -1761,13 +1808,13 @@ async function main() {
         if (!seated || !(seated.textContent || "").includes("Taskly")) {
           throw new Error("the load did not seat the first app — this seat is not the auto-chosen one");
         }
-        await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
+        await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice Guide drop-down to turn on");
         if (!picker.className.includes("voice-now")) {
           throw new Error("the picker section does not wear the walk's light");
         }
         const panel = ctx.container.querySelector('[data-testid="voice-way-panel"]');
         if (!panel) {
-          throw new Error("the walk's answer panel does not stand at the bar's seat");
+          throw new Error("the guide container does not stand over the step");
         }
         if (!stub.spoken.length || !stub.spoken[0].text.includes("Which app is this video for?")) {
           throw new Error(`the walk's first spoken question is not the profile question: ${JSON.stringify(stub.spoken[0] && stub.spoken[0].text)}`);
@@ -1778,9 +1825,10 @@ async function main() {
           throw new Error(`the spoken choices are not the apps in order: ${JSON.stringify(spokenText)}`);
         }
         if (ctx.container.querySelector('[data-testid="voice-way-listening"]')) {
-          throw new Error("a listening pill stands in the panel — the walk never listens");
+          throw new Error("a listening pill stands in the container — the walk never listens");
         }
-        await clickEl(ctx, panel.querySelector('[data-testid="voice-way-option-2"]'), "no second numbered button to tap");
+        const appCards = [...picker.querySelectorAll('button[aria-pressed]')];
+        await clickEl(ctx, appCards[1], "no second app card to tap");
         // The say-back names the tapped pick: the answer landed
         // through selectProfile, whose own step advance then
         // carries the founder (and the walk) to the angle step.
@@ -1833,15 +1881,15 @@ async function main() {
     }
   });
 
-  await check("Kasra's exact case: a parked angle, the question asked, a tap on 1 picks the first angle", async (ctx) => {
+  await check("Kasra's exact case: a parked angle, the question asked, a tap on the first card picks the first angle", async (ctx) => {
     // The live case of Dec 13 2026, end to end on the page, in
     // its click-only form (Dec 18 2026, Kasra's order): a fresh
-    // wizard parks on its first angle, the Voice way asks "Which
-    // angle should lead?", and the founder answers with a tap on
-    // the panel's first button. No hearing stands anywhere in
-    // the chain — no Listening pill at any point, no microphone
-    // ask, no recognition — and the tap lands the first angle
-    // through the standing handler.
+    // wizard parks on its first angle, the Voice Guide asks
+    // "Which angle should lead?", and the founder answers with
+    // a tap on the first angle's own card in its section. No
+    // hearing stands anywhere in the chain — no Listening pill
+    // at any point, no microphone ask, no recognition — and the
+    // tap lands the first angle through the standing handler.
     global.__SMOKE_PARAMS = "";
     const stub = stubVoiceApis();
     try {
@@ -1850,13 +1898,13 @@ async function main() {
       if (!parkedCard || parkedCard.getAttribute("aria-pressed") !== "true") {
         throw new Error("the fresh wizard did not park on its first angle — this seat is not Kasra's case");
       }
-      await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
+      await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice Guide drop-down to turn on");
       if (ctx.container.querySelector('[data-testid="voice-way-bar"]')) {
         throw new Error("a top reading bar still stands over the step");
       }
       const panel = ctx.container.querySelector('[data-testid="voice-way-panel"]');
       if (!panel) {
-        throw new Error("turning the Voice way on shows no answer panel at the bar's seat");
+        throw new Error("turning the Voice Guide on shows no guide container over the step");
       }
       if (ctx.container.querySelector('[data-testid="voice-way-listening"]')) {
         throw new Error("the Listening pill stands while the question is spoken");
@@ -1871,13 +1919,13 @@ async function main() {
       if (stub.micAsks.length !== 0) {
         throw new Error("the walk asked for the microphone");
       }
-      await clickEl(ctx, panel.querySelector('[data-testid="voice-way-option-1"]'), "no first numbered button to tap");
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-option-a1"]'), "no first angle card to tap");
       if (!stub.spoken.some((u) => u.text === "You picked: Too many lists.")) {
-        throw new Error(`the tap on 1 did not pick the first angle: ${JSON.stringify(stub.spoken.map((u) => u.text))}`);
+        throw new Error(`the tap on the first card did not pick the first angle: ${JSON.stringify(stub.spoken.map((u) => u.text))}`);
       }
       const angleChip = ctx.container.querySelector('[data-testid="audience-substep-angle"]');
       if (!angleChip || angleChip.getAttribute("data-state") !== "done") {
-        throw new Error("the tap on 1 did not land through the angle pick's own handler");
+        throw new Error("the tap on the first card did not land through the angle pick's own handler");
       }
     } finally {
       stub.restore();
@@ -1885,16 +1933,16 @@ async function main() {
     }
   });
 
-  await check("Kasra's exact case, whole chain: no ask at all, the woman's voice, a tap on 1", async (ctx) => {
+  await check("Kasra's exact case, whole chain: no ask at all, the woman's voice, a tap on the first card", async (ctx) => {
     // The Dec 14 2026 live report, end to end on the page, in
     // its click-only form (Dec 18 2026, Kasra's order): the
-    // Voice way is switched on and the walk must NOT ask for
+    // Voice Guide is switched on and the walk must NOT ask for
     // the microphone — the ask the Dec 14 report was owed is
     // retired whole, and no recognition ever opens — the
     // question must be asked in the woman's voice (the device
     // list here stands a man's voice first, local and default
     // — the old pick's voice), and the founder's tap on the
-    // panel's first button picks the first, parked angle.
+    // first angle's own card picks the first, parked angle.
     global.__SMOKE_PARAMS = "";
     const stub = stubVoiceApis({
       voices: [
@@ -1933,13 +1981,13 @@ async function main() {
       if (ctx.container.querySelector('[data-testid="voice-way-listening"]')) {
         throw new Error("the Listening pill stands after the question — the walk never listens");
       }
-      await clickEl(ctx, panel.querySelector('[data-testid="voice-way-option-1"]'), "no first numbered button to tap");
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-option-a1"]'), "no first angle card to tap");
       if (!stub.spoken.some((u) => u.text === "You picked: Too many lists.")) {
-        throw new Error(`the tap on 1 did not pick the first angle: ${JSON.stringify(stub.spoken.map((u) => u.text))}`);
+        throw new Error(`the tap on the first card did not pick the first angle: ${JSON.stringify(stub.spoken.map((u) => u.text))}`);
       }
       const angleChip = ctx.container.querySelector('[data-testid="audience-substep-angle"]');
       if (!angleChip || angleChip.getAttribute("data-state") !== "done") {
-        throw new Error("the tap on 1 did not land through the angle pick's own handler");
+        throw new Error("the tap on the first card did not land through the angle pick's own handler");
       }
     } finally {
       stub.restore();
@@ -2004,8 +2052,9 @@ async function main() {
       // still being made — and the light is that question's
       // own. What this check pins now is the light's whole
       // life on that one question: lit while the question
-      // stands, its answer panel standing at the bar's seat,
-      // and both gone when the walk ends.
+      // stands, the guide container carrying its question
+      // line, and the light and the walk's face both gone
+      // when the walk ends.
       const askIndex = await walkToQuestion(ctx, stub, "Make it, or change it?");
       if (stub.spoken.some((u) => (u.text || "").includes("Which shape should the hook take?"))) {
         throw new Error("the walk still asks the shape question");
@@ -2015,27 +2064,35 @@ async function main() {
       if (!submitSection.className.includes("voice-now")) {
         throw new Error("the submit section is not lit while its question is asked");
       }
-      if (!ctx.container.querySelector('[data-testid="voice-way-panel"]')) {
-        throw new Error("the walk's answer panel does not stand at the bar's seat while the question is asked");
+      const reviewQuestion = ctx.container.querySelector('[data-testid="voice-way-question"]');
+      if (!reviewQuestion || !(reviewQuestion.textContent || "").includes("Make it, or change it?")) {
+        throw new Error("the guide container does not carry the Review question while it is asked");
       }
       await endAllSpokenLines(stub, askIndex);
-      const reviewPanel = ctx.container.querySelector('[data-testid="voice-way-panel"]');
-      if (!reviewPanel) throw new Error("the walk's answer panel left the bar's seat at the Review question");
-      await clickEl(ctx, reviewPanel.querySelector('[data-testid="voice-way-option-2"]'), "no second numbered button to tap");
-      // The Review question is the walk's final question, and
-      // a final question gets no say-back (VoiceWayBar's
-      // standing rule): the pick ends the walk at once —
-      // Change it hands the page back to the founder — so no
-      // heard face stands, and the light and the panel leave
-      // with the walk.
+      // The Review question is the walk's final question. Its
+      // "Change it" choice has no section control of its own —
+      // its standing path is the guide's switch, which hands
+      // the page back to the founder exactly as the pick did
+      // (the page turns the guide off either way) — so the
+      // walk ends here the way that choice ends it: at the
+      // switch. No heard face stands for it, and the light and
+      // the walk's face leave with the walk; the container and
+      // its head row stand on, holding the switch.
+      await pickDropDownOption(ctx, "voice-way-toggle", "off", "no Voice Guide drop-down to turn off");
       if (ctx.container.querySelector('[data-testid="voice-way-heard"]')) {
         throw new Error("a heard face stands for the final question — it ends the walk with no say-back");
       }
       if (submitSection.className.includes("voice-now")) {
         throw new Error("the submit section stayed lit after the walk ended");
       }
-      if (ctx.container.querySelector('[data-testid="voice-way-panel"]')) {
-        throw new Error("the walk's answer panel still stands after the walk ended");
+      if (ctx.container.querySelector('[data-testid="voice-way-question"]')) {
+        throw new Error("the walk's question line still stands after the walk ended");
+      }
+      if (ctx.container.querySelector('[data-testid="voice-way-control-bar"]')) {
+        throw new Error("the walk's control bar still stands after the walk ended");
+      }
+      if (!ctx.container.querySelector('[data-testid="voice-way-panel"]')) {
+        throw new Error("the guide container left the page when the walk ended — its head row holds the switch");
       }
       });
     } finally {
@@ -2044,15 +2101,16 @@ async function main() {
     }
   });
 
-  await check("tapping a numbered panel button cuts the speech and lands the pick through the standing handler", async (ctx) => {
-    // Dec 17 2026, Kasra's order: the panel's numbered buttons
-    // are the tap seat; since Dec 18 2026 they are the walk's
-    // only answer. A tap while the guide is mid-question cuts
-    // the speaking first — the cut line's end opens nothing —
-    // and the pick then lands through the very applyPick every
-    // answer lands in, so the spoken say-back and the substep
-    // tick move exactly as they do for a tap on the standing
-    // card: one answer path, never two.
+  await check("tapping the section's own card cuts the speech and lands the pick through the standing handler", async (ctx) => {
+    // Dec 18 2026, Kasra's order: the section's own controls
+    // are the tap seat — the walk's only answer, since the
+    // guide container carries no copy of the choices. A tap
+    // while the guide is mid-question cuts the speaking — the
+    // cut line's end opens nothing — and the pick lands
+    // through the very applyPick every answer lands in, so the
+    // spoken say-back and the substep tick move exactly as
+    // they do for any tap on the standing card: one answer
+    // path, never two.
     global.__SMOKE_PARAMS = "?project=p1";
     const stub = stubVoiceApis();
     try {
@@ -2060,29 +2118,29 @@ async function main() {
         getStudioProject: async () => ({ ...BASE_PROJECT, content_angle_id: "" }),
       }, async () => {
         await mount(CreateVideo, {})(ctx);
-        await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
+        await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice Guide drop-down to turn on");
       await act(async () => {});
       const panel = ctx.container.querySelector('[data-testid="voice-way-panel"]');
-      if (!panel) throw new Error("the walk's answer panel does not stand at the bar's seat");
-      const button = panel.querySelector('[data-testid="voice-way-option-2"]');
-      if (!button) throw new Error("the panel offers no second numbered button");
-      await clickEl(ctx, button, "no numbered panel button to tap");
+      if (!panel) throw new Error("the guide container does not stand over the step");
+      const card = ctx.container.querySelector('[data-testid="angle-option-a2"]');
+      if (!card) throw new Error("the angle section offers no second card");
+      await clickEl(ctx, card, "no angle card to tap");
       // The cut line opens nothing: ending the spoken question
       // now must not bring any listening face up, and no
       // recognition ever opens in the walk.
       await endSpokenLine(stub, 0);
       if (ctx.container.querySelector('[data-testid="voice-way-listening"]')) {
-        throw new Error("the Listening face stands after the panel tap cut the speech");
+        throw new Error("the Listening face stands after the section tap cut the speech");
       }
       if (stub.recognitions.length !== 0) {
-        throw new Error("a recognition opened after the panel tap cut the speech");
+        throw new Error("a recognition opened after the section tap cut the speech");
       }
       if (!stub.spoken.some((u) => u.text === "You picked: One-tap timer.")) {
-        throw new Error("the panel tap did not land the pick and earn its say-back");
+        throw new Error("the section tap did not land the pick and earn its say-back");
       }
       const angleChip = ctx.container.querySelector('[data-testid="audience-substep-angle"]');
       if (!angleChip || angleChip.getAttribute("data-state") !== "done") {
-        throw new Error("the panel tap did not land through the angle pick's own handler");
+        throw new Error("the section tap did not land through the angle pick's own handler");
       }
       });
     } finally {
@@ -2092,113 +2150,159 @@ async function main() {
   });
 
 
-  await check("the click panel lights the choice being read, and the standing pick wears its face at the same time", async (ctx) => {
-    // Dec 17 2026, Kasra's order, as drawn in the approved
-    // mock: the question is spoken in lines — the head, then
-    // one line per choice — and the button whose line is
-    // sounding wears the reading face while it sounds, moving
-    // to the next button as the reading moves. The standing
-    // pick wears the picked face the whole time: a parked pick
-    // is not an answer, so both faces stand at once, on
-    // different buttons, exactly as drawn. Mounted on the fresh
-    // wizard, whose first angle stands parked.
-    global.__SMOKE_PARAMS = "";
+  await check("the guide's arrows move back and forth through the questions it has stood on", async (ctx) => {
+    // Dec 18 2026, Kasra's order: Back and Forward in the
+    // guide's one control bar move the walk between the
+    // questions it has already stood on. Moving behaves like
+    // arriving normally — the question is re-read, the page
+    // scrolls to its section — and moving alone never answers
+    // anything: the pick standing in the section is the pick
+    // after the move, exactly as before it. Picking again on
+    // a revisited question writes that step's field through
+    // the standing handler, overwriting the earlier pick. The
+    // ends hold: Back is out of reach on the first question,
+    // Forward at the furthest question the walk has reached,
+    // both wearing the standing disabled face. Driven on this
+    // fixture's own walk: its saved angle and goal already
+    // stand and its one template answers itself, so the
+    // walk's first stands are the camera and voice questions.
+    global.__SMOKE_PARAMS = "?project=p1";
     const stub = stubVoiceApis();
     try {
-      await mount(CreateVideo, {})(ctx);
-      const parkedCard = ctx.container.querySelector('[data-testid="angle-option-a1"]');
-      if (!parkedCard || parkedCard.getAttribute("aria-pressed") !== "true") {
-        throw new Error("the fresh wizard did not park on its first angle — this seat is not the parked one");
-      }
-      await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
-      const panel = ctx.container.querySelector('[data-testid="voice-way-panel"]');
-      if (!panel) throw new Error("the walk's answer panel does not stand at the bar's seat");
-      const first = panel.querySelector('[data-testid="voice-way-option-1"]');
-      const second = panel.querySelector('[data-testid="voice-way-option-2"]');
-      if (!first || !second) throw new Error("the panel does not offer the two choices as numbered buttons");
-      // The parked pick's face: the first button stands picked
-      // while its question is still being asked.
-      if (first.getAttribute("data-picked") !== "true") {
-        throw new Error("the standing pick's button does not wear the picked face");
-      }
-      if (!first.className.includes("bg-[color:var(--indigo-15)]") || !first.querySelector("svg")) {
-        throw new Error("the picked face is not the menu's indigo fill with its check");
-      }
-      // The head line is sounding: no choice is being read yet.
-      if (panel.querySelector('[data-reading="true"]')) {
-        throw new Error("a choice wears the reading face while the head line sounds");
-      }
-      await endSpokenLine(stub, 0);
-      // The first choice's line is sounding: its button reads.
-      if (first.getAttribute("data-reading") !== "true" || !first.className.includes("voice-way-reading")) {
-        throw new Error("the first choice's button does not wear the reading face while its line sounds");
-      }
-      // The reading button's border takes the picked indigo
-      // (Dec 18 2026): the edge reads as one branded line with
-      // the ring the face draws inside the button (the ring
-      // itself is pinned on the stylesheet in its own check).
-      if (!first.className.includes("border-[color:var(--indigo-35)]")) {
-        throw new Error("the reading button's border does not wear the picked indigo");
-      }
-      if (second.getAttribute("data-reading") === "true") {
-        throw new Error("the second choice reads before its line sounds");
-      }
-      // Both faces at once, as drawn: the first button is still
-      // the standing pick while it is the one being read.
-      if (first.getAttribute("data-picked") !== "true") {
-        throw new Error("the standing pick lost its face while its line sounded");
-      }
-      await endSpokenLine(stub, 1);
-      // The reading moves with the voice.
-      if (second.getAttribute("data-reading") !== "true" || !second.className.includes("voice-way-reading")) {
-        throw new Error("the reading face did not move to the second choice with its line");
-      }
-      if (first.getAttribute("data-reading") === "true") {
-        throw new Error("the first choice kept the reading face after its line ended");
-      }
-      await endAllSpokenLines(stub);
-      if (panel.querySelector('[data-reading="true"]')) {
-        throw new Error("a choice still reads after the question has fully sounded");
-      }
-      // After the reading the walk simply stands on the
-      // question (Dec 18 2026): the panel stands, no choice
-      // reads, and no listening face ever follows the reading.
-      if (!ctx.container.querySelector('[data-testid="voice-way-panel"]')) {
-        throw new Error("the walk's answer panel left the bar's seat after the reading");
-      }
-      if (ctx.container.querySelector('[data-testid="voice-way-listening"]')) {
-        throw new Error("a listening face stands after the reading — the walk never listens");
-      }
+      await withApi({
+        getStudioProject: async () => ({ ...BASE_PROJECT }),
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice Guide drop-down to turn on");
+        const back = () => ctx.container.querySelector('[data-testid="voice-way-back"]');
+        const forward = () => ctx.container.querySelector('[data-testid="voice-way-forward"]');
+        const question = () => (ctx.container.querySelector('[data-testid="voice-way-question"]')?.textContent || "");
+        const reads = (fragment) => stub.spoken.filter((u) => u.text.includes(fragment)).length;
+        const waitReads = async (fragment, moreThan) => {
+          for (let i = 0; i < 80; i++) {
+            await endAllSpokenLines(stub);
+            if (reads(fragment) > moreThan) return;
+            await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+          }
+          throw new Error(`the walk never spoke the question: ${fragment}`);
+        };
+        await waitReads("Which camera setup?", 0);
+        if (!question().includes("Which camera setup?")) {
+          throw new Error(`the walk does not stand on the camera question: ${JSON.stringify(question())}`);
+        }
+        // The camera question is the walk's first stand the
+        // arrows can reach (the single template answered
+        // itself on the way): both arrows are out of reach,
+        // wearing the disabled face.
+        if (!back() || !back().disabled) throw new Error("Back is not out of reach on the first reached question");
+        if (!forward() || !forward().disabled) throw new Error("Forward is not out of reach before any later question is reached");
+        // Answer the camera question in its section: the walk
+        // moves on to the voice question, and the step count
+        // follows it.
+        if (!(await answerInSection(ctx, "Which camera setup?", 2))) {
+          throw new Error("the camera question could not be answered in its section");
+        }
+        if (!stub.spoken.some((u) => u.text === "You picked: Fixed camera.")) {
+          throw new Error("the section pick earned no say-back");
+        }
+        await endAllSpokenLines(stub);
+        await waitReads("Which voice should the character use?", 0);
+        if (!question().includes("Which voice should the character use?")) {
+          throw new Error(`the walk did not move on to the voice question: ${JSON.stringify(question())}`);
+        }
+        const count = ctx.container.querySelector('[data-testid="voice-way-step-count"]');
+        if (!count || (count.textContent || "").trim() !== "Step 6 of 10") {
+          throw new Error(`the step count did not follow the walk: ${JSON.stringify(count && count.textContent)}`);
+        }
+        if (!back() || back().disabled) throw new Error("Back is out of reach after the walk has stood on two questions");
+        if (!forward() || !forward().disabled) throw new Error("Forward is not out of reach at the furthest reached question");
+        // Back: the camera question is re-read, and the move
+        // alone changed nothing — the section still shows the
+        // standing pick.
+        const cameraReadsBefore = reads("Which camera setup?");
+        await clickEl(ctx, back(), "no Back arrow to tap");
+        if (!question().includes("Which camera setup?")) {
+          throw new Error(`Back did not land on the camera question: ${JSON.stringify(question())}`);
+        }
+        await waitReads("Which camera setup?", cameraReadsBefore);
+        const cameraButton = ctx.container.querySelector('[data-testid="camera-setup-button"]');
+        if (!cameraButton || !(cameraButton.textContent || "").includes("Fixed camera")) {
+          throw new Error(`moving back unwrote the camera step's field: ${JSON.stringify(cameraButton && cameraButton.textContent)}`);
+        }
+        if (!back() || !back().disabled) throw new Error("Back is not out of reach back on the first reached question");
+        // Forward: the voice question again, re-read.
+        const voiceReadsBefore = reads("Which voice should the character use?");
+        await clickEl(ctx, forward(), "no Forward arrow to tap");
+        if (!question().includes("Which voice should the character use?")) {
+          throw new Error(`Forward did not return to the voice question: ${JSON.stringify(question())}`);
+        }
+        await waitReads("Which voice should the character use?", voiceReadsBefore);
+        // Back once more, and pick the other stop this time:
+        // the re-pick overwrites the step's field through the
+        // standing handler, and the walk resumes where it had
+        // already stood — the voice question.
+        await clickEl(ctx, back(), "no Back arrow to tap");
+        await endAllSpokenLines(stub);
+        if (!(await answerInSection(ctx, "Which camera setup?", 1))) {
+          throw new Error("the camera question could not be re-answered in its section");
+        }
+        if (!stub.spoken.some((u) => u.text === "You picked: Handheld selfie.")) {
+          throw new Error("the re-pick earned no say-back");
+        }
+        await endAllSpokenLines(stub);
+        const cameraButtonNow = ctx.container.querySelector('[data-testid="camera-setup-button"]');
+        if (!cameraButtonNow || !(cameraButtonNow.textContent || "").includes("Handheld selfie")) {
+          throw new Error("the re-pick did not overwrite the camera step's field");
+        }
+        if (!question().includes("Which voice should the character use?")) {
+          throw new Error(`the walk did not resume at the reached question after the re-pick: ${JSON.stringify(question())}`);
+        }
+      });
     } finally {
       stub.restore();
       global.__SMOKE_PARAMS = "";
     }
   });
 
-  await check("the reading face wears its ring inside the button, and no hearing seat stands in the walk's code", async (ctx) => {
+  await check("the panel's reading furniture is gone, the section light stands, and no hearing seat stands in the walk's code", async (ctx) => {
     // Dec 18 2026, Kasra's order, pinned at the level it lives:
-    // the reading ring the founder saw cut off at the grid's
-    // edge stood OUTSIDE the button as an outline, and the
-    // choices grid's own scroll box clipped it at the top row
-    // and the side. The face now draws its ring inside the
-    // button — an inset shadow in the app's indigo — and
-    // carries no outline at all, so no seat in the grid can
-    // ever cut it. The same order retired the hearing whole:
+    // the panel's own copies of the choices are removed whole,
+    // and their furniture goes with them — the reading ring and
+    // the reading dots stood only on those copies, so their
+    // rules leave the stylesheet (the ring's earlier seat here
+    // pinned the inset shadow; that face is retired, not
+    // moved). The question's own section light (.voice-now)
+    // stands — it is the walk's mark in the section now. The
+    // same day's click-only order retired the hearing whole:
     // the bar names no hearing seat and reaches for no hearing
     // surface, and the missed light's rule is gone from the
-    // stylesheet with the missed face it lit.
+    // stylesheet with the missed face it lit. The container's
+    // solid surface is the sections' own color: .surface-solid
+    // wears --card at full strength, the very color .surface
+    // tints for the page's section containers.
     const read = (rel) => fs.readFileSync(path.join(SRC, rel), "utf8");
     const css = read("index.css");
-    const rule = css.match(/\.voice-way-reading\s*\{([^}]*)\}/);
-    if (!rule) throw new Error("the reading face's rule is gone from the stylesheet");
-    if (!rule[1].includes("box-shadow: inset 0 0 0 2px var(--brand-indigo)")) {
-      throw new Error(`the reading ring does not stand inside the button: ${rule[1]}`);
+    if (css.includes(".voice-way-reading")) {
+      throw new Error("the retired reading face's rule still stands in the stylesheet");
     }
-    if (rule[1].includes("outline")) {
-      throw new Error("the reading face still draws an outline outside the button");
+    if (css.includes(".voice-listen-dot")) {
+      throw new Error("the retired reading dots' rule still stands in the stylesheet");
     }
     if (css.includes(".voice-miss")) {
       throw new Error("the missed light's rule still stands in the stylesheet");
+    }
+    if (!css.includes(".voice-now")) {
+      throw new Error("the section light's rule is gone from the stylesheet");
+    }
+    const solidRule = css.match(/\.surface-solid\s*\{\s*background-color:\s*([^;]+);/);
+    const surfaceRule = css.match(/\.surface,\s*\.surface-compact\s*\{\s*background-color:\s*([^;]+);/);
+    if (!solidRule || !surfaceRule) {
+      throw new Error("the surfaces' color rules are gone from the stylesheet");
+    }
+    const solidColor = solidRule[1].trim();
+    const surfaceColor = surfaceRule[1].trim().replace(/ \/ [^)]+/, "");
+    if (solidColor.includes("/") || solidColor !== surfaceColor) {
+      throw new Error(`the solid surface's color is not the section containers' own color at full strength: ${solidColor} vs ${surfaceColor}`);
     }
     const bar = read("components/VoiceWayBar.jsx");
     for (const seat of ["voice-way-listening", "voice-way-opening", "voice-way-no-hear", "voice-way-missed", "voice-way-heard"]) {
@@ -2207,52 +2311,92 @@ async function main() {
     for (const surface of ["getUserMedia", "SpeechRecognition", "requestVoiceMicrophone", "listenVoiceOnce"]) {
       if (bar.includes(surface)) throw new Error(`the bar still reaches for a hearing surface: ${surface}`);
     }
+    if (bar.includes("voice-way-option-")) {
+      throw new Error("the bar still renders a copy of a question's choices");
+    }
+    // The auto-scroll's reduced-motion seat (Dec 18 2026): the
+    // walk reads the app's standing preference and the jump is
+    // instant under it, smooth otherwise — pinned here at the
+    // source because the harness cannot stand a reduced-motion
+    // browser; the scroll's firing itself is pinned on the page
+    // in its own check.
+    if (!bar.includes("useReducedMotionPreference")) {
+      throw new Error("the walk does not read the reduced-motion preference for its scroll");
+    }
+    if (!bar.includes('reduceMotion ? "auto" : "smooth"')) {
+      throw new Error("the walk's scroll does not follow the reduced-motion pattern");
+    }
   });
 
-  await check("three choices stand in one row; other counts keep the standing layout", async (ctx) => {
-    // Dec 18 2026, Kasra's order: a question carrying exactly
-    // three choices shows all three in one row — the goal
-    // question's three stood two over one under the standing
-    // two-across grid. Other counts keep the standing layout
-    // exactly. Driven on the walk itself, on the fresh wizard:
-    // its angle question carries two choices and stands two
-    // across, as always; the goal question behind it carries
-    // three — Demonstrate Feature, Explain App, Achieve
-    // Desired Outcome, for the angle the tap picks — and
-    // stands three across, the long third name whole.
-    global.__SMOKE_PARAMS = "";
+  await check("a step change scrolls the question's section into view, and a re-render over the same question does not", async (ctx) => {
+    // Dec 18 2026, Kasra's order: as the guide goes through
+    // its steps the page scrolls on its own to the section the
+    // step belongs to, so the founder sees the real section —
+    // its images, its full choices — and picks there. The
+    // scroll fires on a true step change alone: never on a
+    // re-render over the same question, so a founder who
+    // scrolls away by hand mid-question is not dragged back.
+    // The harness records the window's scroll calls (jsdom's
+    // own scrollTo only complains), and its geometry is all
+    // zeros, so the call itself — its count and its behaviour
+    // — is what stands pinned here; the offset math rides the
+    // container's measured bottom in the browser. Driven on
+    // this fixture's own walk: its first stands are the
+    // template (which answers itself) and the camera question.
+    global.__SMOKE_PARAMS = "?project=p1";
     const stub = stubVoiceApis();
+    const scrolls = [];
+    const win = ctx.container.ownerDocument.defaultView;
+    const previousScrollTo = win.scrollTo;
+    win.scrollTo = (arg) => { scrolls.push(arg); };
     try {
-      await mount(CreateVideo, {})(ctx);
-      await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice way drop-down to turn on");
-      const angleGrid = ctx.container.querySelector('[data-testid="voice-way-options"]');
-      if (!angleGrid) throw new Error("the angle question shows no choices grid");
-      if (!angleGrid.className.includes("sm:grid-cols-2") || angleGrid.className.includes("sm:grid-cols-3")) {
-        throw new Error(`two choices lost the standing two-across layout: ${JSON.stringify(angleGrid.className)}`);
-      }
-      await walkToQuestion(ctx, stub, "Which goal should lead?", { "Which angle should lead?": "two" });
-      await act(async () => {});
-      const goalGrid = ctx.container.querySelector('[data-testid="voice-way-options"]');
-      if (!goalGrid) throw new Error("the goal question shows no choices grid");
-      if (!goalGrid.className.includes("sm:grid-cols-3")) {
-        throw new Error(`three choices do not stand in one row: ${JSON.stringify(goalGrid.className)}`);
-      }
-      if (goalGrid.className.includes("sm:grid-cols-2")) {
-        throw new Error("the three-across grid still carries the two-across treatment");
-      }
-      const goalButtons = [...goalGrid.querySelectorAll('[data-testid^="voice-way-option-"]')];
-      if (goalButtons.length !== 3) {
-        throw new Error(`the goal question does not offer its three choices: ${goalButtons.length}`);
-      }
-      if (!(goalButtons[2].textContent || "").includes("Achieve Desired Outcome")) {
-        throw new Error("the third choice's long name does not stand whole in its card");
-      }
+      await withApi({
+        getStudioProject: async () => ({ ...BASE_PROJECT }),
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await pickDropDownOption(ctx, "voice-way-toggle", "on", "no Voice Guide drop-down to turn on");
+        await endAllSpokenLines(stub);
+        if (scrolls.length < 1) throw new Error("the walk never scrolled the page to a question's section");
+        if (scrolls[0].behavior !== "smooth") {
+          throw new Error(`the scroll does not ride smooth with no motion preference: ${JSON.stringify(scrolls[0])}`);
+        }
+        const question = () => (ctx.container.querySelector('[data-testid="voice-way-question"]')?.textContent || "");
+        if (!question().includes("Which camera setup?")) {
+          throw new Error(`the walk does not stand on the camera question: ${JSON.stringify(question())}`);
+        }
+        // A re-render over the same question — the pause hold
+        // flipping is the plainest one — scrolls nothing.
+        const before = scrolls.length;
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-way-pause"]'), "no pause toggle to tap");
+        await clickEl(ctx, ctx.container.querySelector('[data-testid="voice-way-pause"]'), "no pause toggle to tap again");
+        await act(async () => {});
+        if (scrolls.length !== before) {
+          throw new Error("a re-render over the same question scrolled the page again");
+        }
+        // The pick lands in the section and the walk steps to
+        // the voice question: a true step change, and the page
+        // moves to that question's section.
+        if (!(await answerInSection(ctx, "Which camera setup?", 2))) {
+          throw new Error("the camera question could not be answered in its section");
+        }
+        await endAllSpokenLines(stub);
+        if (!question().includes("Which voice should the character use?")) {
+          throw new Error(`the walk did not step to the voice question: ${JSON.stringify(question())}`);
+        }
+        if (scrolls.length <= before) {
+          throw new Error("the step change to the voice question never scrolled the page");
+        }
+        const last = scrolls[scrolls.length - 1];
+        if (last.behavior !== "smooth") {
+          throw new Error(`the step change's scroll does not ride smooth: ${JSON.stringify(last)}`);
+        }
+      });
     } finally {
+      win.scrollTo = previousScrollTo;
       stub.restore();
       global.__SMOKE_PARAMS = "";
     }
   });
-
 
   await check("the voice walk asks neither Location nor Moment while the demo stands", async (ctx) => {
     // The mirror seat (Dec 5 2026): with the demo behind the
@@ -44669,15 +44813,92 @@ async function endAllSpokenLines(stub, from = 0) {
   }
 }
 
+/** Answer the walk's standing question in its own section, the
+ *  way a founder does (Dec 18 2026, Kasra's order): the choices
+ *  stand once, in their real sections, and the tap on the
+ *  section's own control is the walk's answer — the seat names
+ *  which control, in the order the guide reads the choices
+ *  aloud (the sections' own order, which the page builds the
+ *  spoken order from). Returns false when the question's
+ *  control is not on the page yet, so the caller waits a pass.
+ *  The Review question's "Change it" has no section control —
+ *  its standing path is the guide's own switch, which hands
+ *  the page back exactly as the pick did — so it is never
+ *  answered here. */
+async function answerInSection(ctx, questionText, seat) {
+  const doc = ctx.container.ownerDocument;
+  const nth = (els) => els[seat - 1] || null;
+  const tapNth = async (els, why) => {
+    const el = nth(els);
+    if (!el) return false;
+    await clickEl(ctx, el, why);
+    return true;
+  };
+  const dropDown = async (testId) => {
+    const root = doc.querySelector(`[data-testid="${testId}"]`);
+    if (!root) return false;
+    if (!root.querySelector('[role="option"]')) {
+      const button = root.querySelector(`[data-testid="${testId}-button"]`) || root.querySelector("button");
+      if (!button) return false;
+      await clickEl(ctx, button, `no ${testId} button to open`);
+    }
+    return tapNth([...root.querySelectorAll('[role="option"]')], `no ${testId} option to tap`);
+  };
+  switch (questionText) {
+    case "Which app is this video for?": {
+      const picker = doc.querySelector('[data-testid="app-profile-picker"]');
+      if (!picker) return false;
+      return tapNth([...picker.querySelectorAll('button[aria-pressed]')], "no app card to tap");
+    }
+    case "Which angle should lead?":
+      return tapNth([...doc.querySelectorAll('[data-testid^="angle-option-"]')], "no angle row to tap");
+    case "Which goal should lead?":
+      return tapNth([...doc.querySelectorAll('[data-testid^="recommended-goal-"]')], "no goal card to tap");
+    case "Which template should carry it?": {
+      const grid = doc.querySelector("#substep-template");
+      if (!grid) return false;
+      return tapNth([...grid.querySelectorAll('[role="button"]')], "no template card to tap");
+    }
+    case "Which photo should present?": {
+      const section = doc.querySelector("#template-photo");
+      if (!section) return false;
+      const uses = [...section.querySelectorAll("button")].filter((b) => (b.textContent || "").includes("Use this photo"));
+      return tapNth(uses, "no photo to use");
+    }
+    case "Which camera setup?":
+      return dropDown("camera-setup");
+    case "Which voice should the character use?":
+      return dropDown("voice-mode");
+    case "How alive should the character be?":
+      return dropDown("energy");
+    case "What stands behind the character?":
+      return dropDown("backdrop-mode");
+    case "Which demo clip should play behind the character?": {
+      if (!doc.querySelector('[data-testid^="backdrop-demo-picker-asset-"]')) {
+        const open = doc.querySelector('[data-testid="backdrop-demo-pick"]');
+        if (!open) return false;
+        await clickEl(ctx, open, "no demo pick button to open");
+      }
+      return tapNth([...doc.querySelectorAll('[data-testid^="backdrop-demo-picker-asset-"]')], "no demo clip to tap");
+    }
+    case "Which location fits?":
+      return dropDown("review-location-direction");
+    case "Which wardrobe fits?":
+      return dropDown("review-wardrobe");
+    default:
+      return false;
+  }
+}
+
 /** Drive the walk to the question `questionText`, the way a
  *  founder answering by tap would (Dec 18 2026 — the tap is the
- *  walk's only answer): end each spoken line as it lands, tap
- *  the standing question's numbered button from `answers` (a
- *  map from a fragment of the question being asked to the
- *  answer's word — "one", "two" — anything unlisted answers
- *  "one"), and wait out the walk's working faces in between.
- *  Returns the index of the spoken line that asked the target
- *  question. */
+ *  walk's only answer, and it lands in the question's own
+ *  section): end each spoken line as it lands, answer the
+ *  standing question in its section from `answers` (a map from
+ *  a fragment of the question being asked to the answer's word
+ *  — "one", "two" — anything unlisted answers "one"), and wait
+ *  out the walk's working faces in between. Returns the index
+ *  of the spoken line that asked the target question. */
 async function walkToQuestion(ctx, stub, questionText, answers = {}) {
   const SEATS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8 };
   let cursor = 0;
@@ -44694,23 +44915,20 @@ async function walkToQuestion(ctx, stub, questionText, answers = {}) {
     }
     // Every line spoken so far has sounded, and the target
     // question is not among them: the walk stands on an earlier
-    // question, waiting for its answer. The panel names it —
-    // its head is the panel's first line — and the founder's
-    // answer is the tap on the numbered button the answer's
-    // word names. A question whose choices are still being
-    // made shows its working face instead of buttons, and the
-    // tap waits for a later pass.
-    const panel = ctx.container.querySelector('[data-testid="voice-way-panel"]');
-    const panelQuestion = panel ? (panel.querySelector("p")?.textContent || "") : "";
-    if (panel && panelQuestion && panelQuestion !== answeredFor) {
-      const text = stub.spoken.map((u) => u.text || "").join("\n");
-      const asked = Object.keys(answers).find((fragment) => text.includes(fragment));
+    // question, waiting for its answer. The guide container
+    // names it — the question line inside it — and the founder's
+    // answer is the tap on the seat's control in the question's
+    // own section. A question whose choices are still being
+    // made shows its working face and its section may not stand
+    // yet, and the tap waits for a later pass.
+    const questionEl = ctx.container.querySelector('[data-testid="voice-way-question"]');
+    const panelQuestion = questionEl ? (questionEl.textContent || "") : "";
+    if (panelQuestion && panelQuestion !== answeredFor) {
+      const asked = Object.keys(answers).find((fragment) => panelQuestion.includes(fragment));
       const word = String(asked ? answers[asked] : "one").trim().toLowerCase();
       const seat = SEATS[word] || Number.parseInt(word, 10) || 1;
-      const button = panel.querySelector(`[data-testid="voice-way-option-${seat}"]`);
-      if (button) {
+      if (await answerInSection(ctx, panelQuestion, seat)) {
         answeredFor = panelQuestion;
-        await clickEl(ctx, button, "no numbered panel button to tap");
         continue;
       }
     }

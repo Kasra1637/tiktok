@@ -8,7 +8,7 @@ import OpeningToolsControl from "../components/studio/OpeningToolsControl";
 import RefreshIconButton from "../components/studio/RefreshIconButton";
 import { PickDropDown, PickRow } from "../components/studio/PickSelect";
 import VoiceWayBar from "../components/VoiceWayBar";
-import { voiceSpeechSupported } from "../lib/voiceWay";
+import { IconTile } from "../components/IconTile";
 import { BackdropDemoPicker } from "../components/studio/BackdropDemoPicker";
 import CoverTextEditor from "../components/studio/CoverTextEditor";
 import ScriptRewrite from "../components/studio/ScriptRewrite";
@@ -75,7 +75,7 @@ import { useDesktopWidth } from "../lib/desktopWidth";
 import { readPieceSeconds } from "../lib/videoLength";
 // FileText was the "Creative plan" step's icon. That step held nothing but a
 // button and is now the top of Review, so the icon went with it.
-import { Clapperboard, TriangleAlert as AlertTriangle, Briefcase, Target, Check, Sparkles, RefreshCw, Save, CircleCheck as CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, FileText, AudioLines, ListChecks, ShieldCheck, Smartphone, X, Lock, Play, Pause, Camera, MapPin, Shirt, PenLine, Ruler, Layers } from "lucide-react";
+import { Clapperboard, TriangleAlert as AlertTriangle, Briefcase, Target, Check, Sparkles, RefreshCw, Save, CircleCheck as CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, FileText, AudioLines, ListChecks, ShieldCheck, Smartphone, X, Lock, Play, Camera, MapPin, Shirt, PenLine, Ruler, Layers } from "lucide-react";
 // toast left with AttachedPhoto, the only place on this page that raised one.
 // Detaching now happens inside the photo section, which reports its own
 // outcome.
@@ -537,22 +537,14 @@ export default function CreateVideo() {
   useEffect(() => {
     if (scriptVersion) setReviewTab("plan");
   }, [scriptVersion]);
-  // Walking the canvas leaves the opened section under the sticky rail, so a
-  // step change scrolls its section into view after the paint, not before:
-  // the element must exist first. The rail's height lives in the sections'
-  // `scroll-mt-24`. Mount never scrolls — the page starts at the top.
-  const steppedOnceRef = useRef(false);
-  useEffect(() => {
-    if (!steppedOnceRef.current) {
-      steppedOnceRef.current = true;
-      return;
-    }
-    requestAnimationFrame(() => {
-      document
-        .getElementById(`wizard-section-${STEPS[step].key}`)
-        ?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-    });
-  }, [step]);
+  // (The step-change scroll that stood here is removed, Dec 18
+  // 2026: it looked sections up by an element id they never
+  // carried — the sections stand under `data-testid`, not `id` —
+  // so it never fired in the app's whole life, and the Voice
+  // Guide's own auto-scroll in VoiceWayBar.jsx, riding the
+  // questions' section mapping, is the scroll that reaches the
+  // sections now. The wizard's step navigation keeps its own
+  // standing scrolls elsewhere in this page.)
   const profileId = project?.brand_profile_id || selectedProfileId;
   // The saved camera setup, read the way editValue reads it below — the
   // draft edit over the project row. It shapes two displays: the staging
@@ -4533,87 +4525,71 @@ export default function CreateVideo() {
         </Alert>
       )}
 
-      {/* The Voice way's switch, over the steps it walks: its name
-          is the whole information, like every switch in the app —
-          no line stands under it. The walk itself stands under
-          the switch while the way is on and leaves with it, but
-          shows no bar of its own (Dec 14 2026, Kasra's order):
-          the current question's section wears its light, and the
-          walk's faces stand in the answer panel at the bar's own
-          seat under this row (Dec 17 2026, Kasra's order). The
-          Pause toggle stands beside the switch while the way is
-          on (Dec 14 2026, Kasra's order): it holds the guide's
-          playback where it stands, and reads Resume while the
-          hold stands. The switch's seat is sticky (Dec 16 2026,
-          Kasra's live report): the row stood in the plain flow
-          above the canvas with no top-edge protection of its
-          own, so in the step's working scroll position it ended
-          cut off at the viewport's top edge — under the shell's
-          sticky mobile strip on phones, off the edge entirely
-          further down. The seat now parks at the top of the
-          scroll: below the mobile strip's own height on phones
-          (top-14, the strip is h-14), at the very top where no
-          strip stands (lg:top-0) — the whole control sits fully
-          visible at any width, in its flow seat at rest exactly
-          where it always stood. The seat wears no face of its
-          own (Dec 17 2026, Kasra's order): the frosted band it
-          briefly carried behind the switch is gone — he saw no
-          benefit in the darker background — and the parking
-          alone stands. */}
-      <div className="sticky top-14 z-20 space-y-3 lg:top-0">
-        <div className="flex items-center gap-2" data-testid="voice-way-row">
-          <span
-            className="text-sm"
-            title="The app asks each step's questions out loud and saves the answers you say"
-          >
-            Voice way
-          </span>
-          {/* The toggle sweep (Kasra's order, Dec 11 2026,
-              built Dec 12 2026): the switch gives way to the
-              one drop-down button — On and Off as its two
-              options, in the unified selection face. The way
-              itself, its bar and its stop are untouched. */}
-          <div className="w-32">
-            <PickDropDown
-              options={[
-                { value: "on", label: "On" },
-                { value: "off", label: "Off" },
-              ]}
-              current={voiceWayOn ? "on" : "off"}
-              onChange={(next) => setVoiceWayOn(next === "on")}
-              testId="voice-way-toggle"
-              ariaLabel="Voice way — the app asks each step's questions out loud and saves the answers you say"
-            />
-          </div>
-          {voiceWayOn && voiceStepKey !== "finish" && voiceSpeechSupported() && (
-            <button
-              type="button"
-              className="pick-select-button focus-ring voice-pause-button"
-              data-testid="voice-way-pause"
-              aria-pressed={voicePaused}
-              aria-label={voicePaused ? "Resume the voice guide" : "Pause the voice guide"}
-              onClick={() => setVoicePaused((value) => !value)}
+      {/* The Voice Guide's container, parked over the steps it
+          walks (Dec 18 2026, Kasra's order, approved from the
+          mock): one solid container wearing the page containers'
+          own surface (.surface-solid — the sections' surface
+          color at full strength, so nothing of the page shows
+          through the parked block at any scroll position),
+          carrying its head row inside it — the guide's icon in
+          the page's standing icon seat, the Voice Guide name,
+          and the On switch at the right — with the walk standing
+          under the row while the guide is on. The Pause control
+          stands in the walk's own control bar inside the
+          container now, beside its Back and Forward arrows; the
+          row keeps the name and the switch alone. The
+          container's seat is sticky (Dec 16 2026, Kasra's live
+          report): the row stood in the plain flow above the
+          canvas with no top-edge protection of its own, so in
+          the step's working scroll position it ended cut off at
+          the viewport's top edge — under the shell's sticky
+          mobile strip on phones, off the edge entirely further
+          down. The seat parks at the top of the scroll: below
+          the mobile strip's own height on phones (top-14, the
+          strip is h-14), at the very top where no strip stands
+          (lg:top-0) — the whole container sits fully visible at
+          any width, in its flow seat at rest exactly where it
+          always stood. */}
+      <div className="sticky top-14 z-20 lg:top-0">
+        <div className="surface-solid space-y-4" data-testid="voice-way-panel">
+          <div className="flex items-center gap-2.5" data-testid="voice-way-row">
+            <IconTile icon={AudioLines} size="section" />
+            <span
+              className="text-sm font-semibold"
+              title="The app asks each step's questions out loud and saves the answers you say"
             >
-              {voicePaused ? (
-                <Play className="h-4 w-4 shrink-0" aria-hidden="true" />
-              ) : (
-                <Pause className="h-4 w-4 shrink-0" aria-hidden="true" />
-              )}
-              <span>{voicePaused ? "Resume" : "Pause"}</span>
-            </button>
+              Voice Guide
+            </span>
+            {/* The toggle sweep (Kasra's order, Dec 11 2026,
+                built Dec 12 2026): the switch gives way to the
+                one drop-down button — On and Off as its two
+                options, in the unified selection face. The way
+                itself, its bar and its stop are untouched. */}
+            <div className="ml-auto w-32">
+              <PickDropDown
+                options={[
+                  { value: "on", label: "On" },
+                  { value: "off", label: "Off" },
+                ]}
+                current={voiceWayOn ? "on" : "off"}
+                onChange={(next) => setVoiceWayOn(next === "on")}
+                testId="voice-way-toggle"
+                ariaLabel="Voice Guide — the app asks each step's questions out loud and saves the answers you say"
+              />
+            </div>
+          </div>
+          {voiceWayOn && voiceStepKey !== "finish" && (
+            <VoiceWayBar
+              key={voiceStepKey}
+              questions={voiceQuestions}
+              onApply={handleVoiceApply}
+              onExhausted={handleVoiceExhausted}
+              onStop={() => setVoiceWayOn(false)}
+              paused={voicePaused}
+              onPauseChange={setVoicePaused}
+            />
           )}
         </div>
-        {voiceWayOn && voiceStepKey !== "finish" && (
-          <VoiceWayBar
-            key={voiceStepKey}
-            questions={voiceQuestions}
-            onApply={handleVoiceApply}
-            onExhausted={handleVoiceExhausted}
-            onStop={() => setVoiceWayOn(false)}
-            paused={voicePaused}
-            onPauseChange={setVoicePaused}
-          />
-        )}
       </div>
 
       {/* The canvas, in its two shapes. Below lg every step stands on the

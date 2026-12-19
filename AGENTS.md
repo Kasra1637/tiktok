@@ -4494,3 +4494,28 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   up; every other count keeps the standing layout.
   Pinned in check-render-smoke.cjs and
   check-frontend-logic.cjs.
+- Voice Guide container + auto-scroll + arrows, choices out
+  (Dec 18 2026, Kasra's order, approved from the mock): the
+  Voice way is renamed Voice Guide at every user-facing seat.
+  Its row stands inside one solid container over the wizard
+  (.surface-solid — the section containers' own color at full
+  strength; the sticky parking stands), with the guide's icon
+  in the standing icon seat, the name, and the On switch in
+  the head row. The panel's copies of the choices are removed
+  whole — the choices stand once, in their sections, and a
+  section tap is the walk's answer through the standing tap
+  watch; the guide still reads each question and its choices
+  aloud and says the pick back. As the question changes the
+  page scrolls on its own to the question's section (the
+  sectionTarget mapping, offset by the container's measured
+  bottom; smooth, instant under reduced motion; a true step
+  change only), and the section keeps the voice-now light.
+  Back and Forward in the one pill control bar (Back, the
+  filled Pause, Forward) travel the questions the walk has
+  stood on, re-reading on arrival and writing nothing; a
+  re-pick overwrites through the standing handler. The
+  reading ring, dots and the panel grid leave with the
+  copies; the dead wizard-section id scroll in CreateVideo
+  is removed (it never fired — the sections carry
+  data-testid, not id). The guide stands in Full Video only;
+  Quick Hook has no walk. Pinned in check-render-smoke.cjs.

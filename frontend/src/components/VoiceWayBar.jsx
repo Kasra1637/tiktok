@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import {
   buildQuestions,
   heardSpeechText,
@@ -11,40 +11,59 @@ import {
   stopVoiceSpeech,
   voiceSpeechSupported,
 } from "../lib/voiceWay";
+import { useReducedMotionPreference } from "../lib/reducedMotion";
 import { api } from "../lib/api";
 
 /**
- * The Voice way's walk (Dec 4 2026, Kasra's order; the reading
+ * The Voice Guide's walk (Dec 4 2026, Kasra's order; the reading
  * bar removed Dec 14 2026, Kasra's order; the click panel
  * Dec 17 2026, Kasra's order, approved from the mock; click-only
- * Dec 18 2026, Kasra's order, approved from the mock).
+ * Dec 18 2026, Kasra's order, approved from the mock; the guide
+ * container Dec 18 2026, Kasra's order, approved from the mock).
  *
- * The walk's face is the answer panel at the bar's own seat,
- * directly under the Voice way row: the current question at its
- * head, its choices as numbered buttons under it, and the walk's
- * working line inside the same panel. While the walk stands on a question, that question's
- * own section on the page still wears the indigo outline, so
- * the founder sees where the voice is. The page feeds the walk
- * the step's questions as descriptors — live options, the
- * standing pick, the section each question lives in — and the
- * walk applies every answer through the page's own handlers
- * (`onApply`), so a pick lands the same way as far as the draft,
- * the autosave and the green check know.
+ * The walk's face is the guide container the page parks at the
+ * top of the step: the container itself — its solid surface, its
+ * head row with the guide's name and the On switch — is the
+ * page's (CreateVideo renders it, and this bar renders inside
+ * it). Inside the container the walk shows only the current
+ * question's line, a hint pointing at the question's own section
+ * below, and one pill control bar carrying Back, Pause/Resume
+ * and Forward. The choices stand ONCE, in their real sections:
+ * the panel copies of the choices are removed whole (Dec 18
+ * 2026, Kasra's order), so as the walk moves from question to
+ * question the page scrolls on its own to the section the
+ * question belongs to — the section wears the `voice-now`
+ * outline, and the founder sees the real choices (the presenter
+ * photo's images included) and picks there. Her voice still
+ * carries the choices: she reads each question and each choice
+ * aloud exactly as before, and says the pick back.
  *
  * The tap is the only answer (Dec 18 2026): the walk never asks
  * for the microphone and never listens — no hearing stands
- * anywhere in it. A numbered button calls the very `applyPick`
- * every answer lands in, after cutting the turn's speech; a pick
- * landed on the standing control the question belongs to is the
- * walk's answer too, watched for in the question's own value.
+ * anywhere in it. A pick landed on the standing control the
+ * question belongs to is the walk's answer, watched for in the
+ * question's own value, and lands through the very `applyPick`
+ * every answer lands in, so the draft, the autosave and the
+ * green check see the one pick. The page feeds the walk the
+ * step's questions as descriptors — live options, the standing
+ * pick, the section each question lives in — and the walk
+ * applies every answer through the page's own handlers
+ * (`onApply`).
+ *
+ * Back and Forward (Dec 18 2026, Kasra's order) move the walk
+ * between the questions it has already stood on: moving re-reads
+ * the question it lands on and scrolls to its section, exactly
+ * like arriving there in the flow, and moving alone never
+ * answers anything — picking again on a revisited question
+ * writes that step's field through the same pick path,
+ * overwriting the earlier pick. A question with a single
+ * possible choice answers itself the moment the walk reaches
+ * it, so the arrows step over those: there is never a choice to
+ * revisit on them.
+ *
  * The guide's own voice stands whole: she reads each question
  * and each choice aloud, says the pick back, and Pause/Resume
  * holds her where she stands.
- *
- * The question is spoken in lines (the head, then one line per
- * choice) so the panel can light the choice being read while it
- * is read: the standing pick wears the picked face, the choice
- * sounding wears the reading face, and both can stand at once.
  *
  * Nothing is recorded: the walk keeps no transcript of anything,
  * because nothing is ever heard.
@@ -52,11 +71,13 @@ import { api } from "../lib/api";
 export default function VoiceWayBar(props) {
   // The switch renders either way, but a browser that cannot speak
   // gets the plain statement instead of a walk that cannot start.
+  // The statement stands inside the page's guide container, under
+  // its head row, like the walk itself.
   if (!voiceSpeechSupported()) {
     return (
-      <div className="surface rounded-2xl" data-testid="voice-way-unavailable">
+      <div data-testid="voice-way-unavailable">
         <p className="text-sm text-muted-foreground">
-          This browser cannot speak, so the Voice way cannot run here.
+          This browser cannot speak, so the Voice Guide cannot run here.
         </p>
       </div>
     );
@@ -66,26 +87,34 @@ export default function VoiceWayBar(props) {
 
 function VoiceWalk({ questions, onApply, onExhausted, onStop, paused, onPauseChange }) {
   const queue = buildQuestions(questions);
+  const reduceMotion = useReducedMotionPreference();
   const [activeId, setActiveId] = useState(null);
   const [consumed, setConsumed] = useState([]);
   const [phase, setPhase] = useState("idle");
-  // The choice being read aloud (Dec 17 2026): the index of the
-  // option whose spoken line is sounding, or -1 while the head
-  // line sounds, or nothing does. The panel's reading face stands
-  // on this alone.
-  const [readingIndex, setReadingIndex] = useState(-1);
+  // The questions the walk has stood on, in the order it first
+  // stood on them (Dec 18 2026): the arrows' whole map. Back and
+  // Forward travel this trail inside the queue's current order,
+  // so a re-pick that changes what follows re-shapes the reach
+  // on its own.
+  const [trail, setTrail] = useState([]);
   const sessionRef = useRef({ key: "" });
   // The spoken-line chain's guard: asking speaks its lines one
   // at a time, and anything that ends the turn — a landed pick,
-  // a panel tap, the walk moving on — bumps the chain, so a
-  // retired line's end can never speak the next line over the
-  // say-back. A segment that came due while the pause hold
-  // stood waits in `pendingSegmentRef` for the resume.
+  // a step taken by the arrows, the walk moving on — bumps the
+  // chain, so a retired line's end can never speak the next line
+  // over the say-back. A segment that came due while the pause
+  // hold stood waits in `pendingSegmentRef` for the resume.
   const chainRef = useRef(0);
   const pendingSegmentRef = useRef(null);
   const pausedRef = useRef(paused);
   const cycleBaseRef = useRef({ value: "", satisfied: false });
   const exhaustedRef = useRef(false);
+  const trailRef = useRef([]);
+  // The last question the auto-scroll moved the page for: the
+  // scroll fires on a true step change alone, never on a
+  // re-render over the same question, so a founder who scrolls
+  // away by hand mid-question is not dragged back.
+  const lastScrollRef = useRef(null);
   const handlersRef = useRef({ onApply, onExhausted, onStop });
   handlersRef.current = { onApply, onExhausted, onStop };
 
@@ -140,7 +169,6 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop, paused, onPauseCha
   const retireChain = () => {
     chainRef.current += 1;
     pendingSegmentRef.current = null;
-    setReadingIndex(-1);
   };
 
   const advance = (question) => {
@@ -148,7 +176,19 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop, paused, onPauseCha
     clearPause();
     sessionRef.current.key = "";
     setConsumed((prev) => (prev.includes(question.id) ? prev : [...prev, question.id]));
-    setActiveId(null);
+    // Where the walk goes next (Dec 18 2026): if the founder
+    // came back to this question from a later one, the walk
+    // resumes at the next question it had already stood on —
+    // the trail ahead of this question in the queue's current
+    // order. Otherwise the turn simply ends and the walk's own
+    // derivation finds the first unanswered question, as it
+    // always has.
+    const fromIndex = queue.findIndex((q) => q.id === question.id);
+    const ahead = trailRef.current
+      .map((id) => queue.findIndex((q) => q.id === id))
+      .filter((idx) => idx > fromIndex)
+      .sort((a, b) => a - b);
+    setActiveId(ahead.length > 0 ? queue[ahead[0]].id : null);
     setPhase("idle");
   };
 
@@ -191,6 +231,12 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop, paused, onPauseCha
     if (sessionRef.current.key === key) return;
     sessionRef.current.key = key;
     setActiveId(current.id);
+    // The stand joins the trail the first time it happens: the
+    // arrows can only travel where the walk has stood.
+    if (!trailRef.current.includes(current.id)) {
+      trailRef.current = [...trailRef.current, current.id];
+      setTrail(trailRef.current);
+    }
     cycleBaseRef.current = { value: current.currentValue, satisfied: current.satisfied };
     if (current.single) {
       // One possible choice: state it as the pick and move on.
@@ -199,22 +245,18 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop, paused, onPauseCha
     }
     setPhase("asking");
     // The asking speaks in lines (Dec 17 2026): the head, then
-    // one line per choice, so the panel lights the choice being
-    // read while it sounds. The lines speak one at a time —
-    // each line's end speaks the next — and when the last line
-    // has sounded the walk simply stands on the question: the
-    // founder's tap is the only answer there is (Dec 18 2026).
+    // one line per choice, so the founder hears the choices in
+    // the order they stand in the section below. The lines speak
+    // one at a time — each line's end speaks the next — and when
+    // the last line has sounded the walk simply stands on the
+    // question: the founder's tap in the section is the only
+    // answer there is (Dec 18 2026).
     const lines = questionSpeechLines(current);
     const chain = chainRef.current;
-    const finishAsk = () => {
-      if (sessionRef.current.key !== key) return;
-      setReadingIndex(-1);
-    };
     const speakSegment = (index) => {
       if (chainRef.current !== chain) return;
       if (sessionRef.current.key !== key) return;
       if (index >= lines.length) {
-        finishAsk();
         return;
       }
       if (pausedRef.current) {
@@ -223,11 +265,6 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop, paused, onPauseCha
         pendingSegmentRef.current = () => speakSegment(index);
         return;
       }
-      // The head line lights nothing; a choice's line lights
-      // that choice.
-      setReadingIndex(
-        index >= 1 && index <= current.options.length ? index - 1 : -1
-      );
       speakVoiceLines([lines[index]], () => speakSegment(index + 1));
     };
     speakSegment(0);
@@ -289,21 +326,52 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop, paused, onPauseCha
     };
   });
 
-  // A tap on a numbered panel button (Dec 17 2026, Kasra's
-  // order): the walk's one answer path. The tap takes the turn
-  // over first — the speaking is cut — then the pick lands
-  // through the very `applyPick` every answer lands in, so the
-  // draft, the autosave and the green check see the one pick.
-  // Only a standing question can be answered: while a pick's
-  // say-back sounds (the heard phase) the turn is already the
-  // founder's answer, and a question whose choices are still
-  // being made (the waiting phase) shows its working face
-  // instead of buttons.
-  const handlePanelPick = (question, option) => {
-    if (phase !== "asking") return;
-    stopVoiceSpeech();
-    applyPick(question, option, false);
-  };
+  // The auto-scroll (Dec 18 2026, Kasra's order): when the walk's
+  // question changes — a fresh stand, a pick landing, an arrow
+  // step — the page moves on its own so the question's section
+  // stands in view under the parked guide container, its head
+  // clear of the container's real bottom edge (measured, never
+  // guessed). The scroll rides the same section mapping the
+  // light above uses. It fires on a true step change alone: the
+  // guard remembers the last question scrolled to, so a
+  // re-render, a re-read of the same question or a pause/resume
+  // never scrolls, and a founder who scrolled away by hand
+  // mid-question is not dragged back until the step changes.
+  // Reduced motion gets the instant jump, on the app's standing
+  // pattern. When the walk ends there is no current question and
+  // nothing scrolls.
+  useEffect(() => {
+    if (!current) {
+      lastScrollRef.current = null;
+      return;
+    }
+    if (lastScrollRef.current === current.id) return;
+    if (!current.sectionTarget) return;
+    const el = document.querySelector(current.sectionTarget);
+    if (!el || typeof el.getBoundingClientRect !== "function") return;
+    // The stand is recorded only once the section is actually
+    // on the page: a question whose section mounts a beat after
+    // the question does (the template grid waits on the
+    // recommendations) is scrolled to when the section lands,
+    // on the next render — the effect re-runs on every render
+    // for exactly that reason, like the light above.
+    lastScrollRef.current = current.id;
+    const panel = document.querySelector('[data-testid="voice-way-panel"]');
+    const panelBottom =
+      panel && typeof panel.getBoundingClientRect === "function"
+        ? panel.getBoundingClientRect().bottom
+        : 0;
+    const delta = el.getBoundingClientRect().top - Math.max(0, panelBottom) - 12;
+    if (Math.abs(delta) <= 1) return;
+    if (typeof window === "undefined" || typeof window.scrollTo !== "function") return;
+    const top = Math.max(0, (window.scrollY || 0) + delta);
+    try {
+      window.scrollTo({ top, behavior: reduceMotion ? "auto" : "smooth" });
+    } catch {
+      // A surface with no window scroll (tests, previews) simply
+      // stays where it stands; the light still marks the section.
+    }
+  });
 
   // The step's questions are all answered: hand the walk back to
   // the page, which owns moving to the next step.
@@ -324,113 +392,125 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop, paused, onPauseCha
 
   if (!current) return null;
 
-  // The answer panel (Dec 17 2026, Kasra's order, approved from
-  // the mock; click-only Dec 18 2026): the walk's one face,
-  // standing at the bar's own seat under the Voice way row in
-  // the inset panel's face. The question stands at its head —
-  // no pill beside it, because nothing opens a microphone any
-  // more — and the choices stand under it as numbered buttons:
-  // a 44px digit disc, the choice's name in the angle cards'
-  // title face, its basis line muted under the name. The walk's
-  // working line stands in the same panel, over the foot line
-  // that teaches the tap. The
-  // standing pick wears the picked face (the drop-down menu's
-  // indigo fill, border and check); the choice being read wears
-  // the reading face (the indigo wash, the ring drawn inside the
-  // button, the filled digit, the reading dots); both can stand
-  // at once, as drawn. A long choice list scrolls inside the
-  // panel — every choice stays reachable and numbered — a
-  // question with exactly three choices shows all three in one
-  // row (Dec 18 2026, Kasra's order; four stay two over two),
-  // and a question whose choices are not ready yet shows the
-  // working face in the buttons' place.
+  // The arrows' reach (Dec 18 2026): the trail questions standing
+  // before and after the current one in the queue's current
+  // order. Single-choice questions are stepped over — the walk
+  // answers those itself the moment it reaches them, so there is
+  // never a choice to revisit on one. An end with no target wears
+  // the app's standing disabled face on its button.
+  const currentIndex = queue.findIndex((q) => q.id === current.id);
+  const trailIndexes = trail
+    .map((id) => queue.findIndex((q) => q.id === id))
+    .filter((idx) => idx >= 0 && !queue[idx].single);
+  const backIndex = trailIndexes
+    .filter((idx) => idx < currentIndex)
+    .sort((a, b) => b - a)[0];
+  const forwardIndex = trailIndexes
+    .filter((idx) => idx > currentIndex)
+    .sort((a, b) => a - b)[0];
+  const backTarget = backIndex !== undefined ? queue[backIndex] : null;
+  const forwardTarget = forwardIndex !== undefined ? queue[forwardIndex] : null;
+
+  // Moving (Dec 18 2026): the turn's speech is cut and its chain
+  // retired, the pause hold — that turn's, like a landed pick —
+  // is cleared, and the target question becomes the walk's stand
+  // with its session unset, so arriving there re-reads it and the
+  // auto-scroll fires, exactly as arriving in the flow does.
+  // Moving writes no field and erases no pick.
+  const goToQuestion = (target) => {
+    if (!target || target.id === current.id) return;
+    stopVoiceSpeech();
+    retireChain();
+    clearPause();
+    sessionRef.current.key = "";
+    setActiveId(target.id);
+    setPhase("idle");
+  };
+
   const waiting = phase === "waiting" || !current.ready;
-  const threeAcross = current.options.length === 3;
+  const stepPosition = currentIndex + 1;
+
+  // The walk's face inside the guide container (Dec 18 2026,
+  // Kasra's order, approved from the mock): the question line,
+  // the hint that points at the question's own section below —
+  // the choices stand there, once — then one pill control bar
+  // with Back, Pause/Resume and Forward standing together, and
+  // the foot row: the guidance line at the left, the walk's step
+  // count at the right. The working line takes the hint's place
+  // while a question's choices are still being made. No choice
+  // cards stand here any more.
   return (
-    <div className="inset-panel space-y-4" data-testid="voice-way-panel">
-      <p className="font-display text-base font-semibold tracking-tight">
+    <div className="space-y-3">
+      <p
+        className="font-display text-base font-semibold tracking-tight"
+        data-testid="voice-way-question"
+      >
         {current.question}
       </p>
       {waiting ? (
         <p className="text-sm text-muted-foreground" data-testid="voice-way-working">
-          Working on it
+          Working on it — the choices for this step land in the section below in a moment.
         </p>
       ) : (
-        <div
-          className={`grid max-h-96 gap-3 overflow-y-auto pr-1 ${
-            threeAcross ? "sm:grid-cols-3" : "sm:grid-cols-2"
-          }`}
-          data-testid="voice-way-options"
-        >
-          {current.options.map((option, index) => {
-            const picked = option.value === current.currentValue;
-            const reading = readingIndex === index && phase === "asking";
-            return (
-              <button
-                key={`${index}-${option.value}`}
-                type="button"
-                data-testid={`voice-way-option-${index + 1}`}
-                data-picked={picked ? "true" : undefined}
-                data-reading={reading ? "true" : undefined}
-                aria-pressed={picked}
-                className={`flex min-h-[4.5rem] w-full items-center gap-3.5 rounded-xl border px-4 py-3.5 text-left sm:min-h-[4.875rem] ${
-                  reading ? "voice-way-reading" : ""
-                } ${
-                  reading || picked
-                    ? "border-[color:var(--indigo-35)]"
-                    : "border-[color:var(--hairline)]"
-                } ${
-                  reading
-                    ? ""
-                    : picked
-                      ? "bg-[color:var(--indigo-15)]"
-                      : "bg-[hsl(var(--secondary)/0.3)]"
-                }`}
-                onClick={() => handlePanelPick(current, option)}
-              >
-                <span
-                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border font-display text-base font-semibold ${
-                    reading
-                      ? "border-transparent bg-[color:var(--brand-indigo)] text-white"
-                      : picked
-                        ? "border-[color:var(--indigo-35)]"
-                        : "border-[color:var(--hairline-strong)]"
-                  }`}
-                  aria-hidden="true"
-                >
-                  {index + 1}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-display text-base font-semibold tracking-tight">
-                    {option.label}
-                  </span>
-                  {option.detail ? (
-                    <span className="mt-0.5 block text-sm leading-relaxed text-muted-foreground">
-                      {option.detail}
-                    </span>
-                  ) : null}
-                </span>
-                {picked && (
-                  <Check
-                    className="h-[18px] w-[18px] shrink-0 text-[color:var(--brand-indigo)]"
-                    aria-hidden="true"
-                  />
-                )}
-                {reading && (
-                  <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
-                    <span className="voice-listen-dot" />
-                    <span className="voice-listen-dot" />
-                    <span className="voice-listen-dot" />
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <p className="text-sm text-muted-foreground" data-testid="voice-way-hint">
+          She reads the choices aloud. The page has moved to the section below — pick there.
+        </p>
       )}
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        Tap the choice, or tap its number. The guide reads each step aloud as it stands.
-      </p>
+      <div
+        className="flex items-center justify-between gap-2 rounded-full border border-[color:var(--hairline)] bg-[hsl(var(--background))] p-1.5"
+        data-testid="voice-way-control-bar"
+      >
+        <button
+          type="button"
+          className="pick-select-button focus-ring voice-pause-button"
+          data-testid="voice-way-back"
+          aria-label="Back to the previous question"
+          disabled={!backTarget}
+          onClick={() => goToQuestion(backTarget)}
+        >
+          <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+          Back
+        </button>
+        <button
+          type="button"
+          className="focus-ring flex items-center gap-2 rounded-full bg-[color:var(--brand-indigo)] px-4 py-2 text-sm font-semibold text-white transition-opacity disabled:opacity-50"
+          data-testid="voice-way-pause"
+          aria-pressed={paused}
+          aria-label={paused ? "Resume the voice guide" : "Pause the voice guide"}
+          onClick={() => {
+            if (typeof onPauseChange === "function") onPauseChange(!paused);
+          }}
+        >
+          {paused ? (
+            <Play className="h-4 w-4 shrink-0" aria-hidden="true" />
+          ) : (
+            <Pause className="h-4 w-4 shrink-0" aria-hidden="true" />
+          )}
+          {paused ? "Resume" : "Pause"}
+        </button>
+        <button
+          type="button"
+          className="pick-select-button focus-ring voice-pause-button"
+          data-testid="voice-way-forward"
+          aria-label="Forward to the next question you have reached"
+          disabled={!forwardTarget}
+          onClick={() => goToQuestion(forwardTarget)}
+        >
+          Forward
+          <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+        </button>
+      </div>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Tap a card in the section, or use the arrows to move between steps.
+        </p>
+        <p
+          className="shrink-0 text-xs font-semibold text-[color:var(--brand-indigo)]"
+          data-testid="voice-way-step-count"
+        >
+          Step {stepPosition} of {queue.length}
+        </p>
+      </div>
     </div>
   );
 }
