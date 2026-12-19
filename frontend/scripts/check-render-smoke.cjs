@@ -2294,6 +2294,28 @@ async function main() {
     if (!css.includes(".voice-now")) {
       throw new Error("the section light's rule is gone from the stylesheet");
     }
+    // The rounded fit (Dec 19 2026, Kasra's order): every
+    // section light reads as the presenter photo's — a rounded
+    // border hugging the box. The outline's construction is
+    // unchanged, and the outline's corners follow the marked
+    // box's own radius: the photo's target is its section card
+    // (1rem), so a marked box carrying no radius of its own —
+    // the bare wrappers, the template grid, the pick groups —
+    // is lent the section card's radius by the light effect
+    // (.voice-now-round), while a box carrying its own radius
+    // keeps it. Pinned at the source: the harness loads no
+    // stylesheet and lays nothing out, so a computed radius
+    // cannot be judged here — the loan's seat in the bar and
+    // the two rules are what stand pinned, the same level the
+    // reduced-motion scroll seat is pinned at below.
+    const nowRule = css.match(/\.voice-now\s*\{\s*outline:\s*([^;]+);\s*outline-offset:\s*([^;]+);/);
+    if (!nowRule || nowRule[1].trim() !== "2px solid var(--brand-indigo)" || nowRule[2].trim() !== "4px") {
+      throw new Error("the section light's outline construction moved");
+    }
+    const roundRule = css.match(/\.voice-now-round\s*\{\s*border-radius:\s*([^;]+);/);
+    if (!roundRule || roundRule[1].trim() !== "1rem") {
+      throw new Error("the section light's lent radius is not the section card's 1rem");
+    }
     const solidRule = css.match(/\.surface-solid\s*\{\s*background-color:\s*([^;]+);/);
     const surfaceRule = css.match(/\.surface,\s*\.surface-compact\s*\{\s*background-color:\s*([^;]+);/);
     if (!solidRule || !surfaceRule) {
@@ -2325,6 +2347,20 @@ async function main() {
     }
     if (!bar.includes('reduceMotion ? "auto" : "smooth"')) {
       throw new Error("the walk's scroll does not follow the reduced-motion pattern");
+    }
+    // The rounded fit's loan seat (Dec 19 2026): the light
+    // effect reads the marked box's computed radius, lends
+    // .voice-now-round to a box carrying none, and takes the
+    // loan back in its cleanup — pinned here at the source
+    // for the reason stated above.
+    if (!bar.includes("borderTopLeftRadius")) {
+      throw new Error("the light does not read the marked box's own radius");
+    }
+    if (!bar.includes('classList.add("voice-now-round")')) {
+      throw new Error("the light does not lend the section radius to a radius-less box");
+    }
+    if (!bar.includes('classList.remove("voice-now-round")')) {
+      throw new Error("the light does not take the lent radius back");
     }
   });
 

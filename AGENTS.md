@@ -4519,3 +4519,17 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   is removed (it never fired — the sections carry
   data-testid, not id). The guide stands in Full Video only;
   Quick Hook has no walk. Pinned in check-render-smoke.cjs.
+- Section light rounded fit (Dec 19 2026, Kasra's order):
+  every voice-now light reads as the presenter photo's — a
+  rounded border hugging the marked box. The outline's
+  construction is unchanged; its corners follow the marked
+  box's own radius, so the light effect lends the section
+  card's 1rem (.voice-now-round) to any marked box carrying
+  no radius of its own — the bare substep and review
+  wrappers, the template grid, the pick groups — and takes
+  it back with the light. A box carrying its own radius
+  (the photo card, the profile's inset panel, the demo
+  pick's pill button) is never lent the class; its outline
+  follows its own corners as before. Pinned at source in
+  check-render-smoke.cjs (the harness loads no stylesheet,
+  so a computed radius cannot be judged there).

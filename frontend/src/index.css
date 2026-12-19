@@ -1735,10 +1735,27 @@ h1,
    that stood here before it — the reading dots and the reading
    ring on the panel's own copies of the choices — is removed
    whole (Dec 18 2026, Kasra's order): the choices stand once, in
-   their sections, and this light is the walk's mark there. */
+   their sections, and this light is the walk's mark there.
+   One rounded family (Dec 19 2026, Kasra's order): the outline's
+   corners follow the marked box's own border radius, and the
+   boxes the walk marks are not all cards — the presenter photo's
+   target is its section card (1rem), so its light hugs rounded,
+   while the angle and goal wrappers, the template grid, the
+   review wrapper and the pick groups carry no radius of their
+   own and wore the same outline square. The walk now lends the
+   section card's radius to any marked box that carries none
+   (.voice-now-round, added by the same light effect that adds
+   .voice-now), so every light reads as the photo's rounded
+   border. A box that carries its own radius — the photo card,
+   the profile's inset panel, the demo pick's pill button — is
+   never lent the class: its outline follows its own corners,
+   exactly as it did before. */
 .voice-now {
     outline: 2px solid var(--brand-indigo);
     outline-offset: 4px;
+}
+.voice-now-round {
+    border-radius: 1rem;
 }
 
 /* ---------- Skeleton resolve: the placeholder fades (ADR 0166) ----------

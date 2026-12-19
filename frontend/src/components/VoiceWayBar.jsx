@@ -316,13 +316,43 @@ function VoiceWalk({ questions, onApply, onExhausted, onStop, paused, onPauseCha
   // question stands (the Review panels re-render as the plan
   // lands): the light belongs on the node now in the page, not
   // the one that stood when the question opened.
+  // The rounded fit (Dec 19 2026, Kasra's order): the outline's
+  // corners follow the marked box's own border radius, and not
+  // every target is a card — the photo's target is its section
+  // card (1rem), so its light hugs rounded, while the bare
+  // wrappers, the template grid and the pick groups carry no
+  // radius and wore the same outline square. A marked box that
+  // carries no radius of its own is lent the section card's
+  // (.voice-now-round in index.css), so every light reads as
+  // the photo's rounded border; a box carrying its own radius
+  // (the photo card, the profile's inset panel, the demo pick's
+  // pill button) is left exactly as it stands, its outline
+  // following its own corners. The loan is read from the box's
+  // computed style and taken back with the light, so an
+  // unmarked box is byte-identical to before.
   useEffect(() => {
     if (!current?.sectionTarget) return undefined;
     const el = document.querySelector(current.sectionTarget);
     if (!el) return undefined;
     el.classList.add("voice-now");
+    let lent = false;
+    try {
+      const radius =
+        typeof window !== "undefined" && typeof window.getComputedStyle === "function"
+          ? window.getComputedStyle(el).borderTopLeftRadius
+          : "";
+      if (radius === "0px") {
+        el.classList.add("voice-now-round");
+        lent = true;
+      }
+    } catch {
+      // A surface with no computed styles (tests, previews)
+      // simply keeps the plain light; the loan is a fit, not a
+      // requirement.
+    }
     return () => {
       el.classList.remove("voice-now");
+      if (lent) el.classList.remove("voice-now-round");
     };
   });
 
