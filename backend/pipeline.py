@@ -864,3 +864,82 @@ async def replace_with_trimmed(video_path: Path, seconds: float) -> Optional[Pat
         return source
     finally:
         temp.unlink(missing_ok=True)
+
+
+async def strip_audio_track(video_path: Path, out_path: Path) -> Optional[Path]:
+    """
+    Write the clip with NO audio track, for delivery.
+
+    The video stream is copied, never re-encoded: dropping a track is a
+    container operation, so the picture the founder approved is bit-for-bit
+    the picture they get, and the pass costs a file copy rather than an
+    encode. Exists for the models whose audio is always their own
+    (server._MODELS_WITH_OWN_AUDIO): their renders take no generate_audio
+    field, so a silent pick cannot be honoured at submit, and the file can
+    arrive carrying the model's own ambience. Stripping the track in the
+    save is what makes the pick mean the same thing on those models as on
+    the ones the submit can switch off.
+
+    Returns None (rather than raising) when the strip is not possible, so
+    the caller can keep the render and say so rather than lose it.
+    """
+    source = Path(video_path)
+    out_path = Path(out_path)
+    if not source.is_file():
+        logger.warning(f"strip_audio_track: source {source.name} does not exist.")
+        return None
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        "ffmpeg", "-y",
+        "-threads", "1",
+        "-i", str(source),
+        "-map", "0:v:0",
+        "-c:v", "copy",
+        "-an",
+        "-movflags", "+faststart",
+        str(out_path),
+    ]
+    try:
+        rc, _stdout, err = await run_cmd(cmd, timeout=180)
+    except FileNotFoundError:
+        logger.warning("strip_audio_track: ffmpeg is not available on PATH.")
+        return None
+    except RuntimeError as e:
+        logger.warning(f"strip_audio_track timed out: {e}")
+        return None
+
+    if rc != 0 or not out_path.exists() or out_path.stat().st_size == 0:
+        logger.warning(
+            f"strip_audio_track failed for {source.name}: "
+            f"{err.strip()[-300:] or 'unknown error'}"
+        )
+        out_path.unlink(missing_ok=True)
+        return None
+    return out_path
+
+
+async def replace_with_audio_stripped(video_path: Path) -> Optional[Path]:
+    """
+    Strip a clip's audio track in place, atomically.
+
+    Same shape as replace_with_trimmed, for the same reason: the canonical
+    path is what gets uploaded, previewed and bridged from, so the stripped
+    file must REPLACE the render rather than sit beside it as a sidecar.
+
+    Returns the canonical path on success, or None if the strip failed (in
+    which case the original is untouched and still usable).
+    """
+    source = Path(video_path)
+    if not source.is_file():
+        return None
+    temp = source.with_name(f".{source.stem}_noaudio_{uuid.uuid4().hex}{source.suffix}")
+    try:
+        stripped = await strip_audio_track(source, temp)
+        if not stripped:
+            temp.unlink(missing_ok=True)
+            return None
+        temp.replace(source)
+        return source
+    finally:
+        temp.unlink(missing_ok=True)

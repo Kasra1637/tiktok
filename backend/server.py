@@ -1306,9 +1306,10 @@ async def _studio_identity_references(
     works: image reference in, matching person out.
 
     Returns the cropped face PATH, not a request payload, because different
-    models carry it in different fields: the studio's one model takes it as
-    the opening frame — HeyGen, because the pinned frame is the hard
-    anchor a soft reference was not. The caller (_submit_generation) picks
+    models carry it in different fields: HeyGen takes it as
+    the opening frame, because the pinned frame is the hard
+    anchor a soft reference was not; Muse Video 2 takes it as a
+    reference image. The caller (_submit_generation) picks
     the field from the model's identity_via_first_frame capability — this
     function only proves which photo, loudly.
 
@@ -1905,7 +1906,9 @@ async def _submit_generation(
             )
             if _scene_place and scene_consistency.names_place(_scene_place):
                 render_plan["location"] = _scene_place
-    # The one model has one prompt ceiling: HeyGen Video's 4,090 (ADR 0327).
+    # Each model carries its prompt ceiling on its capability record:
+    # HeyGen Video's 4,090 (ADR 0327), and Muse Video 2 stands under the
+    # same conservative ceiling (its own limit is unpublished).
     # The builder scales every field budget to fit it rather than cutting
     # the finished tail, and its tightest tier trims the direction's own
     # redundant phrasing when even the tightest squeeze would land over —
@@ -1992,9 +1995,10 @@ async def _submit_generation(
     # Avatar influencer: the attached character_reference rides along as the
     # identity guide, following the proven legacy face-swap mechanics (identity
     # image + prompt lock, no V2V video involved). WHICH request field carries
-    # it depends on the model, because providers differ: the studio's one
-    # model takes it as the opening frame — HeyGen, because the pinned frame
-    # is the hard anchor a soft reference was not. Sending the wrong field
+    # it depends on the model, because providers differ: HeyGen takes it as
+    # the opening frame, because the pinned frame is the hard anchor a soft
+    # reference was not; Muse Video 2 takes it as a reference image, because
+    # its endpoint accepts no frame images at all. Sending the wrong field
     # spends a failed submit at best.
     # Anything else (missing file, a model that takes no identity image at
     # all) fails the submission loudly rather than spending money on a
@@ -3150,6 +3154,18 @@ async def _download_generation_video(video_url: str, generation_id: str) -> tupl
 # first syllable of the opening line.
 _MODEL_HEAD_TRIM_SECONDS = {"heygen-video-1": 0.2}
 
+# Models whose audio is always their own (Dec 21 2026). Muse Video 2
+# synthesizes its soundtrack inside the render and its listing carries
+# no sendable generate_audio field, so the submit cannot switch its
+# audio off the way the voice pick assumes: the prompt directs a
+# silent performance, but the file can still arrive carrying the
+# model's own ambience. For these models a silent row's audio track
+# is stripped in the save (see _persist_generation_clip), so the
+# Character stays silent pick means the same thing on every model:
+# the delivered file has no sound. HeyGen is not here — its silent
+# renders are directed silent at submit and arrive without speech.
+_MODELS_WITH_OWN_AUDIO = {"muse-video-2"}
+
 # The delivery gate's refusal, named once (ADR 0347): a render
 # measured blurred through the whole clip is a FAILED generation
 # carrying this message, never a degraded completion — a completed
@@ -4132,6 +4148,43 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
 
             if want_move and not move_first:
                 local_path = await _apply_move(local_path)
+
+            # A silent pick on a model whose audio is always its own
+            # (Dec 21 2026, _MODELS_WITH_OWN_AUDIO): the submit could
+            # only direct a silent performance, and the file can still
+            # arrive carrying the model's own ambience, so the track
+            # comes off here — the save's last step, on the finished
+            # processing, so nothing downstream can put sound back.
+            # The pick then means the same thing on every model: no
+            # sound in the delivered file. A failed strip delivers
+            # the clip and says so in the storage error, the failed
+            # beat cut's shape: the founder is told their silent
+            # render kept its sound rather than quietly handed a
+            # sounding file under a silent pick. A demo-backdrop row
+            # never reaches this: its composite's own mapping is its
+            # audio rule, untouched here.
+            if not backdrop_marked \
+                    and (row.get("model") or "") in _MODELS_WITH_OWN_AUDIO \
+                    and (row.get("voice_mode") or "") == "silent":
+                stripped = await pipeline.replace_with_audio_stripped(local_path)
+                if stripped:
+                    local_path = stripped
+                    logger.info(
+                        f"Generation {generation_id}: stripped the audio "
+                        "track from a silent render on a model whose audio "
+                        "is always its own, so the delivered file is silent."
+                    )
+                else:
+                    storage_error = (
+                        "This render was set to stay silent, but its sound "
+                        "could not be removed, so it is delivered with the "
+                        "model's own audio."
+                    )
+                    logger.warning(
+                        f"Generation {generation_id}: audio strip failed "
+                        "for a silent render; delivering it with its sound "
+                        "and saying so."
+                    )
 
         # The witness lands (ADR 0395): the block has run on this
         # file, so the next execution reads the standing copy as

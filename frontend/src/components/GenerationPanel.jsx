@@ -1358,12 +1358,63 @@ const handleGenerate = async () => {
           button — the gate still refuses the render, it just speaks once. */}
 
       {models && (
-        // ADR 0329: no model dropdown — HeyGen Video is the only
-        // model (ADR 0327), so there is nothing to pick; the panel
-        // still resolves the model it renders on. The resolution
-        // wears the one unified slider when the model offers a
-        // choice beside its default.
+        // The model pick (Kasra's order, Dec 21 2026): Muse Video 2
+        // stands beside HeyGen Video as a per-video choice, so the
+        // pick ADR 0329 removed — when HeyGen was the only model
+        // (ADR 0327) and there was nothing to pick — stands again,
+        // in the one drop-down face every list pick wears. HeyGen
+        // Video is the standard result and the default; Muse Video 2
+        // is there for when the video needs the stronger quality.
+        // The pick shows only when the server offers more than one
+        // model, so a narrowed offer keeps the one-model face
+        // exactly as it stood. The resolution wears the one unified
+        // slider when the model offers a choice beside its default.
         <div className="space-y-2">
+          {(models.models || []).length > 1 && (
+            <div className="space-y-2">
+              <GroupLabel icon={Clapperboard}>Video model</GroupLabel>
+              <div data-value={selectedModel}>
+                <PickDropDown
+                  options={(models.models || []).map((m) => ({ value: m.key, label: m.name }))}
+                  current={selectedModel}
+                  onChange={(key) => {
+                    setSelectedModel(key);
+                    // A resolution pick the new model does not
+                    // offer clears with the switch, the load path's
+                    // own rule: a stale pick must never ride a
+                    // render the model would refuse.
+                    const caps = (models.models || []).find((m) => m.key === key);
+                    if (selectedResolution && !(caps?.supported_resolutions || []).includes(selectedResolution)) {
+                      setSelectedResolution("");
+                      try {
+                        if (projectId) window.localStorage.removeItem(resolutionStorageKey(projectId));
+                      } catch {
+                        /* a choice that does not persist is still a choice for this render */
+                      }
+                    }
+                    try {
+                      if (projectId) window.localStorage.setItem(modelStorageKey(projectId), key);
+                    } catch {
+                      /* a choice that does not persist is still a choice for this render */
+                    }
+                  }}
+                  disabled={inFlight}
+                  testId="gen-video-model"
+                  ariaLabel="Video model"
+                />
+              </div>
+              {selectedModel === "muse-video-2" && (
+                // The one voice fact the pick carries (Kasra's
+                // order, Dec 21 2026): Muse renders with its own
+                // voice, so the picked voice cannot apply to it.
+                // The line stands only while Muse is the shown
+                // choice — the HeyGen face stays exactly as it was.
+                <p className="pick-note" data-testid="gen-video-model-note">
+                  Muse Video 2 speaks in its own voice. Your picked voice applies to HeyGen Video.
+                </p>
+              )}
+            </div>
+          )}
           {(capability?.supported_resolutions || []).some((r) => r !== capability?.resolution) && (
             <div className="space-y-2">
               <GroupLabel icon={Monitor}>Resolution</GroupLabel>

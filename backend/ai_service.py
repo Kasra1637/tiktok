@@ -264,7 +264,7 @@ ANGLE_MODEL = _model_from_env("AI_ANGLE_MODEL", TEXT_MODEL)
 
 # Video generation models.
 # The template studio's provider — singular since ADR 0327: HeyGen Video
-# is the only video model the app offers. MiniMax H3 Max sat alongside it
+# was the only video model the app offered. MiniMax H3 Max sat alongside it
 # as an opt-in comparison until Kasra removed it outright on Nov 24 2026
 # ("Fully remove minimax"), after its roomier prompt ceiling had been
 # offered as the escape from a HeyGen prompt-length refusal; the prompt
@@ -272,6 +272,10 @@ ANGLE_MODEL = _model_from_env("AI_ANGLE_MODEL", TEXT_MODEL)
 # generation_planning). A video is ONE render either way, so a request
 # longer than the model's single-pass ceiling is refused rather than
 # truncated.
+#
+# Muse Video 2 joins as the second model on Kasra's order (Dec 21 2026):
+# a per-video pick beside HeyGen in the creation flow, for the renders
+# that need its stronger quality. HeyGen Video stays the default.
 VIDEO_MODELS = {
 # HeyGen Video: general-purpose short-form business video (brand moments,
     # product demos) with synthesized audio in a single call — dialogue,
@@ -331,6 +335,50 @@ VIDEO_MODELS = {
         # below TikTok's 720x1280 floor, so the finalize upscale carries it and
         # the picture is softer). 2K stays unlisted: ~3x the 768p price.
         "supported_resolutions": ["480p", "768p"],
+        "supports_combined_refs": False,
+    },
+    # Muse Video 2 (Kasra's order, Dec 21 2026): the second model,
+    # offered beside HeyGen Video as a per-video pick for the renders
+    # that need its stronger quality. It renders with its own
+    # synchronized audio in a single call — dialogue, ambience and
+    # effects — from a prompt and the founder's photo as a reference
+    # image.
+    #
+    # Facts below come from OpenRouter's own video model endpoint
+    # (GET /api/v1/videos/models), verified live at entry time:
+    #   supported_resolutions  720p only -> 720p, and no per-render
+    #     choice: supported_resolutions stands empty, so no pick is
+    #     offered and the catalog value always applies.
+    #   supported_durations  4-30 -> min 4 / max 30. The app's
+    #     standing lengths (the 10s piece, the 5s hook) sit inside
+    #     that span untouched; nothing is shortened for this model.
+    #   supported_frame_images  [] (empty) -> the endpoint takes NO
+    #     frame images for this model, so the founder's photo rides
+    #     as an input_references image, never as a pinned first
+    #     frame (video_providers carries no identity_via_first_frame
+    #     note for it).
+    #   generate_audio  true at the model level — its audio is
+    #     always its own — but the field is NOT among the model's
+    #     sendable output parameters, so supports_native_audio
+    #     stands False and the field is never sent, the HeyGen
+    #     remedy: the provider applies its own audio handling,
+    #     which for this model is always on.
+    "muse-video-2": {
+        "id": "meta/muse-video-2",
+        "name": "Muse Video 2",
+        "description": (
+            "Meta's video renderer with its own synchronized audio in "
+            "one call — dialogue, ambience and effects. The founder's "
+            "photo guides it as a reference image. 720p, 4-30s. For "
+            "the renders that need the stronger quality."
+        ),
+        "max_duration": 30,
+        "min_duration": 4,
+        "supports_references": True,
+        "supports_native_audio": False,  # audio is always the model's own; the field is not sendable for it (see above)
+        "supports_v2v_motion": False,
+        "resolution": "720p",
+        "supported_resolutions": [],
         "supports_combined_refs": False,
     },
 }
@@ -2012,8 +2060,9 @@ async def generate_video(
 ) -> dict:
     """Submit a video generation job to OpenRouter.
 
-    The catalog's one video model (HeyGen Video, ADR 0327) is resolved
-    from VIDEO_MODELS below; the request shaping here is driven by the
+    The catalog's video models (HeyGen Video, the default; Muse Video 2
+    beside it since Dec 21 2026) are resolved from VIDEO_MODELS below;
+    the request shaping here is driven by the
     model's documented capability flags — native audio when the model
     documents the field, the founder's photo as the pinned first frame,
     references only in the combinations the model accepts.

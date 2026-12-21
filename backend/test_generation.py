@@ -122,13 +122,14 @@ class TestCapabilities:
     def test_only_generative_models_are_studio_providers(self):
         """
         The point of this list is that every entry can generate a video from a
-        prompt, so no in-context editor is ever offered. Since ADR 0327 the
-        list is exactly one model — HeyGen Video; MiniMax H3 Max was removed
-        outright. Aleph stays out because it edits a clip rather than
-        making one.
+        prompt, so no in-context editor is ever offered. From ADR 0327 the
+        list was exactly one model — HeyGen Video; MiniMax H3 Max was removed
+        outright. Muse Video 2 joins it on Kasra's order (Dec 21 2026) as
+        the per-video quality pick. Aleph stays out because it edits a clip
+        rather than making one.
         """
         keys = [c["key"] for c in vp.list_capabilities()]
-        assert keys == ["heygen-video-1"]
+        assert keys == ["heygen-video-1", "muse-video-2"]
         assert "aleph-2" not in keys
         for cap in vp.list_capabilities():
             assert cap["is_video_editor"] is False
@@ -146,10 +147,11 @@ class TestCapabilities:
     def test_heygen_video_is_the_default(self):
         """
         Kasra's ruling (ADR 0221, Nov 19 2026): Hailuo 3 leaves the list and
-        HeyGen Video is the default in its place. Since ADR 0327 it is also
-        the only model: a render that names no model uses HeyGen, and a
-        render naming the removed H3 Max degrades to it (pinned in
-        TestProviderResolution).
+        HeyGen Video is the default in its place. From ADR 0327 it was also
+        the only model, until Muse Video 2 joined as the second offer on
+        Kasra's order (Dec 21 2026) — the default did not move: a render
+        that names no model uses HeyGen, and a render naming the removed
+        H3 Max degrades to it (pinned in TestProviderResolution).
         """
         assert vp.is_studio_eligible("heygen-video-1") is True
         assert vp.default_model_key() == "heygen-video-1"
@@ -283,6 +285,160 @@ class TestCapabilities:
 
 
 
+class TestMuseVideo2:
+    """
+    Muse Video 2 (Kasra's order, Dec 21 2026): the second model,
+    standing beside HeyGen Video as a per-video pick for the renders
+    that need the stronger quality. It joins through the standing
+    capability layer and the standing submit — no second render
+    path — so these pins are its catalog facts, its identity route
+    and its wire payload, in TestModelPayloads' style.
+    """
+
+    @staticmethod
+    def _capture(monkeypatch):
+        """Run generate_video against a fake transport (the
+        TestModelPayloads pattern) and return the payload it sent."""
+        import ai_service
+
+        captured = {}
+
+        class FakeResponse:
+            status_code = 200
+
+            def json(self):
+                return {"id": "job-1", "status": "queued"}
+
+            def raise_for_status(self):
+                return None
+
+        class FakeClient:
+            def __init__(self, *a, **k):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+
+            async def post(self, url, json=None, headers=None):
+                captured["url"] = url
+                captured["payload"] = json
+                return FakeResponse()
+
+        monkeypatch.setattr(ai_service, "OPENROUTER_API_KEY", "test")
+        monkeypatch.setattr(ai_service.httpx, "AsyncClient", FakeClient)
+        return captured
+
+    def test_registered_at_its_real_provider_id(self):
+        cap = vp.capability("muse-video-2")
+        assert cap["id"] == "meta/muse-video-2"
+        assert cap["name"] == "Muse Video 2"
+        assert vp.is_studio_eligible("muse-video-2")
+        assert vp.resolve("muse-video-2")[0] == "muse-video-2"
+
+    def test_limits_are_the_listings(self):
+        # OpenRouter's own list, read at entry time (Dec 21 2026):
+        # 720p only, clips of 4-30 seconds, no per-render resolution
+        # choice (supported_resolutions stands empty, HeyGen's
+        # no-choice shape).
+        cap = vp.capability("muse-video-2")
+        assert cap["max_duration"] == 30
+        assert cap["min_duration"] == 4
+        assert cap["resolution"] == "720p"
+        assert cap["supported_resolutions"] == []
+
+    def test_identity_rides_as_a_reference_never_a_frame(self):
+        # The listing's supported_frame_images is empty: the
+        # endpoint takes no frame images, so the presenter's photo
+        # guides the render as a reference image — the same
+        # image-to-video shape as the chat workshop — and never as
+        # a pinned first frame.
+        cap = vp.capability("muse-video-2")
+        assert vp.accepts_identity_reference("muse-video-2")
+        assert cap["identity_via_first_frame"] is False
+        assert cap["supports_first_frame"] is False
+        assert cap["max_reference_images"] == 1
+
+    def test_the_audio_field_is_never_sent(self):
+        # The model synthesizes its own synchronized audio and its
+        # listing carries no sendable generate_audio parameter, so
+        # the flag stands False like HeyGen's (Nov 28 2026): the
+        # field is never sent and the model applies its own audio.
+        cap = vp.capability("muse-video-2")
+        assert cap["supports_native_audio"] is False
+
+    def test_prompt_ceiling_and_sacred_script_match_heygen(self):
+        # Muse's own prompt limit is unpublished; the conservative
+        # 4,090 the app's builders already guarantee their fit
+        # against stands, and the founder's script stays sacred.
+        cap = vp.capability("muse-video-2")
+        assert cap["prompt_char_limit"] == 4090
+        assert cap["script_sacred"] is True
+
+    def test_duration_plan_clamps_at_thirty(self):
+        plan = vp.plan_duration("muse-video-2", 20)
+        assert plan["primary_seconds"] == 20
+        assert plan["needs_extension"] is False
+        plan = vp.plan_duration("muse-video-2", 45)
+        assert plan["primary_seconds"] == 30
+        assert plan["needs_extension"] is True
+        assert plan["extension_seconds"] == 15
+
+    def test_payload_sends_the_muse_id_at_the_standing_length(self, monkeypatch):
+        # Steer (Kasra, Dec 21 2026): the length is the app's
+        # standing length — a 10s piece sends 10, never a shortened
+        # Muse-only length.
+        import asyncio
+        import ai_service
+        captured = self._capture(monkeypatch)
+        asyncio.run(ai_service.generate_video(
+            "PROMPT", model="muse-video-2", duration=10))
+        payload = captured["payload"]
+        assert payload["model"] == "meta/muse-video-2"
+        assert payload["duration"] == 10
+        assert payload["resolution"] == "720p"
+        assert payload["aspect_ratio"] == "9:16"
+
+    def test_payload_clamps_only_outside_the_4_to_30_span(self, monkeypatch):
+        import asyncio
+        import ai_service
+        captured = self._capture(monkeypatch)
+        asyncio.run(ai_service.generate_video(
+            "PROMPT", model="muse-video-2", duration=45))
+        assert captured["payload"]["duration"] == 30
+        asyncio.run(ai_service.generate_video(
+            "PROMPT", model="muse-video-2", duration=2))
+        assert captured["payload"]["duration"] == 4
+
+    def test_payload_rides_the_photo_as_a_reference(self, monkeypatch, tmp_path):
+        # The submit's Muse shape: the face arrives pre-built in
+        # input_references (the capability carries no first-frame
+        # route), and no frame_images key is sent.
+        import asyncio
+        import ai_service
+        captured = self._capture(monkeypatch)
+        ref = {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}
+        asyncio.run(ai_service.generate_video(
+            "PROMPT", model="muse-video-2", duration=10,
+            input_references=[ref]))
+        payload = captured["payload"]
+        assert payload["input_references"] == [ref]
+        assert "frame_images" not in payload
+
+    def test_payload_never_carries_the_audio_field(self, monkeypatch):
+        # Even when the caller asks for audio, the field is not
+        # sent: the model applies its own audio handling.
+        import asyncio
+        import ai_service
+        captured = self._capture(monkeypatch)
+        asyncio.run(ai_service.generate_video(
+            "PROMPT", model="muse-video-2", duration=10,
+            generate_audio=True))
+        assert "generate_audio" not in captured["payload"]
+
+
 class TestMiniMaxH3MaxIsRemoved:
     """
     MiniMax H3 Max is out (ADR 0327, Kasra's order, Nov 24 2026: "Fully
@@ -312,11 +468,14 @@ class TestMiniMaxH3MaxIsRemoved:
         assert "minimax/hailuo-3" not in [m["id"] for m in VIDEO_MODELS.values()]
         assert "minimax-h3" not in vp.STUDIO_ELIGIBLE
 
-    def test_heygen_is_the_default_and_the_only_offer(self):
+    def test_heygen_is_the_default_and_the_first_offer(self):
+        # Kasra's Dec 21 2026 order adds Muse Video 2 beside HeyGen;
+        # the default and the head of the offer are unchanged.
         assert vp.default_model_key() == "heygen-video-1"
         assert vp.resolve(None)[0] == "heygen-video-1"
         assert vp.resolve("")[0] == "heygen-video-1"
-        assert [c["key"] for c in vp.list_capabilities()] == ["heygen-video-1"]
+        assert [c["key"] for c in vp.list_capabilities()] == [
+            "heygen-video-1", "muse-video-2"]
 
     def test_allowlisting_h3_max_alone_does_not_resurrect_it(self, monkeypatch):
         """An allowlist naming only the removed key has no valid entry

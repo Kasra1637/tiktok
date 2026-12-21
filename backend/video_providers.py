@@ -72,6 +72,41 @@ _CAPABILITY_NOTES = {
             "(ADR 0221)."
         ),
     },
+    "muse-video-2": {
+        "vertical": True,
+        # One reference image: the founder's photo, carried in
+        # input_references as the identity guide. The endpoint lists
+        # NO frame images for this model (supported_frame_images is
+        # empty, verified live at entry time), so the photo is never
+        # a pinned opening frame: identity_via_first_frame stays off
+        # and the model opens on the prompted scene, guided by the
+        # photo. accepts_identity_reference() stays True: the photo
+        # is accepted — through the reference field.
+        "max_reference_images": 1,
+        "max_reference_videos": 0,
+        "max_reference_audio": 0,
+        "identity_via_first_frame": False,
+        "supports_first_frame": False,
+        "supports_last_frame": False,
+        # The app's prompt builders are tuned to HeyGen's 4,090
+        # ceiling and guarantee their fit against it; this model's
+        # own prompt limit is not published on its listing, so the
+        # conservative ceiling stands here too rather than letting a
+        # longer prompt reach a provider whose limit is unknown.
+        "prompt_char_limit": 4090,
+        # The same ruling as HeyGen's, for the same reason: on the
+        # shared ceiling only the direction and template wording
+        # absorb the squeeze, never the founder's spoken script.
+        "script_sacred": True,
+        "notes": (
+            "Meta's renderer with its own synchronized audio in one "
+            "call at 720p, 4-30s. The founder's photo rides as a "
+            "reference image — the endpoint takes no frame images "
+            "for this model. Offered beside HeyGen Video, the "
+            "default, for the renders that need the stronger "
+            "quality (Kasra's order, Dec 21 2026)."
+        ),
+    },
 }
 
 # Providers the template workflow can actually drive. Aleph is excluded
@@ -79,12 +114,13 @@ _CAPABILITY_NOTES = {
 # template workflow removed. Any other configured key resolves back to the
 # default with a logged reason.
 #
-# HeyGen Video is the only entry (ADR 0327): MiniMax H3 Max, the opt-in
+# HeyGen Video stood alone from ADR 0327: MiniMax H3 Max, the opt-in
 # comparison that sat alongside it, was removed outright at the founder's
-# order. Order here does not decide the default — that is
+# order. Muse Video 2 joins it on Kasra's order (Dec 21 2026) as the
+# per-video quality pick. Order here does not decide the default — that is
 # ai_service.DEFAULT_VIDEO_MODEL, HeyGen Video since ADR 0221. Listing a
 # model only makes it selectable in the studio's model dropdown.
-STUDIO_ELIGIBLE = ("heygen-video-1",)
+STUDIO_ELIGIBLE = ("heygen-video-1", "muse-video-2")
 
 # The hook length used when nothing states one. 5s is the lowest length the
 # current provider can render, so it needs no trim; a template's own

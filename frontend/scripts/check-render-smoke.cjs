@@ -7794,11 +7794,29 @@ async function main() {
     supports_last_frame: false,
   };
 
-  // A synthetic second model that offers no resolution choice. The studio
-  // has exactly one real model since ADR 0327 (HeyGen Video); this record
-  // exists only so the panel's per-model behaviors — no toggle without a
-  // choice, and a stale pick reset on switch — stay pinned against the
-  // generic code that implements them.
+  // Muse Video 2's capability record as the server offers it
+  // (Dec 21 2026): 720p only, 4-30s, no per-render resolution
+  // choice — supported_resolutions stands empty, so the pick
+  // shows no resolution control under it.
+  const MUSE_CAPABILITY = {
+    key: "muse-video-2",
+    name: "Muse Video 2",
+    max_duration: 30,
+    min_duration: 4,
+    resolution: "720p",
+    supported_resolutions: [],
+    aspect_ratio: "9:16",
+    supports_references: true,
+    supports_native_audio: false,
+    supports_last_frame: false,
+  };
+
+  // A synthetic model that offers no resolution choice. The studio
+  // stood on exactly one real model from ADR 0327 (HeyGen Video)
+  // until Muse Video 2 joined it (Dec 21 2026); this record exists
+  // only so the panel's per-model behaviors — no toggle without a
+  // choice, and a stale pick reset on switch — stay pinned against
+  // the generic code that implements them.
   const NO_CHOICE_CAPABILITY = {
     key: "acme-video-1",
     name: "Acme Video",
@@ -7886,6 +7904,68 @@ async function main() {
       if (!sent) throw new Error("Generate never called the endpoint");
       if (sent.resolution !== "480p") {
         throw new Error(`render request carried resolution ${JSON.stringify(sent.resolution)}, expected "480p"`);
+      }
+    });
+  });
+
+  await check("the video model pick offers HeyGen and Muse, defaults to HeyGen, and the Muse pick reaches the render request", async (ctx) => {
+    // Kasra's order (Dec 21 2026): Muse Video 2 stands beside
+    // HeyGen Video as a per-video pick in the creation flow —
+    // the one drop-down face, HeyGen the default, the pick by
+    // model name and purpose only. Under Muse the resolution
+    // pick leaves (it offers no choice) and the one voice line
+    // stands: Muse speaks in its own voice.
+    dom.window.localStorage.removeItem("studio-video-model:p1");
+    dom.window.localStorage.removeItem("studio-video-resolution:p1");
+    let sent = null;
+    await withApi({
+      getGenerations: async () => ({ generations: [] }),
+      getStudioVideoModels: async () => ({ default: "heygen-video-1", models: [HEYGEN_CAPABILITY, MUSE_CAPABILITY] }),
+      generateVideo: async (projectId, payload) => {
+        sent = payload;
+        return { ...SEGMENT, status: "submitted" };
+      },
+    }, async () => {
+      await mount(GenerationPanel, { project: { ...PROJECT_WITH_STRATEGY } })(ctx);
+      const row = ctx.container.querySelector('[data-testid="gen-video-model"]');
+      if (!row) throw new Error("no video model pick when the server offers two models");
+      if (!row.classList.contains("pick-select")) {
+        throw new Error("the model pick does not wear the drop-down face");
+      }
+      const modelButton = row.querySelector('[data-testid="gen-video-model-button"]');
+      if (!modelButton || (modelButton.textContent || "").trim() !== "HeyGen Video") {
+        throw new Error("the model pick does not stand on HeyGen Video by default");
+      }
+      if (row.getAttribute("data-value") !== "heygen-video-1") {
+        throw new Error("the model pick's standing value is not the HeyGen default");
+      }
+      if (ctx.container.querySelector('[data-testid="gen-video-model-note"]')) {
+        throw new Error("the Muse voice line stands while HeyGen is the shown choice");
+      }
+      if (!ctx.container.querySelector('[data-testid="gen-resolution"]')) {
+        throw new Error("the resolution pick left while HeyGen — which offers a choice — stands picked");
+      }
+      await pickDropDownOption(ctx, "gen-video-model", "muse-video-2", "no Muse Video 2 option in the model menu");
+      if (dom.window.localStorage.getItem("studio-video-model:p1") !== "muse-video-2") {
+        throw new Error("the Muse pick did not persist for the project");
+      }
+      const note = ctx.container.querySelector('[data-testid="gen-video-model-note"]');
+      if (!note || !(note.textContent || "").includes("Muse Video 2 speaks in its own voice. Your picked voice applies to HeyGen Video.")) {
+        throw new Error("the voice line does not stand under the pick while Muse is the shown choice");
+      }
+      if (ctx.container.querySelector('[data-testid="gen-resolution"]')) {
+        throw new Error("the resolution pick still stands under Muse, which offers no choice");
+      }
+      const btn = renderButton(ctx);
+      if (btn.disabled) throw new Error("Generate is not live on a ready project with Muse picked");
+      await act(async () => {
+        btn.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+      });
+      await act(async () => {});
+      await act(async () => {});
+      if (!sent) throw new Error("Generate never called the endpoint");
+      if (sent.model !== "muse-video-2") {
+        throw new Error(`render request carried model ${JSON.stringify(sent.model)}, expected "muse-video-2"`);
       }
     });
   });
@@ -22073,6 +22153,67 @@ async function runHookCtaChecks() {
           throw new Error(
             `the render asked for ${submits[0].duration_seconds}s, expected the hook's own 4s`
           );
+        }
+      }
+    );
+  });
+
+  await check("the HookSnap model pick offers HeyGen and Muse, defaults to HeyGen, and the Muse pick reaches the render request", async (ctx) => {
+    // The same per-video pick as Full Video (Kasra's order,
+    // Dec 21 2026): both pages generate the same presenter piece,
+    // so the pick stands here too — HeyGen the default, the one
+    // voice line under the pick while Muse is the shown choice.
+    dom.window.localStorage.removeItem("hook-cta-video-model:hook-cta-1");
+    dom.window.localStorage.removeItem("hook-cta-video-resolution:hook-cta-1");
+    // The two capability records as the server offers them (the
+    // GenerationPanel section's fixtures are block-scoped there).
+    const twoModels = [
+      { key: "heygen-video-1", name: "HeyGen Video", max_duration: 15, min_duration: 5, resolution: "768p", supported_resolutions: ["480p", "768p"], aspect_ratio: "9:16", supports_references: false, supports_native_audio: false, supports_last_frame: false },
+      { key: "muse-video-2", name: "Muse Video 2", max_duration: 30, min_duration: 4, resolution: "720p", supported_resolutions: [], aspect_ratio: "9:16", supports_references: true, supports_native_audio: false, supports_last_frame: false },
+    ];
+    const submits = [];
+    const face = [{ asset_id: "a1", kind: "character_reference", label: "Founder face" }];
+    await inHookCta(
+      ctx,
+      {
+        createHookCtaProject: async () =>
+          hookRow({ id: "hook-cta-1", hook_line: HOOK, assets: face }),
+        getGenerations: async () => ({ generations: [] }),
+        getStudioVideoModels: async () => ({ default: "heygen-video-1", models: twoModels }),
+        generateHookCta: async (_id, payload) => {
+          submits.push(payload);
+          return { ...SEGMENT, id: "gen-hook-1", status: "submitted" };
+        },
+      },
+      "",
+      async () => {
+        const row = ctx.container.querySelector('[data-testid="hook-gen-video-model"]');
+        if (!row) throw new Error("no video model pick on HookSnap when the server offers two models");
+        const modelButton = row.querySelector('[data-testid="hook-gen-video-model-button"]');
+        if (!modelButton || (modelButton.textContent || "").trim() !== "HeyGen Video") {
+          throw new Error("the HookSnap model pick does not stand on HeyGen Video by default");
+        }
+        if (ctx.container.querySelector('[data-testid="hook-gen-video-model-note"]')) {
+          throw new Error("the Muse voice line stands on HookSnap while HeyGen is the shown choice");
+        }
+        await pickDropDownOption(ctx, "hook-gen-video-model", "muse-video-2", "no Muse Video 2 option in the HookSnap model menu");
+        if (dom.window.localStorage.getItem("hook-cta-video-model:hook-cta-1") !== "muse-video-2") {
+          throw new Error("the HookSnap Muse pick did not persist for the project");
+        }
+        const note = ctx.container.querySelector('[data-testid="hook-gen-video-model-note"]');
+        if (!note || !(note.textContent || "").includes("Muse Video 2 speaks in its own voice. Your picked voice applies to HeyGen Video.")) {
+          throw new Error("the voice line does not stand under the HookSnap pick while Muse is the shown choice");
+        }
+        const button = ctx.container.querySelector('[data-testid="hook-render-generate"]');
+        if (!button) throw new Error("the render button did not render");
+        if (button.disabled) throw new Error("the render button is disabled with its gates passed");
+        await clickEl(ctx, button);
+        await act(async () => {});
+        if (submits.length !== 1) {
+          throw new Error(`the render submitted ${submits.length} times, expected once`);
+        }
+        if (submits[0].model !== "muse-video-2") {
+          throw new Error(`the HookSnap render carried model ${JSON.stringify(submits[0].model)}, expected "muse-video-2"`);
         }
       }
     );

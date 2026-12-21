@@ -1140,12 +1140,13 @@ class TestListingAndCapabilities:
     def test_capability_endpoint_reports_studio_models(self, api):
         """
         The endpoint offers exactly the generative providers that remain:
-        HeyGen Video alone since ADR 0327 (MiniMax H3 Max removed;
-        Hailuo 3 left earlier, ADR 0221). HeyGen is the default.
+        HeyGen Video alone from ADR 0327 (MiniMax H3 Max removed;
+        Hailuo 3 left earlier, ADR 0221) until Muse Video 2 joined it
+        on Kasra's order (Dec 21 2026). HeyGen is the default.
         """
         result = _run(api.list_studio_video_models())
         keys = [m["key"] for m in result["models"]]
-        assert keys == ["heygen-video-1"]
+        assert keys == ["heygen-video-1", "muse-video-2"]
         assert "aleph-2" not in keys
         assert result["default"] == "heygen-video-1"
 
@@ -1333,7 +1334,7 @@ class TestModelSelectionAtTheApiBoundary:
     on its own that is not enough: the founder is charged for a real render and
     handed a clip from a model they did not pick. These tests pin the boundary
     behaviour — an unrecognised key is refused, an omitted key is the default,
-    and the one generative model works by name.
+    and each offered model works by name.
     """
 
     def test_unknown_model_is_refused_before_spending(self, api, monkeypatch):
@@ -1357,6 +1358,7 @@ class TestModelSelectionAtTheApiBoundary:
         )
         assert {k.strip() for k in offered.split(",")} == {
             "heygen-video-1",
+            "muse-video-2",
         }
         assert not calls, "a render was submitted for an unknown model"
 
@@ -1435,6 +1437,29 @@ class TestModelSelectionAtTheApiBoundary:
             "HeyGen must pin the photo as the opening frame"
         refs = calls[0].get("input_references") or []
         assert all(r.get("type") != "image_url" for r in refs)
+
+    def test_muse_carries_identity_as_a_reference_image(self, api, monkeypatch):
+        """
+        The Muse Video 2 mirror (Kasra's order, Dec 21 2026): its
+        endpoint takes no frame images, so the photo rides as a
+        reference image in input_references and never as the pinned
+        opening frame — and the generation records the model that
+        made it, so History shows which model rendered it.
+        """
+        from models import StudioGenerationRequest
+        calls = _mock_submit(api, monkeypatch)
+        project, _, _ = _ready_project(api, "Muse Face", duration=10)
+        gen = _run(api.submit_project_generation(
+            project_id=project["id"],
+            payload=StudioGenerationRequest(model="muse-video-2"),
+            user_id=ANON))
+        assert gen["model"] == "muse-video-2"
+        assert len(calls) == 1
+        assert calls[0].get("reference_image_path") is None, \
+            "Muse must not be handed a pinned opening frame"
+        refs = calls[0].get("input_references") or []
+        assert any(r.get("type") == "image_url" for r in refs), \
+            "the photo must ride as a reference image for Muse"
         # The face still reaches the render, and the prompt still names it as
         # the only authority on who the person is.
         assert "The person on camera is the person in the attached character reference" in (

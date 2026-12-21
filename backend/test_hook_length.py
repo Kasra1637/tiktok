@@ -267,6 +267,44 @@ class TestTrimVideo:
         assert _run(pipeline.replace_with_trimmed(tmp / "nope.mp4", 3)) is None
 
 
+def _stream_kinds(path: Path) -> list:
+    out = subprocess.run(
+        [FFPROBE, "-v", "error", "-show_entries", "stream=codec_type",
+         "-of", "csv=p=0", str(path)],
+        capture_output=True, text=True, check=True,
+    )
+    return sorted(line.strip() for line in out.stdout.splitlines() if line.strip())
+
+
+@needs_ffmpeg
+class TestStripAudio:
+    """
+    The audio strip (Dec 21 2026): a silent pick on a model whose
+    audio is always its own (Muse Video 2) is honoured in the save
+    by removing the track, because the submit cannot switch that
+    model's audio off. The strip is a container pass — the picture
+    and the length are the render's own.
+    """
+
+    def test_strip_removes_the_audio_track_and_keeps_the_picture(self):
+        import pipeline
+        tmp = Path(tempfile.mkdtemp(prefix="tiktok-strip-"))
+        canonical = _make_clip(tmp / "canonical.mp4", 4)
+        assert _stream_kinds(canonical) == ["audio", "video"]
+        result = _run(pipeline.replace_with_audio_stripped(canonical))
+        assert result == canonical
+        assert _stream_kinds(canonical) == ["video"]
+        assert abs(_duration(canonical) - 4.0) < 0.05
+        # No temp file left behind.
+        assert not [p for p in tmp.iterdir() if p.name.startswith(".")]
+
+    def test_missing_source_returns_none_rather_than_raising(self):
+        import pipeline
+        tmp = Path(tempfile.mkdtemp(prefix="tiktok-strip-"))
+        assert _run(pipeline.strip_audio_track(tmp / "nope.mp4", tmp / "o.mp4")) is None
+        assert _run(pipeline.replace_with_audio_stripped(tmp / "nope.mp4")) is None
+
+
 def _ready_project_with_strategy(api, spec, hook_seconds=0):
     from models import (
         ApproveAppProfileRequest, BrandProfileCreateRequest,

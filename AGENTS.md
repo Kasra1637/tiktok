@@ -4533,3 +4533,25 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   follows its own corners as before. Pinned at source in
   check-render-smoke.cjs (the harness loads no stylesheet,
   so a computed radius cannot be judged there).
+- Muse Video 2 stands beside HeyGen Video (Dec 21 2026,
+  Kasra's order): a second model in the catalog
+  (meta/muse-video-2, 720p, 4-30s), offered through the
+  standing capability layer and the one render path — no
+  second submit. Both render panels carry the per-video
+  pick in the one drop-down face when the server offers
+  more than one model (HeyGen the default; the pick by
+  name and purpose only, no prices); under Muse the one
+  voice line stands (it speaks in its own voice; the
+  picked voice applies to HeyGen). The endpoint lists no
+  frame images for it, so the presenter photo rides as a
+  reference image, never a pinned first frame; its audio
+  is always its own and the generate_audio field is
+  never sent, so a silent pick on it is honoured in the
+  save instead — pipeline.replace_with_audio_stripped
+  takes the track off the finished clip, and a failed
+  strip delivers the clip and says so. Clip length is
+  the app's standing length, clamped only outside 4-30s.
+  Pinned in test_generation.py (TestMuseVideo2),
+  test_generation_api.py (the boundary class),
+  test_provider_capabilities.py, test_hook_length.py
+  (TestStripAudio) and check-render-smoke.cjs.

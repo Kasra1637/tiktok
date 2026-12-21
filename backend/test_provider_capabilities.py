@@ -44,6 +44,19 @@ def _healthy_records() -> dict:
             "generate_audio": False,
             "allowed_passthrough_parameters": [],
         },
+        # Muse Video 2's live record as listed at its entry time
+        # (Dec 21 2026): 720p only, 4-30s, NO frame images (the
+        # photo rides as a reference), and generate_audio true at
+        # the model level — its audio is always its own, and the
+        # catalog never sends the field, so no state of it is drift.
+        "meta/muse-video-2": {
+            "id": "meta/muse-video-2",
+            "supported_resolutions": ["720p"],
+            "supported_durations": list(range(4, 31)),
+            "supported_frame_images": [],
+            "generate_audio": True,
+            "allowed_passthrough_parameters": [],
+        },
     }
 
 
@@ -157,6 +170,29 @@ class TestCompareCatalogToLive:
         # Consistent: provider lists the field (accepted, off or on).
         assert pc.compare_catalog_to_live(_live(generate_audio=False)) == []
         assert pc.compare_catalog_to_live(_live(generate_audio=True)) == []
+
+    def test_a_withdrawn_muse_video_2_is_reported(self):
+        """
+        The second model's retirement tripwire, the first model's
+        shape: Muse Video 2 is selectable from Dec 21 2026, so its
+        disappearance from the live list is drift the boot check
+        must name rather than a submit the founder pays to learn.
+        """
+        live = _healthy_records()
+        del live["meta/muse-video-2"]
+        problems = pc.compare_catalog_to_live(live)
+        assert any("muse-video-2" in p and "no longer listed" in p for p in problems)
+
+    def test_a_muse_duration_ceiling_below_the_catalog_is_reported(self):
+        """
+        The catalog offers Muse renders up to 30s; a live ceiling
+        below that would 400 the longer pieces the studio can
+        already ask for.
+        """
+        live = _healthy_records()
+        live["meta/muse-video-2"]["supported_durations"] = list(range(4, 21))
+        problems = pc.compare_catalog_to_live(live)
+        assert any("muse-video-2" in p and "longest is 20s" in p for p in problems)
 
     def test_a_new_required_passthrough_is_reported(self):
         """
