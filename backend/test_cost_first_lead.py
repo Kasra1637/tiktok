@@ -116,8 +116,11 @@ assert len(KASRAS_LINE) <= 60 and len(KASRAS_LINE.split()) <= 12
 
 # The same case written the way the pick demands: the cost of
 # waiting opens the line ("Waiting costs me words"), the race
-# and the fade ride behind it, one formed question.
-COST_LEAD_LINE = "Waiting costs me words, am I losing them as they fade?"
+# and the fade ride behind it, one plain statement. (Until
+# Kasra's Dec 22 2026 order this line was a formed question —
+# the shape Cost-first resolved to; the resolution answers
+# Statement now, and the cost lead is carried in that form.)
+COST_LEAD_LINE = "Waiting costs me words, I'm losing them as they fade."
 assert len(COST_LEAD_LINE) <= 60 and len(COST_LEAD_LINE.split()) <= 12
 
 COST_TOOLS = {"belief": False, "cost": True,
@@ -216,15 +219,18 @@ def _calls(calls, context):
 
 class TestTheCheckItself:
     def test_kasras_line_fails_the_cost_lead_check(self):
+        # The shape handed in is the one Kasra's project now
+        # resolves (Statement, since Dec 22 2026); with Belief
+        # off the check reads the first clause either way.
         issues = ai_service._opening_lead_issues(
-            KASRAS_LINE, COST_TOOLS, "question")
+            KASRAS_LINE, COST_TOOLS, "statement")
         assert len(issues) == 1
         assert "cost-first" in issues[0]
         assert "first clause names no cost of waiting" in issues[0]
 
     def test_a_cost_lead_line_passes_the_check(self):
         assert ai_service._opening_lead_issues(
-            COST_LEAD_LINE, COST_TOOLS, "question") == []
+            COST_LEAD_LINE, COST_TOOLS, "statement") == []
 
     def test_kasras_line_passes_every_other_standing_gate(self):
         # The line shipped live, so the lead must be its ONLY
@@ -301,13 +307,18 @@ class TestTheDraftAnswersToTheLead:
 
 # Two feeling-led lines that pass every standing gate and fail
 # the cost-first check ALONE: no race word (the softening rule
-# stands clean on both), inside both budgets, formed questions
-# that ask about a thing. Proven against the check itself in
+# stands clean on both), inside both budgets, plain statements
+# that name a feeling. (They were formed questions until
+# Kasra's Dec 22 2026 order: the project's shape resolves
+# Statement now, so a question reply would carry the form
+# charge beside the lead and the close could not engage —
+# the statements keep the lead the ONLY charge, exactly the
+# path this class pins.) Proven against the check itself in
 # the first test below.
 FEELING_LED_ONE = (
-    "Flat again today, am I losing my words before I speak them?")
+    "Flat again today, I'm losing my words before I speak them.")
 FEELING_LED_TWO = (
-    "Words keep slipping, can I catch what this feeling means?")
+    "Words keep slipping, I catch what this feeling means.")
 assert len(FEELING_LED_ONE) <= 60 and len(FEELING_LED_ONE.split()) <= 12
 assert len(FEELING_LED_TWO) <= 60 and len(FEELING_LED_TWO.split()) <= 12
 
@@ -348,7 +359,7 @@ class TestTheFailureClose:
         # softening rule stands clean on both.
         for line in (FEELING_LED_ONE, FEELING_LED_TWO):
             assert ai_service._opening_lead_issues(
-                line, COST_TOOLS, "question") == [
+                line, COST_TOOLS, "statement") == [
                     ai_service._COST_LEAD_ISSUE]
             assert ai_service._hook_softness_issues(line) == []
 

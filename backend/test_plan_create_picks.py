@@ -194,12 +194,14 @@ class TestPlanSteeringBlock:
         # One dialect: every steering line the plan block carries
         # is a line the hook surface's block carries for the same
         # shape, under the same header — no second phrasing. The
-        # hook project stands Cost-first, the pick that resolves
-        # Question since Dec 16 2026 (a stored "question" value
-        # would be inert).
+        # hook project stands Cost-first, the pick that resolved
+        # Question from Dec 16 to Dec 22 2026 and resolves
+        # Statement since Kasra's Dec 22 2026 order (a stored
+        # "question" value would be inert), so the plan block
+        # compared is the resolved shape's.
         project = {"opening_tool_cost": "on"}
         hook_block = ai_service._hook_steering_block(project, PROFILE)
-        plan_block = ai_service._plan_steering_block("question")
+        plan_block = ai_service._plan_steering_block("statement")
         assert plan_block
         assert "FOUNDER'S STEERING" in plan_block
         for line in plan_block.splitlines():
@@ -367,11 +369,16 @@ class TestPlanGenerationSteering:
         assert "THE PICKED MOMENT" in judge_prompts[0]
         assert ANGLE_MOMENT in judge_prompts[0]
 
-    def test_a_question_resolution_rewrites_a_statement_hook_into_a_formed_question(
+    def test_a_statement_resolution_stands_under_a_self_ask_angle(
             self, monkeypatch):
-        # Renamed Dec 16 2026: no Question pick exists to pass —
-        # the resolution is stood up by a self-ask angle, the
-        # Create route to Question in the resolution's rules.
+        # From Dec 16 to Dec 22 2026 a self-ask angle — the
+        # Create route in the resolution's rules — resolved
+        # Question, and this test pinned the statement draft
+        # being rewritten into a formed question under it.
+        # Since Kasra's Dec 22 2026 order the self-ask resolves
+        # Statement like everything else: the statement draft
+        # stands untouched, no hook correction runs, and the
+        # prompt carries the Statement line.
         calls = _plan_fake(
             monkeypatch, _plan(HOOK, SCRIPT),
             line_correction=_plan(QUESTION_HOOK, SCRIPT),
@@ -384,11 +391,11 @@ class TestPlanGenerationSteering:
             angle={"kind": "numb_at_my_desk",
                    "user_problem": "Why do I keep going numb at my desk?"},
         ))
-        assert result["hook_line"] == QUESTION_HOOK
+        assert result["hook_line"] == HOOK
         contexts = [name for name, _prompt in calls]
-        assert "Creative plan hook correction" in contexts
+        assert "Creative plan hook correction" not in contexts
         prompt = _prompts(calls, "Creative plan")[0]
-        assert "- SHAPE: a question" in prompt
+        assert "- SHAPE: a statement" in prompt
 
     def test_a_statement_resolution_rewrites_a_question_hook_into_a_statement(
             self, monkeypatch):

@@ -537,7 +537,11 @@ class TestStrategyCameraTruth:
 # The harness and the SWAP set are test_hook_opening_gate's: under a
 # Feeling pick the three SWAP lines are one skeleton (the set is
 # convicted, every line opens right). On the shipped scorer the
-# bake-off settles on SWAP_2 (52) over the draft SWAP_1 (50).
+# bake-off settles on SWAP_2 over the draft SWAP_1. The set
+# stood in question form until Kasra's Dec 22 2026 order (52
+# over 50 then) and stands in statement form since — the same
+# skeleton stated, and the same two-point relation on the
+# shipped scorer (53 over 51).
 # ---------------------------------------------------------------------------
 
 HOOK_PROFILE = {
@@ -568,16 +572,16 @@ HOOK_PROFILE = {
     "must_not_show": ["Diagnoses", "Therapy advice"],
 }
 
-SWAP_1 = "Tight chest at dawn, am I seeking my words before they fade?"
-SWAP_2 = "Sore jaw at dawn, am I holding my words before they fade?"
-SWAP_3 = "Dry throat at dawn, am I racing my words before they fade?"
+SWAP_1 = "Tight chest at dawn, I'm seeking my words before they fade."
+SWAP_2 = "Sore jaw at dawn, I'm holding my words before they fade."
+SWAP_3 = "Dry throat at dawn, I'm racing my words before they fade."
 SWAP_SET = [SWAP_1, SWAP_2, SWAP_3]
 SWAP_ISSUE = (
     "the set is one construction repeated: a sensation, then "
-    "'am I … my words before they fade?' with only the sensation "
+    "'I'm … my words before they fade.' with only the sensation "
     "and the verb swapped")
-SWAP_FIXED_2 = "Why does my jaw ache while my words fade before I speak?"
-SWAP_FIXED_3 = "Dry throat — do my words fade before I catch them?"
+SWAP_FIXED_2 = "My jaw aches while my words fade before I speak."
+SWAP_FIXED_3 = "Dry throat — my words fade before I catch them."
 
 
 def _hook_reply(hook_line):
@@ -665,7 +669,7 @@ class TestOpeningCorrectionCraftBar:
             self, monkeypatch):
         replies = iter([
             # Opens the picked way, set rebuilt — but the new
-            # winner scores 50 against the settled winner's 52,
+            # winner scores 51 against the settled winner's 53,
             # so the bar refuses it…
             _set_reply(SWAP_1, [SWAP_FIXED_2, SWAP_FIXED_3]),
             # …and the rebuild that keeps the standing winner
@@ -680,22 +684,20 @@ class TestOpeningCorrectionCraftBar:
                 skeleton=SWAP_SET, set_issue=SWAP_ISSUE),
             "Hook line opening correction": lambda kwargs: next(replies),
         })
-        # The SWAP lines are questions; since Dec 16 2026 the
-        # shape is the app's resolution, not the stored pick
-        # (the row's stored "question" below is inert), so the
-        # question form is stood up by a self-ask Moment — the
-        # profile copy carries it and the project picks it.
+        # The SWAP lines stood in question form from Dec 16 to
+        # Dec 22 2026, stood up by a self-ask Moment; since
+        # Kasra's Dec 22 2026 order the resolution answers
+        # Statement on every standing pick, so the set stands
+        # in statement form and the project needs no Moment —
+        # the stored "question" below is inert, as it was.
         out = _run(ai_service.generate_hook_line(
-            _hook_project(hook_shape="question", hook_opening="feeling",
-                          hook_moment="Why do I feel nothing today"),
-            {**HOOK_PROFILE, "usage_moments": [
-                "Why do I feel nothing today",
-                *HOOK_PROFILE["usage_moments"]]}))
+            _hook_project(hook_shape="question", hook_opening="feeling"),
+            HOOK_PROFILE))
         assert out["hook_line"] == SWAP_2
         assert out["hook_alternates"] == [SWAP_FIXED_2, SWAP_FIXED_3]
         corrections = _calls(calls, "Hook line opening correction")
         assert len(corrections) == 2
         # The refusal named the bar: the rewrite's score, the
         # standing hook's score, and the displacement rule.
-        assert "scores 50" in corrections[1]["prompt"]
-        assert "standing hook's 52" in corrections[1]["prompt"]
+        assert "scores 51" in corrections[1]["prompt"]
+        assert "standing hook's 53" in corrections[1]["prompt"]

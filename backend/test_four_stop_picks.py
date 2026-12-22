@@ -479,15 +479,16 @@ class TestPickValidation:
         # (the tone pattern — old drafts and tastes load whole),
         # but nothing reads it: the serve is the app's
         # resolution of the standing picks, which for this
-        # project is Question — a hook_cta row is born with
-        # Cost-first standing, and Cost-first resolves Question
-        # by the hard rule — never the stored "command". The
+        # project is Statement — a hook_cta row is born with
+        # Cost-first standing, and Cost-first resolves Statement
+        # since Kasra's Dec 22 2026 order (Question by the hard
+        # rule before it) — never the stored "command". The
         # Opening stop still saves and serves as itself.
         from models import UpdateStudioProjectRequest
         project, _ = _hook_cta(api, "Four Stop Hook Picks Save")
         out = _run(api.update_studio_project(
             project["id"], UpdateStudioProjectRequest(hook_shape="command"), ANON))
-        assert out["hook_shape"] == "question"
+        assert out["hook_shape"] == "statement"
         out = _run(api.update_studio_project(
             project["id"], UpdateStudioProjectRequest(hook_opening="reaction"), ANON))
         assert out["hook_opening"] == "reaction"
@@ -702,7 +703,11 @@ class TestAppsChoiceRemoval:
             (project["id"],)))
         read = _run(api.get_studio_project(project["id"], ANON))
         assert read["voice_mode"] == "talking"
-        assert read["hook_shape"] == "question"
+        # The shape's serve is the app's resolution, not a heal
+        # of the stored value: this hook_cta row is born with
+        # Cost-first standing, which resolves Statement since
+        # Dec 22 2026.
+        assert read["hook_shape"] == "statement"
         assert read["hook_opening"] == "action"
         # The Tone removal (Nov 30 2026, Kasra's order): the tone
         # column no longer heals — the pick is gone, and the value
@@ -734,7 +739,10 @@ class TestAppsChoiceRemoval:
         from models import CreateStudioProjectRequest
         project, _ = _hook_cta(api, "Removal Fresh Hook")
         assert project["voice_mode"] == "talking"
-        assert project["hook_shape"] == "question"
+        # The shape serve is the resolution of the picks the
+        # row is born with — Cost-first standing, resolving
+        # Statement since Dec 22 2026.
+        assert project["hook_shape"] == "statement"
         assert project["hook_opening"] == "action"
         # No tone heal either (Nov 30 2026): a fresh hook row's
         # tone is NULL and reads back as stored — the pick is gone.

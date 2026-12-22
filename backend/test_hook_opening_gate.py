@@ -90,19 +90,19 @@ PROFILE = {
 
 RESULT = "Catching a racing thought in 60 seconds before it loops all night"
 
-# The question-form sets below (Kasra's photographed set, the
-# word-swap set, their rebuilds) were generated under a founder's
-# Question pick. Since Dec 16 2026 there is no pick: the shape is
-# the app's resolution, and a Question resolution is stood up
-# here by a self-ask Moment — the profile copy carries it as its
-# first moment and the project picks it, so the resolution reads
-# it the generation's own way. The stored hook_shape values the
-# fixtures still carry are inert.
-SELF_ASK_MOMENT = "Why do I feel nothing today"
-QUESTION_PROFILE = {
-    **PROFILE,
-    "usage_moments": [SELF_ASK_MOMENT, *PROFILE["usage_moments"]],
-}
+# The question-form sets below (Kasra's photographed set, its
+# rebuild) were generated under a founder's Question pick.
+# From Dec 16 to Dec 22 2026 the generation scenarios stood a
+# Question resolution up with a self-ask Moment; since Kasra's
+# Dec 22 2026 order the resolution answers Question on no
+# standing picks, so a question-form draft is corrected to a
+# statement in the draft loop and never reaches the opening
+# gate. The verbatim sets therefore stand only in the judge
+# unit pins (TestTheJudgeItself, which hands lines to the
+# judge directly), and the generation scenarios run on the
+# statement mirrors below — the same sets, beat for beat, in
+# the form the resolution now enforces. The stored hook_shape
+# values the fixtures still carry are inert.
 
 # Kasra's photographed set (Dec 8 2026), verbatim: Shape
 # Question, Opening Reaction — and every line opens on a state
@@ -129,6 +129,27 @@ FIXED_SET = [FIXED_1, FIXED_2, FIXED_3]
 for _line in FIXED_SET:
     assert len(_line) <= 60 and _line.endswith("?")
 
+# The statement mirrors of the two sets above, for the
+# generation scenarios (Dec 22 2026): the same openers, verbs,
+# object and race, stated instead of asked. The mirror gasp
+# line carries the recurrence cue ("again") the scorer pays
+# for, so it outscores the flat mirror lead on the shipped
+# scorer — the same craft relation the originals held — and
+# Bundle D's bar passes the rebuild the same way.
+MIRROR_LEAD = "Blank this morning, I'm seeking my thought before it loops."
+MIRROR_RU1 = "Head buzzing early, I'm holding my thought before it loops."
+MIRROR_RU2 = "Mind loud early, I'm racing my thought before it loops."
+MIRROR_SET = [MIRROR_LEAD, MIRROR_RU1, MIRROR_RU2]
+MIRROR_FIXED_1 = "I gasp again each night as my thought starts to loop."
+MIRROR_FIXED_2 = "I flinch each time my thought starts to loop."
+MIRROR_FIXED_3 = "A wince, then — I hold my thought before it loops."
+MIRROR_SET_ISSUE = (
+    "the set is one construction repeated: an opener, then "
+    "'I'm … my thought before it loops.' with only the opener "
+    "and the verb swapped")
+for _line in MIRROR_SET + [MIRROR_FIXED_1, MIRROR_FIXED_2, MIRROR_FIXED_3]:
+    assert len(_line) <= 60 and _line.endswith(".")
+
 PHOTO_REASON = (
     "the line opens on a flat state or a bare sensation, not from "
     "inside a reaction")
@@ -153,20 +174,24 @@ for _line in (ACTION_BAD, ACTION_FIXED, FEELING_BAD, FEELING_FIXED):
 
 # The word-swap set under a Feeling pick: every line opens on a
 # sensation (the opening stands), but the three are one skeleton.
-SWAP_1 = "Tight chest at dawn, am I seeking my words before they fade?"
-SWAP_2 = "Sore jaw at dawn, am I holding my words before they fade?"
-SWAP_3 = "Dry throat at dawn, am I racing my words before they fade?"
+# The set stood in question form from Dec 16 to Dec 22 2026
+# (stood up by the self-ask Moment, like the photographed
+# set); since Kasra's Dec 22 2026 order it stands in statement
+# form, the same skeleton stated.
+SWAP_1 = "Tight chest at dawn, I'm seeking my words before they fade."
+SWAP_2 = "Sore jaw at dawn, I'm holding my words before they fade."
+SWAP_3 = "Dry throat at dawn, I'm racing my words before they fade."
 SWAP_SET = [SWAP_1, SWAP_2, SWAP_3]
 SWAP_ISSUE = (
     "the set is one construction repeated: a sensation, then "
-    "'am I … my words before they fade?' with only the sensation "
+    "'I'm … my words before they fade.' with only the sensation "
     "and the verb swapped")
 # Its rebuild: the same race (fade), three
 # different doors in.
-SWAP_FIXED_2 = "Why does my jaw ache while my words fade before I speak?"
-SWAP_FIXED_3 = "Dry throat — do my words fade before I catch them?"
+SWAP_FIXED_2 = "My jaw aches while my words fade before I speak."
+SWAP_FIXED_3 = "Dry throat — my words fade before I catch them."
 SKELETON_RE = re.compile(
-    r"am I (seeking|holding|racing) my words before they fade")
+    r"I'm (seeking|holding|racing) my words before they fade")
 
 # Clean sets, one per pick (Shape Statement): each line opens
 # the pick's way and the constructions differ, so the whole set
@@ -290,26 +315,30 @@ def _calls(calls, context):
 
 class TestKasrasPhotographedSet:
     def test_the_reaction_set_is_convicted_and_rebuilt(self, monkeypatch):
+        # The scenario runs on the statement mirrors of Kasra's
+        # photographed set (Dec 22 2026): the same conviction —
+        # every line opens on a state or a sensation under a
+        # Reaction pick, in one shared skeleton — and the same
+        # rebuild, in the form the resolution now enforces.
         calls = _stub_chat_by_context(monkeypatch, {
-            "Hook line": _hook_reply(PHOTO_LEAD),
-            "Creative plan hook candidates": {"hooks": [PHOTO_RU1, PHOTO_RU2]},
+            "Hook line": _hook_reply(MIRROR_LEAD),
+            "Creative plan hook candidates": {"hooks": [MIRROR_RU1, MIRROR_RU2]},
             "Hook coverage check": _coverage_judge(),
             "Hook opening check": _opening_judge(
-                convicted={line: PHOTO_REASON for line in PHOTO_SET},
-                skeleton=PHOTO_SET, set_issue=PHOTO_SET_ISSUE),
+                convicted={line: PHOTO_REASON for line in MIRROR_SET},
+                skeleton=MIRROR_SET, set_issue=MIRROR_SET_ISSUE),
             "Hook line opening correction": _set_reply(
-                FIXED_1, [FIXED_2, FIXED_3]),
+                MIRROR_FIXED_1, [MIRROR_FIXED_2, MIRROR_FIXED_3]),
         })
         out = _run(ai_service.generate_hook_line(
-            _project(hook_opening="reaction", hook_focus=RESULT,
-                     hook_moment=SELF_ASK_MOMENT),
-            QUESTION_PROFILE))
+            _project(hook_opening="reaction", hook_focus=RESULT),
+            PROFILE))
         # The shipped set is the rebuilt one: every line starts
         # from inside a reaction, on differing constructions.
-        assert out["hook_line"] == FIXED_1
-        assert out["hook_alternates"] == [FIXED_2, FIXED_3]
+        assert out["hook_line"] == MIRROR_FIXED_1
+        assert out["hook_alternates"] == [MIRROR_FIXED_2, MIRROR_FIXED_3]
         shipped = [out["hook_line"], *out["hook_alternates"]]
-        assert not any(line in PHOTO_SET for line in shipped)
+        assert not any(line in MIRROR_SET for line in shipped)
         # The charge named both misses: the winner's opening, with
         # the judge's reason, what the reaction opening must be,
         # and the set's shared construction.
@@ -318,7 +347,7 @@ class TestKasrasPhotographedSet:
         charge = corrections[0]["prompt"]
         assert PHOTO_REASON in charge
         assert "caught breath" in charge
-        assert PHOTO_SET_ISSUE in charge
+        assert MIRROR_SET_ISSUE in charge
 
 
 class TestEachPickEnforced:
@@ -405,9 +434,8 @@ class TestSetConstruction:
                 SWAP_2, [SWAP_FIXED_2, SWAP_FIXED_3]),
         })
         out = _run(ai_service.generate_hook_line(
-            _project(hook_opening="feeling",
-                     hook_moment=SELF_ASK_MOMENT),
-            QUESTION_PROFILE))
+            _project(hook_opening="feeling"),
+            PROFILE))
         shipped = [out["hook_line"], *out["hook_alternates"]]
         assert set(shipped) == {SWAP_2, SWAP_FIXED_2, SWAP_FIXED_3}
         # The object and the race hold on every line, and only the
@@ -441,73 +469,70 @@ class TestCleanSetsShipUntouched:
 
 class TestTheLoopStillAnswersToTheStandingGates:
     def test_an_over_cap_correction_is_refused_and_the_loop_retries(self, monkeypatch):
-        over_cap = ("Breath caught this morning, am I seeking my "
-                    "thought before it loops away?")
+        over_cap = ("Breath caught this morning, I'm seeking my "
+                    "thought before it loops away.")
         assert len(over_cap) > 60
         replies = iter([
-            _set_reply(over_cap, [FIXED_2, FIXED_3]),
-            _set_reply(FIXED_1, [FIXED_2, FIXED_3]),
+            _set_reply(over_cap, [MIRROR_FIXED_2, MIRROR_FIXED_3]),
+            _set_reply(MIRROR_FIXED_1, [MIRROR_FIXED_2, MIRROR_FIXED_3]),
         ])
         calls = _stub_chat_by_context(monkeypatch, {
-            "Hook line": _hook_reply(PHOTO_LEAD),
-            "Creative plan hook candidates": {"hooks": [PHOTO_RU1, PHOTO_RU2]},
+            "Hook line": _hook_reply(MIRROR_LEAD),
+            "Creative plan hook candidates": {"hooks": [MIRROR_RU1, MIRROR_RU2]},
             "Hook coverage check": _coverage_judge(),
             "Hook opening check": _opening_judge(
-                convicted={line: PHOTO_REASON for line in PHOTO_SET},
-                skeleton=PHOTO_SET, set_issue=PHOTO_SET_ISSUE),
+                convicted={line: PHOTO_REASON for line in MIRROR_SET},
+                skeleton=MIRROR_SET, set_issue=MIRROR_SET_ISSUE),
             "Hook line opening correction": lambda kwargs: next(replies),
         })
         out = _run(ai_service.generate_hook_line(
-            _project(hook_opening="reaction", hook_focus=RESULT,
-                     hook_moment=SELF_ASK_MOMENT),
-            QUESTION_PROFILE))
+            _project(hook_opening="reaction", hook_focus=RESULT),
+            PROFILE))
         # The over-cap rewrite never shipped; the loop spent a
         # second attempt and landed the set that passes every
-        # standing gate — the 60 cap and the question shape among
-        # them.
-        assert out["hook_line"] == FIXED_1
-        assert out["hook_alternates"] == [FIXED_2, FIXED_3]
+        # standing gate — the 60 cap and the statement shape
+        # among them.
+        assert out["hook_line"] == MIRROR_FIXED_1
+        assert out["hook_alternates"] == [MIRROR_FIXED_2, MIRROR_FIXED_3]
         for line in [out["hook_line"], *out["hook_alternates"]]:
-            assert len(line) <= 60 and line.endswith("?")
+            assert len(line) <= 60 and line.endswith(".")
         assert len(_calls(calls, "Hook line opening correction")) == 2
 
     def test_exhaustion_ships_the_settled_package_without_refusing(self, monkeypatch):
         calls = _stub_chat_by_context(monkeypatch, {
-            "Hook line": _hook_reply(PHOTO_LEAD),
-            "Creative plan hook candidates": {"hooks": [PHOTO_RU1, PHOTO_RU2]},
+            "Hook line": _hook_reply(MIRROR_LEAD),
+            "Creative plan hook candidates": {"hooks": [MIRROR_RU1, MIRROR_RU2]},
             "Hook coverage check": _coverage_judge(),
             "Hook opening check": _opening_judge(
-                convicted={line: PHOTO_REASON for line in PHOTO_SET},
-                skeleton=PHOTO_SET, set_issue=PHOTO_SET_ISSUE),
+                convicted={line: PHOTO_REASON for line in MIRROR_SET},
+                skeleton=MIRROR_SET, set_issue=MIRROR_SET_ISSUE),
             # The writer keeps handing back the convicted set.
             "Hook line opening correction": _set_reply(
-                PHOTO_LEAD, [PHOTO_RU1, PHOTO_RU2]),
+                MIRROR_LEAD, [MIRROR_RU1, MIRROR_RU2]),
         })
         out = _run(ai_service.generate_hook_line(
-            _project(hook_opening="reaction", hook_focus=RESULT,
-                     hook_moment=SELF_ASK_MOMENT),
-            QUESTION_PROFILE))
+            _project(hook_opening="reaction", hook_focus=RESULT),
+            PROFILE))
         # No refusal, no new failure face: the winner the earlier
         # stages settled ships, the convicted runner-ups are
         # dropped, and the loop spent exactly its two attempts.
         # (Two since Kasra's Dec 9 2026 call-budget order; three
         # before it.)
-        assert out["hook_line"] in PHOTO_SET
+        assert out["hook_line"] in MIRROR_SET
         assert out["hook_alternates"] == []
         assert len(_calls(calls, "Hook line opening correction")) == 2
 
     def test_a_silent_opening_judge_leaves_the_package_standing(self, monkeypatch):
         calls = _stub_chat_by_context(monkeypatch, {
-            "Hook line": _hook_reply(PHOTO_LEAD),
+            "Hook line": _hook_reply(MIRROR_LEAD),
             "Creative plan hook candidates": {"hooks": []},
             "Hook coverage check": _coverage_judge(),
             "Hook opening check": RuntimeError("provider down"),
         })
         out = _run(ai_service.generate_hook_line(
-            _project(hook_opening="reaction",
-                     hook_moment=SELF_ASK_MOMENT),
-            QUESTION_PROFILE))
-        assert out["hook_line"] == PHOTO_LEAD
+            _project(hook_opening="reaction"),
+            PROFILE))
+        assert out["hook_line"] == MIRROR_LEAD
         assert not _calls(calls, "Hook line opening correction")
 
 

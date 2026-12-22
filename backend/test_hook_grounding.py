@@ -40,10 +40,15 @@ The claims under test:
     on both surfaces; Kasra's vague phrasing is corrected toward
     plain words on HookSnap, and the correction charge itself
     carries the plain-words / before-the-app instruction.
-  * On-ground hooks in all three shapes (question, statement,
-    command) pass untouched on HookSnap — one judgment, no
-    correction — each shape stood up by the picks that resolve
-    it since Dec 16 2026, the stored Shape pick being inert.
+  * On-ground hooks in the shapes the resolution can answer
+    (statement, command) pass untouched on HookSnap — one
+    judgment, no correction — each shape stood up by the picks
+    that resolve it, the stored Shape pick being inert. The
+    question case stood here from Dec 16 to Dec 22 2026; since
+    Kasra's Dec 22 2026 order the resolution answers Question
+    on no standing picks, so a question-form line is corrected
+    to a statement in the loop rather than passing untouched,
+    and the case is removed (named in the round's report).
 """
 import asyncio
 import sys
@@ -142,11 +147,13 @@ SCRIPT = (
 )
 
 # On-ground HookSnap lines, one per resolved shape — each must
-# pass untouched: one judgment call, no correction.
+# pass untouched: one judgment call, no correction. (A
+# question-form line stood here until Dec 22 2026; the
+# resolution answers Question on no standing picks since
+# Kasra's order that day, so it has no case below.)
 STATEMENT = "I'm trying to name this tight feeling before it slips away."
-QUESTION = "Sad at dawn, do I lose the words for how I feel?"
 COMMAND = "Name the sad morning feeling before it slips away."
-for _line in (STATEMENT, QUESTION, COMMAND):
+for _line in (STATEMENT, COMMAND):
     assert len(_line) <= 60
 
 
@@ -385,14 +392,13 @@ class TestHookSnapEnforcement:
         # Since Dec 16 2026 the shape is the app's resolution,
         # never the stored pick (the row still carries one, and
         # it is inert): each case stands the picks that RESOLVE
-        # its shape — the plain row for Statement, a self-ask
-        # Moment for Question, Bold energy for Command.
+        # its shape — the plain row for Statement, Bold energy
+        # for Command. A Question case stood between them until
+        # Dec 22 2026, stood up by a self-ask Moment; since
+        # Kasra's Dec 22 2026 order the self-ask resolves
+        # Statement, so the case's premise is gone and it is
+        # removed — the one dropped case in this round.
         ("statement", STATEMENT, {}, PROFILE),
-        ("question", QUESTION,
-         {"hook_moment": "Why do I feel nothing today"},
-         {**PROFILE, "usage_moments": [
-             "Why do I feel nothing today",
-             *PROFILE["usage_moments"]]}),
         ("command", COMMAND, {"energy": "bold"}, PROFILE),
     ])
     def test_on_ground_hooks_pass_untouched_in_every_shape(

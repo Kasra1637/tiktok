@@ -1250,7 +1250,10 @@ class TestHookSteeringPicks:
         # to the first line lives in the control and in generation
         # (the cleared state is a real save's end state here).
         project, _profile = self._draft(api, "Picks Fresh")
-        assert project["hook_shape"] == "question"
+        # The shape serve is the app's resolution of the picks
+        # a fresh row is born with — Cost-first standing, which
+        # resolves Statement since Kasra's Dec 22 2026 order.
+        assert project["hook_shape"] == "statement"
         assert project["hook_focus"] == ""
         # The Tone removal (Nov 30 2026): no tone pick stands on
         # a fresh project — the column is NULL and reads as stored.
@@ -1265,11 +1268,14 @@ class TestHookSteeringPicks:
                 hook_focus=STATEMENT_OUTCOME, hook_shape="question", tone="warm"),
             ANON))
         assert out["hook_focus"] == STATEMENT_OUTCOME
-        assert out["hook_shape"] == "question"
+        # The saved "question" is stored and inert: the serve
+        # is the app's resolution — Statement, this row being
+        # born with Cost-first standing (Dec 22 2026).
+        assert out["hook_shape"] == "statement"
         assert out["tone"] == "warm"
         fresh = _run(api.get_studio_project(project["id"], ANON))
         assert fresh["hook_focus"] == STATEMENT_OUTCOME
-        assert fresh["hook_shape"] == "question"
+        assert fresh["hook_shape"] == "statement"
         assert fresh["tone"] == "warm"
 
     def test_a_focus_from_the_flat_outcomes_saves(self, api):
@@ -1404,13 +1410,23 @@ STEERING_PROFILE = {
 QUESTION_HOOK = "Why do my thoughts spin the moment I lie down at night?"
 assert len(QUESTION_HOOK.split()) == 12  # exactly the 5-second budget
 
+# The same moment as a statement — the form the resolution
+# below now enforces, and the reply the steering class's
+# generations ship.
+STATEMENT_HOOK = "My thoughts spin the moment I lie down at night."
+assert len(STATEMENT_HOOK.split()) <= 12  # inside the 5-second budget
+
 # Since Dec 16 2026 the shape is the app's resolution, not a
-# pick: a stored hook_shape is inert, and the steering fixtures
-# below that need the Question shape stand it up the
-# resolution's own way — a self-ask Moment. This profile copy
-# carries one as its first standing moment, so an unpicked
-# project heals to it and resolves Question, exactly as the
-# picking era's unpicked heal stood on Question.
+# pick: a stored hook_shape is inert. From Dec 16 to Dec 22
+# 2026 the steering fixtures below stood the Question shape up
+# the resolution's own way — a self-ask Moment: this profile
+# copy carries one as its first standing moment, so an
+# unpicked project heals to it. Since Kasra's Dec 22 2026
+# order the self-ask resolves Statement like everything else,
+# so the class's generations now run in Statement form; the
+# profile copy and its self-ask first Moment stand as they
+# were, and QUESTION_HOOK above survives as the charged reply
+# the Statement resolution corrects.
 SELF_ASK_MOMENT = "Why do I feel nothing today"
 QUESTION_STEERING_PROFILE = {
     **STEERING_PROFILE,
@@ -1418,6 +1434,9 @@ QUESTION_STEERING_PROFILE = {
 }
 LONG_QUESTION = "Why do my thoughts spin every night when I lie down in bed?"
 assert len(LONG_QUESTION.split()) == 13  # one word over the 5-second budget
+LONG_STATEMENT = "My mind spins and spins each night as I lie down in bed."
+assert len(LONG_STATEMENT.split()) == 13  # one word over the 5-second budget
+assert len(LONG_STATEMENT) <= 60  # the word budget is its only defect
 
 
 class TestGenerateHookLineSteering:
@@ -1505,23 +1524,23 @@ class TestGenerateHookLineSteering:
         # no longer exists: an unpicked project stands on the first
         # picks, so the block joins carrying the profile's first
         # focus line, the resolved shape and an action
-        # opening — and the question-shaped reply passes the gate
+        # opening — and the statement-shaped reply passes the gate
         # the standing shape now sets, in one draft. The shape is
         # the app's resolution since Dec 16 2026: this profile's
-        # first standing Moment is a self-ask, so the resolution
-        # is Question, the value the picking era's heal also
-        # stood on.
-        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
+        # first standing Moment is a self-ask, which resolved
+        # Question until Kasra's Dec 22 2026 order made the
+        # self-ask resolve Statement like everything else.
+        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=STATEMENT_HOOK)])
         out = _run(ai_service.generate_hook_line(
             _hook_project(), QUESTION_STEERING_PROFILE))
-        assert out["hook_line"] == QUESTION_HOOK
+        assert out["hook_line"] == STATEMENT_HOOK
         assert len(_draft_calls(calls)) == 1
         prompt = calls[0]["prompt"]
         assert "FOUNDER'S STEERING" in prompt
         assert STATEMENT_OUTCOME in prompt
         # The Tone removal (Nov 30 2026): no TONE line joins.
         assert "TONE:" not in prompt
-        assert "SHAPE: a question" in prompt
+        assert "SHAPE: a statement" in prompt
         assert "OPENING: action" in prompt
         assert "HOOK RULES (this hook, on top of the craft above):" in prompt
         assert "- hook_line opens with the GOAL:" in prompt
@@ -1540,10 +1559,10 @@ class TestGenerateHookLineSteering:
         # choice removal (Nov 28 2026) — the standing-picks one and
         # the picked one — and outside their blocks they are the
         # same prompt, word for word.
-        plain = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
+        plain = _stub_chat(monkeypatch, [_hook_reply(hook_line=STATEMENT_HOOK)])
         _run(ai_service.generate_hook_line(
             _hook_project(), QUESTION_STEERING_PROFILE))
-        picked = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
+        picked = _stub_chat(monkeypatch, [_hook_reply(hook_line=STATEMENT_HOOK)])
         _run(ai_service.generate_hook_line(
             _hook_project(hook_focus=FLAT_OUTCOME),
             QUESTION_STEERING_PROFILE))
@@ -1559,7 +1578,7 @@ class TestGenerateHookLineSteering:
         picked_rest, picked_block = without_block(picked_prompt)
         assert picked_rest == default_rest
         assert FLAT_OUTCOME in picked_block
-        assert "SHAPE: a question" in picked_block
+        assert "SHAPE: a statement" in picked_block
         # The standing block: the first focus line, action — and
         # no TONE line on either side (the Tone removal, Nov 30
         # 2026: the pick no longer exists to steer).
@@ -1574,10 +1593,10 @@ class TestGenerateHookLineSteering:
         # projects that differ only in the tone a row still
         # carries generate with the identical prompt — the pick
         # steers nothing, and no TONE line joins the block.
-        plain = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
+        plain = _stub_chat(monkeypatch, [_hook_reply(hook_line=STATEMENT_HOOK)])
         _run(ai_service.generate_hook_line(
             _hook_project(), QUESTION_STEERING_PROFILE))
-        bold = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
+        bold = _stub_chat(monkeypatch, [_hook_reply(hook_line=STATEMENT_HOOK)])
         _run(ai_service.generate_hook_line(
             _hook_project(tone="bold"), QUESTION_STEERING_PROFILE))
         assert bold[0]["prompt"] == plain[0]["prompt"]
@@ -1588,11 +1607,10 @@ class TestGenerateHookLineSteering:
         # The Opening pick (Nov 27 2026): "action" steers the hook
         # to open on the verb in motion — the racing form — inside
         # the same single steering block the other picks join. The
-        # reply is question-shaped because the resolution stands
-        # on Question (the profile's first Moment is a self-ask,
-        # Dec 16 2026) — the gate follows the resolution, not
-        # this test's subject.
-        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
+        # reply is statement-shaped because the resolution stands
+        # on Statement (Dec 22 2026) — the gate follows the
+        # resolution, not this test's subject.
+        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=STATEMENT_HOOK)])
         _run(ai_service.generate_hook_line(
             _hook_project(hook_opening="action"), QUESTION_STEERING_PROFILE))
         prompt = calls[0]["prompt"]
@@ -1603,10 +1621,10 @@ class TestGenerateHookLineSteering:
     def test_a_feeling_opening_steers_the_prompt(self, monkeypatch):
         import ai_service
         # "feeling" steers the hook to open on the concrete felt
-        # sensation, before the effort. (Question-shaped reply: the
-        # standing Question resolution governs the gate — see the
-        # action test above.)
-        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
+        # sensation, before the effort. (Statement-shaped reply:
+        # the standing Statement resolution governs the gate —
+        # see the action test above.)
+        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=STATEMENT_HOOK)])
         _run(ai_service.generate_hook_line(
             _hook_project(hook_opening="feeling"), QUESTION_STEERING_PROFILE))
         prompt = calls[0]["prompt"]
@@ -1620,25 +1638,26 @@ class TestGenerateHookLineSteering:
         # choice and steer nothing; since the removal (Nov 28
         # 2026) it heals to the first standing pick, Action, the
         # shape pick's rule — and steers with it.
-        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
+        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=STATEMENT_HOOK)])
         _run(ai_service.generate_hook_line(
             _hook_project(hook_opening="sideways"), QUESTION_STEERING_PROFILE))
         assert "OPENING: action" in calls[0]["prompt"]
 
-    def test_a_question_resolution_keeps_the_trying_in_its_steering(self, monkeypatch):
+    def test_the_question_steering_line_keeps_the_trying(self):
         import ai_service
         # ADR 0344 (Kasra's rule): a question-shaped hook is asked
         # from inside the struggle — the steering line itself
         # carries the trying and its cost, so the shape never
-        # yields a bare "can I" ask that drops the effort. (The
-        # Question here is the resolution's, stood up by the
-        # profile's self-ask first Moment — Dec 16 2026.)
-        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
-        _run(ai_service.generate_hook_line(
-            _hook_project(), QUESTION_STEERING_PROFILE))
-        prompt = calls[0]["prompt"]
-        assert "keeps the trying and what it costs her" in prompt
-        assert "never" in prompt and "bare" in prompt and "ask that drops the effort" in prompt
+        # yields a bare "can I" ask that drops the effort. From
+        # Dec 16 to Dec 22 2026 the line served in generation
+        # prompts through the resolution's Question; since
+        # Kasra's Dec 22 2026 order no standing picks resolve
+        # Question, so the line now serves only where a question
+        # shape is handed in directly (the clearer-hook rewrite's
+        # seat) — its words are pinned here at their own seat.
+        line = ai_service._shape_steering_line("question")
+        assert "keeps the trying and what it costs her" in line
+        assert "never" in line and "bare" in line and "ask that drops the effort" in line
 
     def test_a_stale_focus_pick_heals_to_the_first_line(self, monkeypatch):
         import ai_service
@@ -1646,7 +1665,7 @@ class TestGenerateHookLineSteering:
         # steer nothing; since the App's choice removal (Nov 28
         # 2026) it reads as the first standing line — the pick the
         # page shows in its place — and steers with that line.
-        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
+        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=STATEMENT_HOOK)])
         _run(ai_service.generate_hook_line(
             _hook_project(hook_focus="An outcome the profile no longer carries"),
             QUESTION_STEERING_PROFILE))
@@ -1655,27 +1674,30 @@ class TestGenerateHookLineSteering:
         assert STATEMENT_OUTCOME in prompt
         assert "An outcome the profile no longer carries" not in prompt
 
-    def test_a_question_resolution_lets_a_question_hook_pass(self, monkeypatch):
+    def test_a_statement_resolution_lets_a_statement_hook_pass(self, monkeypatch):
         import ai_service
-        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
+        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=STATEMENT_HOOK)])
         out = _run(ai_service.generate_hook_line(
             _hook_project(), QUESTION_STEERING_PROFILE))
-        assert out["hook_line"] == QUESTION_HOOK
+        assert out["hook_line"] == STATEMENT_HOOK
         assert len(_draft_calls(calls)) == 1
 
-    def test_a_question_resolution_corrects_a_statement_reply(self, monkeypatch):
+    def test_a_statement_resolution_corrects_a_question_reply(self, monkeypatch):
         import ai_service
         calls = _stub_chat(monkeypatch, [
-            _hook_reply(), _hook_reply(hook_line=QUESTION_HOOK)])
+            _hook_reply(hook_line=QUESTION_HOOK),
+            _hook_reply(hook_line=STATEMENT_HOOK)])
         out = _run(ai_service.generate_hook_line(
             _hook_project(), QUESTION_STEERING_PROFILE))
-        assert out["hook_line"] == QUESTION_HOOK
+        assert out["hook_line"] == STATEMENT_HOOK
         assert len(_draft_calls(calls)) == 2
-        assert "question" in str(calls[1]["prompt"]).lower()
+        assert "hook_line is a question" in str(calls[1]["prompt"])
 
-    def test_a_question_resolution_refuses_a_persistent_statement(self, monkeypatch):
+    def test_a_statement_resolution_refuses_a_persistent_question(self, monkeypatch):
         import ai_service
-        _stub_chat(monkeypatch, [_hook_reply(), _hook_reply()])
+        _stub_chat(monkeypatch, [
+            _hook_reply(hook_line=QUESTION_HOOK),
+            _hook_reply(hook_line=QUESTION_HOOK)])
         with pytest.raises(RuntimeError):
             _run(ai_service.generate_hook_line(
                 _hook_project(), QUESTION_STEERING_PROFILE))
@@ -1689,14 +1711,14 @@ class TestGenerateHookLineSteering:
             _run(ai_service.generate_hook_line(
                 _hook_project(hook_shape="statement"), STEERING_PROFILE))
 
-    def test_the_budgets_still_bind_a_question_resolution(self, monkeypatch):
+    def test_the_budgets_still_bind_a_statement_resolution(self, monkeypatch):
         import ai_service
         calls = _stub_chat(monkeypatch, [
-            _hook_reply(hook_line=LONG_QUESTION),
-            _hook_reply(hook_line=QUESTION_HOOK)])
+            _hook_reply(hook_line=LONG_STATEMENT),
+            _hook_reply(hook_line=STATEMENT_HOOK)])
         out = _run(ai_service.generate_hook_line(
             _hook_project(), QUESTION_STEERING_PROFILE))
-        assert out["hook_line"] == QUESTION_HOOK
+        assert out["hook_line"] == STATEMENT_HOOK
         assert len(_draft_calls(calls)) == 2
 
 
@@ -1741,7 +1763,12 @@ class TestHookRewriteSteering:
         assert out["line"] == QUESTION_HOOK
         assert captured["role"] == "hook"
         assert captured["hook_focus"] == STATEMENT_OUTCOME
-        assert captured["hook_shape"] == "question"
+        # The stamp records the resolution the line was born
+        # under: the row is born with Cost-first standing, which
+        # resolved Question until Kasra's Dec 22 2026 order made
+        # it Statement. The "question" saved on the row above is
+        # stored and inert, exactly as it was.
+        assert captured["hook_shape"] == "statement"
         # The Tone removal (Nov 30 2026): the row's saved tone is
         # no longer handed over — the pick steers nothing.
         assert "hook_tone" not in captured
@@ -1803,8 +1830,12 @@ MOOD_FOCUS = (
 )
 MOOD_PROFILE = {**PROFILE_FACTS, "desired_outcomes": [MOOD_FOCUS]}
 # The CompleteThought class's question profile: MOOD_PROFILE
-# plus the self-ask Moment its project picks, so the shape
-# resolution the loop enforces is Question (Dec 16 2026).
+# plus the self-ask Moment its project picks. From Dec 16 to
+# Dec 22 2026 the shape resolution the loop enforced on it was
+# Question; since Kasra's Dec 22 2026 order the self-ask
+# resolves Statement, so the class's flow scenarios now run in
+# that form — the dangling-question check itself is pinned at
+# its unit seat below, unchanged.
 QUESTION_MOOD_PROFILE = {
     **MOOD_PROFILE,
     "usage_moments": [SELF_ASK_MOMENT, "Winding down after work"],
@@ -1814,6 +1845,10 @@ DANGLING_QUESTION = "I'm trying to spot my rhythms, why so surprised?"
 assert len(DANGLING_QUESTION.split()) == 9  # exactly the 4-second budget
 COMPLETE_QUESTION = "Why does my mood keep surprising me at night?"
 assert len(COMPLETE_QUESTION.split()) == 9  # the same budget, thought whole
+# The complete thought in the form the resolution now
+# enforces: the focus's key noun kept, the thought whole.
+COMPLETE_STATEMENT = "My mood surprises me before I spot my rhythms."
+assert len(COMPLETE_STATEMENT.split()) == 9  # the same budget, thought whole
 
 
 class TestGenerateHookLineCompleteThought:
@@ -1827,13 +1862,20 @@ class TestGenerateHookLineCompleteThought:
     a bare question tail spliced onto a statement with a comma. The
     correction loop now names that defect, and a reply that keeps
     dangling is refused rather than shipped.
+
+    Since Kasra's Dec 22 2026 order the enforced shape is
+    Statement, so in the generation loop the same dangling reply
+    is charged as a question and corrected to a complete
+    statement; the dangling charge itself still stands wherever
+    a question shape is handed in, and the check is pinned
+    directly below.
     """
 
     def _project(self):
-        # The Question shape is the app's resolution since
-        # Dec 16 2026: the project picks the self-ask Moment
-        # the question profile below carries, so the
-        # resolution the loop enforces is Question.
+        # The project picks the self-ask Moment the question
+        # profile below carries. From Dec 16 to Dec 22 2026 the
+        # resolution that pick produced was Question; since
+        # Kasra's Dec 22 2026 order it is Statement.
         return _hook_project(
             duration_seconds=4, hook_focus=MOOD_FOCUS,
             hook_moment=SELF_ASK_MOMENT)
@@ -1842,14 +1884,17 @@ class TestGenerateHookLineCompleteThought:
         import ai_service
         calls = _stub_chat(monkeypatch, [
             _hook_reply(hook_line=DANGLING_QUESTION),
-            _hook_reply(hook_line=COMPLETE_QUESTION)])
+            _hook_reply(hook_line=COMPLETE_STATEMENT)])
         out = _run(ai_service.generate_hook_line(
             self._project(), QUESTION_MOOD_PROFILE))
-        assert out["hook_line"] == COMPLETE_QUESTION
+        assert out["hook_line"] == COMPLETE_STATEMENT
         assert len(_draft_calls(calls)) == 2
         # The correction names the defect, so the rewrite knows what
-        # to fix rather than merely that something failed.
-        assert "dangles" in str(calls[1]["prompt"])
+        # to fix rather than merely that something failed. Under
+        # the Statement resolution the charge is the form one —
+        # the line is a question; the dangling charge rides only
+        # where a question shape stands.
+        assert "hook_line is a question" in str(calls[1]["prompt"])
 
     def test_a_persistently_dangling_question_is_refused(self, monkeypatch):
         import ai_service
@@ -1859,13 +1904,13 @@ class TestGenerateHookLineCompleteThought:
         with pytest.raises(RuntimeError):
             _run(ai_service.generate_hook_line(self._project(), MOOD_PROFILE))
 
-    def test_a_complete_question_passes_first_try(self, monkeypatch):
+    def test_a_complete_statement_passes_first_try(self, monkeypatch):
         import ai_service
         calls = _stub_chat(monkeypatch, [
-            _hook_reply(hook_line=COMPLETE_QUESTION)])
+            _hook_reply(hook_line=COMPLETE_STATEMENT)])
         out = _run(ai_service.generate_hook_line(
             self._project(), QUESTION_MOOD_PROFILE))
-        assert out["hook_line"] == COMPLETE_QUESTION
+        assert out["hook_line"] == COMPLETE_STATEMENT
         assert len(_draft_calls(calls)) == 1
 
     def test_the_dangling_check_spares_whole_questions(self):
@@ -1914,6 +1959,12 @@ class TestFormedQuestion:
     inside the same _line_issues the draft
     loop, the bake-off, the craft correction and the coverage
     correction all enforce — so the runner-ups face it too.
+
+    Since Kasra's Dec 22 2026 order the resolution never
+    answers Question, so the check itself is pinned directly
+    below and the generation scenarios run under the Statement
+    resolution — where the spoken gate refuses a question-marked
+    line in its own words and this charge never joins.
     """
 
     def test_the_check_convicts_the_witnessed_lines(self):
@@ -1945,21 +1996,29 @@ class TestFormedQuestion:
         # broken: the dangling check owns its charge, not this one.
         assert not check(DANGLING_QUESTION)
 
-    def test_a_question_resolution_corrects_a_statement_wearing_a_question_mark(
+    def test_a_statement_resolution_corrects_a_statement_wearing_a_question_mark(
             self, monkeypatch):
         import ai_service
+        # Under the Question resolution (Dec 16–22 2026) this
+        # scenario pinned the formed-question charge itself; since
+        # Kasra's Dec 22 2026 order the resolution is Statement,
+        # so the witnessed line is charged by the spoken gate in
+        # its own words — the line is a question — and corrected
+        # to a statement. The formed-question charge never joins
+        # (it belongs to the question shape alone, pinned at its
+        # unit seat above and in test_a_statement_pick_never_
+        # carries_the_charge below).
         calls = _stub_chat(monkeypatch, [
             _hook_reply(hook_line=WITNESSED_STATEMENT_QUESTIONS[0]),
-            _hook_reply(hook_line=QUESTION_HOOK)])
+            _hook_reply(hook_line=STATEMENT_HOOK)])
         out = _run(ai_service.generate_hook_line(
             _hook_project(), QUESTION_STEERING_PROFILE))
-        assert out["hook_line"] == QUESTION_HOOK
+        assert out["hook_line"] == STATEMENT_HOOK
         assert len(_draft_calls(calls)) == 2
-        # The correction names the defect, so the rewrite knows to
-        # re-form the line, not merely to re-punctuate it.
-        assert "wearing a question mark" in str(calls[1]["prompt"])
+        assert "hook_line is a question" in str(calls[1]["prompt"])
+        assert "wearing a question mark" not in str(calls[1]["prompt"])
 
-    def test_a_question_resolution_refuses_a_persistent_statement_question(
+    def test_a_statement_resolution_refuses_a_persistent_statement_question(
             self, monkeypatch):
         import ai_service
         _stub_chat(monkeypatch, [
@@ -1970,14 +2029,20 @@ class TestFormedQuestion:
             _run(ai_service.generate_hook_line(
                 _hook_project(), QUESTION_STEERING_PROFILE))
 
-    def test_an_inverted_question_passes_first_try(self, monkeypatch):
+    def test_an_inverted_question_is_corrected_to_a_statement(self, monkeypatch):
         import ai_service
+        # A formed question passed first try under the Question
+        # resolution; under the Statement resolution (Dec 22
+        # 2026) formed or not, a question reply is corrected to
+        # a statement. The check's own sparing of the inverted
+        # form stands at its unit seat above.
         calls = _stub_chat(monkeypatch, [
-            _hook_reply(hook_line=INVERTED_QUESTION)])
+            _hook_reply(hook_line=INVERTED_QUESTION),
+            _hook_reply(hook_line=STATEMENT_HOOK)])
         out = _run(ai_service.generate_hook_line(
             _hook_project(), QUESTION_STEERING_PROFILE))
-        assert out["hook_line"] == INVERTED_QUESTION
-        assert len(_draft_calls(calls)) == 1
+        assert out["hook_line"] == STATEMENT_HOOK
+        assert len(_draft_calls(calls)) == 2
 
     def test_a_statement_pick_never_carries_the_charge(self, monkeypatch):
         import ai_service
@@ -1997,28 +2062,36 @@ class TestFormedQuestion:
     def test_the_runner_ups_face_the_same_conviction(self, monkeypatch):
         import ai_service
         # The runner-ups come from the bake-off, whose candidates
-        # are filtered by the same _line_issues — a statement
-        # wearing a question mark can neither win nor stand as a
-        # swap under a Question resolution.
+        # are filtered by the same _line_issues. Under the
+        # Question resolution (Dec 16–22 2026) the witnessed
+        # statement-question was convicted and the formed
+        # inverted question stood as a swap; under the Statement
+        # resolution (Dec 22 2026) both question-formed
+        # candidates are convicted by the same filter the draft
+        # faces, and neither ships.
         _stub_chat_by_context(monkeypatch, {
-            "Hook line": _hook_reply(hook_line=QUESTION_HOOK),
+            "Hook line": _hook_reply(hook_line=STATEMENT_HOOK),
             "Creative plan hook candidates": {"hooks": [
                 WITNESSED_STATEMENT_QUESTIONS[0], INVERTED_QUESTION]},
         })
         out = _run(ai_service.generate_hook_line(
             _hook_project(), QUESTION_STEERING_PROFILE))
         shipped = [out["hook_line"], *out["hook_alternates"]]
+        assert out["hook_line"] == STATEMENT_HOOK
         assert WITNESSED_STATEMENT_QUESTIONS[0] not in shipped
-        assert INVERTED_QUESTION in shipped
+        assert INVERTED_QUESTION not in shipped
 
-    def test_the_question_steering_demands_a_formed_question(self, monkeypatch):
+    def test_the_question_steering_demands_a_formed_question(self):
         import ai_service
-        calls = _stub_chat(monkeypatch, [_hook_reply(hook_line=QUESTION_HOOK)])
-        _run(ai_service.generate_hook_line(
-            _hook_project(), QUESTION_STEERING_PROFILE))
-        prompt = calls[0]["prompt"]
-        assert "SHAPE: a question" in prompt
-        assert "FORMED as a question" in prompt
+        # The question shape's steering line carries ADR 0249's
+        # demand in prompt form. From Dec 16 to Dec 22 2026 it
+        # served in the generation prompt through the resolution;
+        # since Kasra's Dec 22 2026 order no standing picks
+        # resolve Question, so the line serves only where a
+        # question shape is handed in — pinned here at its seat.
+        line = ai_service._shape_steering_line("question")
+        assert "SHAPE: a question" in line
+        assert "FORMED as a question" in line
 
 
 # --------------------------------------------------------- handheld only

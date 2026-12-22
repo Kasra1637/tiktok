@@ -50,6 +50,18 @@ steering block always carries a shape line now (the resolved
 one), so the old no-picks guardrail — no steering in the
 bake-off prompt — is inverted below: no picks resolves
 Statement, and the Statement line stands in the block.
+
+Dec 22 2026 restatement (Kasra's order): the resolution
+answers Statement for the self-ask routes too, so no standing
+picks stand a Question resolution up any more. The question
+instruction itself stands — the shared block still teaches
+what a question must do, for the seats that still write one
+(the clearer-hook rewrite under a handed-in question shape) —
+and it still rides every hook prompt, which is what the
+riding pins below check: the generations now run under the
+Statement resolution the self-ask fixtures resolve to, the
+question reply is the charged one, and the block's presence
+in the draft and correction prompts is the claim.
 """
 
 import asyncio
@@ -108,12 +120,13 @@ PROFILE = {
 # A formed question inside every HookSnap budget (12 words, 60
 # characters at 5 seconds) and the plan's gates: the auxiliary
 # turned back on its subject, the trying and its cost carried
-# to the end.
+# to the end. Since Dec 22 2026 it is the reply the Statement
+# resolution charges and corrects in the draft loop.
 QUESTION_HOOK = "Am I trying to name this feeling before it fades?"
 assert len(QUESTION_HOOK) <= 60 and len(QUESTION_HOOK.split()) <= 12
 
-# The same feeling as a statement — the reply a question pick
-# charges and corrects in the draft loop.
+# The same feeling as a statement — the reply the generations
+# below ship under the Statement resolution.
 STATEMENT_HOOK = "I'm trying to name this tight feeling before it slips away."
 assert len(STATEMENT_HOOK) <= 60 and len(STATEMENT_HOOK.split()) <= 12
 
@@ -126,15 +139,18 @@ SCRIPT = (
 FOUNDER_MOMENT = "Lying awake at night"
 
 # A self-ask Moment and the profile copy that carries it: the
-# HookSnap route to a Question resolution since Dec 16 2026.
+# HookSnap route to a Question resolution from Dec 16 to
+# Dec 22 2026; since Kasra's Dec 22 2026 order it resolves
+# Statement, and the generations below run under it.
 SELF_ASK_MOMENT = "Why do I feel nothing today"
 QUESTION_PROFILE = {
     **PROFILE,
     "usage_moments": [SELF_ASK_MOMENT, *PROFILE["usage_moments"]],
 }
 
-# A self-ask angle: the Create route to a Question resolution —
-# the plan resolves the shape off the angle's own problem.
+# A self-ask angle: the Create route to a Question resolution
+# over the same span — the plan resolves the shape off the
+# angle's own problem, and answers Statement for it now.
 SELF_ASK_ANGLE = {
     "kind": "numb_meetings",
     "label": "Going numb in meetings",
@@ -243,52 +259,54 @@ class TestTheQuestionInstruction:
                 "from the shared spoken-line block")
 
     def test_the_question_instruction_rides_the_hooksnap_draft(self, monkeypatch):
-        calls = _hook_fake(monkeypatch, [_hook_reply(QUESTION_HOOK)])
+        calls = _hook_fake(monkeypatch, [_hook_reply(STATEMENT_HOOK)])
         import ai_service
 
         result = _run(ai_service.generate_hook_line(
             {"duration_seconds": 5, "hook_moment": SELF_ASK_MOMENT},
             QUESTION_PROFILE,
         ))
-        assert result["hook_line"] == QUESTION_HOOK
+        assert result["hook_line"] == STATEMENT_HOOK
         draft_prompt = _prompts(calls, "Hook line")[0]
         assert QUESTION_KEY_PHRASE in draft_prompt
 
     def test_the_question_instruction_rides_the_hooksnap_correction(self, monkeypatch):
-        # A statement under a Question resolution is charged by
-        # name and the draft loop rewrites it: the correction
-        # prompt is a seat that rewrites a question line, so the
-        # instruction rides it too.
+        # A question under the Statement resolution (Dec 22
+        # 2026) is charged by name and the draft loop rewrites
+        # it: the correction prompt is a seat that rewrites a
+        # hook line, so the instruction rides it too — the
+        # mirror of this pin's Dec 16–22 2026 form, where a
+        # statement was charged under a Question resolution.
         calls = _hook_fake(monkeypatch, [
-            _hook_reply(STATEMENT_HOOK), _hook_reply(QUESTION_HOOK)])
+            _hook_reply(QUESTION_HOOK), _hook_reply(STATEMENT_HOOK)])
         import ai_service
 
         result = _run(ai_service.generate_hook_line(
             {"duration_seconds": 5, "hook_moment": SELF_ASK_MOMENT},
             QUESTION_PROFILE,
         ))
-        assert result["hook_line"] == QUESTION_HOOK
+        assert result["hook_line"] == STATEMENT_HOOK
         hook_prompts = _prompts(calls, "Hook line")
         assert len(hook_prompts) == 2
         assert "Correction:" in hook_prompts[1]
         assert QUESTION_KEY_PHRASE in hook_prompts[1]
 
     def test_the_question_instruction_rides_the_plan_draft(self, monkeypatch):
-        calls = _plan_fake(monkeypatch, _plan(QUESTION_HOOK, SCRIPT))
+        calls = _plan_fake(monkeypatch, _plan(STATEMENT_HOOK, SCRIPT))
         import ai_service
 
         result = _run(ai_service.generate_creative_plan(
             profile=PROFILE, template={"hook_seconds": 3},
             duration_seconds=15, angle=SELF_ASK_ANGLE,
         ))
-        assert result["hook_line"] == QUESTION_HOOK
+        assert result["hook_line"] == STATEMENT_HOOK
         draft_prompt = _prompts(calls, "Creative plan")[0]
         assert QUESTION_KEY_PHRASE in draft_prompt
 
 
 class TestThePlanBakeOffCarriesTheSteering:
     def test_the_bakeoff_prompt_carries_the_resolved_shape(self, monkeypatch):
-        calls = _plan_fake(monkeypatch, _plan(QUESTION_HOOK, SCRIPT))
+        calls = _plan_fake(monkeypatch, _plan(STATEMENT_HOOK, SCRIPT))
         import ai_service
 
         _run(ai_service.generate_creative_plan(
@@ -300,7 +318,9 @@ class TestThePlanBakeOffCarriesTheSteering:
             "the plan's bake-off writes hook lines without the "
             "founder's steering block — the seat the audit found "
             "lacking")
-        assert "- SHAPE: a question" in bakeoff_prompt
+        # The resolved shape off a self-ask angle: Question
+        # until Kasra's Dec 22 2026 order, Statement since.
+        assert "- SHAPE: a statement" in bakeoff_prompt
         # The Moment half is gone with the pick (Dec 5 2026):
         # no Moment line rides the bake-off either.
         assert "- MOMENT:" not in bakeoff_prompt

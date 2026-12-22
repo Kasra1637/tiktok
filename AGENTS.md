@@ -4589,3 +4589,28 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   test_voice_clone.py, VoiceModeControl.test.jsx,
   CharacterVoiceControl.test.jsx and
   check-render-smoke.cjs.
+- The hook generates as a statement by default (Dec 22
+  2026, Kasra's order): no Shape toggle returns — the
+  resolution itself changed. resolve_hook_shape answers
+  Statement for the cost-first standing and for a self-ask
+  angle, plan question-format request or self-ask Moment
+  (both resolved Question since Dec 16 2026, which is why
+  his hooks kept coming out as questions with no way to
+  steer them); belief and the fall-through already
+  answered Statement. Bold energy still resolves Command
+  — the founder's own explicit energy pick, the one
+  standing exception. A stored hook_shape stays unread.
+  The Dec 16 reason for the Question rule — a statement
+  under Cost-first could not lead with the cost and
+  hard-failed his live runs — is answered in the steering
+  instead of the form: the cost-lead worked example is a
+  cost-leading statement now, and the steering and the
+  draft-loop correction teach a plain statement; the
+  cost-first check itself was already shape-neutral. The
+  belief tool's yield off the cost lead rode the Question
+  resolution and reads the cost tool itself now wherever
+  a resolved shape stands (_belief_lead_stands), so the
+  cost + belief pairing keeps the lead ownership it had,
+  and the Dec 17 failure-close rescue keeps its reach.
+  Pinned in test_auto_shape_resolution.py,
+  test_cost_first_lead.py and test_opening_tools.py.

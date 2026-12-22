@@ -74,8 +74,10 @@ class TestPublicProjectShapeHeal:
     def test_no_hook_line_yet_serves_the_resolution(self):
         # No line stands, so the serve is the shape the next
         # generation would resolve off the row's standing
-        # picks: Statement for a bare row, and Question while
-        # Cost-first stands (the cost-first hard rule).
+        # picks: Statement for a bare row, and Statement while
+        # Cost-first stands too (the Dec 16 2026 hard rule
+        # answered Question there until Kasra's Dec 22 2026
+        # order retired it).
         import server
 
         out = server._public_project({"hook_shape": "", "hook_line": ""})
@@ -83,4 +85,4 @@ class TestPublicProjectShapeHeal:
         out = server._public_project({
             "hook_shape": "command", "hook_line": "",
             "opening_tool_cost": "on"})
-        assert out["hook_shape"] == "question"
+        assert out["hook_shape"] == "statement"

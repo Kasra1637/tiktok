@@ -373,16 +373,27 @@ def test_the_plan_loop_rewrites_a_question_hook(monkeypatch):
     assert "question" in calls[1]["prompt"].lower()
 
 
-def test_the_plan_loop_allows_question_for_question_template(monkeypatch):
-    good = _plan(
+def test_the_plan_loop_rewrites_a_question_hook_even_for_a_question_template(monkeypatch):
+    # Until Kasra's Dec 22 2026 order the plan's question-format
+    # request — this template's own ask — resolved Question, and
+    # a question hook passed the loop untouched under it. The
+    # order retired that route with the rest: the resolution
+    # answers Statement for a question-format request too, so
+    # the loop rewrites the question hook exactly as it does
+    # under a plain template (the sibling test above).
+    bad = _plan(
         "Why do Friday evenings always feel so off?",
-        "One prompt helped me start writing, and I finished the entry. "
-        "The words came slowly at first, and then the page filled before "
-        "I could doubt them.",
+        "One prompt helped me start writing, and I finished the entry.",
     )
+    good = _plan(
+        "Friday evening my mood drops again and I still freeze.",
+        "I sit with my notebook open, pen in my hand, and name it out loud. It only moves because I said it out loud. What sets it off is still unclear.",
+    )
+    calls = []
 
     async def fake_chat(**kwargs):
-        return good
+        calls.append(kwargs)
+        return bad if len(calls) == 1 else good
 
     monkeypatch.setattr(ai_service, "_chat_json", fake_chat)
     result = asyncio.run(
@@ -398,6 +409,8 @@ def test_the_plan_loop_allows_question_for_question_template(monkeypatch):
         )
     )
     assert result["hook_line"] == good["hook_line"]
+    assert len(calls) == 5
+    assert "question" in calls[1]["prompt"].lower()
 
 
 def test_the_plan_loop_retries_a_hard_valid_but_craft_weak_draft(monkeypatch):

@@ -6970,6 +6970,37 @@ def hook_birth_tools_payload(stamp) -> dict:
     }
 
 
+def _belief_lead_stands(tools, shape: str = "") -> bool:
+    """Whether the belief-breaking tool owns the hook's lead
+    against a cost tool that also stands.
+
+    One lead owns the first clause: while the cost-first tool
+    stands, the cost leads and the belief tool stands down —
+    the precedence the steering lines, the lead check and the
+    clearer-hook rewrite have always shared. The yield used
+    to ride the shape: a founder's Question pick stood the
+    belief tool down in the picking era, and from Dec 16 2026
+    the app's resolution answered Question while cost stood,
+    which carried the same yield. Kasra's Dec 22 2026 order
+    made the resolution answer Statement under cost instead,
+    so wherever a resolved shape stands the yield now reads
+    the cost tool itself, and the lead the founder gets is
+    the one they have always got. With no resolution in hand
+    (an unset shape — the plan-less strategy's steering, a
+    plan row's clearer-hook rewrite) the belief lead stands
+    as it always has there; an unset or absent belief tool
+    never leads.
+    """
+    tools = tools or {}
+    if not tools.get("belief"):
+        return False
+    if shape == "question":
+        return False
+    if shape and tools.get("cost"):
+        return False
+    return True
+
+
 def _opening_tool_steering_lines(tools, shape: str = "",
                                  plan: bool = False) -> list:
     """The steering lines the standing Opening Tools add to a
@@ -6981,9 +7012,12 @@ def _opening_tool_steering_lines(tools, shape: str = "",
     leads first, and ONE lead owns the hook's first clause —
     with the belief tool on it leads, and a cost tool that also
     stands rides inside the line as its stakes, never a second
-    lead. The belief tool yields to a Question Shape pick
-    (statement and command compose with it); on the plan
-    surface it outranks the HOOK FORM block. The cost tool is
+    lead. The belief tool yields to the cost-first lead
+    wherever a resolved shape stands (`_belief_lead_stands` —
+    the yield rode the Question shape that lead resolved to
+    until Dec 22 2026, and reads the cost tool itself now);
+    on the plan surface it outranks the HOOK FORM block. The
+    cost tool is
     COST-FIRST ONLY: its result half is refused by settled law
     (the coverage judgment's BEFORE THE APP charge, the
     certified-outcome promise rule), so its line carries the
@@ -6995,7 +7029,7 @@ def _opening_tool_steering_lines(tools, shape: str = "",
     """
     tools = tools or {}
     lines = []
-    belief_active = bool(tools.get("belief")) and shape != "question"
+    belief_active = _belief_lead_stands(tools, shape)
     if belief_active:
         line = (
             "- OPENING TOOL — BELIEF-BREAKING HOOK: the founder "
@@ -7054,7 +7088,7 @@ def _opening_tool_steering_lines(tools, shape: str = "",
                 "still closes on her brief next step. A passing "
                 f"line has this shape: \"{_COST_LEAD_EXAMPLE}\" "
                 "— the cost in the first clause, the trying "
-                "behind it, one formed question inside the "
+                "behind it, one plain statement inside the "
                 "budgets; write that shape in her own words "
                 "for this moment, never that line itself."
             )
@@ -7179,11 +7213,15 @@ _COST_STAKES_ISSUE = (
 # in test_cost_first_lead.py, in different words: the cost of
 # waiting in the first clause ("Each day costs me words" —
 # the marker "each day" and the word "costs" both stand
-# before the comma), the trying behind it, one formed
-# question inside the hook budgets (55 characters, 12
-# words). It is a shape to copy, never a line to hand back.
+# before the comma), the trying behind it, one plain
+# statement inside the hook budgets (55 characters, 12
+# words). The example's form follows the shape the
+# cost-first opening resolves: a question under the Dec 16
+# 2026 rule, a statement since Kasra's Dec 22 2026 order —
+# the cost lead itself never moved. It is a shape to copy,
+# never a line to hand back.
 _COST_LEAD_EXAMPLE = (
-    "Each day costs me words, am I losing them as they fade?")
+    "Each day costs me words, I reach for them as they fade.")
 _PROOF_ISSUE = (
     "the founder turned on charged middle beats, but the "
     "script's doing carries no proof — land one concrete "
@@ -7241,9 +7279,10 @@ def _opening_lead_issues(hook, tools, shape: str = "") -> list:
     """The toggled lead's deterministic charge, or none.
 
     `tools` is a resolved Opening Tools dict (see
-    `resolve_opening_tools`) and `shape` the surface's Shape
-    pick, read under the steering lines' own precedence: the
-    belief leads unless a Question pick stands (the tool
+    `resolve_opening_tools`) and `shape` the surface's
+    resolved shape, read under the steering lines' own
+    precedence (`_belief_lead_stands`): the belief leads
+    unless the cost-first lead stands over it (the tool
     yields to it, exactly as its steer does); the cost leads
     when no belief lead stands, and rides as the line's stakes
     when one does. The lead is read off the first clause —
@@ -7256,7 +7295,7 @@ def _opening_lead_issues(hook, tools, shape: str = "") -> list:
     if not line:
         return []
     issues = []
-    belief_active = bool(tools.get("belief")) and shape != "question"
+    belief_active = _belief_lead_stands(tools, shape)
     clause = _first_clause(line)
     if belief_active and not _belief_lead_hit(clause):
         issues.append(_BELIEF_LEAD_ISSUE)
@@ -7395,36 +7434,49 @@ def _hook_shape_pick(project: dict) -> str:
 
 def resolve_hook_shape(source, profile=None, *, angle=None,
                        question_format: bool = False) -> str:
-    """The hook's shape, chosen by the app (Kasra's order,
-    Dec 16 2026).
+    """The hook's shape, chosen by the app (Kasra's orders,
+    Dec 16 and Dec 22 2026).
 
     The founder no longer picks the shape on either page: at
     generation time the app resolves it from the picks already
-    standing, so a tool is never paired with a shape that
-    fights it — the pairing that hard-failed Kasra's live
-    Quick Hook runs that evening (a statement shape under the
-    cost-first opening: the writer's feeling-first line could
-    not lead with the cost, and two judged tries could not
-    fix what the pairing broke). The resolution is
-    deterministic, seated here beside the tools' own
-    resolution, and the rules are few, in this order:
+    standing. The Dec 16 2026 resolution answered Question
+    while the cost-first opening stood (Kasra's hard rule that
+    day) and behind a self-ask angle, plan question-format
+    request or Moment — and his hooks kept coming out as
+    questions with no way to steer them. His live word on
+    Dec 22 2026 retired both rules: "Automatically by default
+    hook line should generate a statement." The resolution
+    now answers Statement in every case but one, and the
+    Dec 16 incident the Question rule answered — a statement
+    under the cost-first opening hard-failing his live Quick
+    Hook runs, the writer's line unable to lead with the
+    cost — is answered in the steering instead: the cost
+    steering teaches a cost-leading statement and carries a
+    worked example in that form (`_COST_LEAD_EXAMPLE`), so
+    the passing shape is in view, never forced by the form.
+    The resolution is deterministic, seated here beside the
+    tools' own resolution, and the rules are few, in this
+    order:
 
-    1. The cost-first opening stands → Question (Kasra's
-       hard rule: the cost lead belongs to the question
-       shape, never to a statement or a command).
+    1. The cost-first opening stands → Statement: the cost
+       owns the first clause, stated outright.
     2. The belief-breaking tool stands → Statement: the
        belief-break is stated, not asked — and the standing
-       precedence yields the belief lead to a question
-       shape, so a question here would stand the tool down.
+       precedence yields the belief lead to the cost lead
+       above, so a belief here never takes the lead from a
+       standing cost tool (see `_belief_lead_stands`).
     3. A problem viewers silently ask themselves →
-       Question: the HOOK FORM doctrine's own fit, read off
+       Statement: the self-ask the HOOK FORM doctrine once
+       fitted to a question is stated outright now, read off
        the angle (`_angle_invites_question`) or the plan's
        question-format request on the Create surface, and
        off the picked Moment's self-ask patterns on the
        HookSnap surface, whose moment is its problem text.
     4. Bold energy → Command: the dare is the bold form —
        second person, verb first — and it takes the
-       delivery's top stop to land.
+       delivery's top stop to land. The founder's own
+       explicit energy pick is the one case the Statement
+       default does not cover.
     5. Otherwise → Statement: the HOOK FORM doctrine's
        default — name it directly; never default to a
        question.
@@ -7440,7 +7492,7 @@ def resolve_hook_shape(source, profile=None, *, angle=None,
     source = source or {}
     tools = resolve_opening_tools(source)
     if tools["cost"]:
-        return "question"
+        return "statement"
     if tools["belief"]:
         return "statement"
     self_ask = bool(question_format) or _angle_invites_question(angle)
@@ -7460,7 +7512,7 @@ def resolve_hook_shape(source, profile=None, *, angle=None,
                 for pattern in _SELF_ASK_PATTERNS):
             self_ask = True
     if self_ask:
-        return "question"
+        return "statement"
     if resolve_energy(source.get("energy")) == "bold":
         return "command"
     return "statement"
@@ -7729,9 +7781,11 @@ def _hook_steering_block(project: dict, profile: dict) -> str:
     # tool stands and leads, its line owns the first clause
     # outright and the Opening pick's beat rides behind the
     # cost clause, as the cost line itself now states. The
-    # resolved shape is the shape the belief tool reads — a
-    # Question resolution yields the lead to it, exactly as a
-    # Question pick used to.
+    # belief tool's yield off that lead reads the cost tool
+    # itself (`_belief_lead_stands`): it rode the Question
+    # resolution this pairing produced from Dec 16 2026 until
+    # Kasra's Dec 22 2026 order made the resolution a
+    # Statement, and the lead did not move.
     lines.extend(_opening_tool_steering_lines(
         resolve_opening_tools(project),
         shape=resolve_hook_shape(project, profile)))
@@ -9150,7 +9204,7 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                 f" A cost-first line that passes has this shape: "
                 f"\"{_COST_LEAD_EXAMPLE}\" — the cost of waiting "
                 "in the first clause, the trying behind it, one "
-                "formed question inside the budgets. Write that "
+                "plain statement inside the budgets. Write that "
                 "shape in this moment's own words; never hand "
                 "back that line itself."
             )
@@ -11685,12 +11739,15 @@ def _angle_invites_question(angle: Optional[dict]) -> bool:
 def _plan_requests_question_format(*sources) -> bool:
     """Whether a plan explicitly requests a question-format hook.
 
-    The statement default is lifted only when the plan's own words ask
-    for a question: the template's category or name is a question shape
-    and its opening structure says to ask, or any source field carries
-    that explicit ask. A middle line that merely mentions a question
-    ("resolve it into the product question") is not a request — the hook
-    stays a statement.
+    The request is read off the plan's own words: the template's
+    category or name is a question shape and its opening structure
+    says to ask, or any source field carries that explicit ask. A
+    middle line that merely mentions a question ("resolve it into
+    the product question") is not a request. The read feeds the
+    shape resolution's self-ask rule — which lifted the statement
+    default for it from Dec 16 to Dec 22 2026, and answers
+    Statement for it since Kasra's Dec 22 2026 order, like every
+    self-ask.
     """
     for source in sources:
         if not source:
@@ -11867,7 +11924,7 @@ async def rewrite_hook_line(profile: dict, angle: Optional[dict], hook_line: str
     # steer the beat and the script, never the line alone, so
     # they add nothing here.
     rewrite_tools = resolve_opening_tools(opening_tools)
-    belief_active = rewrite_tools["belief"] and shape != "question"
+    belief_active = _belief_lead_stands(rewrite_tools, shape)
     if belief_active:
         steering += (
             " The founder turned on the belief-breaking opening "

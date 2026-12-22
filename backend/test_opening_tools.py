@@ -166,8 +166,10 @@ class TestHookSteeringCarriesTheTools:
         # pick now — the stored value below is inert, Belief
         # itself resolves Statement (rule 2), and under a
         # Statement resolution the belief leads. The yield
-        # survives only where a Question resolution stands over
-        # it, which is Cost-first's doing (pinned beside it).
+        # survives only where the cost-first lead stands over
+        # it (pinned beside it): it rode Cost-first's Question
+        # resolution until Dec 22 2026, and reads the cost tool
+        # itself now.
         block = ai_service._hook_steering_block(_hook_project(
             hook_shape="question", opening_tool_belief="on"), PROFILE)
         assert "BELIEF-BREAKING HOOK" in block
@@ -203,9 +205,12 @@ class TestHookSteeringCarriesTheTools:
         # Renamed and inverted Dec 16 2026: both arriving on
         # used to leave the belief owning the lead with the
         # cost riding as its stakes. Kasra's hard rule ends
-        # that pairing — Cost-first resolves Question, the
-        # belief yields to a Question shape, and the cost
-        # leads outright as the only lead standing.
+        # that pairing — while Cost-first stands, the cost
+        # leads outright as the only lead standing and the
+        # belief stands down. (The yield rode Cost-first's
+        # Question resolution until Dec 22 2026; it reads the
+        # cost tool itself now, and the resolution is a
+        # Statement — the lead did not move.)
         block = ai_service._hook_steering_block(_hook_project(
             opening_tool_belief="on", opening_tool_cost="on"), PROFILE)
         assert "BELIEF-BREAKING HOOK" not in block
@@ -213,8 +218,10 @@ class TestHookSteeringCarriesTheTools:
         assert "rides inside the line as its stakes" not in block
 
     def test_both_on_under_a_question_shape_the_cost_leads(self):
-        # The belief yields to the Question pick, so the cost
-        # is the only lead standing and takes the lead form.
+        # The stored Question pick below is inert; with
+        # Cost-first standing the belief stands down, so the
+        # cost is the only lead standing and takes the lead
+        # form.
         block = ai_service._hook_steering_block(_hook_project(
             hook_shape="question", opening_tool_belief="on",
             opening_tool_cost="on"), PROFILE)
@@ -377,12 +384,14 @@ class TestThePromptsCarryTheTools:
                 return {
                     # The stub line leads with the cost, as the
                     # cost-first draft must since Dec 13 2026.
-                    # Since Dec 16 2026 Cost-first resolves the
-                    # Question shape, so the stub line stands in
-                    # that form too: the cost in the first
-                    # clause, one formed question behind it.
-                    "hook_line": "Every day costs me a word, am I "
-                                 "losing how I feel?",
+                    # Cost-first resolved the Question shape from
+                    # Dec 16 to Dec 22 2026; since Kasra's
+                    # Dec 22 2026 order it resolves Statement, so
+                    # the stub line stands in that form too: the
+                    # cost in the first clause, one plain
+                    # statement behind it.
+                    "hook_line": "Every day costs me a word, I'm "
+                                 "losing how I feel.",
                     "hook_action": "She gestures toward the camera, "
                                    "bringing the notebook up into frame.",
                     "closing_action": "Holds the look.",
@@ -507,14 +516,19 @@ class TestThePromptsCarryTheTools:
 class TestTheRewriteKeepsTheTools:
     def _rewrite_capture(self, monkeypatch, **kwargs):
         captured = {}
+        # The default reply carries the belief lead and the cost
+        # stakes (audit fix Bundle C): the rewrite now holds a
+        # reply to the toggled checks, so the steering tests'
+        # reply must keep the lead it was steered to keep. A test
+        # whose steering puts the cost in the lead hands its own
+        # cost-leading reply instead.
+        reply = kwargs.pop(
+            "reply",
+            "You don't need the perfect word, and waiting costs me the feeling.")
 
         async def fake_chat_json(system_message, prompt, context, **kw):
             captured["prompt"] = prompt
-            # The reply carries the belief lead and the cost stakes
-            # (audit fix Bundle C): the rewrite now holds a reply to
-            # the toggled checks, so the steering tests' reply must
-            # keep the lead it was steered to keep.
-            return {"hook_line": "You don't need the perfect word, and waiting costs me the feeling."}
+            return {"hook_line": reply}
 
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
         _run(ai_service.rewrite_hook_line(
@@ -538,11 +552,35 @@ class TestTheRewriteKeepsTheTools:
 
     def test_cost_rides_the_rewrite_as_stakes_behind_a_belief_lead(
             self, monkeypatch):
+        # No shape handed in — a plan row's rewrite seat, where
+        # no resolution stands: the belief lead stands there as
+        # it always has, and the cost rides as its stakes. (In
+        # the picking era this scenario was stood up by handing
+        # a founder-picked "statement" in; that hand-in no longer
+        # exists — every handed-in statement today is a
+        # resolution, and a resolution with Cost-first standing
+        # puts the cost in the lead, pinned next.)
         prompt = self._rewrite_capture(
-            monkeypatch, hook_shape="statement",
+            monkeypatch, hook_shape="",
             opening_tools={"belief": "on", "cost": "on"})
         assert ("cost of waiting stays inside the line as its "
                 "stakes" in prompt)
+
+    def test_cost_leads_the_rewrite_under_a_resolved_shape(
+            self, monkeypatch):
+        # Since Kasra's Dec 22 2026 order the resolution a
+        # hook_cta line is born under answers Statement even
+        # with Cost-first standing, and the belief tool's yield
+        # reads the cost tool itself wherever a resolved shape
+        # stands — so the rewrite of such a line keeps the cost
+        # in the lead, exactly as its generation wrote it, and
+        # the belief stands down there too.
+        prompt = self._rewrite_capture(
+            monkeypatch, hook_shape="statement",
+            opening_tools={"belief": "on", "cost": "on"},
+            reply="Every day costs me words I keep trying to say.")
+        assert "keeps leading with the cost of waiting" in prompt
+        assert "stays inside the line as its stakes" not in prompt
 
     def test_no_tools_no_tool_sentences(self, monkeypatch):
         prompt = self._rewrite_capture(monkeypatch)

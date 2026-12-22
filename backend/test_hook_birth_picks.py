@@ -69,9 +69,12 @@ STAMP_A = {
 }
 STAMP_B = {
     "hook_focus": PICKS_B["hook_focus"],
-    # PICKS_B stands Cost-first on, which resolves Question —
-    # again the value its stored pick carried, by the rule now.
-    "hook_shape": "question",
+    # PICKS_B stands Cost-first on, which resolved Question
+    # under the Dec 16 2026 rule and resolves Statement since
+    # Kasra's Dec 22 2026 order — the stamp records the
+    # resolution, never the stored pick (which still says
+    # Question from the picking era).
+    "hook_shape": "statement",
     "hook_opening": "action",
     "hook_moment": "Lying awake at 2am",
     "energy": "lively",
@@ -322,7 +325,7 @@ class TestRewriteSteeringReadsTheStamp:
         row = {"surface": "hook_cta", **PICKS_B}
         steering = _hook_cta_steering(row)
         assert steering["hook_focus"] == PICKS_B["hook_focus"]
-        assert steering["hook_shape"] == "question"
+        assert steering["hook_shape"] == "statement"
         assert steering["opening_tools"]["cost"] == "on"
 
 
@@ -392,10 +395,10 @@ class TestPlanStamps:
         stamp = result["hook_birth_picks"]
         # The row's stored pick says Command, but Cost-first
         # stands on, and since Dec 16 2026 the stamp records the
-        # shape the plan resolved — Question, the shape the
-        # cost-first opening belongs with — never the stored
-        # pick the founder no longer makes.
-        assert stamp["hook_shape"] == "question"
+        # shape the plan resolved — Statement since Kasra's
+        # Dec 22 2026 order (Question under the Dec 16 rule) —
+        # never the stored pick the founder no longer makes.
+        assert stamp["hook_shape"] == "statement"
         # Frame stands True beside the two picks set by hand: the
         # project was born with First-frame match on (Kasra's
         # order, Dec 12 2026), the plan consumed it, and the stamp
@@ -404,4 +407,4 @@ class TestPlanStamps:
             "belief": False, "cost": True, "charges": True, "frame": True,
         }
         row = _row(api, project["id"])
-        assert row["hook_birth_picks"]["hook_shape"] == "question"
+        assert row["hook_birth_picks"]["hook_shape"] == "statement"
