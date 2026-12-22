@@ -204,4 +204,44 @@ describe("VoiceModeControl", () => {
     expect(view.q("voice-mode-auto")).toBeNull();
     await view.unmount();
   });
+
+  test("no whose-voice pick stands without a saved voice", async () => {
+    // Dec 21 2026: the whose-voice pick exists only for a
+    // character carrying a saved voice. Without one the control
+    // renders exactly as it stood before the pick existed.
+    const view = await mount({ hasSavedVoice: false, onVoiceSourceChange: jest.fn() });
+    expect(view.q("voice-source")).toBeNull();
+    expect(view.q("voice-source-button")).toBeNull();
+    await view.unmount();
+  });
+
+  test("the whose-voice pick offers the model's voice and My voice, and reports the pick", async () => {
+    // A talking render with a saved voice standing gains the
+    // second pick, resting on the model's own voice; picking
+    // My voice reports through its own change hand.
+    const onVoiceSourceChange = jest.fn();
+    const view = await mount({
+      hasSavedVoice: true, voiceSource: "model", onVoiceSourceChange,
+    });
+    expect(view.q("voice-source-button").textContent).toContain("The model's voice");
+    await act(async () => { view.q("voice-source-button").click(); });
+    expect(view.q("voice-source-model").textContent).toBe("The model's voice");
+    expect(view.q("voice-source-mine").textContent).toBe("My voice");
+    expect(view.q("voice-source-model").getAttribute("aria-selected")).toBe("true");
+    await act(async () => { view.q("voice-source-mine").click(); });
+    expect(onVoiceSourceChange).toHaveBeenCalledWith("mine");
+    await view.unmount();
+  });
+
+  test("a silent pick never offers the whose-voice pick", async () => {
+    // The overlay starts from a talking render by construction:
+    // while the character stays silent there is no voice to
+    // choose, saved or not.
+    const view = await mount({
+      value: "silent", hasSavedVoice: true, voiceSource: "mine",
+      onVoiceSourceChange: jest.fn(),
+    });
+    expect(view.q("voice-source")).toBeNull();
+    await view.unmount();
+  });
 });

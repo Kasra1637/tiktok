@@ -1656,6 +1656,13 @@ export default function CreateVideo() {
   const applyVoiceMode = (value) => {
     dispatchDraft({ type: "edit-field", field: "voice_mode", value, omitDefault: true, fallback: "talking" });
   };
+  // Whose voice speaks (Dec 21 2026): the same draft edit as the
+  // voice mode above it — a render-time pick, resting on the
+  // model's own voice, so picking that over a stored "mine" writes
+  // and over an untouched project stores nothing.
+  const applyVoiceSource = (value) => {
+    dispatchDraft({ type: "edit-field", field: "voice_source", value, omitDefault: true, fallback: "model" });
+  };
   // The Energy pick's write (Kasra's order, Dec 9 2026): the
   // same omitDefault shape as the voice pick's — the read path
   // resolves an unset energy to "lively", so picking the
@@ -3168,6 +3175,10 @@ export default function CreateVideo() {
                   asSlider
                   onChange={applyVoiceMode}
                   disabled={busy}
+                  voiceSource={editValue("voice_source", "model")}
+                  voiceSourcePicked={editPick("voice_source", "model")}
+                  onVoiceSourceChange={applyVoiceSource}
+                  hasSavedVoice={Boolean(profiles.find((p) => p.id === profileId)?.voice_id)}
                 />
               </div>
               {/* The Energy pick (Kasra's order, Dec 9 2026)

@@ -29,6 +29,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
+import fish_audio
 import media_signing
 import overlays
 import pipeline
@@ -79,10 +80,18 @@ ASSET_MEDIA_TYPES = {
     "character_reference": "image",
     "screenshot": "image",
     "screen_recording": "video",
+    # The character's voice sample (Dec 21 2026): an audio file,
+    # filed only through the voice seat (routers.voice_clone) —
+    # the generic upload paths refuse the kind, so the sample
+    # always arrives with its agreement read first.
+    "voice_sample": "audio",
 }
 ASSET_ALLOWED_EXT = {
     "image": {".png", ".jpg", ".jpeg", ".webp", ".gif"},
     "video": {".mp4", ".mov", ".webm"},
+    # The audio family: the shapes a phone's voice recorder and a
+    # browser's microphone actually produce.
+    "audio": {".mp3", ".m4a", ".wav", ".webm", ".ogg"},
 }
 ASSET_AUDIO_ROLES = ("background", "voiceover")
 GENERATED_ID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -366,6 +375,27 @@ async def _require_asset_profile(profile_id: str, user_id: str) -> None:
 
 async def _asset_kind_or_reject(kind: str, profile_id: str, user_id: str, filename: str) -> str:
     asset_kind = template_library.normalize_asset_kind(kind)
+    if asset_kind == "voice_sample":
+        # A registered kind the generic upload still refuses (Dec 21
+        # 2026): a voice sample is a person's own voice, and it may
+        # only enter the library through the voice seat, where the
+        # agreement is read aloud into the sample itself before any
+        # clone is made. Filing one here would skip that step whole.
+        await _cfg("_record_asset_event")(
+            "upload_rejected",
+            "A voice sample is added from the character's voice setup, not the library upload.",
+            user_id,
+            brand_profile_id=profile_id, asset_kind=kind,
+            filename=filename,
+        )
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "A voice sample is added from your character's voice "
+                "setup, where the agreement is read first — it cannot "
+                "be uploaded here."
+            ),
+        )
     if not asset_kind:
         await _cfg("_record_asset_event")(
             "upload_rejected",
@@ -429,9 +459,11 @@ async def _store_asset_file(
     """
     # A clip's length is measured, never taken from the caller — the same
     # rule the Demo + CTA export follows — so the library row states how
-    # long the clip it holds actually is. Stills have no duration.
+    # long the clip it holds actually is. Stills have no duration. A
+    # voice sample is measured the same way (Dec 21 2026): its row
+    # states how long the founder actually spoke.
     duration_seconds = None
-    if asset_kind == "screen_recording":
+    if asset_kind in ("screen_recording", "voice_sample"):
         try:
             duration_seconds = overlays.probe_duration(target) or None
         except Exception:  # a probe failure must not fail the upload
@@ -823,6 +855,34 @@ async def _delete_one_asset(asset_id: str, user_id: str) -> dict:
                 detail="This clip is the backdrop for a running render. Wait for the render to finish, then delete it.",
             )
         await conn.commit()
+    # The voice sample's delete is the voice's delete (Dec 21 2026):
+    # if this asset is the character's standing voice sample, the
+    # clone goes with it — the profile's voice fields clear and the
+    # clone at the voice service is deleted best-effort — so no seat
+    # can be left pointing at a voice whose sample is gone, and no
+    # clone outlives the sample it was made from. One delete, the
+    # whole voice, whichever seat the founder used.
+    if row.get("kind") == "voice_sample":
+        profile_row = await _cfg("_fetch_one")(
+            "SELECT voice_id, voice_asset_id FROM brand_profiles "
+            "WHERE id = ? AND user_id = ?",
+            (row.get("brand_profile_id"), user_id),
+        )
+        if profile_row and profile_row.get("voice_asset_id") == asset_id:
+            await _cfg("_execute")(
+                "UPDATE brand_profiles SET voice_id = NULL, "
+                "voice_sampled_at = NULL, voice_asset_id = NULL "
+                "WHERE id = ? AND user_id = ?",
+                (row.get("brand_profile_id"), user_id),
+            )
+            standing_voice_id = profile_row.get("voice_id") or ""
+            if standing_voice_id:
+                try:
+                    await fish_audio.delete_voice_clone(standing_voice_id)
+                except Exception as exc:
+                    logger.warning(
+                        "Voice clone delete failed for profile %s (%s)",
+                        row.get("brand_profile_id"), type(exc).__name__)
     path = Path(row.get("file_path") or "")
     try:
         if path.is_file() and pipeline.ASSETS_DIR.resolve() in path.resolve().parents:

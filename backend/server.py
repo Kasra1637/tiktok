@@ -47,6 +47,7 @@ from template_recommendations import (
 import overlays
 import provider_capabilities
 import ai_service
+import fish_audio
 import feedback as feedback_mod
 import observability
 from ai_service import (
@@ -220,6 +221,16 @@ from routers.voice_speech import router as voice_speech_router
 
 api_router.include_router(voice_speech_router)
 
+# The character's own cloned voice (Dec 21 2026): the sample, the
+# clone, and the keep/discard/delete seats (single owner in
+# routers.voice_clone; the clone itself is fish_audio, direct to
+# Fish behind the server's own key).
+from routers.voice_clone import (
+    router as voice_clone_router,
+    configure_voice_clone,
+)
+api_router.include_router(voice_clone_router)
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -367,6 +378,11 @@ configure_history(sys.modules[__name__])
 # Hook + CTA router: configure with the composition root so call sites
 # resolve the patched DB helpers and the render submit at call time.
 configure_hook_cta(sys.modules[__name__])
+
+# Voice clone router: configure with the composition root so call
+# sites resolve the patched DB helpers and the durable-upload writer
+# at call time.
+configure_voice_clone(sys.modules[__name__])
 
 
 # The face-swap target is never uploaded by the client. It must be a file this
@@ -1482,6 +1498,34 @@ def resolve_voice_mode(pick, angle=None, profile=None) -> str:
     return "talking"
 
 
+# Whose voice a render speaks in (Dec 21 2026): the video model's
+# own, or the founder's saved clone. Two stops, like the mode's.
+VOICE_SOURCES = ("model", "mine")
+
+
+def resolve_voice_source(pick, resolved_mode, profile=None) -> str:
+    """Resolve a stored whose-voice pick to the source a render
+    actually uses.
+
+    "mine" is honoured only on a TALKING render whose character
+    still carries a saved voice. The overlay road starts from a
+    talking render by construction — the clone's speech is laid
+    over a render that was performed speaking — so a silent pick
+    never carries the founder's voice; and a project whose voice
+    was deleted since the pick renders in the model's own voice
+    exactly as it did before the pick existed. Everything else —
+    unset, unknown, the model's own stop — resolves to "model".
+    """
+    value = str(pick or "").strip().lower()
+    if value != "mine":
+        return "model"
+    if resolved_mode != "talking":
+        return "model"
+    if not ((profile or {}).get("voice_id") or ""):
+        return "model"
+    return "mine"
+
+
 _ACTIVE_DEMO_BACKDROP_SQL = """SELECT * FROM assets
     WHERE id = ? AND brand_profile_id = ? AND user_id = ?
       AND kind = 'screen_recording' AND status = 'active'"""
@@ -1620,6 +1664,13 @@ async def _submit_generation(
     silent = resolved_voice_mode == "silent"
     if silent:
         generate_audio = False
+    # Whose voice speaks (Dec 21 2026), resolved here like the mode
+    # above it (see resolve_voice_source): the founder's saved
+    # clone is honoured only on a talking render whose character
+    # still carries it. The resolved source freezes onto the
+    # generation row below, and the save reads it there.
+    resolved_voice_source = resolve_voice_source(
+        project.get("voice_source"), resolved_voice_mode, profile)
     # The Energy pick (Kasra's order, Dec 9 2026), resolved here
     # like the voice pick: the builders take the resolved level —
     # steady, lively or bold — and an unset or stale value
@@ -2116,9 +2167,9 @@ async def _submit_generation(
             script_version, model, model_id, requested_duration, duration, status,
             segment_role, segment_index, strategy_version, continuity, trim_to_seconds,
             attempt, prompt_used, adjustments, retryable, approved,
-            requested_at, created_at, updated_at, user_id, idempotency_key, camera_setup, location, wardrobe, final_beat, quality_report, voice_mode, backdrop_mode, backdrop_demo_asset_id, backdrop_presenter_size, backdrop_presenter_position, backdrop_demo_fit,
+            requested_at, created_at, updated_at, user_id, idempotency_key, camera_setup, location, wardrobe, final_beat, quality_report, voice_mode, voice_source, backdrop_mode, backdrop_demo_asset_id, backdrop_presenter_size, backdrop_presenter_position, backdrop_demo_fit,
             hook_line, script, cta, objective, audience, demo_brief, voice_direction, sound_direction, content_angle_id, hook_moment, kind, surface, backdrop_demo_offset_seconds, backdrop_demo_end_seconds)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"""
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"""
     generation_values = (generation_id, project["id"], project.get("brand_profile_id"),
          project.get("template_id"), project.get("template_version"),
          project.get("script_version"), model_key, cap["id"],
@@ -2131,6 +2182,7 @@ async def _submit_generation(
          ((strategy or {}).get("final_beat") or "") or None,
          json.dumps(frozen_quality_report) if frozen_quality_report else None,
          resolved_voice_mode,
+         resolved_voice_source,
          backdrop_mode, backdrop_demo_asset_id or None,
          backdrop_presenter_size, backdrop_presenter_position,
          backdrop_demo_fit,
@@ -3524,16 +3576,18 @@ def _processing_fingerprint(row: dict, hook_seconds) -> str:
 
     The inputs that decide what the encode block does to the
     downloaded render — the trim target, the model (its head cut),
-    the camera setup (its move), the backdrop mark (its composite)
-    and the project's hook length (the move's timing). Two executions
-    of the same save read the same fingerprint; a changed plan reads
-    a different one, and its standing file is processed afresh.
+    the camera setup (its move), the backdrop mark (its composite),
+    the voice source (its lay-over) and the project's hook length
+    (the move's timing). Two executions of the same save read the
+    same fingerprint; a changed plan reads a different one, and its
+    standing file is processed afresh.
     """
     payload = {
         "trim_to": int(row.get("trim_to_seconds") or 0),
         "model": row.get("model") or "",
         "camera_setup": row.get("camera_setup") or "",
         "backdrop_mode": row.get("backdrop_mode") or "",
+        "voice_source": row.get("voice_source") or "",
         "hook_seconds": hook_seconds,
     }
     return hashlib.sha256(
@@ -3627,6 +3681,11 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
     # this round — runs this chain exactly as it did.
     backdrop_marked = (row.get("backdrop_mode") or "") == "demo"
     backdrop_error = None
+    # The founder's-voice refusal (Dec 21 2026) stands beside the
+    # backdrop's: a "My voice" render whose clone speech cannot be
+    # made or laid over fails the generation with this named error
+    # rather than deliver the model's own voice under the pick.
+    voice_overlay_error = None
 
     fresh = not await asyncio.to_thread(storage_service.is_usable_video, local_path)
     # The project row, read once here instead of inside the processing
@@ -4186,12 +4245,106 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
                         "and saying so."
                     )
 
+            # The founder's own voice (Dec 21 2026, the overlay road):
+            # a render frozen with voice_source "mine" was performed
+            # TALKING — the submit resolves "mine" only on a talking
+            # render, never on the silent pick — and its sound is
+            # replaced here, the save's last step beside the strip
+            # above: the clone speaks the render's exact frozen lines
+            # (the row's hook line and script, the words the model
+            # was given), and the lay-over swaps the model's track
+            # for the clone's. It stands after the silent strip
+            # because the two never share a row (a silent row
+            # resolves to the model's source at submit), and it
+            # serves a demo-backdrop row too: the composite's audio
+            # is the presenter render's own, so the same swap is the
+            # backdrop's voice as well. Any failure — the voice
+            # deleted since the submit, the speech unmakeable, the
+            # lay-over refused — fails the generation with a named
+            # error, the backdrop refusal's shape: the model's own
+            # voice is never delivered quietly under a "My voice"
+            # pick.
+            if (row.get("voice_source") or "") == "mine":
+                voice_profile = await _fetch_one(
+                    "SELECT voice_id FROM brand_profiles "
+                    "WHERE id = ? AND user_id = ?",
+                    (row.get("brand_profile_id"), user_id),
+                )
+                clone_voice_id = (voice_profile or {}).get("voice_id") or ""
+                spoken_text = " ".join(
+                    part for part in (
+                        (row.get("hook_line") or "").strip(),
+                        (row.get("script") or "").strip(),
+                    ) if part
+                )
+                if not clone_voice_id:
+                    voice_overlay_error = (
+                        "This video was set to speak in your saved voice, "
+                        "but that voice is no longer saved on the "
+                        "character, so the video was not finished. Save "
+                        "your voice again, then render again."
+                    )
+                elif not spoken_text:
+                    voice_overlay_error = (
+                        "This video was set to speak in your saved voice, "
+                        "but the render carries no lines for it to speak, "
+                        "so the video was not finished."
+                    )
+                else:
+                    speech_bytes = None
+                    try:
+                        speech_bytes, _speech_media = (
+                            await fish_audio.synthesize_with_voice(
+                                clone_voice_id, spoken_text)
+                        )
+                    except Exception as exc:
+                        logger.warning(
+                            f"Generation {generation_id}: the saved "
+                            f"voice could not speak ({type(exc).__name__})."
+                        )
+                    if not speech_bytes:
+                        voice_overlay_error = (
+                            "This video was set to speak in your saved "
+                            "voice, but your voice could not be made to "
+                            "speak its lines, so the video was not "
+                            "finished. Render again to try once more."
+                        )
+                    else:
+                        speech_path = local_path.with_name(
+                            f".{generation_id}.voice.mp3")
+                        speech_path.write_bytes(speech_bytes)
+                        try:
+                            replaced = (
+                                await pipeline.replace_with_audio_replaced(
+                                    local_path, speech_path)
+                            )
+                        finally:
+                            speech_path.unlink(missing_ok=True)
+                        if replaced:
+                            local_path = replaced
+                            logger.info(
+                                f"Generation {generation_id}: laid the "
+                                "founder's saved voice over the render "
+                                "in place of the model's own."
+                            )
+                        else:
+                            voice_overlay_error = (
+                                "This video was set to speak in your "
+                                "saved voice, but your voice could not "
+                                "be laid over the video, so the video "
+                                "was not finished. Render again to try "
+                                "once more."
+                            )
+
         # The witness lands (ADR 0395): the block has run on this
         # file, so the next execution reads the standing copy as
         # finished processing and goes straight to the upload. A
         # backdrop refusal writes none — its composite never landed,
-        # and the file standing there is still the raw render.
-        if not backdrop_error:
+        # and the file standing there is still the raw render. A
+        # voice lay-over refusal writes none for the same reason:
+        # the standing file still carries the model's own voice,
+        # and a retry must run the block again to replace it.
+        if not backdrop_error and not voice_overlay_error:
             await asyncio.to_thread(
                 _write_processing_marker, generation_id, processing_fingerprint)
 
@@ -4202,7 +4355,7 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
     # measured wall-to-wall blur refuses delivery; an unmeasurable
     # clip (the probe cannot run) is delivered as before.
     blurred = False
-    sharpness = None if backdrop_error else await pipeline.clip_sharpness(local_path)
+    sharpness = None if (backdrop_error or voice_overlay_error) else await pipeline.clip_sharpness(local_path)
     if sharpness is not None and sharpness < pipeline.BLUR_FLOOR:
         blurred = True
         logger.warning(
@@ -4212,11 +4365,11 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
         )
 
     stored_url = None
-    if not blurred and not backdrop_error:
+    if not blurred and not backdrop_error and not voice_overlay_error:
         await _note_persist_progress("upload")
         stored_url = await asyncio.to_thread(
             storage_service.upload_video, user_id, generation_id, Path(local_path))
-    if not blurred and not backdrop_error and not stored_url:
+    if not blurred and not backdrop_error and not voice_overlay_error and not stored_url:
         # R2 is unconfigured or the upload failed, but the local copy
         # survived and /api/media serves it. Record that instead of
         # leaving r2_url empty, because an empty r2_url makes the
@@ -4254,6 +4407,11 @@ async def _persist_generation_clip(row: dict, user_id: str, video_url: str = "")
         # The demo backdrop's refusal stands beside the blur gate's
         # (Dec 2 2026): a failed generation, never a completion.
         return None, backdrop_error, delivered_seconds
+    if voice_overlay_error:
+        # The voice lay-over's refusal stands beside the backdrop's
+        # (Dec 21 2026): a failed generation, never a completion —
+        # and never the model's own voice under a "My voice" pick.
+        return None, voice_overlay_error, delivered_seconds
     if blurred:
         return None, _BLURRED_RENDER_ERROR, delivered_seconds
     return stored_url, storage_error or trim_note, delivered_seconds

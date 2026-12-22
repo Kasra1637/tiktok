@@ -400,6 +400,18 @@ const apiStub = {
     duration_segments: { 8: 1, 10: 1, 12: 1, 15: 1 },
   }),
   getAppProfiles: async () => ({ profiles: [PROFILE] }),
+  // The character's voice seat (Dec 21 2026): the stub's server has
+  // no voice-service key, so the seat stands in its off face —
+  // the same face a keyless live server shows.
+  getProfileVoice: async () => ({
+    enabled: false,
+    agreement_line: "This is my own voice, and I give this app permission to copy it and use it to make videos for my account.",
+    voice: null,
+  }),
+  sampleProfileVoice: async () => ({}),
+  acceptProfileVoice: async () => ({ enabled: true, agreement_line: "", voice: null }),
+  discardProfileVoice: async () => ({ enabled: true, agreement_line: "", voice: null }),
+  deleteProfileVoice: async () => ({ enabled: true, agreement_line: "", voice: null }),
   approveAppProfile: async (id) => ({ id, status: "approved" }),
   // Empty by default: History and Analytics verify draft links against the
   // live list, and an unverified list fails open to the draft link — the
@@ -4166,6 +4178,116 @@ async function main() {
     } finally {
       global.__SMOKE_PARAMS = "";
     }
+  });
+
+  await check("the whose-voice pick stands on Create only with a saved voice, and My voice saves", async (ctx) => {
+    // Dec 21 2026 (Kasra's order): a talking render gains a
+    // whose-voice pick — the model's own voice, or My voice —
+    // only while a saved voice stands on the character. It rests
+    // on the model's voice, a My voice pick saves through the
+    // draft like every direction pick, a silent pick hides it
+    // whole (the overlay starts from a talking render), and a
+    // character with no saved voice sees the voice pick exactly
+    // as it stood before.
+    global.__SMOKE_PARAMS = "?project=p1";
+    let saved = { ...PROJECT_WITH_STRATEGY, voice_mode: "talking" };
+    try {
+      await withApi({
+        getAppProfiles: async () => ({ profiles: [{ ...PROFILE, voice_id: "fish-voice-1" }] }),
+        getStudioProject: async () => saved,
+        updateStudioProject: async (_id, patch) => {
+          saved = { ...saved, ...patch };
+          return saved;
+        },
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await clickEl(ctx, stepPill(ctx, "Audience & template"));
+        const sourceButton = ctx.container.querySelector('[data-testid="voice-source-button"]');
+        if (!sourceButton) throw new Error("no whose-voice pick with a saved voice standing");
+        if (!(sourceButton.textContent || "").includes("The model's voice")) {
+          throw new Error("the whose-voice pick does not rest on the model's voice");
+        }
+        await pickDropDownOption(ctx, "voice-source", "mine", "no My voice option in the whose-voice menu");
+        await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+        if (saved.voice_source !== "mine") {
+          throw new Error(`the My voice pick never saved: ${JSON.stringify(saved.voice_source)}`);
+        }
+        await pickPairButton(ctx, "voice-mode", "silent");
+        if (ctx.container.querySelector('[data-testid="voice-source"]')) {
+          throw new Error("the whose-voice pick stands under a silent pick");
+        }
+      });
+      saved = { ...PROJECT_WITH_STRATEGY, voice_mode: "talking" };
+      await act(async () => ctx.root.render(null));
+      await withApi({
+        getStudioProject: async () => saved,
+        updateStudioProject: async (_id, patch) => {
+          saved = { ...saved, ...patch };
+          return saved;
+        },
+      }, async () => {
+        await mount(CreateVideo, {})(ctx);
+        await clickEl(ctx, stepPill(ctx, "Audience & template"));
+        if (ctx.container.querySelector('[data-testid="voice-source"]')) {
+          throw new Error("the whose-voice pick stands with no saved voice on the character");
+        }
+      });
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
+  await check("the voice seat stands in the presenter photo section, off without a key and open with one", async (ctx) => {
+    // Dec 21 2026: the Your voice seat stands in the character
+    // setup, under the photo. A server with no voice-service key
+    // shows the seat's off face in plain words and offers no
+    // sample; a switched-on server shows the agreement line the
+    // sample must begin with, and both ways in.
+    const { PresenterPhotoControl } = load("components/studio/SelectionPanels.jsx");
+    await withApi({}, async () => {
+      await mount(PresenterPhotoControl, {
+        project: { ...PROJECT_WITH_STRATEGY }, profileId: "b1",
+      })(ctx);
+      await act(async () => {});
+      await act(async () => {});
+      const seat = ctx.container.querySelector('[data-testid="profile-voice"]');
+      if (!seat) throw new Error("no voice seat in the presenter photo section");
+      const off = ctx.container.querySelector('[data-testid="profile-voice-off"]');
+      if (!off || !(off.textContent || "").includes("Voice cloning is not switched on yet.")) {
+        throw new Error("the seat does not say the feature is off without a key");
+      }
+      if (ctx.container.querySelector('[data-testid="profile-voice-record"]')) {
+        throw new Error("the off seat still offers a recording");
+      }
+    });
+    // Unmount before the second mount (the standing pattern): the
+    // same root with the same props would reconcile in place and
+    // the seat would keep the first read's state.
+    await act(async () => ctx.root.render(null));
+    await withApi({
+      getProfileVoice: async () => ({
+        enabled: true,
+        agreement_line: "This is my own voice, and I give this app permission to copy it and use it to make videos for my account.",
+        voice: null,
+      }),
+    }, async () => {
+      await mount(PresenterPhotoControl, {
+        project: { ...PROJECT_WITH_STRATEGY }, profileId: "b1",
+      })(ctx);
+      await act(async () => {});
+      await act(async () => {});
+      const agreement = ctx.container.querySelector('[data-testid="profile-voice-agreement"]');
+      if (!agreement || !(agreement.textContent || "").includes("This is my own voice")) {
+        const seat = ctx.container.querySelector('[data-testid="profile-voice"]');
+        throw new Error(`the seat does not show the agreement line the sample must begin with (seat reads: ${seat ? (seat.textContent || "").slice(0, 200) : "no seat"})`);
+      }
+      if (!ctx.container.querySelector('[data-testid="profile-voice-record"]')) {
+        throw new Error("the seat offers no way to record");
+      }
+      if (!ctx.container.querySelector('[data-testid="profile-voice-upload"]')) {
+        throw new Error("the seat offers no way to upload a recording");
+      }
+    });
   });
 
   await check("clicking Character talks picks it on Create, and silent after it (ADR 0373)", async (ctx) => {
@@ -40188,6 +40310,59 @@ async function runDemoCtaChecks() {
         text = ctx.container.textContent || "";
         if (!text.includes("No assets match")) {
           throw new Error("a search with no match shows no honest empty state");
+        }
+      }
+    );
+  });
+
+  await check("the Assets page filters by kind, and a voice sample stands in Audio", async (ctx) => {
+    // Dec 21 2026 (Kasra's order): the library filters by kind —
+    // audio, video, image — so one kind shows at a time, in the
+    // standing pill filter face. The character's voice sample is
+    // an audio asset: it groups under Audio, carries its
+    // plain-words label, and the Audio filter leaves it standing
+    // alone.
+    const AssetLibrary = load("pages/AssetLibrary.jsx").default;
+    const stamp = new Date().toISOString();
+    await withApi(
+      {
+        getAppProfiles: async () => ({ profiles: [PROFILE] }),
+        getAssets: async () => ({
+          assets: [
+            { id: "a1", kind: "character_reference", status: "active", rights_confirmed: true, label: "Founder photo", created_at: stamp, used_in: [] },
+            { id: "a3", kind: "screen_recording", status: "active", rights_confirmed: true, name: "demo-clip.mp4", duration_seconds: 12, created_at: stamp, used_in: [] },
+            { id: "a4", kind: "voice_sample", status: "active", rights_confirmed: true, label: "Voice sample", name: "voice-sample.webm", duration_seconds: 30, created_at: stamp, used_in: [] },
+          ],
+        }),
+      },
+      async () => {
+        await mount(AssetLibrary, { profileId: "p1" })(ctx);
+        const audio = ctx.container.querySelector('[data-testid="asset-group-audio"]');
+        if (!audio) throw new Error("the voice sample does not group under Audio");
+        if (!audio.textContent.includes("Voice sample")) {
+          throw new Error("the Audio group does not hold the voice sample");
+        }
+        const filter = ctx.container.querySelector('[data-testid="asset-kind-filter"]');
+        if (!filter) throw new Error("no kind filter stands on the Assets page");
+        if (!filter.classList.contains("filter-control")) {
+          throw new Error("the kind filter does not wear the standing filter face");
+        }
+        await chooseOption(ctx, filter, "audio");
+        if (filter.getAttribute("data-active") !== "true") {
+          throw new Error("a chosen kind does not read as an active filter on its face");
+        }
+        if (ctx.container.querySelector('[data-testid="asset-group-photos"]')) {
+          throw new Error("the Photos group still stands under the Audio filter");
+        }
+        if (ctx.container.querySelector('[data-testid="asset-group-videos"]')) {
+          throw new Error("the Videos group still stands under the Audio filter");
+        }
+        if (!ctx.container.querySelector('[data-testid="asset-group-audio"]')) {
+          throw new Error("the Audio group left under its own filter");
+        }
+        await chooseOption(ctx, filter, "all");
+        if (!ctx.container.querySelector('[data-testid="asset-group-photos"]')) {
+          throw new Error("All kinds does not bring the Photos group back");
         }
       }
     );

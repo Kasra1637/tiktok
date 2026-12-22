@@ -1049,6 +1049,12 @@ ASSET_KINDS = [
     "character_reference",
     "screen_recording",
     "screenshot",
+    # The character's voice sample (Dec 21 2026): filed only by the
+    # voice seat in routers.voice_clone, where the agreement is read
+    # first — the generic upload refuses this kind (see
+    # routers.assets._asset_kind_or_reject), so a sample can never
+    # enter the library without its consent step.
+    "voice_sample",
 ]
 
 # The honest evidence note for templates that have no measured performance yet.

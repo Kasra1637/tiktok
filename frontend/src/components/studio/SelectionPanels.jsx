@@ -18,6 +18,7 @@ import { BUSY_ETA_SECONDS } from "../../lib/busyEta";
 import { TriangleAlert as AlertTriangle, Target, Check, Sparkles, Maximize2, X, Image as ImageIcon } from "lucide-react";
 
 import AssetLibrary from "../../pages/AssetLibrary";
+import CharacterVoiceControl from "./CharacterVoiceControl";
 
 /* ADR 0367: the angle and goal pickers' shared CTA copy lines are
    removed — the gate buttons name their own action, and a standing
@@ -1118,8 +1119,15 @@ export function PresenterPhotoControl({
           />
           {/* No wearer seat stands here (Dec 9 2026, Kasra's
               re-scope of his Dec 8 order): the Clothing for
-              pick stands in the wardrobe section alone, so
-              this section carries the photo and nothing else. */}
+              pick stands in the wardrobe section alone. */}
+          {/* The character's voice seat (Dec 21 2026, Kasra's
+              order) stands under the photo: the voice is a
+              property of the character like the photo is —
+              given once in this setup, then standing behind
+              every video — so it is set here, not per video. */}
+          <div className="divider-fade pt-4">
+            <CharacterVoiceControl profileId={profileId} busy={busy} />
+          </div>
         </>
       )}
     </>

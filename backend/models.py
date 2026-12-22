@@ -325,6 +325,12 @@ STUDIO_EDITABLE_FIELDS = STUDIO_TEXT_FIELDS + (
     # the words never move when the voice does — the render reads the
     # pick at submit and the plan is untouched.
     "voice_mode",
+    # Whose voice a talking render speaks in (Dec 21 2026): "model"
+    # (the video model's own voice) or "mine" (the founder's cloned
+    # voice, laid over the render at save). Saved like voice_mode
+    # beside it, for the same reason: the pick steers the render at
+    # submit and never moves the words.
+    "voice_source",
     # The Hook + CTA hook picks (ADR 0247): the founder's focus (one
     # of the app profile's own outcome lines, stored verbatim) and
     # shape ("question", "statement" or "command" since the App's
@@ -489,6 +495,9 @@ class UpdateStudioProjectRequest(BaseModel):
     # The presenter voice pick (ADR 0246): "talking" or "silent",
     # validated in the update path like the hook length is.
     voice_mode: Optional[str] = None
+    # Whose voice speaks a talking render (Dec 21 2026): "model" or
+    # "mine", validated in the update path like the voice pick above.
+    voice_source: Optional[str] = None
     # The demo backdrop picks (Dec 2 2026, Kasra's order): closed
     # sets validated in the update path like the voice pick above;
     # the demo asset id is a plain string (empty clears the pick).

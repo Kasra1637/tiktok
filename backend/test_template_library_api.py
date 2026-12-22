@@ -355,8 +355,12 @@ class TestTemplateListing:
         assert facets["supported_durations"] == [8, 10, 12, 15]
         # ADR 0274: the library accepts the presenter photo plus the two
         # Demo + CTA kinds — video clips and images — alongside it.
+        # The voice sample joins the vocabulary Dec 21 2026: it is
+        # filed only through the voice seat (the generic upload
+        # refuses the kind), and it stands in the library as audio.
         assert facets["asset_kinds"] == [
-            "character_reference", "screen_recording", "screenshot"]
+            "character_reference", "screen_recording", "screenshot",
+            "voice_sample"]
 
     def test_facets_state_how_many_renders_each_length_costs(self, api):
         """The length picker labels the render cost before the length is chosen.

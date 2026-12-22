@@ -4555,3 +4555,37 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   test_generation_api.py (the boundary class),
   test_provider_capabilities.py, test_hook_length.py
   (TestStripAudio) and check-render-smoke.cjs.
+- The character's own cloned voice (Dec 21 2026, Kasra's
+  order): a "Your voice" seat in the presenter photo
+  section — record or upload a ~30s sample that must begin
+  with the agreement line read aloud (the server's one
+  AGREEMENT_LINE in routers/voice_clone.py, served to the
+  seat), Fish Audio clones it direct (backend/fish_audio.py;
+  clone-making cannot ride OpenRouter, whose speech route
+  speaks the public library under a different account's key;
+  FISH_AUDIO_API_KEY gates the whole feature, and without
+  it the seat says so and accepts nothing). The founder
+  hears the clone speak before keeping it; the sample is
+  filed as a voice_sample asset (audio family; the generic
+  upload refuses the kind, so a sample never enters without
+  its agreement), the profile carries voice_id /
+  voice_sampled_at / voice_asset_id (migration step 28),
+  and deleting the voice — at the seat or by deleting the
+  sample in the library — removes clone and sample
+  together. A talking render gains a whose-voice pick
+  (project voice_source, "model"/"mine", healed and
+  validated like voice_mode) shown only when a saved voice
+  stands; resolve_voice_source honours "mine" only on a
+  talking render with a voice standing, and the save lays
+  the clone's speech over the render in place of the
+  model's track (pipeline.replace_with_audio_replaced,
+  bounded to the clip's length) on both models — a speech
+  or lay-over failure fails the generation with a named
+  error, never a quiet model voice. The Assets page gains
+  a kind filter (All kinds / Photos / Videos / Audio, the
+  standing pill filter face) in its list's control row.
+  Muse's in-render sound reference is NOT in this round:
+  the capability record stands as it was. Pinned in
+  test_voice_clone.py, VoiceModeControl.test.jsx,
+  CharacterVoiceControl.test.jsx and
+  check-render-smoke.cjs.

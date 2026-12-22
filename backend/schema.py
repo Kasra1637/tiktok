@@ -1639,6 +1639,42 @@ async def _migration_0027_project_hook_birth_picks(conn):
     await conn.commit()
 
 
+async def _migration_0028_character_voice_clone(conn):
+    """The character's own cloned voice (Kasra's order, Dec 21
+    2026): a founder can record or upload a short sample of their
+    own voice, have it cloned, and pick that clone — "My voice" —
+    to speak a render's lines in place of the model's own voice.
+
+    Three seats carry it. The profile row holds the clone itself:
+    `voice_id` (the voice service's id for the clone), the moment
+    the sample was taken (`voice_sampled_at`), and the library
+    asset that holds the sample (`voice_asset_id`); the sample
+    asset's own row carries the agreement mark, in the assets
+    table's standing `rights_confirmed` column. The project row
+    holds the founder's pick, `voice_source` — "model" or "mine" —
+    beside `voice_mode`, and the generation row freezes the pick
+    the render actually used in its own `voice_source`, the way
+    `voice_mode` already freezes. Every column is nullable with no
+    default: a row from before this step carries none of it, and
+    every surface behaves for it exactly as it does today — no
+    saved voice, the model's own voice. Each column is added only
+    when missing, so a database that already has it passes through
+    untouched."""
+    for table, columns in (
+        ("brand_profiles", ("voice_id", "voice_sampled_at", "voice_asset_id")),
+        ("studio_projects", ("voice_source",)),
+        ("generations", ("voice_source",)),
+    ):
+        cursor = await conn.execute(f"PRAGMA table_info({table})")
+        cols = {row[1] for row in await cursor.fetchall()}
+        for column in columns:
+            if column not in cols:
+                await conn.execute(
+                    f"ALTER TABLE {table} ADD COLUMN {column} TEXT"
+                )
+    await conn.commit()
+
+
 MIGRATION_STEPS = (
     (2, "jobs queue for post-render persistence", _migration_0002_jobs),
     (3, "whole-video verdicts with frozen bundles", _migration_0003_video_verdicts),
@@ -1666,6 +1702,7 @@ MIGRATION_STEPS = (
     (25, "project opening tools", _migration_0025_project_opening_tools),
     (26, "generation frozen words", _migration_0026_generation_frozen_words),
     (27, "project hook birth picks", _migration_0027_project_hook_birth_picks),
+    (28, "character voice clone", _migration_0028_character_voice_clone),
 )
 
 

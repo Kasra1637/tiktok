@@ -943,3 +943,107 @@ async def replace_with_audio_stripped(video_path: Path) -> Optional[Path]:
         return source
     finally:
         temp.unlink(missing_ok=True)
+
+
+async def replace_audio_track(video_path: Path, audio_path: Path, out_path: Path) -> Optional[Path]:
+    """
+    Write the clip carrying `audio_path`'s sound INSTEAD of its own.
+
+    The mirror of strip_audio_track, one step further (Dec 21 2026):
+    where the strip drops the model's track, this lays the founder's
+    cloned voice over the render — the picture stream is copied
+    bit-for-bit exactly as the strip copies it, the model's own
+    audio is simply never mapped, and the clone's speech is encoded
+    in its place. The output is bounded to the clip's own length
+    (probed first, the sharpness gate's own probe), so the
+    delivered length is the render's length whatever the spoken
+    copy does: a copy that runs short leaves the tail silent, and
+    a copy that runs long is cut at the picture's end. An
+    unprobeable clip is laid over unbounded rather than refused —
+    the length is then the longer stream's, and the save's own
+    bookkeeping still records the render's length.
+
+    Returns None (rather than raising) when the lay-over is not
+    possible, so the caller can fail the generation honestly rather
+    than deliver the model's own voice under a "My voice" pick.
+    """
+    source = Path(video_path)
+    audio = Path(audio_path)
+    out_path = Path(out_path)
+    if not source.is_file():
+        logger.warning(f"replace_audio_track: source {source.name} does not exist.")
+        return None
+    if not audio.is_file():
+        logger.warning(f"replace_audio_track: audio {audio.name} does not exist.")
+        return None
+
+    duration = 0.0
+    try:
+        _rc, probe_out, _probe_err = await run_cmd([
+            "ffprobe", "-v", "error", "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1", str(source),
+        ], timeout=30)
+        duration = float((probe_out or "").strip() or 0)
+    except Exception:
+        duration = 0.0
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        "ffmpeg", "-y",
+        "-threads", "1",
+        "-i", str(source),
+        "-i", str(audio),
+        "-map", "0:v:0",
+        "-map", "1:a:0",
+        "-c:v", "copy",
+        "-c:a", "aac",
+        *(["-t", f"{duration:.3f}"] if duration > 0 else []),
+        "-movflags", "+faststart",
+        str(out_path),
+    ]
+    try:
+        rc, _stdout, err = await run_cmd(cmd, timeout=180)
+    except FileNotFoundError:
+        logger.warning("replace_audio_track: ffmpeg is not available on PATH.")
+        return None
+    except RuntimeError as e:
+        logger.warning(f"replace_audio_track timed out: {e}")
+        return None
+
+    if rc != 0 or not out_path.exists() or out_path.stat().st_size == 0:
+        logger.warning(
+            f"replace_audio_track failed for {source.name}: "
+            f"{err.strip()[-300:] or 'unknown error'}"
+        )
+        out_path.unlink(missing_ok=True)
+        return None
+    return out_path
+
+
+async def replace_with_audio_replaced(video_path: Path, audio_path: Path) -> Optional[Path]:
+    """
+    Lay a new audio track over a clip in place, atomically.
+
+    Same shape as replace_with_audio_stripped, for the same reason:
+    the canonical path is what gets uploaded, previewed and bridged
+    from, so the re-voiced file must REPLACE the render rather than
+    sit beside it as a sidecar.
+
+    Returns the canonical path on success, or None if the lay-over
+    failed (in which case the original is untouched and still
+    usable — and still carrying the model's own voice, which is why
+    the caller fails the generation rather than deliver it).
+    """
+    source = Path(video_path)
+    if not source.is_file():
+        return None
+    temp = source.with_name(f".{source.stem}_revoiced_{uuid.uuid4().hex}{source.suffix}")
+    try:
+        replaced = await replace_audio_track(source, audio_path, temp)
+        if not replaced:
+            temp.unlink(missing_ok=True)
+            return None
+        temp.replace(source)
+        return source
+    finally:
+        temp.unlink(missing_ok=True)

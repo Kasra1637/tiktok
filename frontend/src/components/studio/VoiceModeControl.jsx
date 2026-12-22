@@ -1,4 +1,4 @@
-import { Mic } from "lucide-react";
+import { AudioLines, Mic } from "lucide-react";
 import { GroupLabel } from "../SectionCard";
 import { PickDropDown } from "./PickSelect";
 
@@ -48,6 +48,19 @@ const OPTIONS = [
   { value: "silent", label: "Character stays silent" },
 ];
 
+// Whose voice a talking render speaks in (Dec 21 2026): the video
+// model's own voice, or the founder's saved clone ("My voice"),
+// which the save lays over the render in place of the model's
+// track. The pick stands only while a saved voice stands on the
+// character and the mode is talking — the overlay starts from a
+// talking render by construction, so a silent pick never offers
+// it — and a host that passes no saved voice renders this control
+// exactly as it stood before the pick existed.
+const SOURCE_OPTIONS = [
+  { value: "model", label: "The model's voice" },
+  { value: "mine", label: "My voice" },
+];
+
 export default function VoiceModeControl({
   value = "talking",
   pickedValue,
@@ -55,6 +68,10 @@ export default function VoiceModeControl({
   disabled = false,
   testId = "voice-mode",
   asSlider = false,
+  voiceSource = "model",
+  voiceSourcePicked,
+  onVoiceSourceChange,
+  hasSavedVoice = false,
 }) {
   // The current mode the slider names and rests on: the stored
   // pick itself when it is one of the two stops, and talking for
@@ -68,6 +85,13 @@ export default function VoiceModeControl({
   // button wears the picked face. A caller that passes nothing
   // keeps the original face: the buttons follow the value itself.
   const pickedCurrent = pickedValue === undefined ? current : pickedValue;
+  // The whose-voice pick's standing value and picked face, in the
+  // mode pick's own pattern: an unset or unrecognized value reads
+  // as the model's voice, and the picked face follows the value
+  // unless the caller tracks the pick separately (ADR 0361).
+  const sourceCurrent = voiceSource === "mine" ? "mine" : "model";
+  const sourcePicked = voiceSourcePicked === undefined ? sourceCurrent : voiceSourcePicked;
+  const showSource = hasSavedVoice && current === "talking" && Boolean(onVoiceSourceChange);
   return (
     // Layout reset: the group starts at its area's inset like
     // everything else in the app — label and pick row on the
@@ -104,6 +128,20 @@ export default function VoiceModeControl({
         testId={testId}
         ariaLabel="Presenter voice"
       />
+      {showSource && (
+        <div className="space-y-2">
+          <GroupLabel icon={AudioLines} className="pick-head">Whose voice</GroupLabel>
+          <PickDropDown
+            options={SOURCE_OPTIONS}
+            current={sourcePicked}
+            restValue={sourceCurrent}
+            onChange={onVoiceSourceChange}
+            disabled={disabled}
+            testId="voice-source"
+            ariaLabel="Whose voice speaks"
+          />
+        </div>
+      )}
     </div>
   );
 }

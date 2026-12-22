@@ -1161,6 +1161,10 @@ export default function HookCta() {
                       pickedValue={editPick("voice_mode", "talking")}
                       onChange={(value) => editField("voice_mode", value, { omitDefault: true, fallback: "talking" })}
                       asSlider
+                      voiceSource={editValue("voice_source", "model")}
+                      voiceSourcePicked={editPick("voice_source", "model")}
+                      onVoiceSourceChange={(value) => editField("voice_source", value, { omitDefault: true, fallback: "model" })}
+                      hasSavedVoice={Boolean(profileDetail?.voice_id)}
                     />
                   </div>
                   <div className="space-y-2">

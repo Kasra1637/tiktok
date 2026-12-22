@@ -352,6 +352,19 @@ def _public_project(row: dict, brand_name: str = "") -> dict:
     # surfaces a dead pick.
     if out["voice_mode"] in ("voiceover", "auto"):
         out["voice_mode"] = "talking"
+    # Whose voice a talking render speaks in (Dec 21 2026): a row
+    # from before migration step 28 carries no pick at all, and a
+    # stored value outside the closed set is a value no control
+    # offers — both read as "model", the model's own voice, which
+    # is the behaviour every project has without a saved voice of
+    # the founder's own. A standing "mine" reads as itself; whether
+    # it can be honoured is the submit's question (the character
+    # must still carry a saved voice), never the read path's.
+    out["voice_source"] = (
+        out.get("voice_source")
+        if out.get("voice_source") in ("model", "mine")
+        else "model"
+    )
     # The wardrobe wearer pick (Kasra's order, Dec 8 2026): a row
     # from before migration step 23 carries no pick at all, and a
     # stored value outside the closed set is a value no control
@@ -1744,6 +1757,17 @@ async def update_studio_project(
                 raise HTTPException(
                     status_code=400,
                     detail="Voice is talking, or silent.",
+                )
+        elif key == "voice_source":
+            # Whose voice speaks (Dec 21 2026) is a closed set like
+            # the voice pick above: the model's own voice, or the
+            # founder's saved clone. Anything else is a value no
+            # control offers, refused in words the same way.
+            value = (value or "").strip().lower()
+            if value not in ("model", "mine"):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Voice is the model's own, or your saved voice.",
                 )
         elif key == "backdrop_mode":
             # The demo backdrop pick (Dec 2 2026, Kasra's order) is a

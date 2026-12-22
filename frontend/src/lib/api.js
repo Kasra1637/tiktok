@@ -254,6 +254,18 @@ export const api = {
   generateOpeningMessages: (profileId, previous) =>
     client.post("/demo-cta/opening-messages", { profile_id: profileId || null, previous }, { timeout: AI_CALL_TIMEOUT }).then((r) => r.data),
   getAppProfile: (id) => client.get(`/app-profiles/${id}`).then((r) => r.data),
+  // The character's own cloned voice (Dec 21 2026): the seat's state
+  // read, the staged sample (multipart: the recording, the agreement
+  // affirmation, and the sample's words starting with the agreement
+  // line), and the keep / discard / delete calls that settle it.
+  getProfileVoice: (id) => client.get(`/app-profiles/${id}/voice`).then((r) => r.data),
+  sampleProfileVoice: (id, formData) =>
+    client.post(`/app-profiles/${id}/voice/sample`, formData, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
+  acceptProfileVoice: (id, payload) =>
+    client.post(`/app-profiles/${id}/voice/accept`, payload).then((r) => r.data),
+  discardProfileVoice: (id, payload) =>
+    client.post(`/app-profiles/${id}/voice/discard`, payload).then((r) => r.data),
+  deleteProfileVoice: (id) => client.delete(`/app-profiles/${id}/voice`).then((r) => r.data),
   deleteAppProfile: (id) => client.delete(`/app-profiles/${id}`).then((r) => r.data),
   updateAppProfile: (id, payload) => client.patch(`/app-profiles/${id}`, payload).then((r) => r.data),
   approveAppProfile: (id, applyPending = true) =>

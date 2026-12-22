@@ -1439,7 +1439,13 @@ async def list_app_profiles(user_id: str = Depends(get_current_user_id)):
     _require_configured()
     rows = await _cfg("_fetch_all")(
         "SELECT id, brand_name, website_url, appstore_url, play_url, niche, "
-        "app_category, status, version, approved_at, updated_at, created_at "
+        "app_category, status, version, approved_at, updated_at, created_at, "
+        # The character's voice id rides the trimmed projection (Dec 21
+        # 2026): the creation flow's whose-voice pick shows only when a
+        # saved voice stands on the character, and the list is the one
+        # profile read that flow already makes. The id alone — the
+        # sample and its moment stay on the voice seat's own read.
+        "voice_id "
         "FROM brand_profiles WHERE user_id = ? "
         "ORDER BY updated_at DESC, created_at DESC",
         (user_id,),

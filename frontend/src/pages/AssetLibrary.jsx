@@ -9,6 +9,7 @@ import PageFrame from "../components/PageFrame";
 import EmptyState from "../components/EmptyState";
 import { SectionCard, GroupLabel } from "../components/SectionCard";
 import { AppPicker, PILL_SELECT_CLASS } from "../components/AppPicker";
+import { AppSelect } from "../components/AppSelect";
 import { Skeleton } from "../components/ui/skeleton";
 import { api, getErrorMessage, mediaUrl, ASSET_MAX_BYTES } from "../lib/api";
 import { FactChip, FactList } from "../components/FactChip";
@@ -67,10 +68,17 @@ const LIBRARY_KINDS = ["character_reference", "screen_recording", "screenshot"];
 const KIND_LABELS = {
   screen_recording: "Video clip",
   screenshot: "Image",
+  voice_sample: "Voice sample",
 };
 
 function isVideoAsset(asset) {
   return asset.kind === "screen_recording" || asset.kind === "background_video";
+}
+
+// The audio family (Dec 21 2026): the retired bare "audio" kind and
+// the character's voice sample — one group, one player, one thumb.
+function isAudioAsset(asset) {
+  return asset.kind === "audio" || asset.kind === "voice_sample";
 }
 
 function humanize(value) {
@@ -223,7 +231,7 @@ function AssetRow({
   onToggleSelect,
 }) {
   const isVideo = isVideoAsset(asset);
-  const isAudio = asset.kind === "audio";
+  const isAudio = isAudioAsset(asset);
   // Rows of retired kinds still render — archive and delete stay available so
   // the library can be cleaned — but they can never be attached again.
   const isRetired = !LIBRARY_KINDS.includes(asset.kind);
@@ -464,22 +472,34 @@ const ASSET_GROUPS = [
 
 function assetGroupId(asset) {
   if (isVideoAsset(asset)) return "videos";
-  if (asset.kind === "audio") return "audio";
+  if (isAudioAsset(asset)) return "audio";
   return "photos";
 }
 
 function AssetSearchList({ assets, query, onQueryChange, renderRow }) {
+  // The kind filter (Dec 21 2026, Kasra's order): one kind at a
+  // time — photos, videos, or audio — beside the search, in the
+  // same pill face every filter bar wears (ADR 0161: a chosen
+  // kind is an active filter and says so on its face). It stands
+  // here, in the list's own control row, because the groups it
+  // narrows are this list's; the embedded library never renders
+  // this component, so the presenter section is untouched.
+  const [kindFilter, setKindFilter] = useState("all");
   const q = query.trim().toLowerCase();
-  const listed = q
+  const searched = q
     ? assets.filter((a) =>
         [a.label, a.name, a.kind, a.notes].some((v) =>
           String(v || "").toLowerCase().includes(q)
         )
       )
     : assets;
+  const listed =
+    kindFilter === "all"
+      ? searched
+      : searched.filter((a) => assetGroupId(a) === kindFilter);
   return (
     <div className="space-y-7">
-      {(assets.length > 1 || q) && (
+      {(assets.length > 1 || q || kindFilter !== "all") && (
         // Layout reset: the search row starts at its area's
         // inset like everything else in the app; the field keeps
         // its own pill width, only its placement moves.
@@ -496,6 +516,20 @@ function AssetSearchList({ assets, query, onQueryChange, renderRow }) {
             data-active={query ? "true" : undefined}
             className={PILL_SELECT_CLASS}
           />
+          <AppSelect
+            options={[
+              { value: "all", label: "All kinds" },
+              { value: "photos", label: "Photos" },
+              { value: "videos", label: "Videos" },
+              { value: "audio", label: "Audio" },
+            ]}
+            value={kindFilter}
+            onChange={setKindFilter}
+            ariaLabel="Filter assets by kind"
+            testId="asset-kind-filter"
+            dataActive={kindFilter !== "all"}
+            className={PILL_SELECT_CLASS}
+          />
           {q && (
             <span className="text-sm text-muted-foreground" role="status">
               {listed.length} of {assets.length} match “{query.trim()}”
@@ -505,7 +539,9 @@ function AssetSearchList({ assets, query, onQueryChange, renderRow }) {
       )}
       {listed.length === 0 ? (
         <p className="text-base text-muted-foreground" role="status">
-          No assets match “{query.trim()}”. Clear the search to see everything.
+          {q
+            ? `No assets match “${query.trim()}”. Clear the search to see everything.`
+            : "Nothing of that kind here yet. Choose All kinds to see everything."}
         </p>
       ) : (
         ASSET_GROUPS.map((group) => {
