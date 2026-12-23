@@ -48,11 +48,14 @@ _CAPABILITY_NOTES = {
         # One audio reference (Dec 22 2026): the live listing's
         # input modalities for this model include audio, so a
         # talking render may carry the presenter's uploaded voice
-        # clip in input_references beside the pinned frame — the
-        # direct route, settled as a request shape here and in
-        # ai_service's catalog flag. Whether the endpoint accepts
-        # the pairing and speaks in the uploaded voice is the
-        # first live render's to settle; the test stands owed.
+        # clip in input_references — the direct route, settled as
+        # a request shape here and in ai_service's catalog flag.
+        # The first live render settled one half of it: beside a
+        # pinned frame the endpoint refused the clip outright, so
+        # a render carrying the clip sends the photo as a
+        # reference image instead of the pinned frame. Whether it
+        # speaks in the uploaded voice is the next live render's
+        # to settle; the test stands owed.
         "max_reference_audio": 1,
         # The model does accept a first frame (listed). We DELIBERATELY pin the
         # opening frame to the founder's photo instead of generating from the
@@ -96,7 +99,9 @@ _CAPABILITY_NOTES = {
         # input modalities include audio for this model too, so
         # the presenter's uploaded voice clip may ride in
         # input_references beside the photo reference — the
-        # direct route, in the same seat as HeyGen's.
+        # direct route. Its carriage is a public HTTPS URL, not
+        # HeyGen's data URI: see audio_reference_via_url in the
+        # request catalog, settled by the first live render.
         "max_reference_audio": 1,
         "identity_via_first_frame": False,
         "supports_first_frame": False,
@@ -276,6 +281,7 @@ def capability(key: Optional[str] = None) -> dict:
         "supports_native_audio": base.get("supports_native_audio", False),
         "supports_v2v_motion": base.get("supports_v2v_motion", False),
         "supports_combined_refs": base.get("supports_combined_refs", False),
+        "audio_reference_via_url": base.get("audio_reference_via_url", False),
         "is_video_editor": base.get("is_video_editor", False),
         **notes,
     }

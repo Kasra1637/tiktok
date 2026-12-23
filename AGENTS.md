@@ -4689,3 +4689,36 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   test_picked_angle_round.py,
   test_question_hook_generation.py,
   test_hook_one_object_rule.py and test_hook_voice.py.
+- A voice clip never rides beside a pinned frame (Dec 22
+  2026, Kasra's first live render with the direct route):
+  HeyGen Video 1 refused the request whole (HTTP 400 —
+  image-to-video takes no input_references beside a
+  first_frame image) and named its own road out: pass the
+  image as an input_reference instead, to use
+  reference-to-video. In generate_video's frame-and-
+  references partition, a request carrying a voice clip
+  on a model whose record carries supports_audio_reference
+  now sends the presenter's photo as the first reference
+  and the clip after it, with no frame_images at all; a
+  render with no clip pins the photo exactly as before.
+  The continuity seam frame is the one frame that never
+  moves into the references — beside it the clip drops
+  with the rest and is reported in dropped_anchors. Other
+  references beside the photo still drop as before, and a
+  model without the fact drops the clip with the rest.
+  The same night's second live render settled the clip's
+  carriage on Muse Video 2: the data URI HeyGen accepts
+  was refused there as an invalid upload, because that
+  endpoint takes an audio reference only as a public
+  HTTPS URL it can fetch. The submit now shapes the
+  carriage per model (audio_reference_via_url in the
+  request catalog, surfaced through capability): HeyGen
+  keeps the data URI, Muse receives the clip at the app's
+  own public media URL — the motion references' road —
+  while its photo stays a data-URI image reference; with
+  no public base configured the Muse submit refuses
+  loudly instead of dropping the clip or sending the
+  refused form. Whether either endpoint speaks in the
+  uploaded voice is still the next live render's to
+  settle. Pinned in test_voice_reference.py's
+  TestAudioReferenceWire and TestSubmitCarriesTheReference.

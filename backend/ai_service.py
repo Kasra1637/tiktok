@@ -341,15 +341,19 @@ VIDEO_MODELS = {
         # audio, so a talking render may carry the presenter's
         # uploaded voice clip in input_references — Kasra's
         # direct route, no second service. The flag governs
-        # exactly one thing in generate_video: an audio reference
-        # is kept beside the pinned first frame instead of
-        # falling to the frame-and-references drop, which was
-        # written against an old refusal of the combination in
-        # general. Whether the endpoint in fact accepts the
-        # pairing, and speaks in the uploaded voice, is what the
-        # first live render with the route settles; until then
-        # the request leaves in this shape and any refusal fails
-        # the submit loudly, in the provider's own words.
+        # exactly one thing in generate_video: how a request
+        # carrying the clip is shaped. The first live render
+        # settled the pairing the flag first allowed — the
+        # endpoint refused the clip beside the pinned first
+        # frame (HTTP 400, image-to-video takes no
+        # input_references beside a first_frame image) and
+        # named its own road out: pass the image as an
+        # input_reference instead. So when a clip rides, the
+        # photo rides as a reference image and no frame is
+        # pinned; a render with no clip pins the frame exactly
+        # as before. Whether the endpoint speaks in the
+        # uploaded voice is still the next live render's to
+        # settle.
         "supports_audio_reference": True,
     },
     # Muse Video 2 (Kasra's order, Dec 21 2026): the second model,
@@ -399,11 +403,18 @@ VIDEO_MODELS = {
         # listing's input modalities include audio for this
         # model too, so the presenter's uploaded voice clip may
         # ride in input_references beside the photo reference —
-        # the direct route, the same seat HeyGen carries. No
-        # frame ever rides for this model, so the flag changes
-        # nothing in its request shaping today; it records the
-        # same listing fact in the same place.
+        # the direct route. The carriage differs from HeyGen's,
+        # settled by the first live render the same night: this
+        # endpoint takes an audio reference only as a public
+        # HTTPS URL it can fetch, and the data URI HeyGen
+        # accepts was refused whole as an invalid upload. So
+        # the submit hands this model the clip at the app's own
+        # public media URL (audio_reference_via_url), the road
+        # motion references already take; the photo still rides
+        # as a data-URI image reference, which every model that
+        # takes image input accepts.
         "supports_audio_reference": True,
+        "audio_reference_via_url": True,
     },
 }
 # Default for new template-studio generations. The provider remains
@@ -2268,34 +2279,66 @@ async def generate_video(
             )
         else:
             # The audio reference is the one exception (Dec 22
-            # 2026): the model's listing accepts audio among its
-            # input modalities, so the presenter's voice clip
-            # rides beside the pinned frame on a model whose
-            # record carries that fact (supports_audio_reference
-            # in the catalog). Every other reference still falls
-            # to the drop, reported the same way as ever; a model
-            # without the fact drops the audio with the rest.
+            # 2026), reshaped by its first live render the same
+            # day: the listing accepts audio among the model's
+            # input modalities, but the endpoint refused the
+            # pinned frame and the audio reference in one request
+            # (HTTP 400 — image-to-video takes no input_references
+            # beside a first_frame image), and its own words named
+            # the road out: pass the image as an input_reference
+            # instead, to use reference-to-video. So on a model
+            # whose record carries that fact
+            # (supports_audio_reference in the catalog), a request
+            # carrying a voice clip never pins a frame: the
+            # presenter's photo leaves the frame seat and rides
+            # as the first reference, the clip after it. The one
+            # frame that never moves is the continuity seam frame
+            # — it carries the face AND the scene the last shot
+            # ended on — so beside it the clip drops with the
+            # rest, reported like everything else. A model
+            # without the fact drops the audio with the rest too.
             audio_refs = [r for r in refs if r.get("type") == "audio_url"]
             other_refs = [r for r in refs if r.get("type") != "audio_url"]
             if audio_refs and model_config.get("supports_audio_reference", False):
-                dropped_anchors = [
-                    "clip" if r.get("type") == "video_url" else "identity"
-                    for r in other_refs
-                ]
-                if other_refs:
+                if bridge_frame or not reference_image_path:
+                    dropped_anchors = [
+                        "clip" if r.get("type") == "video_url" else
+                        ("audio" if r.get("type") == "audio_url" else "identity")
+                        for r in refs
+                    ]
                     logger.warning(
                         f"Cannot combine frame_images + input_references on "
-                        f"{model_config['name']} — dropping {len(other_refs)} reference(s) "
-                        f"({', '.join(sorted(set(dropped_anchors)))}) to keep the continuity "
-                        f"frame, which pins the scene and the face together. "
-                        f"The audio reference rides beside the frame."
+                        f"{model_config['name']} — dropping {len(refs)} reference(s) "
+                        f"({', '.join(sorted(set(dropped_anchors)))}) to keep the "
+                        f"continuity seam frame pinned, which carries the scene "
+                        f"and the face together; a voice clip cannot ride beside "
+                        f"any pinned frame."
                     )
+                    refs = []
                 else:
+                    dropped_anchors = [
+                        "clip" if r.get("type") == "video_url" else "identity"
+                        for r in other_refs
+                    ]
+                    if other_refs:
+                        logger.warning(
+                            f"Cannot combine frame_images + input_references on "
+                            f"{model_config['name']} — dropping {len(other_refs)} reference(s) "
+                            f"({', '.join(sorted(set(dropped_anchors)))}) beside the "
+                            f"presenter's photo."
+                        )
+                    photo_ref = {
+                        "type": "image_url",
+                        "image_url": {"url": image_data_uri(reference_image_path)},
+                    }
+                    refs = [photo_ref] + audio_refs
+                    del payload["frame_images"]
                     logger.info(
-                        f"{model_config['name']}: the audio reference rides "
-                        f"beside the pinned first frame."
+                        f"{model_config['name']}: the presenter's photo rides as "
+                        f"a reference image beside the voice clip "
+                        f"(reference-to-video); no first frame is pinned on a "
+                        f"request that carries references."
                     )
-                refs = audio_refs
             else:
                 dropped_anchors = [
                     "clip" if r.get("type") == "video_url" else

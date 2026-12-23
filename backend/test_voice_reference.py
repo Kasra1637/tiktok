@@ -6,22 +6,30 @@ The claim under test: a founder can upload one audio clip of the
 presenter's voice in the character's voice setup — no clone, no
 second service, no new key — and a talking render then carries
 that clip to the video model itself, as an audio entry in
-input_references, beside the model's identity input (HeyGen's
-pinned first frame, Muse's reference image). The clip rides only
+input_references, beside the model's identity input. The clip rides only
 on a talking render: the silent pick keeps meaning a silent
 presenter, so a silent render never carries it. And when the
 founder has picked the saved clone ("My voice", the Dec 21 2026
 overlay road), the overlay owns the render's voice and the
 reference does not ride — one render, one voice road.
 
-Whether the model actually speaks in the uploaded voice, and
-whether HeyGen's endpoint accepts the audio beside the pinned
-frame, are settled by a live render, not by these tests: no
-provider key is reachable from the build environment, so these
-pins hold the app's own contract — the storage, the resolution,
-and the exact wire shape the request leaves with — and the live
-test stands owed, named in the round's report. The provider is
-faked at the transport throughout.
+The first live renders settled the carriage the same night
+(Dec 22 2026), and the pins below hold the settled shapes:
+HeyGen refused the clip beside the pinned first frame (its
+image-to-video mode takes no input_references beside a
+first_frame image), so on HeyGen a render carrying the clip
+sends the photo as a reference image instead and pins no
+frame; Muse refused the clip as a data URI ("Invalid upload
+request") — its endpoint takes an audio reference only as a
+public HTTPS URL it can fetch — so on Muse the clip rides at
+the app's own public media URL while the photo stays a
+data-URI image reference. Whether either model actually
+speaks in the uploaded voice is still a live render's to
+settle: no provider key is reachable from the build
+environment, so these pins hold the app's own contract — the
+storage, the resolution, and the exact wire shape the request
+leaves with. The provider is faked at the transport
+throughout.
 """
 import asyncio
 import importlib
@@ -388,7 +396,7 @@ class TestSubmitCarriesTheReference:
         monkeypatch.setattr(ai_service, "assess_spoken_quality_with_model", skip_text)
 
     def _submit(self, api, monkeypatch, name, *, voice_mode, voice_source="model",
-                with_reference=False, with_clone=False, tmp_path=None):
+                with_reference=False, with_clone=False, tmp_path=None, model=None):
         from models import StudioGenerationRequest, UpdateStudioProjectRequest
         calls = _mock_submit(api, monkeypatch)
         project, profile = _ready_project(api, name)
@@ -404,7 +412,8 @@ class TestSubmitCarriesTheReference:
                 voice_mode=voice_mode, voice_source=voice_source),
             ANON))
         _run(api.submit_project_generation(
-            project_id=project["id"], payload=StudioGenerationRequest(),
+            project_id=project["id"],
+            payload=StudioGenerationRequest(model=model),
             user_id=ANON))
         assert len(calls) == 1
         return calls[0]
@@ -436,6 +445,48 @@ class TestSubmitCarriesTheReference:
             api, monkeypatch, "Ref Submit Bare",
             voice_mode="talking", with_reference=False, tmp_path=tmp_path)
         assert not call.get("reference_audio_url")
+
+    def test_a_muse_submit_carries_the_clip_as_a_public_url(self, api, monkeypatch, tmp_path):
+        # Muse's endpoint takes an audio reference only as a
+        # public HTTPS URL it can fetch — the data URI HeyGen
+        # accepts was refused live as an invalid upload — so a
+        # Muse submit hands the provider call the clip's own
+        # public media URL, the road the app already serves
+        # motion references on. The clip itself still rides;
+        # only its carriage changes.
+        monkeypatch.setattr(api, "PUBLIC_BASE_URL", "https://app.example.test")
+        monkeypatch.setattr(
+            api.pipeline, "STORAGE_DIR", api.pipeline.ASSETS_DIR.parent)
+        call = self._submit(
+            api, monkeypatch, "Ref Submit Muse",
+            voice_mode="talking", with_reference=True, tmp_path=tmp_path,
+            model="muse-video-2")
+        url = call.get("reference_audio_url") or ""
+        assert url.startswith("https://app.example.test/api/media/assets/")
+        assert url.endswith(".mp3")
+
+    def test_a_muse_submit_with_no_public_base_refuses_loudly(self, api, monkeypatch, tmp_path):
+        # With no public base configured there is no URL to
+        # hand Muse, and the clip is never dropped quietly or
+        # sent in the refused form: the submit refuses before
+        # the provider call, in plain words.
+        from models import StudioGenerationRequest, UpdateStudioProjectRequest
+        monkeypatch.setattr(api, "PUBLIC_BASE_URL", "")
+        calls = _mock_submit(api, monkeypatch)
+        project, profile = _ready_project(api, "Ref Submit Muse No Base")
+        _give_reference(api, profile["id"], tmp_path)
+        _run(api.update_studio_project(
+            project["id"],
+            UpdateStudioProjectRequest(voice_mode="talking"),
+            ANON))
+        with pytest.raises(HTTPException) as caught:
+            _run(api.submit_project_generation(
+                project_id=project["id"],
+                payload=StudioGenerationRequest(model="muse-video-2"),
+                user_id=ANON))
+        assert caught.value.status_code == 409
+        assert "voice reference" in caught.value.detail
+        assert calls == []
 
 
 # ---------------------------------------------------------------------------
@@ -501,18 +552,29 @@ class TestAudioReferenceWire:
             assert vp.capability(key)["max_reference_audio"] == 1
             assert ai_service.VIDEO_MODELS[key]["supports_audio_reference"] is True
 
-    def test_heygen_carries_the_audio_beside_the_pinned_frame(self, monkeypatch, tmp_path):
-        # The combination the owed live test settles: the pinned
-        # first frame AND the audio reference in one request. The
-        # request leaves with both; the frame is not displaced.
+    def test_heygen_sends_the_photo_as_a_reference_when_audio_rides(self, monkeypatch, tmp_path):
+        # The live settlement (Dec 22 2026): the first live
+        # render with a voice clip standing was refused whole —
+        # HeyGen Video 1 image-to-video accepts no
+        # input_references beside a first_frame image (HTTP
+        # 400), and the provider's own words named the road
+        # out: pass the image as an input_reference instead, to
+        # use reference-to-video. So when a voice clip rides,
+        # the photo leaves the frame seat and rides as the
+        # first reference, the clip rides after it, and no
+        # frame_images leaves at all.
         captured = _capture(monkeypatch)
-        asyncio.run(ai_service.generate_video(
+        face = _face(tmp_path)
+        result = asyncio.run(ai_service.generate_video(
             "PROMPT", model="heygen-video-1", duration=10,
-            reference_image_path=_face(tmp_path),
+            reference_image_path=face,
             reference_audio_url=AUDIO_REF["audio_url"]["url"]))
         payload = captured["payload"]
-        assert payload["frame_images"][0]["frame_type"] == "first_frame"
-        assert payload["input_references"] == [AUDIO_REF]
+        assert "frame_images" not in payload
+        photo = {"type": "image_url", "image_url": {"url": ai_service.image_data_uri(face)}}
+        assert payload["input_references"] == [photo, AUDIO_REF]
+        assert result["continuity"]["reference_types"] == ["image_url", "audio_url"]
+        assert result["continuity"]["dropped_anchors"] == []
 
     def test_heygen_still_drops_other_references_beside_the_frame(self, monkeypatch, tmp_path):
         # Untouched behaviour: with no audio in play, a reference
@@ -527,27 +589,59 @@ class TestAudioReferenceWire:
         assert "input_references" not in payload
         assert result["continuity"]["dropped_anchors"] == ["clip"]
 
-    def test_heygen_keeps_only_the_audio_when_both_ride(self, monkeypatch, tmp_path):
+    def test_heygen_drops_the_clip_and_rides_photo_and_audio_as_references(self, monkeypatch, tmp_path):
+        # A clip reference beside the photo still drops, as
+        # before; what changed is only the photo's seat — with
+        # a voice clip riding, the photo and the clip leave as
+        # references together and no frame is pinned.
         captured = _capture(monkeypatch)
+        face = _face(tmp_path)
         result = asyncio.run(ai_service.generate_video(
             "PROMPT", model="heygen-video-1", duration=10,
-            reference_image_path=_face(tmp_path),
+            reference_image_path=face,
             reference_video_url="https://example.com/clip.mp4",
             reference_audio_url=AUDIO_REF["audio_url"]["url"]))
         payload = captured["payload"]
-        assert payload["input_references"] == [AUDIO_REF]
+        assert "frame_images" not in payload
+        photo = {"type": "image_url", "image_url": {"url": ai_service.image_data_uri(face)}}
+        assert payload["input_references"] == [photo, AUDIO_REF]
         assert result["continuity"]["dropped_anchors"] == ["clip"]
-        assert result["continuity"]["reference_types"] == ["audio_url"]
+        assert result["continuity"]["reference_types"] == ["image_url", "audio_url"]
+
+    def test_a_seam_frame_keeps_its_pin_and_the_audio_drops(self, monkeypatch, tmp_path):
+        # The continuity seam frame is the one frame that must
+        # stay pinned — it carries the face AND the scene the
+        # last shot ended on — so it never moves into the
+        # references. A voice clip cannot ride beside any
+        # pinned frame (the same refusal), so the clip drops
+        # and is reported, and the request leaves with the
+        # frame alone: the clash shape is never sent.
+        captured = _capture(monkeypatch)
+        result = asyncio.run(ai_service.generate_video(
+            "PROMPT", model="heygen-video-1", duration=10,
+            continuity_frame_path=_face(tmp_path),
+            reference_audio_url=AUDIO_REF["audio_url"]["url"]))
+        payload = captured["payload"]
+        assert payload["frame_images"][0]["frame_type"] == "first_frame"
+        assert "input_references" not in payload
+        assert result["continuity"]["dropped_anchors"] == ["audio"]
 
     def test_muse_carries_the_audio_beside_the_photo_reference(self, monkeypatch):
+        # The shape the submit hands over for Muse (pinned at
+        # the submit seat below): the photo rides as a data-URI
+        # image reference, which every model that takes image
+        # input accepts, and the clip rides as a public HTTPS
+        # URL — the only audio form Muse's endpoint accepts.
         captured = _capture(monkeypatch)
         photo = {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}
+        audio = {"type": "audio_url", "audio_url": {
+            "url": "https://app.example.test/api/media/assets/p1/clip.mp3"}}
         asyncio.run(ai_service.generate_video(
             "PROMPT", model="muse-video-2", duration=10,
             input_references=[photo],
-            reference_audio_url=AUDIO_REF["audio_url"]["url"]))
+            reference_audio_url=audio["audio_url"]["url"]))
         payload = captured["payload"]
-        assert payload["input_references"] == [photo, AUDIO_REF]
+        assert payload["input_references"] == [photo, audio]
         assert "frame_images" not in payload
 
     def test_a_model_without_the_fact_still_drops_the_audio(self, monkeypatch, tmp_path):

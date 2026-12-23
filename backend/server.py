@@ -2142,15 +2142,35 @@ async def _submit_generation(
     # route): resolved from the character and this render's own
     # voice picks — a talking render only, and never beside the
     # clone's overlay — and carried to the one provider call
-    # below as a data URI, the shape the founder's photo already
-    # travels in, because a library asset is private and has no
-    # public URL to hand the model.
+    # below. The carriage is the model's own: a data URI where
+    # the model accepts one (HeyGen), the app's public media
+    # URL where the model takes an audio reference only as a
+    # link it can fetch (Muse Video 2, whose endpoint refused
+    # the data URI as an invalid upload on the first live
+    # render). A library asset is private, but the app already
+    # serves its own files at public media URLs for the video
+    # service — the motion references' road — so the clip
+    # rides there, and a model that needs the link on a server
+    # with no public base configured refuses the submit loudly
+    # rather than dropping the founder's voice quietly.
     voice_reference_path = await _voice_reference_render_path(
         profile, resolved_voice_mode, resolved_voice_source, user_id)
-    reference_audio_url = (
-        ai_service.audio_data_uri(voice_reference_path)
-        if voice_reference_path is not None else None
-    )
+    reference_audio_url = None
+    if voice_reference_path is not None:
+        if cap.get("audio_reference_via_url"):
+            reference_audio_url = public_media_url(voice_reference_path)
+            if reference_audio_url is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "Your voice reference cannot be sent to this model: "
+                        "it takes a voice clip only as a public web link, "
+                        "and this app has no public link configured for "
+                        "it. Nothing was charged."
+                    ),
+                )
+        else:
+            reference_audio_url = ai_service.audio_data_uri(voice_reference_path)
     # No seam frame, no clip reference, no continuity plan to honour: there is
     # only ever one render, so there is never a previous clip to anchor to.
     # HeyGen used to appear in this list and no longer does: pinning the
