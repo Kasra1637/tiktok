@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Eye, Focus, Sparkles } from "lucide-react";
+import { AudioWaveform, Eye, Focus, Sparkles } from "lucide-react";
 import { Button } from "../ui/button";
 import RefreshIconButton from "./RefreshIconButton";
 import { PickDropDown, PickRow } from "./PickSelect";
@@ -50,27 +50,32 @@ export function PickInfoHint({ label, text, testId }) {
 // the toggle is removed and its words live behind the eye
 // alone, like Opening's always has. (A Shape line stood here
 // until Dec 16 2026, when the shape pick left the app — the
-// app resolves the hook's form itself now.)
+// app resolves the hook's form itself now. The Tone line
+// left with its pick on Nov 30 2026 and returns with it on
+// Dec 22 2026, Kasra's orders both.)
 const PICK_INFO = {
   focus: "The outcome the hook aims at — the line is written to work toward it.",
+  tone: "How the hook sounds — catchy, warm or bold.",
   opening: "How the hook starts — mid-action, on a feeling or on a reaction.",
 };
 
 /**
  * The founder's steering picks for the Hook + CTA hook (ADR 0247),
- * standing in the Hook card above the generate action: a focus
- * and an opening. Until Nov 28 2026 each set also carried the
+ * standing in the Hook card above the generate action: a focus,
+ * a tone, and an opening. Until Nov 28 2026 each set also carried the
  * app's own choice as a stop; Kasra ordered the App's choice stop
  * removed from every toggle that day, so every pick here stands
  * on a real choice and an untouched set of picks stands on the
- * first picks — the first focus line, Action —
+ * first picks — the first focus line, Catchy, Action —
  * and generation steers with those. The opening pick joined them
  * on Nov 27 2026 (Kasra's order), and on
  * the HookSnap surface the opening renders as a drag
  * slider (the picksAsSliders prop) instead of a pill row.
  * A fourth pick, the tone, stood here until Nov 30 2026, when
- * Kasra removed Tone entirely: the app's voice for generation
- * comes from the profile now, and no tone face renders anywhere.
+ * Kasra removed Tone entirely; he ordered it back on Dec 22
+ * 2026, on this surface only, and it stands in the row again —
+ * the profile's recorded voice stays the baseline, and the
+ * pick is per-hook heat over it.
  * The shape pick stood here until Dec 16 2026, when Kasra
  * ordered the app to choose the hook's form itself: no shape
  * face renders anywhere now, and generation resolves the form
@@ -89,6 +94,11 @@ const PICK_INFO = {
  * and the backend proves membership again when the pick saves; a
  * line the profile no longer carries reads here as the first
  * standing line, and generation heals it the same way.
+ *
+ * TONE is a closed set of three — catchy, warm, bold (Kasra's
+ * Nov 29 2026 order replaced plain with catchy as the first
+ * stop) — riding the project's tone column: per-hook heat over
+ * the profile's recorded voice, which stays the baseline.
  * The pick's NAME is Result (Kasra's order, Nov 30 2026,
  * renamed from Focus): every label the founder reads — the
  * group heading, the pop-up's title and list, the slider's
@@ -182,15 +192,25 @@ export function profileOutcomeMenuStale(profile) {
   return storedOutcomeTexts(profile).some((line) => !outcomeStandsAlone(line));
 }
 
-// The standing picks (Nov 28 2026): the opening set's first
-// entry used to be the app's choice — an "auto" opening —
-// until Kasra ordered that stop removed from every toggle.
-// The set below is the real picks alone, and a stored value
-// outside it reads as its first pick (the heal in the
+// The standing picks (Nov 28 2026): each set's first
+// entry used to be the app's choice — an empty tone, an
+// "auto" opening — until Kasra ordered that stop removed
+// from every toggle.
+// The sets below are the real picks alone, and a stored value
+// outside a set reads as its first pick (the heal in the
 // component below, matching the backend's read heal). (A
 // SHAPE_OPTIONS set and the shared HookShapeSelect stood
 // here until Dec 16 2026, when the shape pick left both
 // surfaces — the app resolves the form itself now.)
+
+// The second pick: how the hook sounds. The set stood here
+// until the Nov 30 2026 removal took the pick out whole, and
+// stands again since the Dec 22 2026 restore.
+const TONE_OPTIONS = [
+  { value: "catchy", label: "Catchy" },
+  { value: "warm", label: "Warm" },
+  { value: "bold", label: "Bold" },
+];
 
 // The third pick (Kasra's order, Nov 27 2026): how the hook opens —
 // on the verb in motion (Action, the racing form), on the concrete
@@ -382,6 +402,8 @@ export default function HookPicksControl({
   focusRefreshAsLink = false,
   hasHook = false,
   focusStale = false,
+  tone = "catchy",
+  onToneChange,
   opening = "action",
   onOpeningChange,
   openingTools = null,
@@ -391,9 +413,10 @@ export default function HookPicksControl({
   testId = "hook-picks",
 }) {
   // The heal (Nov 28 2026, the voiceover heal's pattern): a value
-  // outside the set — a stored "auto" opening from before the
-  // App's choice removal — reads as the set's first pick, the
-  // stop the control stands on.
+  // outside a set — an unpicked tone, a stored "auto" opening
+  // from before the App's choice removal — reads as the set's
+  // first pick, the stop the control stands on.
+  const toneValue = TONE_OPTIONS.some((option) => option.value === tone) ? tone : "catchy";
   const openingValue = OPENING_OPTIONS.some((option) => option.value === opening) ? opening : "action";
   // A saved focus the profile no longer carries reads as the
   // first standing line — the pick that stands in its place —
@@ -510,7 +533,9 @@ export default function HookPicksControl({
           under the full-width Focus — the same spread Create's
           direction section wears. Focus itself is a single wide
           control and never splits. (Tone stood in the pair until
-          Nov 30 2026, when Kasra removed Tone entirely.)
+          Nov 30 2026, when Kasra removed Tone entirely, and
+          stands in the row again since Dec 22 2026, when he
+          ordered it back.)
           The descriptive lines under Focus are removed
           with this round; the stale notes below are state and stay.
           The slider form (Kasra's order, Nov 27 2026) supersedes
@@ -540,13 +565,13 @@ export default function HookPicksControl({
         // Later the same day (Kasra's order, from his live
         // screenshots): the Opening Tools join this row — the
         // host hands the control in as `openingTools`. The
-        // Shape column stood between Focus and Opening until
+        // Shape column stood between Tone and Opening until
         // Dec 16 2026, when the shape pick left the app: the
-        // row now reads Result, Opening and the Tools on the
-        // plain trio spelling (the pair spelling when no tools
+        // row now reads Result, Tone, Opening and the Tools on
+        // the quad spelling (the trio spelling when no tools
         // ride), the same unified feel as Place and Wardrobe's
         // row.
-        <PickRow rowClassName={openingTools ? "section-trio" : "section-pair"}>
+        <PickRow rowClassName={openingTools ? "section-trio section-quad" : "section-trio"}>
           <div className="space-y-2">
             {focusHeader}
             {focusRows.length > 0 && (
@@ -559,6 +584,21 @@ export default function HookPicksControl({
                 ariaLabel="Result"
               />
             )}
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center gap-1.5 pick-head">
+              <GroupLabel icon={AudioWaveform}>Tone</GroupLabel>
+              <PickInfoHint label="Tone" text={PICK_INFO.tone} testId={`${testId}-tone-info`} />
+            </div>
+            <PickDropDown
+              options={TONE_OPTIONS}
+              current={toneValue}
+              onChange={onToneChange}
+              disabled={disabled}
+              testId={`${testId}-tone`}
+              ariaLabel="Hook tone"
+            />
           </div>
 
           <div className="space-y-2">

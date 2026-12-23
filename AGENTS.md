@@ -4645,3 +4645,22 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   proves this one. Pinned in test_voice_reference.py,
   VoiceReferenceControl.test.jsx and
   check-render-smoke.cjs.
+- Tone pick restored on Quick Hook only (Dec 22 2026,
+  Kasra's order, superseding the Nov 30 2026 removal above):
+  the Tone drop-down stands in The Hook's pick row again,
+  between Result and Opening — Catchy, Warm, Bold, Catchy
+  first — with its sound-wave icon and eye hint, and the
+  backend steers by it as it did: HOOK_TONE_PICKS back in
+  ai_service.py, the TONE line back in
+  `_hook_steering_block`, the tone sentences back in the
+  clearer-hook rewrite (the row's healed pick handed over by
+  `_hook_cta_steering`; the birth stamp records no tone, as
+  it never did), and the closed-set validation and read
+  heal back on the hook surface's PATCH — an unpicked or
+  out-of-set stored tone reads Catchy, and a tone save
+  stays out of the content keys. The profile's recorded
+  voice stays the baseline; the pick is per-hook heat over
+  it. Full Video never carried the pick and does not gain
+  it. Pinned in test_four_stop_picks.py,
+  test_hook_cta_api.py, HookPicksControl.test.jsx and
+  check-render-smoke.cjs.

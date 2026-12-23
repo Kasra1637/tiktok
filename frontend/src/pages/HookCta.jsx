@@ -89,8 +89,8 @@ function isHookCtaProject(project) {
 // (ADR 0262): no hook and no script, no strategy, no photo attached,
 // and every pick the page offers still at its create-time value —
 // the voice on talking (Kasra's order, Nov 27 2026: the left stop
-// is the default; ADR 0248's silent start superseded), the opening
-// an action (the first
+// is the default; ADR 0248's silent start superseded), the tone on
+// catchy, the opening an action (the first
 // stop since the App's choice removal, Nov 28 2026 — a draft that
 // stands on it, whether it was created onto it or picked back
 // to it, is untouched in every way this page can tell), the
@@ -115,6 +115,7 @@ function isUntouchedHookCtaDraft(project) {
     !(project.assets || []).length &&
     !String(project.location || "").trim() &&
     !String(project.visual_direction || "").trim() &&
+    (project.tone || "catchy") === "catchy" &&
     !String(project.hook_focus || "").trim() &&
     !String(project.hook_moment || "").trim() &&
     !String(project.hook_location_pick || "").trim() &&
@@ -1275,12 +1276,13 @@ export default function HookCta() {
                     and no 4/5 buttons to show. The server pins the
                     length the same way. */}
                 {/* The steering picks (ADR 0247) stand above the
-                    generate action they steer: the focus
+                    generate action they steer: the focus, tone
                     and opening the hook is written with, each
                     standing on its first pick (the App's choice
                     stop was removed Nov 28 2026). On this page
-                    the opening stands as a drag
-                    slider (Kasra's order, Nov 27 2026).
+                    the tone and opening stand as drop-downs
+                    (Kasra's order, Nov 27 2026; the unified
+                    face, Dec 11 2026).
                     (The shape pick stood here too until Dec 16
                     2026, when the app took the hook's form over:
                     no shape control stands on this page now, and
@@ -1306,6 +1308,8 @@ export default function HookCta() {
                   focusRefreshAsLink
                   focusRefreshing={focusRefreshing}
                   focusRefreshError={focusRefreshError}
+                  tone={editValue("tone", "catchy")}
+                  onToneChange={(value) => changePick("tone", value, { omitDefault: true, fallback: "catchy" })}
                   opening={editValue("hook_opening", "action")}
                   onOpeningChange={(value) => changePick("hook_opening", value, { omitDefault: true, fallback: "action" })}
                   openingTools={(

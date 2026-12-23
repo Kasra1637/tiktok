@@ -432,12 +432,20 @@ def _public_project(row: dict, brand_name: str = "") -> dict:
         _opening if _opening in ai_service.HOOK_OPENING_PICKS
         else ai_service.HOOK_OPENING_PICKS[0]
     )
-    # The hook tone pick stood here until Nov 30 2026, when Kasra
-    # removed Tone entirely: the heal is gone with the pick, and a
-    # hook row's tone column reads back exactly as stored — inert,
-    # steering nothing (the profile's recorded voice steers
-    # generation now). Wizard rows keep their free-text tone, as
-    # they always have.
+    # The hook tone pick, on the Hook + CTA surface only: an
+    # unpicked tone (NULL, the way this surface's create writes
+    # it) reads as Catchy, the first standing pick — the empty
+    # App's choice stop was removed Nov 28 2026, and Plain itself
+    # was replaced by Catchy on Nov 29 2026, so a stored "plain"
+    # heals to catchy here too. Wizard rows keep their free-text
+    # tone untouched. (The pick was removed Nov 30 2026 and
+    # restored Dec 22 2026, Kasra's orders both.)
+    if (out.get("surface") or "") == "hook_cta":
+        _tone = str(out.get("tone") or "").strip().lower()
+        out["tone"] = (
+            _tone if _tone in ai_service.HOOK_TONE_PICKS
+            else ai_service.HOOK_TONE_PICKS[0]
+        )
     # The HookSnap bake-off's runner-up hooks (migration step 15):
     # the stored JSON list reads back as a clean list of lines —
     # at most two, none blank, none equal to the hook they lost
@@ -1651,14 +1659,11 @@ async def update_studio_project(
     content_changed = False
     _CONTENT_KEYS = set(STUDIO_TEXT_FIELDS) | {"beat_timeline", "assets", "strategy", "camera_setup"}
     if (row.get("surface") or "") == "hook_cta":
-        # On this surface the tone column carried the hook's tone
-        # pick until Kasra removed Tone entirely (Nov 30 2026).
-        # A tone write is still accepted and stored — an old
-        # client sending one must not start failing — but nothing
-        # reads the value, and it stays out of the content keys:
-        # a steering-era column must never bump the script version
-        # or un-ready the project. Wizard rows keep tone as
-        # content.
+        # On this surface the tone column carries the hook's tone
+        # pick (ADR 0247) — a steering pick like voice_mode, not plan
+        # content: saving it must not bump the script version or
+        # un-ready anything, because the words never move when the
+        # tone does. Wizard rows keep tone as content.
         _CONTENT_KEYS.discard("tone")
     for key, value in updates.items():
         if key in ("beat_timeline", "assets", "sticker_plan"):
@@ -1881,6 +1886,24 @@ async def update_studio_project(
                 raise HTTPException(
                     status_code=400,
                     detail="Opening is an action, a feeling, or a reaction.",
+                )
+        elif key == "tone" and (row.get("surface") or "") == "hook_cta":
+            # On the Hook + CTA surface the tone column carries the
+            # hook's tone pick (ADR 0247), not the wizard's free-text
+            # plan tone: a closed set — catchy, warm or bold (Kasra's
+            # Nov 29 2026 order replaced plain with catchy). The
+            # empty value that stood for the app's own choice until
+            # Nov 28 2026, and "plain" itself, are refused now like
+            # any other non-pick; an unpicked row keeps its NULL and
+            # reads as catchy, and a stored "plain" heals to catchy
+            # on read.
+            # Wizard rows fall through to the generic text write
+            # below and keep their free text.
+            value = (value or "").strip().lower()
+            if value not in ("catchy", "warm", "bold"):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Tone is catchy, warm or bold.",
                 )
         elif key == "camera_setup":
             # The camera pick is a closed set like the voice pick
@@ -2297,9 +2320,10 @@ def _hook_cta_steering(row: dict, profile: dict = None) -> dict:
 
     The clearer-hook surfaces hand the rewrite the picks from the row
     the founder saved them on. A hook_cta row hands over its Focus
-    pick and the hook's shape. A wizard row hands over the shape
-    alone (Kasra's order, Dec 4 2026: Create carries the shape now,
-    and its clearer-hook rewrite falls out of the same wiring).
+    pick, its tone pick and the hook's shape. A wizard row hands
+    over the shape alone (Kasra's order, Dec 4 2026: Create
+    carries the shape now, and its clearer-hook rewrite falls
+    out of the same wiring).
     Focus stays hook_cta's: Create's goal already does its job
     there. Both rows hand over the Opening Tools payload
     (Dec 10 2026).
@@ -2317,7 +2341,13 @@ def _hook_cta_steering(row: dict, profile: dict = None) -> dict:
     hook_cta row's rewrite takes the app's resolution of the
     row's standing picks; a wizard row's takes no shape at all,
     so the rewrite preserves the standing line's own form.
+    The stamp records no tone — it never carried the pick (the
+    stamp arrived Dec 11 2026, after the Nov 30 2026 removal) —
+    so the tone handed over reads the row itself, healed, in
+    both paths: the seat it stood in before the stamp existed,
+    restored with the pick on Dec 22 2026.
     """
+    tone = str(row.get("tone") or "").strip().lower()
     stamp = ai_service.hook_birth_picks(row)
     if stamp:
         tools = ai_service.hook_birth_tools_payload(stamp)
@@ -2329,6 +2359,14 @@ def _hook_cta_steering(row: dict, profile: dict = None) -> dict:
             return steering
         return {
             "hook_focus": stamp.get("hook_focus") or "",
+            # The tone pick, healed the read path's way: the
+            # stamp records none, so the row's stored value —
+            # an unpicked tone included — reads as the first
+            # standing pick.
+            "hook_tone": (
+                tone if tone in ai_service.HOOK_TONE_PICKS
+                else ai_service.HOOK_TONE_PICKS[0]
+            ),
             "hook_shape": ai_service._hook_shape_pick(
                 {"hook_shape": stamp.get("hook_shape")}),
             "opening_tools": tools,
@@ -2347,12 +2385,18 @@ def _hook_cta_steering(row: dict, profile: dict = None) -> dict:
         # lives in generation's steering block, which does carry
         # the profile.
         "hook_focus": row.get("hook_focus") or "",
+        # The standing tone pick, healed the read path's way
+        # (Nov 28 2026): a stored value outside the set — the
+        # removed "auto", an unpicked tone — reads as the first
+        # standing pick, so the rewrite shapes the line the way
+        # the page's picks say.
+        "hook_tone": (
+            tone if tone in ai_service.HOOK_TONE_PICKS
+            else ai_service.HOOK_TONE_PICKS[0]
+        ),
         # The shape, resolved the generation's way (Dec 16
         # 2026): the app's resolution of the row's standing
         # picks, never the stored value from the picking era.
-        # (The tone pick rode here too until Nov 30 2026, when
-        # Kasra removed Tone entirely; nothing is handed over for
-        # it now.)
         "hook_shape": ai_service.resolve_hook_shape(row, profile),
         # The Opening Tools (Dec 10 2026) ride the rewrite too:
         # the payload the generation surfaces read, so a clearer

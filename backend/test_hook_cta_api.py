@@ -1255,9 +1255,7 @@ class TestHookSteeringPicks:
         # resolves Statement since Kasra's Dec 22 2026 order.
         assert project["hook_shape"] == "statement"
         assert project["hook_focus"] == ""
-        # The Tone removal (Nov 30 2026): no tone pick stands on
-        # a fresh project — the column is NULL and reads as stored.
-        assert project["tone"] is None
+        assert project["tone"] == "catchy"
 
     def test_the_picks_save_and_read_back(self, api):
         from models import UpdateStudioProjectRequest
@@ -1359,19 +1357,14 @@ class TestHookSteeringPicks:
         assert exc.value.status_code == 400
         assert "Opening" in exc.value.detail
 
-    def test_an_unknown_tone_is_accepted_and_stored_on_this_surface(self, api):
-        # The Tone removal (Nov 30 2026, Kasra's order) supersedes
-        # the closed-set refusal this test used to pin: the pick
-        # is gone, so a tone write on this surface is accepted and
-        # stored like any text — an old client still sending one
-        # must not start failing — and the value steers nothing.
+    def test_an_unknown_tone_is_refused_on_this_surface(self, api):
         from models import UpdateStudioProjectRequest
-        project, _profile = self._draft(api, "Picks Tone Inert")
-        out = _run(api.update_studio_project(
-            project["id"], UpdateStudioProjectRequest(tone="loud"), ANON))
-        assert out["tone"] == "loud"
-        fresh = _run(api.get_studio_project(project["id"], ANON))
-        assert fresh["tone"] == "loud"
+        project, _profile = self._draft(api, "Picks Tone Refused")
+        with pytest.raises(HTTPException) as exc:
+            _run(api.update_studio_project(
+                project["id"], UpdateStudioProjectRequest(tone="loud"), ANON))
+        assert exc.value.status_code == 400
+        assert "Tone" in exc.value.detail
 
     def test_a_wizard_project_keeps_its_free_text_tone(self, api):
         from models import CreateStudioProjectRequest, UpdateStudioProjectRequest
@@ -1523,7 +1516,7 @@ class TestGenerateHookLineSteering:
         # the prompt byte-for-byte the historical one. That state
         # no longer exists: an unpicked project stands on the first
         # picks, so the block joins carrying the profile's first
-        # focus line, the resolved shape and an action
+        # focus line, a catchy tone, the resolved shape and an action
         # opening — and the statement-shaped reply passes the gate
         # the standing shape now sets, in one draft. The shape is
         # the app's resolution since Dec 16 2026: this profile's
@@ -1538,8 +1531,7 @@ class TestGenerateHookLineSteering:
         prompt = calls[0]["prompt"]
         assert "FOUNDER'S STEERING" in prompt
         assert STATEMENT_OUTCOME in prompt
-        # The Tone removal (Nov 30 2026): no TONE line joins.
-        assert "TONE:" not in prompt
+        assert "TONE: catchy" in prompt
         assert "SHAPE: a statement" in prompt
         assert "OPENING: action" in prompt
         assert "HOOK RULES (this hook, on top of the craft above):" in prompt
@@ -1564,7 +1556,7 @@ class TestGenerateHookLineSteering:
             _hook_project(), QUESTION_STEERING_PROFILE))
         picked = _stub_chat(monkeypatch, [_hook_reply(hook_line=STATEMENT_HOOK)])
         _run(ai_service.generate_hook_line(
-            _hook_project(hook_focus=FLAT_OUTCOME),
+            _hook_project(hook_focus=FLAT_OUTCOME, tone="bold"),
             QUESTION_STEERING_PROFILE))
         default_prompt = plain[0]["prompt"]
         picked_prompt = picked[0]["prompt"]
@@ -1578,29 +1570,29 @@ class TestGenerateHookLineSteering:
         picked_rest, picked_block = without_block(picked_prompt)
         assert picked_rest == default_rest
         assert FLAT_OUTCOME in picked_block
+        assert "TONE: bold" in picked_block
         assert "SHAPE: a statement" in picked_block
-        # The standing block: the first focus line, action — and
-        # no TONE line on either side (the Tone removal, Nov 30
-        # 2026: the pick no longer exists to steer).
+        # The standing block: the first focus line, catchy, action.
         assert STATEMENT_OUTCOME in default_block
-        assert "TONE:" not in default_block
-        assert "TONE:" not in picked_block
+        assert "TONE: catchy" in default_block
         assert "OPENING: action" in default_block
 
-    def test_a_stored_tone_changes_nothing_in_the_prompt(self, monkeypatch):
+    def test_a_stored_tone_steers_the_prompt(self, monkeypatch):
         import ai_service
-        # The Tone removal (Nov 30 2026, Kasra's order): two
-        # projects that differ only in the tone a row still
-        # carries generate with the identical prompt — the pick
-        # steers nothing, and no TONE line joins the block.
+        # The Tone restore (Dec 22 2026, Kasra's order) supersedes
+        # the Nov 30 2026 removal's indifference: two projects
+        # that differ only in the tone a row carries generate
+        # with prompts that differ in the steering block — the
+        # stored pick steers again, as it did before the removal.
         plain = _stub_chat(monkeypatch, [_hook_reply(hook_line=STATEMENT_HOOK)])
         _run(ai_service.generate_hook_line(
             _hook_project(), QUESTION_STEERING_PROFILE))
         bold = _stub_chat(monkeypatch, [_hook_reply(hook_line=STATEMENT_HOOK)])
         _run(ai_service.generate_hook_line(
             _hook_project(tone="bold"), QUESTION_STEERING_PROFILE))
-        assert bold[0]["prompt"] == plain[0]["prompt"]
-        assert "TONE:" not in bold[0]["prompt"]
+        assert bold[0]["prompt"] != plain[0]["prompt"]
+        assert "TONE: bold" in bold[0]["prompt"]
+        assert "TONE: catchy" in plain[0]["prompt"]
 
     def test_an_action_opening_steers_the_prompt(self, monkeypatch):
         import ai_service
@@ -1769,9 +1761,11 @@ class TestHookRewriteSteering:
         # it Statement. The "question" saved on the row above is
         # stored and inert, exactly as it was.
         assert captured["hook_shape"] == "statement"
-        # The Tone removal (Nov 30 2026): the row's saved tone is
-        # no longer handed over — the pick steers nothing.
-        assert "hook_tone" not in captured
+        # The tone is handed over too (restored Dec 22 2026):
+        # the stamp records no tone, so the row's saved pick —
+        # "warm", saved above before the line was born — is
+        # what rides, healed the read path's way.
+        assert captured["hook_tone"] == "warm"
 
     def test_a_wizard_project_hands_no_steering(self, api, monkeypatch):
         from models import CreateStudioProjectRequest, RewriteLineRequest
@@ -1804,23 +1798,23 @@ class TestHookRewriteSteering:
             hook_shape="question"))
         assert out == "Why can't I clear my head before bed?"
 
-    def test_the_rewrite_prompt_carries_the_focus_only(self, monkeypatch):
+    def test_the_rewrite_prompt_carries_the_focus_and_tone(self, monkeypatch):
         import ai_service
-        # The Tone removal (Nov 30 2026, Kasra's order): the
-        # rewrite honors the focus pick; no tone steering joins
-        # it any more — the profile's recorded voice (in the
-        # facts above) is the rewrite's register.
+        # The rewrite honors the focus and tone picks (ADR 0247;
+        # Tone restored Dec 22 2026): the tone pick's sentence
+        # joins the rewrite instruction — the profile's recorded
+        # voice (in the facts above) is the baseline it heats.
         calls = _stub_chat(monkeypatch, [
-            {"hook_line": "I'm trying to clear my head before bed, simply and plainly."}])
+            {"hook_line": "I'm trying to clear my head before bed, warmly and simply."}])
         _run(ai_service.rewrite_hook_line(
             {"brand_name": "Vocolens", "app_category": "Wellness",
              "brand_description": "Speak your journal entry instead of writing it."},
             None, "I cannot clear my head before bed.", "",
-            hook_focus=STATEMENT_OUTCOME))
+            hook_focus=STATEMENT_OUTCOME, hook_tone="warm"))
         prompt = str(calls[0]["prompt"])
         assert STATEMENT_OUTCOME in prompt
-        assert "Make the words warm" not in prompt
-        assert "Keep the words catchy" not in prompt
+        assert "Make the words warm" in prompt
+        assert "warm" in prompt
 
 
 # ------------------------------------------- complete in meaning (0249)

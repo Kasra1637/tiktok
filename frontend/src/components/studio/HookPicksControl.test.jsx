@@ -12,17 +12,19 @@ async function mount(props = {}) {
   const root = createRoot(container);
   const handlers = {
     onFocusChange: jest.fn(),
+    onToneChange: jest.fn(),
   };
   await act(async () => {
     root.render(
       <HookPicksControl
-        // The legacy stored value on purpose: an unpicked focus
-        // — the state a project from before the App's choice
-        // removal (Nov 28 2026) arrives in. The control heals
-        // it to its first standing pick, which is what the pick
-        // tests below assert.
+        // The legacy stored values on purpose: an unpicked focus
+        // and tone — the state a project from before the App's
+        // choice removal (Nov 28 2026) arrives in. The control
+        // heals each to its first standing pick, which is what
+        // the pick tests below assert.
         focusOptions={OUTCOMES}
         focus=""
+        tone=""
         {...handlers}
         {...props}
       />
@@ -200,19 +202,21 @@ describe("HookPicksControl", () => {
 
   test("renders the picks, each standing on its first pick", async () => {
     // The App's choice removal (Nov 28 2026, Kasra's order): no
-    // toggle offers the removed stop — the mount's legacy value
-    // (unpicked focus) heals to the
-    // first standing pick, and the removed stops' testids do
-    // not exist. The Tone removal (Nov 30 2026) adds: no tone
-    // face stands at all — no group, no slider, no info hint.
+    // toggle offers the removed stop — the mount's legacy values
+    // (unpicked focus and tone) heal to the
+    // first standing picks, and the removed stops' testids do
+    // not exist. The Tone pick (removed Nov 30 2026, restored
+    // Dec 22 2026) stands in the row form below; this default
+    // form carries the Focus block alone, as it has since the
+    // pair form left with the shape pick (Dec 16 2026).
     const view = await mount();
     const focus = view.q("hook-picks-focus");
     expect(focus).not.toBeNull();
     expect(focus.textContent).toContain(OUTCOMES[0]);
     expect(focus.textContent).not.toContain("Let the app choose");
     expect(view.q("hook-picks-tone")).toBeNull();
-    expect(view.q("hook-picks-tone-info")).toBeNull();
-    expect(view.q("hook-picks-tone-catchy")).toBeNull();
+    expect(view.q("hook-picks-tone-auto")).toBeNull();
+    expect(view.q("hook-picks-tone-plain")).toBeNull();
     // The shape removal (Dec 16 2026, Kasra's order): no shape
     // face stands at all — no group, no drop-down, no info
     // hint — because the app resolves the hook's form itself.
@@ -253,22 +257,23 @@ describe("HookPicksControl", () => {
     await view.unmount();
   });
 
-  test("the row form renders two drop-downs, Result first among them", async () => {
+  test("the row form renders three drop-downs, Result first among them", async () => {
     // Result (named Focus until Kasra renamed it, Nov 30 2026)
     // stands in the pick row as its first group (Kasra's
-    // order, Nov 27 2026) — two picks on one line since the
-    // Shape removal (Dec 16 2026). Since Dec 11 2026 (the
+    // order, Nov 27 2026) — three picks on one line since the
+    // Tone restore (Dec 22 2026) put Tone back between Result
+    // and Opening. Since Dec 11 2026 (the
     // unified selection design) each is ONE drop-down button
     // showing only its current choice. Every button rests on
     // its first pick (Nov 28 2026): the mount's legacy values
-    // heal — focus to the first line,
+    // heal — focus to the first line, tone to Catchy,
     // opening to Action — and each button names that pick.
     const onOpeningChange = jest.fn();
     const view = await mount({ picksAsSliders: true, opening: "auto", onOpeningChange });
     const firstNames = {
-      focus: OUTCOMES[0], opening: "Action",
+      focus: OUTCOMES[0], tone: "Catchy", opening: "Action",
     };
-    for (const key of ["focus", "opening"]) {
+    for (const key of ["focus", "tone", "opening"]) {
       const button = view.q(`hook-picks-${key}-button`);
       expect(button).not.toBeNull();
       expect(button.textContent).toContain(firstNames[key]);
@@ -276,8 +281,13 @@ describe("HookPicksControl", () => {
     }
     // No shape drop-down stands in the row (Dec 16 2026).
     expect(view.q("hook-picks-shape-button")).toBeNull();
-    // No tone pick stands in the row (Nov 30 2026).
-    expect(view.q("hook-picks-tone")).toBeNull();
+    // The Tone menu carries its whole standing set, and the
+    // removed stops stand nowhere in it.
+    await act(async () => { view.q("hook-picks-tone-button").click(); });
+    const toneValues = [...view.container.querySelectorAll('[data-testid="hook-picks-tone"] [role="option"]')]
+      .map((o) => o.dataset.value);
+    expect(toneValues).toEqual(["catchy", "warm", "bold"]);
+    expect(view.q("hook-picks-tone-catchy").getAttribute("aria-selected")).toBe("true");
     // No info line stands under the row (Kasra's order,
     // Dec 12 2026): the shared line that named the pick just
     // changed is removed whole, and no space stands for it.
@@ -286,6 +296,8 @@ describe("HookPicksControl", () => {
     // Picking from a menu reports the pick, like the pills
     // do — and no line anywhere names it in the pick's
     // place; the value lives on the button and in its menu.
+    await act(async () => { view.q("hook-picks-tone-warm").click(); });
+    expect(view.onToneChange).toHaveBeenCalledWith("warm");
     await act(async () => { view.q("hook-picks-opening-button").click(); });
     await act(async () => { view.q("hook-picks-opening-feeling").click(); });
     expect(onOpeningChange).toHaveBeenCalledWith("feeling");
@@ -335,26 +347,27 @@ describe("HookPicksControl", () => {
     await view.unmount();
   });
 
-  test("the Opening Tools handed in stand as the row's third column on the trio spelling", async () => {
+  test("the Opening Tools handed in stand as the row's fourth column on the quad spelling", async () => {
     // Kasra's order (Dec 11 2026, from his live screenshots):
     // the tools join the picks row instead of standing alone
-    // above it. Since the Shape removal (Dec 16 2026) the row
-    // reads Result, Opening, Opening Tools — three columns on
-    // the trio spelling. Without a tools node the row keeps
-    // the pair spelling and its two columns.
+    // above it. Since the Tone restore (Dec 22 2026) the row
+    // reads Result, Tone, Opening, Opening Tools — four
+    // columns on the quad spelling. Without a tools node the
+    // row keeps the trio spelling and its three columns.
     const tools = <div data-testid="tools-seat">Opening Tools</div>;
     const withTools = await mount({ picksAsSliders: true, openingTools: tools });
-    const trioRow = withTools.container.querySelector(".pick-row");
-    expect(trioRow.className).toContain("section-trio");
-    expect(trioRow.className).not.toContain("section-quad");
-    expect(trioRow.children.length).toBe(3);
-    expect(trioRow.children[2].getAttribute("data-testid")).toBe("tools-seat");
+    const quadRow = withTools.container.querySelector(".pick-row");
+    expect(quadRow.className).toContain("section-trio");
+    expect(quadRow.className).toContain("section-quad");
+    expect(quadRow.children.length).toBe(4);
+    expect(quadRow.children[3].getAttribute("data-testid")).toBe("tools-seat");
     await withTools.unmount();
     const plain = await mount({ picksAsSliders: true });
-    const pairRow = plain.container.querySelector(".pick-row");
-    expect(pairRow.className).toContain("section-pair");
-    expect(pairRow.className).not.toContain("section-trio");
-    expect(pairRow.children.length).toBe(2);
+    const trioRow = plain.container.querySelector(".pick-row");
+    expect(trioRow.className).toContain("section-trio");
+    expect(trioRow.className).not.toContain("section-quad");
+    expect(trioRow.className).not.toContain("section-pair");
+    expect(trioRow.children.length).toBe(3);
     await plain.unmount();
   });
 
