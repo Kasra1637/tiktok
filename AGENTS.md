@@ -4614,3 +4614,34 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   and the Dec 17 failure-close rescue keeps its reach.
   Pinned in test_auto_shape_resolution.py,
   test_cost_first_lead.py and test_opening_tools.py.
+- The voice reference rides direct to the video model
+  (Dec 22 2026, Kasra's order): no other third party for
+  voice — the founder uploads an audio clip in the app and
+  it goes straight to the video model on the OpenRouter
+  key already in use. The clip stands on the character
+  (migration step 29; a `voice_reference` asset, filed only
+  through its seat in routers.voice_reference, the generic
+  upload refusing the kind) beside the cloned voice, and a
+  talking render carries it in generate_video's standing
+  input_references as the audio entry
+  (server.resolve_voice_reference), travelling as a data
+  URI the way the founder's photo does — a library asset
+  has no public URL. Two carriage rules: the silent pick
+  never carries it, and a render whose voice is the saved
+  clone ("mine") stays the overlay road's whole. The
+  capability record now grants both studio models one
+  audio reference (max_reference_audio 1,
+  supports_audio_reference): the live model listing
+  accepts audio among both models' input modalities (read
+  Dec 22 2026), and on HeyGen the clip rides beside the
+  pinned first frame — the drop branch keeps audio
+  references and drops every other kind exactly as before.
+  Whether the model speaks in the uploaded voice, and
+  whether HeyGen's endpoint takes the clip beside the
+  frame, is settled by the first live render: no key was
+  reachable from the build environment, so the route is
+  pinned at the wire by faked-transport tests and the Fish
+  clone path stands untouched until the live render
+  proves this one. Pinned in test_voice_reference.py,
+  VoiceReferenceControl.test.jsx and
+  check-render-smoke.cjs.

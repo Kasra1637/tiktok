@@ -69,6 +69,7 @@ const KIND_LABELS = {
   screen_recording: "Video clip",
   screenshot: "Image",
   voice_sample: "Voice sample",
+  voice_reference: "Voice reference",
 };
 
 function isVideoAsset(asset) {
@@ -77,8 +78,10 @@ function isVideoAsset(asset) {
 
 // The audio family (Dec 21 2026): the retired bare "audio" kind and
 // the character's voice sample — one group, one player, one thumb.
+// The voice reference joins the family Dec 22 2026, the sample's
+// own shape: the character's clip, grouped and played as audio.
 function isAudioAsset(asset) {
-  return asset.kind === "audio" || asset.kind === "voice_sample";
+  return asset.kind === "audio" || asset.kind === "voice_sample" || asset.kind === "voice_reference";
 }
 
 function humanize(value) {

@@ -1055,6 +1055,13 @@ ASSET_KINDS = [
     # routers.assets._asset_kind_or_reject), so a sample can never
     # enter the library without its consent step.
     "voice_sample",
+    # The presenter's voice reference (Dec 22 2026): one audio
+    # clip of the presenter's voice, filed only by the voice
+    # reference seat in routers.voice_reference and carried to
+    # the video model itself as a render's audio reference —
+    # the generic upload refuses this kind too, so the clip
+    # always arrives through the seat that sends it.
+    "voice_reference",
 ]
 
 # The honest evidence note for templates that have no measured performance yet.

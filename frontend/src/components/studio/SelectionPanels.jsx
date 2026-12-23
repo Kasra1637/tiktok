@@ -19,6 +19,7 @@ import { TriangleAlert as AlertTriangle, Target, Check, Sparkles, Maximize2, X, 
 
 import AssetLibrary from "../../pages/AssetLibrary";
 import CharacterVoiceControl from "./CharacterVoiceControl";
+import VoiceReferenceControl from "./VoiceReferenceControl";
 
 /* ADR 0367: the angle and goal pickers' shared CTA copy lines are
    removed — the gate buttons name their own action, and a standing
@@ -1127,6 +1128,14 @@ export function PresenterPhotoControl({
               every video — so it is set here, not per video. */}
           <div className="divider-fade pt-4">
             <CharacterVoiceControl profileId={profileId} busy={busy} />
+          </div>
+          {/* The voice reference seat (Dec 22 2026, Kasra's
+              order) stands under the cloned voice: the direct
+              route's clip is a property of the character the
+              same way — given once in this setup, then carried
+              by every talking render to the video model itself. */}
+          <div className="divider-fade pt-4">
+            <VoiceReferenceControl profileId={profileId} busy={busy} />
           </div>
         </>
       )}

@@ -231,6 +231,17 @@ from routers.voice_clone import (
 )
 api_router.include_router(voice_clone_router)
 
+# The presenter's voice reference, sent direct to the video model
+# (Dec 22 2026): the upload seat and its state (single owner in
+# routers.voice_reference; the clip itself rides the standing
+# generation call through the app's own OpenRouter key — no
+# second service stands behind this one).
+from routers.voice_reference import (
+    router as voice_reference_router,
+    configure_voice_reference,
+)
+api_router.include_router(voice_reference_router)
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -383,6 +394,10 @@ configure_hook_cta(sys.modules[__name__])
 # sites resolve the patched DB helpers and the durable-upload writer
 # at call time.
 configure_voice_clone(sys.modules[__name__])
+
+# Voice reference router: configured the same way, for the same
+# reason.
+configure_voice_reference(sys.modules[__name__])
 
 
 # The face-swap target is never uploaded by the client. It must be a file this
@@ -1526,6 +1541,62 @@ def resolve_voice_source(pick, resolved_mode, profile=None) -> str:
     return "mine"
 
 
+def resolve_voice_reference(profile, resolved_mode, resolved_source) -> bool:
+    """Whether a render carries the character's voice reference
+    clip to the video model (Dec 22 2026, the direct route).
+
+    The clip rides only on a TALKING render: the silent pick
+    means a silent presenter, and a reference sent with a silent
+    render would ask the model for a voice the founder just
+    switched off. It also stays home when the render's voice is
+    the founder's saved clone (resolved_source "mine"): the
+    overlay road lays the clone's speech over the finished
+    render, so the model's own take is not steered by the clip
+    as well — one render, one voice road. Everything else — no
+    clip standing on the character, a profile that predates the
+    seat — carries nothing, exactly as renders did before the
+    route existed.
+    """
+    if resolved_mode != "talking":
+        return False
+    if resolved_source == "mine":
+        return False
+    return bool((profile or {}).get("voice_reference_asset_id") or "")
+
+
+async def _voice_reference_render_path(
+    profile, resolved_mode, resolved_source, user_id
+) -> Optional[Path]:
+    """The voice reference clip's file on disk when this render
+    carries it, or None when it does not.
+
+    A character whose reference stands but whose clip cannot be
+    produced — the row gone, the file unrestorable — refuses
+    the submit loudly, the identity photo's own rule: rendering
+    without the voice the founder gave would spend money on a
+    render that is not the one they asked for, and quietly.
+    """
+    if not resolve_voice_reference(profile, resolved_mode, resolved_source):
+        return None
+    asset_id = (profile or {}).get("voice_reference_asset_id") or ""
+    row = await _fetch_one(
+        "SELECT * FROM assets WHERE id = ? AND user_id = ?", (asset_id, user_id)
+    )
+    restored = await _ensure_asset_file(row) if isinstance(row, dict) else None
+    if restored is None or not Path(restored).is_file():
+        logger.warning(
+            f"Voice reference {asset_id or '(unresolved)'} has no file on disk; "
+            "refusing generation")
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Your voice reference could not be read. Upload it again "
+                "from the character's voice setup before generating."
+            ),
+        )
+    return Path(restored)
+
+
 _ACTIVE_DEMO_BACKDROP_SQL = """SELECT * FROM assets
     WHERE id = ? AND brand_profile_id = ? AND user_id = ?
       AND kind = 'screen_recording' AND status = 'active'"""
@@ -2067,6 +2138,19 @@ async def _submit_generation(
         studio_references = (
             [_identity_reference_payload(face_path)] if face_path is not None else None
         )
+    # The presenter's voice reference (Dec 22 2026, the direct
+    # route): resolved from the character and this render's own
+    # voice picks — a talking render only, and never beside the
+    # clone's overlay — and carried to the one provider call
+    # below as a data URI, the shape the founder's photo already
+    # travels in, because a library asset is private and has no
+    # public URL to hand the model.
+    voice_reference_path = await _voice_reference_render_path(
+        profile, resolved_voice_mode, resolved_voice_source, user_id)
+    reference_audio_url = (
+        ai_service.audio_data_uri(voice_reference_path)
+        if voice_reference_path is not None else None
+    )
     # No seam frame, no clip reference, no continuity plan to honour: there is
     # only ever one render, so there is never a previous clip to anchor to.
     # HeyGen used to appear in this list and no longer does: pinning the
@@ -2277,6 +2361,11 @@ async def _submit_generation(
                 model=model_key,
                 reference_image_path=reference_image_path,
                 input_references=studio_references,
+                # The voice reference clip, when this render
+                # carries one (Dec 22 2026): generate_video seats
+                # it in input_references as the audio entry,
+                # beside whichever identity input the model took.
+                reference_audio_url=reference_audio_url,
                 # The previous clip's final frame becomes this clip's first
                 # frame. This is the mechanism that makes the extension read
                 # as a continuation rather than a new scene.

@@ -72,7 +72,7 @@ from angle_policy import (
 # Pure clusters live in their own modules (split by flow); re-exported
 # here so existing callers, monkeypatching of ai_service.<name>, and tests
 # keep resolving exactly as before. Do not add new logic back here.
-from ai_media import _IMAGE_MIME_BY_SUFFIX, image_data_uri, image_mime_type, image_to_base64
+from ai_media import _IMAGE_MIME_BY_SUFFIX, audio_data_uri, image_data_uri, image_mime_type, image_to_base64
 from ai_spoken import (
     _AI_FLUFF_MARKERS, _CONTINUITY_STOPWORDS,
     _FIRST_PERSON_I, _PAYOFF_VERBS, _PERSON_WORDS, _PROBLEM_MARKERS,
@@ -336,6 +336,21 @@ VIDEO_MODELS = {
         # the picture is softer). 2K stays unlisted: ~3x the 768p price.
         "supported_resolutions": ["480p", "768p"],
         "supports_combined_refs": False,
+        # Audio as an input reference (Dec 22 2026): the live
+        # listing's input modalities for this model include
+        # audio, so a talking render may carry the presenter's
+        # uploaded voice clip in input_references — Kasra's
+        # direct route, no second service. The flag governs
+        # exactly one thing in generate_video: an audio reference
+        # is kept beside the pinned first frame instead of
+        # falling to the frame-and-references drop, which was
+        # written against an old refusal of the combination in
+        # general. Whether the endpoint in fact accepts the
+        # pairing, and speaks in the uploaded voice, is what the
+        # first live render with the route settles; until then
+        # the request leaves in this shape and any refusal fails
+        # the submit loudly, in the provider's own words.
+        "supports_audio_reference": True,
     },
     # Muse Video 2 (Kasra's order, Dec 21 2026): the second model,
     # offered beside HeyGen Video as a per-video pick for the renders
@@ -380,6 +395,15 @@ VIDEO_MODELS = {
         "resolution": "720p",
         "supported_resolutions": [],
         "supports_combined_refs": False,
+        # Audio as an input reference (Dec 22 2026): the live
+        # listing's input modalities include audio for this
+        # model too, so the presenter's uploaded voice clip may
+        # ride in input_references beside the photo reference —
+        # the direct route, the same seat HeyGen carries. No
+        # frame ever rides for this model, so the flag changes
+        # nothing in its request shaping today; it records the
+        # same listing fact in the same place.
+        "supports_audio_reference": True,
     },
 }
 # Default for new template-studio generations. The provider remains
@@ -2243,18 +2267,48 @@ async def generate_video(
                 f"sending {len(refs)} reference(s) with the continuity frame."
             )
         else:
-            dropped_anchors = [
-                "clip" if r.get("type") == "video_url" else
-                ("audio" if r.get("type") == "audio_url" else "identity")
-                for r in refs
-            ]
-            logger.warning(
-                f"Cannot combine frame_images + input_references on "
-                f"{model_config['name']} — dropping {len(refs)} reference(s) "
-                f"({', '.join(sorted(set(dropped_anchors)))}) to keep the continuity "
-                f"frame, which pins the scene and the face together."
-            )
-            refs = []
+            # The audio reference is the one exception (Dec 22
+            # 2026): the model's listing accepts audio among its
+            # input modalities, so the presenter's voice clip
+            # rides beside the pinned frame on a model whose
+            # record carries that fact (supports_audio_reference
+            # in the catalog). Every other reference still falls
+            # to the drop, reported the same way as ever; a model
+            # without the fact drops the audio with the rest.
+            audio_refs = [r for r in refs if r.get("type") == "audio_url"]
+            other_refs = [r for r in refs if r.get("type") != "audio_url"]
+            if audio_refs and model_config.get("supports_audio_reference", False):
+                dropped_anchors = [
+                    "clip" if r.get("type") == "video_url" else "identity"
+                    for r in other_refs
+                ]
+                if other_refs:
+                    logger.warning(
+                        f"Cannot combine frame_images + input_references on "
+                        f"{model_config['name']} — dropping {len(other_refs)} reference(s) "
+                        f"({', '.join(sorted(set(dropped_anchors)))}) to keep the continuity "
+                        f"frame, which pins the scene and the face together. "
+                        f"The audio reference rides beside the frame."
+                    )
+                else:
+                    logger.info(
+                        f"{model_config['name']}: the audio reference rides "
+                        f"beside the pinned first frame."
+                    )
+                refs = audio_refs
+            else:
+                dropped_anchors = [
+                    "clip" if r.get("type") == "video_url" else
+                    ("audio" if r.get("type") == "audio_url" else "identity")
+                    for r in refs
+                ]
+                logger.warning(
+                    f"Cannot combine frame_images + input_references on "
+                    f"{model_config['name']} — dropping {len(refs)} reference(s) "
+                    f"({', '.join(sorted(set(dropped_anchors)))}) to keep the continuity "
+                    f"frame, which pins the scene and the face together."
+                )
+                refs = []
 
     if refs:
         payload["input_references"] = refs
@@ -2270,6 +2324,7 @@ async def generate_video(
         _encoded_bytes += len(str((_frame.get("image_url") or {}).get("url") or ""))
     for _ref in payload.get("input_references") or []:
         _encoded_bytes += len(str((_ref.get("image_url") or {}).get("url") or ""))
+        _encoded_bytes += len(str((_ref.get("audio_url") or {}).get("url") or ""))
 
     logger.info(
         f"Submitting video generation ({model_config['name']}): duration={payload['duration']}s, "

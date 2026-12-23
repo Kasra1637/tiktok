@@ -45,7 +45,15 @@ _CAPABILITY_NOTES = {
         # actually rides in.
         "max_reference_images": 1,
         "max_reference_videos": 0,
-        "max_reference_audio": 0,
+        # One audio reference (Dec 22 2026): the live listing's
+        # input modalities for this model include audio, so a
+        # talking render may carry the presenter's uploaded voice
+        # clip in input_references beside the pinned frame — the
+        # direct route, settled as a request shape here and in
+        # ai_service's catalog flag. Whether the endpoint accepts
+        # the pairing and speaks in the uploaded voice is the
+        # first live render's to settle; the test stands owed.
+        "max_reference_audio": 1,
         # The model does accept a first frame (listed). We DELIBERATELY pin the
         # opening frame to the founder's photo instead of generating from the
         # plan, so the photo is a hard anchor rather than a soft
@@ -84,7 +92,12 @@ _CAPABILITY_NOTES = {
         # is accepted — through the reference field.
         "max_reference_images": 1,
         "max_reference_videos": 0,
-        "max_reference_audio": 0,
+        # One audio reference (Dec 22 2026): the live listing's
+        # input modalities include audio for this model too, so
+        # the presenter's uploaded voice clip may ride in
+        # input_references beside the photo reference — the
+        # direct route, in the same seat as HeyGen's.
+        "max_reference_audio": 1,
         "identity_via_first_frame": False,
         "supports_first_frame": False,
         "supports_last_frame": False,

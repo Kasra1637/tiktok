@@ -85,6 +85,12 @@ ASSET_MEDIA_TYPES = {
     # the generic upload paths refuse the kind, so the sample
     # always arrives with its agreement read first.
     "voice_sample": "audio",
+    # The presenter's voice reference (Dec 22 2026): an audio
+    # file, filed only through the voice reference seat
+    # (routers.voice_reference) — the generic upload paths
+    # refuse the kind, so the clip that rides to the video
+    # model always arrives through the seat that sends it.
+    "voice_reference": "audio",
 }
 ASSET_ALLOWED_EXT = {
     "image": {".png", ".jpg", ".jpeg", ".webp", ".gif"},
@@ -375,6 +381,27 @@ async def _require_asset_profile(profile_id: str, user_id: str) -> None:
 
 async def _asset_kind_or_reject(kind: str, profile_id: str, user_id: str, filename: str) -> str:
     asset_kind = template_library.normalize_asset_kind(kind)
+    if asset_kind == "voice_reference":
+        # A registered kind the generic upload still refuses
+        # (Dec 22 2026): the voice reference is the clip a render
+        # carries to the video model, and it is given in the
+        # character's voice setup, where the seat that sends it
+        # stands. Filing one here would put a clip on the
+        # character with no seat ever showing it.
+        await _cfg("_record_asset_event")(
+            "upload_rejected",
+            "A voice reference is added from the character's voice setup, not the library upload.",
+            user_id,
+            brand_profile_id=profile_id, asset_kind=kind,
+            filename=filename,
+        )
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "A voice reference is added from your character's voice "
+                "setup — it cannot be uploaded here."
+            ),
+        )
     if asset_kind == "voice_sample":
         # A registered kind the generic upload still refuses (Dec 21
         # 2026): a voice sample is a person's own voice, and it may
@@ -463,7 +490,7 @@ async def _store_asset_file(
     # voice sample is measured the same way (Dec 21 2026): its row
     # states how long the founder actually spoke.
     duration_seconds = None
-    if asset_kind in ("screen_recording", "voice_sample"):
+    if asset_kind in ("screen_recording", "voice_sample", "voice_reference"):
         try:
             duration_seconds = overlays.probe_duration(target) or None
         except Exception:  # a probe failure must not fail the upload
@@ -883,6 +910,24 @@ async def _delete_one_asset(asset_id: str, user_id: str) -> dict:
                     logger.warning(
                         "Voice clone delete failed for profile %s (%s)",
                         row.get("brand_profile_id"), type(exc).__name__)
+    # The voice reference's delete is the reference's delete
+    # (Dec 22 2026), the sample's shape: if this asset is the
+    # character's standing voice reference, the profile's pointer
+    # clears with it, so no seat can be left pointing at a clip
+    # that is gone and no render can set out to carry it.
+    if row.get("kind") == "voice_reference":
+        profile_row = await _cfg("_fetch_one")(
+            "SELECT voice_reference_asset_id FROM brand_profiles "
+            "WHERE id = ? AND user_id = ?",
+            (row.get("brand_profile_id"), user_id),
+        )
+        if profile_row and profile_row.get("voice_reference_asset_id") == asset_id:
+            await _cfg("_execute")(
+                "UPDATE brand_profiles SET voice_reference_asset_id = NULL, "
+                "voice_reference_at = NULL "
+                "WHERE id = ? AND user_id = ?",
+                (row.get("brand_profile_id"), user_id),
+            )
     path = Path(row.get("file_path") or "")
     try:
         if path.is_file() and pipeline.ASSETS_DIR.resolve() in path.resolve().parents:

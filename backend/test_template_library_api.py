@@ -358,9 +358,12 @@ class TestTemplateListing:
         # The voice sample joins the vocabulary Dec 21 2026: it is
         # filed only through the voice seat (the generic upload
         # refuses the kind), and it stands in the library as audio.
+        # The voice reference joins it Dec 22 2026, the sample's
+        # own shape: filed only through its seat in the voice
+        # setup, refused by the generic upload, standing as audio.
         assert facets["asset_kinds"] == [
             "character_reference", "screen_recording", "screenshot",
-            "voice_sample"]
+            "voice_sample", "voice_reference"]
 
     def test_facets_state_how_many_renders_each_length_costs(self, api):
         """The length picker labels the render cost before the length is chosen.

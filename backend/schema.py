@@ -1675,6 +1675,33 @@ async def _migration_0028_character_voice_clone(conn):
     await conn.commit()
 
 
+async def _migration_0029_character_voice_reference(conn):
+    """The presenter's voice reference, sent direct to the video
+    model (Kasra's order, Dec 22 2026): the founder uploads one
+    audio clip of the presenter's voice in the character's voice
+    setup, and a talking render carries that clip to the model
+    itself as an audio reference — no clone, no second service.
+
+    Two seats carry it, both on the profile row beside the voice
+    clone's own columns (step 28): the library asset that holds
+    the clip (`voice_reference_asset_id`) and the moment it was
+    given (`voice_reference_at`). The clip itself is an assets
+    row of the new `voice_reference` kind. Both columns are
+    nullable with no default: a row from before this step
+    carries no reference, and every surface behaves for it
+    exactly as it does today. Each column is added only when
+    missing, so a database that already has it passes through
+    untouched."""
+    cursor = await conn.execute("PRAGMA table_info(brand_profiles)")
+    cols = {row[1] for row in await cursor.fetchall()}
+    for column in ("voice_reference_asset_id", "voice_reference_at"):
+        if column not in cols:
+            await conn.execute(
+                f"ALTER TABLE brand_profiles ADD COLUMN {column} TEXT"
+            )
+    await conn.commit()
+
+
 MIGRATION_STEPS = (
     (2, "jobs queue for post-render persistence", _migration_0002_jobs),
     (3, "whole-video verdicts with frozen bundles", _migration_0003_video_verdicts),
@@ -1703,6 +1730,7 @@ MIGRATION_STEPS = (
     (26, "generation frozen words", _migration_0026_generation_frozen_words),
     (27, "project hook birth picks", _migration_0027_project_hook_birth_picks),
     (28, "character voice clone", _migration_0028_character_voice_clone),
+    (29, "character voice reference", _migration_0029_character_voice_reference),
 )
 
 

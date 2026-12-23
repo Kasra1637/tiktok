@@ -412,6 +412,12 @@ const apiStub = {
   acceptProfileVoice: async () => ({ enabled: true, agreement_line: "", voice: null }),
   discardProfileVoice: async () => ({ enabled: true, agreement_line: "", voice: null }),
   deleteProfileVoice: async () => ({ enabled: true, agreement_line: "", voice: null }),
+  // The voice reference seat (Dec 22 2026): the stub's character
+  // carries no clip, so the seat stands in its upload face — the
+  // same face a fresh character shows live.
+  getProfileVoiceReference: async () => ({ reference: null }),
+  uploadProfileVoiceReference: async () => ({ reference: null }),
+  deleteProfileVoiceReference: async () => ({ reference: null }),
   approveAppProfile: async (id) => ({ id, status: "approved" }),
   // Empty by default: History and Analytics verify draft links against the
   // live list, and an unverified list fails open to the draft link — the
@@ -4286,6 +4292,52 @@ async function main() {
       }
       if (!ctx.container.querySelector('[data-testid="profile-voice-upload"]')) {
         throw new Error("the seat offers no way to upload a recording");
+      }
+    });
+  });
+
+  await check("the voice reference seat stands in the presenter photo section, under the cloned voice", async (ctx) => {
+    // Dec 22 2026: the direct route's seat stands in the
+    // character setup under the cloned voice — an upload door
+    // with no clip standing, and the saved face with its player
+    // and Delete once a clip stands. No agreement, no clone
+    // staging: the upload alone is the save.
+    const { PresenterPhotoControl } = load("components/studio/SelectionPanels.jsx");
+    await withApi({}, async () => {
+      await mount(PresenterPhotoControl, {
+        project: { ...PROJECT_WITH_STRATEGY }, profileId: "b1",
+      })(ctx);
+      await act(async () => {});
+      await act(async () => {});
+      const seat = ctx.container.querySelector('[data-testid="profile-voice-reference"]');
+      if (!seat) throw new Error("no voice reference seat in the presenter photo section");
+      if (!ctx.container.querySelector('[data-testid="profile-voice-reference-upload"]')) {
+        throw new Error("the seat offers no way to upload a clip");
+      }
+      if (ctx.container.querySelector('[data-testid="profile-voice-reference-saved"]')) {
+        throw new Error("the seat claims a saved clip with none standing");
+      }
+    });
+    await act(async () => ctx.root.render(null));
+    await withApi({
+      getProfileVoiceReference: async () => ({
+        reference: { asset_id: "a1", at: "2026-12-22T10:00:00Z", media_url: "/api/media/asset/a1?sig=x" },
+      }),
+    }, async () => {
+      await mount(PresenterPhotoControl, {
+        project: { ...PROJECT_WITH_STRATEGY }, profileId: "b1",
+      })(ctx);
+      await act(async () => {});
+      await act(async () => {});
+      const saved = ctx.container.querySelector('[data-testid="profile-voice-reference-saved"]');
+      if (!saved || !(saved.textContent || "").includes("Your voice reference is saved")) {
+        throw new Error("the seat does not read as saved with a clip standing");
+      }
+      if (!ctx.container.querySelector('[data-testid="profile-voice-reference-player"]')) {
+        throw new Error("the saved seat offers no playback");
+      }
+      if (!ctx.container.querySelector('[data-testid="profile-voice-reference-delete"]')) {
+        throw new Error("the saved seat offers no delete");
       }
     });
   });

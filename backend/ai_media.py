@@ -35,3 +35,30 @@ def image_mime_type(path: Path) -> str:
 def image_data_uri(path: Path) -> str:
     """A base64 data URI whose declared MIME matches the encoded bytes."""
     return f"data:{image_mime_type(path)};base64,{image_to_base64(path)}"
+
+
+_AUDIO_MIME_BY_SUFFIX = {
+    ".mp3": "audio/mpeg",
+    ".m4a": "audio/mp4",
+    ".wav": "audio/wav",
+    ".webm": "audio/webm",
+    ".ogg": "audio/ogg",
+}
+
+
+def audio_data_uri(path: Path) -> str:
+    """A base64 data URI for an audio file, its declared MIME
+    matched to the file's suffix the way image_data_uri matches
+    the image map (the suffixes are the audio family's own
+    allow-list, so the map is closed). The presenter's voice
+    reference rides to the video model in this shape (Dec 22
+    2026): the app holds no public URL for a library asset —
+    assets are private and served signed — so the clip travels
+    inside the request exactly the way the founder's photo
+    already does."""
+    suffix = Path(path).suffix.lower()
+    mime = _AUDIO_MIME_BY_SUFFIX.get(suffix)
+    if mime is None:
+        guessed, _encoding = mimetypes.guess_type(str(path))
+        mime = guessed or "audio/mpeg"
+    return f"data:{mime};base64,{image_to_base64(path)}"

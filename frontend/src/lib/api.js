@@ -266,6 +266,14 @@ export const api = {
   discardProfileVoice: (id, payload) =>
     client.post(`/app-profiles/${id}/voice/discard`, payload).then((r) => r.data),
   deleteProfileVoice: (id) => client.delete(`/app-profiles/${id}/voice`).then((r) => r.data),
+  // The presenter's voice reference, sent direct to the video
+  // model (Dec 22 2026): the seat's state read, the upload that
+  // stands a clip on the character (multipart: the clip alone —
+  // the upload is the save), and the delete that removes it.
+  getProfileVoiceReference: (id) => client.get(`/app-profiles/${id}/voice-reference`).then((r) => r.data),
+  uploadProfileVoiceReference: (id, formData) =>
+    client.post(`/app-profiles/${id}/voice-reference`, formData, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
+  deleteProfileVoiceReference: (id) => client.delete(`/app-profiles/${id}/voice-reference`).then((r) => r.data),
   deleteAppProfile: (id) => client.delete(`/app-profiles/${id}`).then((r) => r.data),
   updateAppProfile: (id, payload) => client.patch(`/app-profiles/${id}`, payload).then((r) => r.data),
   approveAppProfile: (id, applyPending = true) =>
