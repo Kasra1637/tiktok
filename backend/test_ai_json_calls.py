@@ -2739,7 +2739,7 @@ class TestDirectionRefreshBudget:
         import ai_service
         block = ai_service._spoken_line_rules_block()
         assert "THE EFFORT IS A VERB IN MOTION" in block
-        assert "I'm racing to name" in block
+        assert "I'm reaching to name" in block
         assert "only reports that she means to" in block
         assert "no two hooks open the same way" in block
 

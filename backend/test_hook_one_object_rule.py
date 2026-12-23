@@ -20,8 +20,11 @@ verb fits what it acts on — breath catches, a name fades,
 heaviness cannot slip), the one-read clarity gate rewritten
 inside the same generation, and Kasra's universal structure
 minus its object thread — a body signal grounded in time, a verb
-in motion, the end a live race, her next step stated without
-settling the race, the picks modulating and never breaking it.
+in motion, the end a live reach, her next step stated without
+settling the reach, the picks modulating and never breaking it.
+(The model's verb and the ending's name were softened with the
+teaching on Dec 22 2026, Kasra's order: the block no longer
+models the racing form the softening rule charges.)
 
 These tests pin the removal (the rule's exact wording stands at
 zero in the block and in every surface's assembled prompt) and
@@ -81,9 +84,9 @@ SUBSTANCE = (
 # the structure wins. No object thread stands among them.
 UNIVERSAL = (
     "whatever the founder's picks say",
-    "Tight throat after dinner, I'm racing for my words before they vanish",
+    "Tight throat after dinner, I'm reaching for my words before they vanish",
     "grounded in time",
-    "live race",
+    "live reach",
     "never break it",
     "the structure wins",
 )

@@ -4664,3 +4664,28 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   it. Pinned in test_four_stop_picks.py,
   test_hook_cta_api.py, HookPicksControl.test.jsx and
   check-render-smoke.cjs.
+- Softening lands in the first attempt (Dec 22 2026,
+  Kasra's order, after his live hook failed whole over the
+  word "racing"): the teaching no longer models the form
+  the softening rule charges — the shared spoken-line
+  block's model lines and verb lists stand softened
+  (reaching, catching, holding on; the live reach; END
+  MID-REACH), the action opening's steer names the
+  reaching form, the judges' worked examples stand
+  softened, and HOOK POWER no longer licenses the hard
+  words for a fast moment. At the two seats that hand the
+  founder a hook — the HookSnap draft loop and the
+  clearer-hook rewrite — a line whose ONLY charge is the
+  softening rule is softened in place by
+  `_soften_hook_line` inside the same attempt and re-read
+  by every gate that reads it; it stands only whole and
+  clean, and any other charge, or a softened form a gate
+  would charge, keeps the standing rewrite path and
+  refusal. The check itself is untouched and charges
+  first everywhere; the plan's line gate, the bake-off
+  filters and the plan-less strategy keep their rewrite
+  paths, and the cover's teaching and seats are
+  untouched. Pinned in test_hook_softening.py,
+  test_picked_angle_round.py,
+  test_question_hook_generation.py,
+  test_hook_one_object_rule.py and test_hook_voice.py.

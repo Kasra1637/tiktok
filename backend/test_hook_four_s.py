@@ -233,7 +233,7 @@ class TestTheFourSChargesStandInTheJudge:
         assert "second read" in prompt
         # The worked pair: the one-reading line passes, the
         # wordplay line fails.
-        assert "I'm racing to name this tight feeling before " in prompt
+        assert "I'm reaching to name this tight feeling before " in prompt
         assert "I'm feeling my way through the feeling" in prompt
 
     def test_the_closing_line_names_both_charges(self, monkeypatch):

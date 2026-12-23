@@ -255,14 +255,17 @@ def _stub_hook_generation(monkeypatch, hook_line_replies):
 
 
 class TestHookSnapChasing:
-    def test_a_chasing_draft_is_rewritten_softer_in_the_same_generation(
+    def test_a_chasing_draft_is_softened_inside_the_first_attempt(
             self, monkeypatch):
-        calls = _stub_hook_generation(monkeypatch, [CHASING, REACHING])
+        # Dec 22 2026: the chase stem's draft is softened in
+        # place on the first write, like the race stem's —
+        # one write, the catching line stands.
+        calls = _stub_hook_generation(monkeypatch, [CHASING])
         out = _run(ai_service.generate_hook_line(_project(), PROFILE))
-        assert out["hook_line"] == REACHING
+        assert out["hook_line"] == (
+            "I'm catching to name this tight feeling before it slips.")
         drafts = [c for c in calls if c.get("context") == "Hook line"]
-        assert len(drafts) == 2
-        assert "hard race word 'chasing'" in drafts[1]["prompt"]
+        assert len(drafts) == 1
 
     def test_a_clean_draft_stands_on_the_first_write(self, monkeypatch):
         calls = _stub_hook_generation(monkeypatch, [REACHING])
@@ -628,20 +631,22 @@ class TestRewriteSeat:
         assert len(rewrites) == 2
         assert "did not pick" in rewrites[1]["prompt"]
 
-    def test_a_chasing_suggestion_is_corrected_to_a_soft_one(
+    def test_a_chasing_suggestion_is_softened_inside_the_first_attempt(
             self, monkeypatch):
+        # Dec 22 2026: the suggestion's only fault is the
+        # chase word, so the softening is applied in place —
+        # one rewrite call, the catching line handed back,
+        # and the ground check reads the softened line.
         calls = self._stub(monkeypatch, [
             "I'm chasing the word before it slips away.",
-            "I'm reaching for the word before it slips away.",
         ])
         line = _run(ai_service.rewrite_hook_line(
             PROFILE, PICKED,
             "I lose the feeling before I can name it.",
             max_chars=60, rival_angles=[RIVAL]))
-        assert line == "I'm reaching for the word before it slips away."
+        assert line == "I'm catching the word before it slips away."
         rewrites = [c for c in calls if c.get("context") == "Hook rewrite"]
-        assert len(rewrites) == 2
-        assert "hard race word 'chasing'" in rewrites[1]["prompt"]
+        assert len(rewrites) == 1
 
 
 # ------------------------------------------------------ the strategy

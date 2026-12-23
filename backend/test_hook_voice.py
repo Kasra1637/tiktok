@@ -1138,9 +1138,9 @@ def test_the_craft_block_teaches_hook_power_from_the_scored_pairs():
     # mural line — not with the garden.
     # ADR 0321 (Kasra's call, Nov 24 2026, from his own hook pair):
     # the ending rule — a hook never closes by announcing the loss as
-    # settled fact; it ends mid-race, on the race the demo is about
+    # settled fact; it ends mid-reach, on the reach the demo is about
     # to win, so the demo starts on the very next beat.
-    assert "END MID-RACE" in block
+    assert "END MID-REACH" in block
     assert "and it keeps slipping away" in block
     assert "before it slips away" in block
     assert "I'm trying to keep count, Saturday afternoon and I keep losing count" in block
@@ -1432,13 +1432,15 @@ def test_the_block_carries_the_verb_fit_law():
     block = ai_service._spoken_line_rules_block()
     # The verb's pace answers to the Moment and Result picks; a
     # quiet Result may open still and plain, in Kasra's approved
-    # shape; racing is never the default reach.
+    # shape; and since Dec 22 2026 the hard words never stand
+    # in the line at all, at any pace — the reaching verbs
+    # carry the striving in a fast moment and a quiet one.
     assert "THE VERB'S PACE MUST FIT THE PICKS" in block
     assert (
         "Tight head at alarm, let's get these thoughts out before "
         "they fade, in one quiet minute."
     ) in block
-    assert "never the verb the line reaches for by default" in block
+    assert "never stand in the line at all" in block
     # The motion law itself stands — softened, not removed.
     assert "THE EFFORT IS A VERB IN MOTION" in block
 
@@ -1446,7 +1448,7 @@ def test_the_block_carries_the_verb_fit_law():
 def test_the_block_carries_the_settled_loss_law_at_both_ends():
     block = ai_service._spoken_line_rules_block()
     # The ending's law stands as it stood...
-    assert "END MID-RACE, NOT ON THE VERDICT" in block
+    assert "END MID-REACH, NOT ON THE VERDICT" in block
     assert "and it keeps slipping away" in block
     # ...and the same law now guards the opening: a completed-loss
     # first breath is refused the same way, the cost riding only

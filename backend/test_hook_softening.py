@@ -32,6 +32,22 @@ every Opening Tool off, on every hook surface —
 A line with no race word is charged nothing: every pin below
 that asserts a clean line's path (one write, no correction,
 byte-for-byte the old outcome) is the rule's other half.
+
+The Dec 22 2026 round (Kasra's order, after his live hook
+failed whole over the word "racing"): the softening now
+applies to the generation output in the first attempt,
+without failing. The teaching was rewritten first — the
+shared spoken-line block and the steering no longer model
+the racing form, they model the reaching one — and at the
+two seats that hand the founder a hook (the HookSnap draft
+loop and the clearer-hook rewrite) a line whose ONLY charge
+is the softening rule is softened in place by
+`_soften_hook_line` inside the same attempt and re-read by
+every gate before it stands. The check itself is untouched
+and still charges first, everywhere it stood: the plan's
+line gate, the bake-off filters and the plan-less strategy
+keep their model-rewrite paths and their refusals exactly
+as the pins below hold them.
 """
 import asyncio
 import re
@@ -195,17 +211,31 @@ class TestTheCheckItself:
 
 
 class TestHookSnapDraftLoop:
-    def test_a_racing_draft_is_rewritten_softer_in_the_same_generation(
+    def test_a_racing_draft_is_softened_inside_the_first_attempt(
             self, monkeypatch):
-        calls = _stub_generation(monkeypatch, [RACING, SOFT])
+        # Kasra's Dec 22 2026 bar: the softening applies to
+        # the output in the first attempt, without failing —
+        # one write, and the line that stands is the same
+        # line with the race word swapped for its soft form.
+        # (The fixture is sized so the softened line still
+        # fits the 60 characters: reaching runs two letters
+        # longer than racing.)
+        calls = _stub_generation(monkeypatch, [
+            "I'm racing to name this feeling before it slips away."])
         out = _run(ai_service.generate_hook_line(_project(), PROFILE))
-        assert out["hook_line"] == SOFT
-        # Two writes: the racing draft, then its softened
-        # rewrite — and the correction hands back the charge
-        # by name.
-        drafts = _calls(calls, "Hook line")
-        assert len(drafts) == 2
-        assert "hard race word 'racing'" in drafts[1]["prompt"]
+        assert out["hook_line"] == (
+            "I'm reaching to name this feeling before "
+            "it slips away.")
+        assert len(_calls(calls, "Hook line")) == 1
+
+    def test_a_chasing_draft_is_softened_to_catching_on_the_first_write(
+            self, monkeypatch):
+        calls = _stub_generation(monkeypatch, [
+            "I'm chasing the word for this feeling before it fades."])
+        out = _run(ai_service.generate_hook_line(_project(), PROFILE))
+        assert out["hook_line"] == (
+            "I'm catching the word for this feeling before it fades.")
+        assert len(_calls(calls, "Hook line")) == 1
 
     def test_a_clean_draft_stands_on_the_first_write(self, monkeypatch):
         calls = _stub_generation(monkeypatch, [SOFT])
@@ -213,24 +243,133 @@ class TestHookSnapDraftLoop:
         assert out["hook_line"] == SOFT
         assert len(_calls(calls, "Hook line")) == 1
 
-    def test_a_draft_that_never_softens_is_refused(self, monkeypatch):
+    def test_a_racing_draft_with_another_charge_keeps_the_rewrite_path(
+            self, monkeypatch):
+        # The in-place softening stands down when any other
+        # charge stands beside the softening rule: an
+        # unfinished racing line is corrected by the writer
+        # inside the loop, as before — the correction naming
+        # the race word — and the soft reply that follows is
+        # the line that stands.
+        unfinished = (
+            "I'm racing to name this tight feeling before it slips away")
+        calls = _stub_generation(monkeypatch, [unfinished, SOFT])
+        out = _run(ai_service.generate_hook_line(_project(), PROFILE))
+        assert out["hook_line"] == SOFT
+        drafts = _calls(calls, "Hook line")
+        assert len(drafts) == 2
+        assert "hard race word 'racing'" in drafts[1]["prompt"]
+
+    def test_a_racing_draft_with_another_charge_still_refuses(
+            self, monkeypatch):
+        # Exhaustion still refuses when the best reply
+        # carries a charge beside the softening rule: the
+        # in-place seat never fires, so the loop's standing
+        # refusal is the outcome, the race word named in it.
+        unfinished = (
+            "I'm racing to name this tight feeling before it slips away")
+        _stub_generation(monkeypatch, [unfinished])
+        with pytest.raises(RuntimeError, match="hard race word"):
+            _run(ai_service.generate_hook_line(_project(), PROFILE))
+
+    def test_a_racing_draft_whose_softened_form_runs_long_still_refuses(
+            self, monkeypatch):
+        # RACING stands at 59 characters; softened, it runs
+        # 61 — past the 60 the hook holds — so the in-place
+        # seat stands down (the seat never ships a line a
+        # gate would charge) and the loop's standing refusal
+        # is the outcome.
         _stub_generation(monkeypatch, [RACING])
         with pytest.raises(RuntimeError, match="hard race word"):
             _run(ai_service.generate_hook_line(_project(), PROFILE))
 
     def test_the_budget_stop_ships_the_best_reply_the_loop_holds(
             self, monkeypatch):
-        # The standing Dec 9 2026 machinery binds the softening
-        # correction like every charge in this loop: the budget
-        # dying on the correction ships the best reply held,
-        # logged — the later stages still judge it.
+        # The standing Dec 9 2026 machinery binds a charged
+        # correction like every charge in this loop: the
+        # budget dying on the correction ships the best reply
+        # held, logged — the later stages still judge it.
+        # The charge here is the finished-sentence gate, not
+        # the softening rule, so the first-attempt seat never
+        # fires and the machinery is the loop's own.
+        unfinished = (
+            "I'm trying to name this tight feeling before it slips away")
         calls = _stub_generation(monkeypatch, [
-            RACING,
+            unfinished,
             ai_service.GenerationBudgetExhausted("budget spent"),
         ])
         out = _run(ai_service.generate_hook_line(_project(), PROFILE))
-        assert out["hook_line"] == RACING
+        assert out["hook_line"] == unfinished
         assert len(_calls(calls, "Hook line")) == 2
+
+
+# --------------------------------------- the softening hand
+
+
+class TestTheSofteningHand:
+    def test_every_banned_form_swaps_for_its_soft_form(self):
+        pairs = (
+            ("My thoughts are racing before dawn.",
+             "My thoughts are reaching before dawn."),
+            ("She races for the word before it fades.",
+             "She reaches for the word before it fades."),
+            ("I raced all night and lost the feeling.",
+             "I reached all night and lost the feeling."),
+            ("I keep a race against the blank page.",
+             "I keep a reach against the blank page."),
+            ("I'm rushing to say it before the moment goes.",
+             "I'm reaching to say it before the moment goes."),
+            ("The words rush out before I can hold them.",
+             "The words reach out before I can hold them."),
+            ("I'm chasing the word before it fades.",
+             "I'm catching the word before it fades."),
+            ("She chases the name before it hides.",
+             "She catches the name before it hides."),
+            ("I chased the word and lost the feeling.",
+             "I caught the word and lost the feeling."),
+        )
+        for hard, soft in pairs:
+            assert ai_service._soften_hook_line(hard) == soft, hard
+
+    def test_the_swap_keeps_the_words_case(self):
+        assert ai_service._soften_hook_line(
+            "Racing to name it, I lose the word."
+        ) == "Reaching to name it, I lose the word."
+
+    def test_a_clean_line_stands_word_for_word(self):
+        assert ai_service._soften_hook_line(SOFT) == SOFT
+
+    def test_a_softened_line_is_charged_nothing(self):
+        for line in (RACING, RUSHING,
+                     "I'm chasing the word before it fades."):
+            softened = ai_service._soften_hook_line(line)
+            assert ai_service._hook_softness_issues(softened) == [], line
+
+
+# ------------------------------------------- the teaching
+
+
+class TestTheTeachingStandsSoft:
+    def test_the_shared_block_models_the_reaching_form(self):
+        block = ai_service._spoken_line_rules_block()
+        # The model lines stand softened...
+        assert "I'm reaching to name" in block
+        assert "I'm reaching for my words" in block
+        assert "am I reaching for my words" in block
+        assert "END MID-REACH, NOT ON THE VERDICT" in block
+        assert "live reach" in block
+        # ...and no model line or law in the block carries
+        # the form the check charges any more.
+        assert "I'm racing" not in block
+        assert "am I racing" not in block
+        assert "live race" not in block
+        assert "END MID-RACE" not in block
+        assert "(racing, catching" not in block
+
+    def test_the_action_opening_steer_models_the_reaching_form(self):
+        block = ai_service._hook_steering_block(_project(), PROFILE)
+        assert "(the reaching form)" in block
+        assert "(the racing form)" not in block
 
 
 # ------------------------------------------------ the bake-off
@@ -341,28 +480,37 @@ class TestTheRewriteSeat:
         monkeypatch.setattr(ai_service, "_chat_json", fake_chat_json)
         return calls
 
-    def test_a_racing_suggestion_is_corrected_to_a_soft_one(
+    def test_a_racing_suggestion_is_softened_inside_the_first_attempt(
             self, monkeypatch):
+        # Kasra's Dec 22 2026 bar at the rewrite seat: the
+        # first suggestion carries the race word as its only
+        # fault, so the softening is applied to it in place —
+        # one call, and the founder is handed the softer line
+        # instead of the refusal his live run hit.
         calls = self._fake_chat(monkeypatch, [
             {"hook_line": "I'm racing to name the feeling before it slips."},
-            {"hook_line": "I'm reaching to name the feeling before it slips."},
         ])
         line = _run(ai_service.rewrite_hook_line(
             {}, None, "I lose the feeling before I can name it.",
             max_chars=60))
         assert line == "I'm reaching to name the feeling before it slips."
-        assert len(calls) == 2
-        assert "hard race word 'racing'" in calls[1]["prompt"]
+        assert len(calls) == 1
 
-    def test_a_suggestion_that_never_softens_fails_honestly(
+    def test_a_suggestion_whose_softened_form_breaks_its_length_fails_honestly(
             self, monkeypatch):
+        # The in-place seat stands down when the softened
+        # line would break a seat the swap can move: this
+        # suggestion fits its 48 characters racing (47) and
+        # runs long softened (49), so the standing correction
+        # runs, the writer never lands a fitting soft line,
+        # and the refusal names the racing honestly.
         self._fake_chat(monkeypatch, [
             {"hook_line": "I'm racing to name the feeling before it slips."},
         ])
         with pytest.raises(ai_service.RewriteRefusal) as err:
             _run(ai_service.rewrite_hook_line(
                 {}, None, "I lose the feeling before I can name it.",
-                max_chars=60))
+                max_chars=48))
         assert "kept racing" in str(err.value)
 
 

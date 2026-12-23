@@ -82,7 +82,7 @@ QUESTION_PHRASES = (
     "never a question about the app",
     "cannot answer",
     "what the trying costs her (ADR 0344)",
-    "am I racing for my words before they vanish?",
+    "am I reaching for my words before they vanish?",
     "the demo",
 )
 

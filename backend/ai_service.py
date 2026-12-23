@@ -7397,6 +7397,56 @@ def _hook_softness_issues(hook) -> list:
         "race, rush or chase for them"]
 
 
+# The softening's own hand (Kasra's order, Dec 22 2026): every
+# spoken form the check bans, and the soft word that carries
+# the same motion — the reach family for race and rush, the
+# catch family for chase, the very words the charge itself
+# names ("reach for the words, catch them, hold them").
+_HOOK_SOFT_FORMS = {
+    "racing": "reaching", "races": "reaches", "raced": "reached",
+    "race": "reach",
+    "rushing": "reaching", "rushes": "reaches", "rushed": "reached",
+    "rush": "reach",
+    "chasing": "catching", "chases": "catches", "chased": "caught",
+    "chase": "catch",
+}
+
+
+def _soften_hook_line(line: str) -> str:
+    """The softening applied to the line itself (Kasra's
+    order, Dec 22 2026): each hard race word the check bans is
+    swapped for its soft form, the word's own case kept, and
+    every other word stands exactly as written.
+
+    Kasra's bar for the round: "The softening should apply to
+    the generation output in the first attempt without
+    failing." His live run that night is why: the writer's
+    line carried "racing", the rule caught it, the bounded
+    rewrite could not land a clean line inside its limits,
+    and the whole generation failed instead of handing him a
+    softer one. So at the two seats that hand the founder a
+    hook — the HookSnap draft loop and the clearer-hook
+    rewrite — a line whose ONLY charge is the softening rule
+    is softened by this hand inside the same attempt and
+    re-read by every gate that reads a line; it stands only
+    if the whole bill passes on the softened words. The check
+    itself is untouched and still charges first: this is the
+    correction the charge names, applied to the output —
+    never a pass for a racing line, and a line this swap
+    cannot settle keeps the standing rewrite path whole.
+    """
+    def swap(match):
+        word = match.group(0)
+        soft = _HOOK_SOFT_FORMS[word.lower()]
+        if word.isupper():
+            return soft.upper()
+        if word[:1].isupper():
+            return soft.capitalize()
+        return soft
+
+    return _HOOK_RACE_WORD_RE.sub(swap, str(line or ""))
+
+
 def _cover_softness_issues(cover) -> list:
     """The softening rule's charge for a cover (Kasra's
     order, Dec 16 2026): the same hard words `_hook_softness_issues`
@@ -7832,9 +7882,9 @@ def _hook_steering_block(project: dict, profile: dict) -> str:
     if opening == "action":
         lines.append(
             "- OPENING: action — the hook opens on the verb in "
-            "motion: she is already mid-effort, racing to do the "
+            "motion: she is already mid-effort, reaching to do the "
             "thing, the doing and what it costs her in the same "
-            "line (the racing form). The first words are the action "
+            "line (the reaching form). The first words are the action "
             "itself — never a feeling about the doing, never a "
             "still scene."
         )
@@ -8320,7 +8370,7 @@ async def _judge_hook_coverage(lines, facts: dict, picked_moment: str = "",
         "vague setup that never says what is actually wrong, "
         "clever wordplay, a phrase that reads two ways — is off "
         "the same way, and the reason names the wording that "
-        "doubles: 'I'm racing to name this tight feeling before "
+        "doubles: 'I'm reaching to name this tight feeling before "
         "it slips away' reads one way and passes; 'I'm feeling "
         "my way through the feeling' plays on its own words and "
         "fails.\n"
@@ -8452,7 +8502,7 @@ async def _judge_hook_opening(lines, opening: str):
         "verb frame, with only the opener words and the effort "
         "verb swapped — one door into the hook, three times. "
         "Different opening beats and different verb frames "
-        "carrying the same race are a clean "
+        "carrying the same reach are a clean "
         "set: the runner-ups stay swaps of the same hook's idea, "
         "built differently. A set of one line has no set fault.\n"
         "- Judge the opening beat and the set's construction "
@@ -9258,6 +9308,28 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
             issues = (
                 _line_issues(reply["hook_line"])
                 + _tool_issues(reply["hook_line"]))
+        if issues and issues == _hook_softness_issues(reply["hook_line"]):
+            # The softening applied in the first attempt
+            # (Kasra's order, Dec 22 2026): the draft's ONLY
+            # charge is the softening rule, so the correction
+            # the rule names is applied to the line itself and
+            # the softened line is re-read whole — every gate
+            # passing, it stands as this attempt's draft: no
+            # second write spent, no refusal raised. A
+            # softened line that fails any other gate falls
+            # back into the loop below exactly as the
+            # unsoftened reply did, and a draft carrying any
+            # charge beside the softening rule never reaches
+            # this seat at all.
+            softened = _soften_hook_line(reply["hook_line"])
+            if softened != reply["hook_line"] and not (
+                    _line_issues(softened) + _tool_issues(softened)):
+                logger.info(
+                    "Hook draft softened inside its first attempt "
+                    "instead of failing: %s", reply["hook_line"])
+                reply = dict(reply, hook_line=softened)
+                draft = reply
+                break
         if not issues:
             draft = reply
             break
@@ -9768,7 +9840,7 @@ async def generate_hook_line(project: dict, profile: dict) -> dict:
                     f"{demand}. The set's lines are built "
                     f"differently from each other: different "
                     f"opening beats and different verb frames "
-                    f"carrying the same race "
+                    f"carrying the same reach "
                     f"— never one line reworded. Every other rule "
                     f"stands — each line one finished sentence of "
                     f"at most {word_budget} words and at most "
@@ -11112,7 +11184,13 @@ def _spoken_line_rules_block() -> str:
     Moment and Result picks — a quiet Result may open still and
     plain, naming her next step in that quiet key, and racing
     stands only where the moment truly is fast and urgent,
-    never as the default lean. The same order extends the
+    never as the default lean. His Dec 22 2026 order closes
+    the gap that license left: the softening check bans the
+    hard words in every moment, so the bullet no longer
+    licenses them for a fast one — the reaching verbs carry
+    the striving at every pace, and the block's model lines
+    stand softened to match, so the teaching no longer models
+    the very form the rule charges. The same order extends the
     settled-loss law to both ends of the line: a completed-loss
     opening ('I lost another morning') is refused the way the
     settled ending is, the cost riding only as a live
@@ -11169,7 +11247,7 @@ def _spoken_line_rules_block() -> str:
         "looking back from after. What the line DOES carry, as "
         "its close, is her own next step, stated briefly in her "
         "own words — what SHE is about to do about the feeling, "
-        "in the next breath ('I'm racing my thought before it "
+        "in the next breath ('I'm reaching for my thought before it "
         "slips, and I'll name it in ten seconds'): her act, "
         "never the app, never its name, never "
         "how anything works. The step is a promise of effort, "
@@ -11198,12 +11276,12 @@ def _spoken_line_rules_block() -> str:
         "POWER below — "
         "carries the trying AND what the trying costs her (ADR 0344), "
         "and the line "
-        "ends on the live race — the catch undecided — so the demo "
+        "ends on the open reach — the catch undecided — so the demo "
         "lands as the answer to this exact question. The shape that "
-        "earns it: 'Tight throat after dinner, am I racing for my "
-        "words before they vanish?' — the signal opens it, the racing "
+        "earns it: 'Tight throat after dinner, am I reaching for my "
+        "words before they vanish?' — the signal opens it, the reaching "
         "carries the trying and its cost, and the words are what "
-        "the question is still racing for when the demo "
+        "the question is still reaching for when the demo "
         "starts.\n"
         "- NAME THE PAIN, NOT THE ACTIVITY: the hook speaks to the pain "
         "the app resolves, never its activity. Talking about "
@@ -11245,24 +11323,24 @@ def _spoken_line_rules_block() -> str:
         "same structure, whatever the founder's picks say: it opens "
         "on a concrete body signal or sensation, grounded in time "
         "(after dinner, after lunch — never a named place), a verb "
-        "already in motion carries the effort — racing, chasing, "
+        "already in motion carries the effort — reaching, catching, "
         "trying, at the pace the picks earn under the fit law in "
-        "HOOK POWER — and the end stays a live race: it can slip, "
+        "HOOK POWER — and the end stays a live reach: it can slip, "
         "vanish, fade or hide, never a settled loss. Her stated next "
         "step, when the line carries one (Kasra's order, Dec 9 "
         "2026), is stated plainly in her own words — she says what "
         "she will do next ('and I'll name it in ten seconds') — "
-        "and the step never settles the race: the doing is stated, "
+        "and the step never settles the reach: the doing is stated, "
         "the catch is not. The shape that earns "
-        "it: 'Tight throat after dinner, I'm racing for my words "
-        "before they vanish' — the signal opens it, the racing verb "
+        "it: 'Tight throat after dinner, I'm reaching for my words "
+        "before they vanish' — the signal opens it, the reaching verb "
         "carries it, and the words are what the effort reaches "
         "for, from the effort to the vanishing. The middle names "
         "a plain effort a "
         "stranger can picture in one read — trying to name it, "
         "trying to say it, trying to hold it — never an abstract "
         "filler phrase ('words that sound like me'). If the effort "
-        "is naming the feeling, the thing racing, slipping or "
+        "is naming the feeling, the thing slipping or "
         "fading at the end is that same feeling ('before "
         "heaviness slips' fails: heaviness cannot slip). Every "
         "verb fits what it acts on the way "
@@ -11316,10 +11394,10 @@ def _spoken_line_rules_block() -> str:
         "count') — because a bare attempt only states a situation, and a "
         "situation does not stop a scroll. "
         "THE EFFORT IS A VERB IN MOTION (ADR 0350, Kasra's rule): open "
-        "on the striving itself, already moving — 'I'm racing to name "
+        "on the striving itself, already moving — 'I'm reaching to name "
         "this tight feeling before it slips' — never a bare statement "
         "of intent: 'I'm trying to…' only reports that she means to. A "
-        "verb of active effort (racing, catching, holding on, chasing) "
+        "verb of active effort (reaching, catching, holding on) "
         "puts her mid-effort from the first word, against the loss the "
         "line names. Pick the verb the moment earns — it changes with "
         "the scenario, so no two hooks open the same way. "
@@ -11331,19 +11409,19 @@ def _spoken_line_rules_block() -> str:
         "one quiet minute — the line may open still and plain "
         "instead, naming her next step in that same quiet key: "
         "'Tight head at alarm, let's get these thoughts out before "
-        "they fade, in one quiet minute.' Racing and its fast kin "
-        "stand only where the moment truly is fast and urgent; "
-        "they are never the verb the line reaches for by default. "
-        "A quiet pick answered with a racing verb is the wrong "
-        "line, however strong the race reads — rewrite it inside "
-        "this same generation. "
+        "they fade, in one quiet minute.' The reaching verbs "
+        "carry the striving at every pace — the hard words (race, "
+        "rush, chase) never stand in the line at all, in a fast "
+        "moment or a quiet one. A quiet pick answered with a "
+        "fast, hard verb is the wrong line, however strong it "
+        "reads — rewrite it inside this same generation. "
         "WITHHOLD THE RESOLUTION: name the problem, state her next "
         "step briefly in her own words when the line carries one "
         "(Kasra's order, Dec 9 2026), and stop there — no fix, "
         "no payoff, no what worked: her stated step is what she "
         "will DO, never what it will GET her — and the last words leave the pain "
         "pointing forward, so the demo that follows lands as the answer "
-        "to this exact ache. END MID-RACE, NOT ON THE VERDICT: never "
+        "to this exact ache. END MID-REACH, NOT ON THE VERDICT: never "
         "close the line by announcing the loss as settled fact — 'and "
         "it keeps slipping away' reports the feeling already gone, and "
         "the story is over before the demo can start. End with the "
@@ -11353,7 +11431,7 @@ def _spoken_line_rules_block() -> str:
         "GUARDS THE OPENING (Kasra's order, Dec 11 2026): never open "
         "on the settled loss either — 'I lost another morning' "
         "states the loss as finished fact in the line's first "
-        "breath, and the race is over before it starts. The cost "
+        "breath, and the striving is over before it starts. The cost "
         "may ride in the line only as a live 'before it…' threat, "
         "at whichever end it stands — never as something already "
         "lost — and the line still carries her brief next step: a "
@@ -12172,16 +12250,46 @@ async def rewrite_hook_line(profile: dict, angle: Optional[dict], hook_line: str
         # if it never softens — the clearer line never races.
         softness_issues = _hook_softness_issues(line)
         if softness_issues:
-            refusal = (
-                "The rewrite kept racing; try again, or edit "
-                "the line yourself.")
-            prompt += (
-                "\n\nCORRECTION: that rewrite races: "
-                + "; ".join(softness_issues)
-                + ". Say the same thing softer, the race word "
-                "gone."
-            )
-            continue
+            # The softening applied in the first attempt
+            # (Kasra's order, Dec 22 2026): every seat above
+            # this one — length, form, finish, the lead — has
+            # already passed on this line, so the correction
+            # the rule names is applied to the line itself and
+            # the softened line is re-read by the seats the
+            # swap can move (its length, its finish, its lead)
+            # before it stands. A softened line that fits them
+            # all goes on to the ground check below as this
+            # attempt's line — the founder is handed the softer
+            # line instead of the refusal his live run hit. A
+            # softened line that fits nothing, or that lands
+            # back on the founder's own hook, keeps the
+            # standing correction and refusal exactly as
+            # before.
+            softened = _soften_hook_line(line)
+            if (
+                softened != line
+                and softened.lower()
+                    != character_policy.neutralize(original).lower()
+                and not (max_chars and len(softened) > max_chars)
+                and not _spoken_gate_issues(
+                    softened, budget=max_chars or len(softened),
+                    allows_question=allows_question)
+                and not _opening_lead_issues(
+                    softened, rewrite_tools, shape)
+                and not _hook_softness_issues(softened)
+            ):
+                line = softened
+            else:
+                refusal = (
+                    "The rewrite kept racing; try again, or edit "
+                    "the line yourself.")
+                prompt += (
+                    "\n\nCORRECTION: that rewrite races: "
+                    + "; ".join(softness_issues)
+                    + ". Say the same thing softer, the race word "
+                    "gone."
+                )
+                continue
         # The picked-angle ground is an acceptance rule here
         # too (Kasra's order, Dec 16 2026): a clearer line
         # built on a rival angle's ground is charged by name
