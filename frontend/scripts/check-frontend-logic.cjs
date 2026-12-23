@@ -992,19 +992,17 @@ check("every overlay font file exists under public/fonts with an @font-face rule
   })(),
   "missing woff2 or @font-face block");
 
-check("eighteen overlay animations with unique ids, punch and rise present",
-  Array.isArray(DC.OVERLAY_ANIMS) && DC.OVERLAY_ANIMS.length === 18 &&
-  new Set(DC.OVERLAY_ANIMS.map((a) => a.id)).size === 18 &&
+check("nine overlay animations with unique ids, punch and rise present",
+  Array.isArray(DC.OVERLAY_ANIMS) && DC.OVERLAY_ANIMS.length === 9 &&
+  new Set(DC.OVERLAY_ANIMS.map((a) => a.id)).size === 9 &&
   !DC.OVERLAY_ANIMS.some((a) => a.id === "underline") &&
   !DC.OVERLAY_ANIMS.some((a) => a.id === "spotlight") &&
-  DC.OVERLAY_ANIMS.some((a) => a.id === "punch") &&
-  DC.OVERLAY_ANIMS.some((a) => a.id === "rise") &&
-  DC.OVERLAY_ANIMS.some((a) => a.id === "whip") &&
-  DC.OVERLAY_ANIMS.some((a) => a.id === "thud"),
+  DC.OVERLAY_ANIMS.map((a) => a.id).join(",") ===
+    "punch,fade,rise,slide,pop,typewriter,glow,bounce,wipe",
   DC.OVERLAY_ANIMS && DC.OVERLAY_ANIMS.map((a) => a.id).join(","));
 
 check("every new overlay entrance is deterministic and shared-channel (hook and end card agree)",
-  ["whip", "backslide", "slam", "bounce", "flicker", "glitch", "spotlight", "wipe", "sway", "thud"].every((id) => {
+  ["bounce", "spotlight", "wipe"].every((id) => {
     const a = OV.overlayIntro(id, 0.2, 2);
     const b = OV.overlayIntro(id, 0.2, 2);
     return JSON.stringify(a) === JSON.stringify(b)
@@ -1043,18 +1041,16 @@ check("rise at rest matches the legacy fade-plus-lift exactly",
   })(),
   JSON.stringify(OV.overlayIntro("rise", 0.2, 2, 0.4, 0)));
 
-check("steady has no entrance and typewriter reveals progressively",
+check("typewriter reveals progressively",
   (() => {
-    const s = OV.overlayIntro("steady", 0.05, 2);
     const t0 = OV.revealLines(["ab", "cd"], 0);
     const t1 = OV.revealLines(["ab", "cd"], 1);
     const half = OV.revealLines(["ab", "cd"], 0.5);
-    return s.alpha === 1 && s.scale === 1 &&
-      JSON.stringify(t0) === JSON.stringify(["", ""]) &&
+    return JSON.stringify(t0) === JSON.stringify(["", ""]) &&
       JSON.stringify(t1) === JSON.stringify(["ab", "cd"]) &&
       half.join("").length === 2;
   })(),
-  "steady moved or typewriter mis-split");
+  "typewriter mis-split");
 
 check("overlay size range is 70-130%",
   DC.RANGES.overlayScale.min === 0.7 && DC.RANGES.overlayScale.max === 1.3,

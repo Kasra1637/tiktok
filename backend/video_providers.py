@@ -99,9 +99,10 @@ _CAPABILITY_NOTES = {
         # input modalities include audio for this model too, so
         # the presenter's uploaded voice clip may ride in
         # input_references beside the photo reference — the
-        # direct route. Its carriage is a public HTTPS URL, not
-        # HeyGen's data URI: see audio_reference_via_url in the
-        # request catalog, settled by the first live render.
+        # direct route. Its carriage is a public HTTPS URL at
+        # the app's provider-media route, not HeyGen's data URI:
+        # see audio_reference_via_url in the request catalog,
+        # settled by the first two live renders.
         "max_reference_audio": 1,
         "identity_via_first_frame": False,
         "supports_first_frame": False,

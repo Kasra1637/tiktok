@@ -836,6 +836,50 @@ def public_media_url(local_path) -> Optional[str]:
     return f"{PUBLIC_BASE_URL}/api/media/{relative_path.as_posix()}"
 
 
+# The audio types the provider-media route below states outright,
+# keyed by the clip's file suffix — the audio family the library
+# accepts. The route exists because the blanket /api/media mount
+# lets the server guess a file's type, and for the presenter's
+# clip that guess reached Muse Video 2 as text/plain (the
+# provider's own refusal, Dec 22 2026), a type it rejects: it
+# accepts MPEG, MP3, WAV, OGG, FLAC and MP4 audio. A type the
+# app states itself cannot be guessed wrong.
+_PROVIDER_AUDIO_MEDIA_TYPES = {
+    ".mp3": "audio/mpeg",
+    ".m4a": "audio/mp4",
+    ".wav": "audio/wav",
+    ".ogg": "audio/ogg",
+    ".webm": "audio/webm",
+}
+
+
+@app.get("/api/provider-media/voice-reference/{asset_id}")
+async def provider_voice_reference_media(asset_id: str):
+    """Serve one voice reference clip to a video provider.
+
+    The session-free fetch a model that takes its audio
+    reference as a public URL makes (see the via-URL carriage
+    in _submit_generation). Only a voice_reference asset is
+    ever served, named by its unguessable UUID — the same
+    bytes the blanket media mount already serves — but the
+    answer states the clip's audio type outright instead of
+    letting the server guess it. Anything else — an unknown
+    id, an asset of another kind, a clip whose file cannot
+    be produced, a suffix outside the audio family — is a
+    plain 404.
+    """
+    row = await _fetch_one("SELECT * FROM assets WHERE id = ?", (asset_id,))
+    if not isinstance(row, dict) or row.get("kind") != "voice_reference":
+        raise HTTPException(status_code=404, detail="Not found.")
+    path = await _ensure_asset_file(row)
+    if path is None or not Path(path).is_file():
+        raise HTTPException(status_code=404, detail="Not found.")
+    media_type = _PROVIDER_AUDIO_MEDIA_TYPES.get(Path(path).suffix.lower())
+    if media_type is None:
+        raise HTTPException(status_code=404, detail="Not found.")
+    return FileResponse(path, media_type=media_type)
+
+
 def served_media_path(local_path) -> Optional[str]:
     """
     Build a backend-relative URL for a file under storage/, for the browser.
@@ -2143,23 +2187,31 @@ async def _submit_generation(
     # voice picks — a talking render only, and never beside the
     # clone's overlay — and carried to the one provider call
     # below. The carriage is the model's own: a data URI where
-    # the model accepts one (HeyGen), the app's public media
-    # URL where the model takes an audio reference only as a
+    # the model accepts one (HeyGen), the app's provider-media
+    # route where the model takes an audio reference only as a
     # link it can fetch (Muse Video 2, whose endpoint refused
     # the data URI as an invalid upload on the first live
-    # render). A library asset is private, but the app already
-    # serves its own files at public media URLs for the video
-    # service — the motion references' road — so the clip
-    # rides there, and a model that needs the link on a server
-    # with no public base configured refuses the submit loudly
-    # rather than dropping the founder's voice quietly.
+    # render, and the blanket media mount's guessed type as
+    # text/plain on the second — the route states the clip's
+    # audio type outright). A model that needs the link on a
+    # server with no public base configured refuses the submit
+    # loudly rather than dropping the founder's voice quietly.
     voice_reference_path = await _voice_reference_render_path(
         profile, resolved_voice_mode, resolved_voice_source, user_id)
     reference_audio_url = None
     if voice_reference_path is not None:
         if cap.get("audio_reference_via_url"):
-            reference_audio_url = public_media_url(voice_reference_path)
-            if reference_audio_url is None:
+            # The clip rides at the provider-media route, which
+            # states its audio type outright: the blanket media
+            # mount let the server guess the type, and the guess
+            # reached this model as text/plain, which it refuses
+            # (the provider's own words, the second live render,
+            # Dec 22 2026). With no public base configured there
+            # is no URL to hand it, and the clip is never dropped
+            # quietly or sent in a refused form: the submit
+            # refuses, the identity photo's own rule.
+            asset_id = (profile or {}).get("voice_reference_asset_id") or ""
+            if not PUBLIC_BASE_URL or not asset_id:
                 raise HTTPException(
                     status_code=409,
                     detail=(
@@ -2169,6 +2221,9 @@ async def _submit_generation(
                         "it. Nothing was charged."
                     ),
                 )
+            reference_audio_url = (
+                f"{PUBLIC_BASE_URL}/api/provider-media/voice-reference/{asset_id}"
+            )
         else:
             reference_audio_url = ai_service.audio_data_uri(voice_reference_path)
     # No seam frame, no clip reference, no continuity plan to honour: there is

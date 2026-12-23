@@ -21,15 +21,19 @@ first_frame image), so on HeyGen a render carrying the clip
 sends the photo as a reference image instead and pins no
 frame; Muse refused the clip as a data URI ("Invalid upload
 request") — its endpoint takes an audio reference only as a
-public HTTPS URL it can fetch — so on Muse the clip rides at
-the app's own public media URL while the photo stays a
-data-URI image reference. Whether either model actually
-speaks in the uploaded voice is still a live render's to
-settle: no provider key is reachable from the build
-environment, so these pins hold the app's own contract — the
-storage, the resolution, and the exact wire shape the request
-leaves with. The provider is faked at the transport
-throughout.
+public HTTPS URL it can fetch — and then refused the clip at
+the app's blanket media URL as text/plain, because that
+mount lets the server guess the file's type. So on Muse the
+clip rides at the app's provider-media route, which states
+the clip's real audio type outright, while the photo stays
+a data-URI image reference. The HeyGen half was proven by
+Kasra's live render the same night — the presenter spoke in
+his voice; whether Muse speaks in it is still its next live
+render's to settle. No provider key is reachable from the
+build environment, so these pins hold the app's own
+contract — the storage, the resolution, and the exact wire
+shape the request leaves with. The provider is faked at the
+transport throughout.
 """
 import asyncio
 import importlib
@@ -449,21 +453,25 @@ class TestSubmitCarriesTheReference:
     def test_a_muse_submit_carries_the_clip_as_a_public_url(self, api, monkeypatch, tmp_path):
         # Muse's endpoint takes an audio reference only as a
         # public HTTPS URL it can fetch — the data URI HeyGen
-        # accepts was refused live as an invalid upload — so a
-        # Muse submit hands the provider call the clip's own
-        # public media URL, the road the app already serves
-        # motion references on. The clip itself still rides;
-        # only its carriage changes.
+        # accepts was refused live as an invalid upload — and
+        # when the clip then rode at the app's blanket media
+        # URL, the same endpoint read it as text/plain and
+        # refused it again, because that mount lets the server
+        # guess the file's type and the guess failed there. So
+        # a Muse submit hands the provider call the clip's
+        # provider-media URL: a route that states the clip's
+        # real audio type outright (see TestProviderMediaRoute
+        # below). The clip itself still rides; only its
+        # carriage changes.
         monkeypatch.setattr(api, "PUBLIC_BASE_URL", "https://app.example.test")
-        monkeypatch.setattr(
-            api.pipeline, "STORAGE_DIR", api.pipeline.ASSETS_DIR.parent)
         call = self._submit(
             api, monkeypatch, "Ref Submit Muse",
             voice_mode="talking", with_reference=True, tmp_path=tmp_path,
             model="muse-video-2")
         url = call.get("reference_audio_url") or ""
-        assert url.startswith("https://app.example.test/api/media/assets/")
-        assert url.endswith(".mp3")
+        assert url.startswith(
+            "https://app.example.test/api/provider-media/voice-reference/")
+        assert "/api/media/" not in url
 
     def test_a_muse_submit_with_no_public_base_refuses_loudly(self, api, monkeypatch, tmp_path):
         # With no public base configured there is no URL to
@@ -487,6 +495,46 @@ class TestSubmitCarriesTheReference:
         assert caught.value.status_code == 409
         assert "voice reference" in caught.value.detail
         assert calls == []
+
+
+@needs_ffmpeg
+class TestProviderMediaRoute:
+    """The provider-facing seat that serves the clip to a
+    model which takes its audio reference as a fetched URL.
+
+    The claim under test: the route answers with the clip's
+    real audio type stated outright — never the blanket media
+    mount's guess, which reached Muse Video 2 as text/plain
+    on the second live render — and it serves nothing but a
+    standing voice reference: an unknown id, or an asset of
+    any other kind, is a plain 404. The route carries no
+    session: the provider's fetch has none to give, and the
+    asset id it answers to is an unguessable UUID naming the
+    same bytes the blanket mount already serves.
+    """
+
+    def test_the_route_serves_the_clip_with_its_audio_type(self, api, tmp_path):
+        profile = _profile(api)
+        state = _give_reference(api, profile["id"], tmp_path)
+        response = _run(api.provider_voice_reference_media(
+            state["reference"]["asset_id"]))
+        assert response.status_code == 200
+        assert response.media_type == "audio/mpeg"
+
+    def test_an_unknown_asset_is_refused(self, api):
+        with pytest.raises(HTTPException) as caught:
+            _run(api.provider_voice_reference_media(str(uuid.uuid4())))
+        assert caught.value.status_code == 404
+
+    def test_a_non_reference_asset_is_refused(self, api, tmp_path):
+        profile = _profile(api)
+        state = _give_reference(api, profile["id"], tmp_path)
+        asset_id = state["reference"]["asset_id"]
+        _run(api._execute(
+            "UPDATE assets SET kind = 'image' WHERE id = ?", (asset_id,)))
+        with pytest.raises(HTTPException) as caught:
+            _run(api.provider_voice_reference_media(asset_id))
+        assert caught.value.status_code == 404
 
 
 # ---------------------------------------------------------------------------
@@ -635,7 +683,7 @@ class TestAudioReferenceWire:
         captured = _capture(monkeypatch)
         photo = {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}
         audio = {"type": "audio_url", "audio_url": {
-            "url": "https://app.example.test/api/media/assets/p1/clip.mp3"}}
+            "url": "https://app.example.test/api/provider-media/voice-reference/p1"}}
         asyncio.run(ai_service.generate_video(
             "PROMPT", model="muse-video-2", duration=10,
             input_references=[photo],

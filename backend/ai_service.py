@@ -408,11 +408,14 @@ VIDEO_MODELS = {
         # endpoint takes an audio reference only as a public
         # HTTPS URL it can fetch, and the data URI HeyGen
         # accepts was refused whole as an invalid upload. So
-        # the submit hands this model the clip at the app's own
-        # public media URL (audio_reference_via_url), the road
-        # motion references already take; the photo still rides
-        # as a data-URI image reference, which every model that
-        # takes image input accepts.
+        # the submit hands this model the clip at the app's
+        # provider-media route (audio_reference_via_url), which
+        # states the clip's audio type outright — the blanket
+        # media mount's guessed type reached this endpoint as
+        # text/plain and was refused again on the second live
+        # render; the photo still rides as a data-URI image
+        # reference, which every model that takes image input
+        # accepts.
         "supports_audio_reference": True,
         "audio_reference_via_url": True,
     },

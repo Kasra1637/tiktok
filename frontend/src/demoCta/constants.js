@@ -120,7 +120,7 @@ export const OVERLAY_FONTS = [
 
 /**
  * Caption/CTA entrance styles. One catalog, picked independently per overlay:
- * the caption and the end card each name one of these eighteen, so the hook
+ * the caption and the end card each name one of these nine, so the hook
  * and the in-card text always offer the same motion. Every style is a
  * pure function of video time (see overlayIntro in overlays.js) — never
  * wall-clock — so the exported recording matches the preview frame for
@@ -129,6 +129,9 @@ export const OVERLAY_FONTS = [
  * hook-only, so an entrance built on those would not look the same on the
  * end card. `punch` and `rise` are the two behaviours that shipped before
  * this catalog existed, kept as the defaults so nothing already made changes.
+ * The catalog stood at eighteen until Dec 22 2026, when Kasra cut it to
+ * the best nine; a saved pick naming a removed style heals to its seat's
+ * default through prefAnim, so nothing already made breaks.
  */
 /**
  * Caption text treatments. One shared style for hook, story and end card:
@@ -153,17 +156,8 @@ export const OVERLAY_ANIMS = [
   { id: "pop", label: "Pop" },
   { id: "typewriter", label: "Typewriter" },
   { id: "glow", label: "Glow in" },
-  { id: "drop", label: "Drop in" },
-  { id: "steady", label: "Steady" },
-  { id: "whip", label: "Whip in" },
-  { id: "backslide", label: "Backslide" },
-  { id: "slam", label: "Slam" },
   { id: "bounce", label: "Bounce" },
-  { id: "flicker", label: "Flicker" },
-  { id: "glitch", label: "Glitch" },
   { id: "wipe", label: "Wipe reveal" },
-  { id: "sway", label: "Sway" },
-  { id: "thud", label: "Thud" },
 ];
 
 export const CTA_COPY_VARIANTS = [

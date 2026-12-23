@@ -4722,3 +4722,28 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   uploaded voice is still the next live render's to
   settle. Pinned in test_voice_reference.py's
   TestAudioReferenceWire and TestSubmitCarriesTheReference.
+- Dec 22 2026 (Kasra's order, two parts in one round):
+  the Muse voice clip now rides at a provider-media
+  route that states its audio type outright, and the
+  Demo + CTA animation catalog is cut from eighteen to
+  nine. The second live Muse render refused the clip at
+  the blanket /api/media URL as text/plain — that mount
+  lets the server guess a file's type, and the guess
+  failed; the endpoint accepts MPEG, MP3, WAV, OGG, FLAC
+  and MP4 audio. GET /api/provider-media/voice-reference/
+  {asset_id} serves only a voice_reference asset, named by
+  its unguessable UUID, with the type taken from a fixed
+  suffix map; the via-URL carriage in _submit_generation
+  mints that route's URL, and HeyGen's data-URI carriage
+  is unchanged. Kasra's live HeyGen render the same night
+  proved the earlier round: image and audio together,
+  the presenter speaking in his voice. For the catalog:
+  OVERLAY_ANIMS keeps punch, fade, rise, slide, pop,
+  typewriter, glow, bounce, wipe (punch and rise are the
+  standing defaults); drop, steady, whip, backslide,
+  slam, flicker, glitch, sway and thud are out, painter
+  cases included, and a saved pick naming a removed
+  style heals to its seat's default through prefAnim.
+  The clip transitions catalog is a different selection
+  and is untouched. Pinned in test_voice_reference.py's
+  TestProviderMediaRoute and the frontend logic checks.
