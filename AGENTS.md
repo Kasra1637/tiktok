@@ -4826,3 +4826,11 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   tiles' label geometry (tiles only, as ordered Nov 29
   2026). Smoke pins hold the mirrors to the pages' real
   classes. No loaded page changed.
+- Dec 23 2026 (Kasra's order): the Demo + CTA look-save
+  block loses its second stacked label. The "Your looks"
+  sub-label over the saved-look chips is removed; the
+  "Happy with your look?" heading heads the whole block
+  alone and the chips stand directly under it. The
+  now-unused Bookmark import goes with it. The smoke
+  ADR 0370 check drops the label's face pin and pins
+  the absence plus the chips row still standing.

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertTriangle,
-  Bookmark,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -3854,7 +3853,6 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           <div className="space-y-3 divider-fade pt-3" data-testid="look-save-review">
             <SubLabel icon={Heart}>Happy with your look?</SubLabel>
             <div className="space-y-2" data-testid="look-presets-block">
-              <SubLabel icon={Bookmark}>Your looks</SubLabel>
               <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Look presets">
                 {allLookPresets.map((look) => {
                   const active = isLookPresetActive(look);

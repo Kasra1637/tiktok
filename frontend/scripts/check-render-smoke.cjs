@@ -10751,11 +10751,24 @@ async function main() {
       // with it. The absence is pinned by the round-2 check below
       // ("no frame selection stands anywhere in the editor").
       [/<SubLabel icon=\{Heart\}>Happy with your look\?<\/SubLabel>/, "Happy with your look?"],
-      [/<SubLabel icon=\{Bookmark\}>Your looks<\/SubLabel>/, "Your looks"],
+      // The "Your looks" sub-label stood in this list until Dec 23
+      // 2026, when Kasra ordered the second stacked label over the
+      // saved-look chips removed — the seat is gone, so its face
+      // pin goes with it. The absence is pinned right below.
     ]) {
       if (!pattern.test(src)) {
         throw new Error(`the editor's ${where} sub-label carries no icon (ADR 0370)`);
       }
+    }
+    // The look-save block carries no "Your looks" label (Kasra's
+    // order, Dec 23 2026): the "Happy with your look?" heading
+    // heads the whole block alone, and the saved-look chips row
+    // still stands directly under it.
+    if (/<SubLabel icon=\{Bookmark\}>Your looks<\/SubLabel>/.test(src)) {
+      throw new Error("the look-save block still carries the removed \"Your looks\" label (Dec 23 2026)");
+    }
+    if (!/data-testid="look-presets-block"/.test(src) || !/aria-label="Look presets"/.test(src)) {
+      throw new Error("the saved-look chips row no longer stands in the look-save block (Dec 23 2026)");
     }
     if (src.includes("text-sm font-semibold text-muted-foreground transition-colors group-hover:text-foreground")) {
       throw new Error("a Fine-tune framing summary still wears the bold face (ADR 0370)");
