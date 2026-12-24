@@ -4032,7 +4032,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             wraps the locked frame without touching its box:
             the seat spends the locked token plus the bezel,
             and the frame's own rule stands as it stood. */}
-        <PhoneMockup className="demo-cta-phone" testId="demo-cta-phone">
+        <PhoneMockup className="demo-cta-phone" testId="demo-cta-phone" notch={false}>
         {/* The frame wears black only once the clip's metadata has
             landed and there are frames to paint (Kasra's order,
             Dec 16 2026): a clip whose bytes arrived but whose
@@ -4706,7 +4706,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
                     onKeyDown={onCoverPositionKeyDown}
                     className={coverText ? "cursor-grab touch-none rounded-[28px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--brand-indigo)]/40 active:cursor-grabbing" : undefined}
                   >
-                    <PhoneMockup className="export-ready-phone shrink-0" testId="export-ready-phone">
+                    <PhoneMockup className="export-ready-phone shrink-0" testId="export-ready-phone" notch={false}>
                       {coverStill ? (
                         <img
                           src={coverStill.url}

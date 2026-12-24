@@ -4777,3 +4777,15 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   capabilities section's max-w-5xl, cards and modals.
   Pinned in the smoke page-column check, extended to the
   marketing seats, and CreateChooser.test.jsx.
+- Dec 23 2026 (Kasra's order, from his approved mock):
+  the camera island pill leaves the two Demo + CTA
+  phones. PhoneMockup gains a `notch` opt-out (standing
+  by default); the editor preview and the Export ready
+  preview pass notch={false} and their screens start
+  clean at the top. The landing hero's phone keeps the
+  island, the home bar stays in all three seats, and
+  the .phone-mockup-notch rules stay in index.css for
+  the hero. Pinned in the two phone smoke checks: the
+  CTA phones render no notch and keep the home bar,
+  both CTA seats pass the opt-out, the landing seat
+  never does.

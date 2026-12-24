@@ -37865,6 +37865,14 @@ async function runDemoCtaChecks() {
   // player keeps its 300px cap (the phone seat spends the cap
   // plus the bezel). The two checks below pin the source shape;
   // their DOM halves stand the real seats up.
+  // The notch's seat narrows (Kasra's order, Dec 23 2026): the
+  // camera island pill stands only in the hero's phone now —
+  // the two Demo + CTA phones render bare, their screens
+  // starting clean at the top — while the home bar stays in
+  // all three. The component carries the opt-out (its `notch`
+  // prop, standing by default), the two CTA seats pass it,
+  // and the .phone-mockup-notch rules stay in the stylesheet
+  // for the hero.
   await check(
     "the editor's preview stands inside the landing header's phone, the one shared phone (Dec 9 2026)",
     async (ctx) => {
@@ -37927,11 +37935,28 @@ async function runDemoCtaChecks() {
       if (!landing.includes("hero-story-phone")) {
         throw new Error("the header phone lost its hero-story-phone seat — its size and float ride that class");
       }
+      // The notch opt-out (Kasra's order, Dec 23 2026): the
+      // component renders the island only when its `notch`
+      // prop stands, and the hero's seat never passes the
+      // opt-out — the landing phone keeps its pill.
+      if (!comp.includes("{notch &&")) {
+        throw new Error("the shared phone carries no notch opt-out — the island must render only when the notch prop stands");
+      }
+      if (landing.includes("notch={false}")) {
+        throw new Error("the landing phone opted out of its notch — the hero keeps the camera island (Dec 23 2026)");
+      }
       // The editor's stage seat: the phone wraps the locked
       // frame, and the frame's own rule is untouched.
       const editor = fs.readFileSync(path.join(SRC, "demoCta", "DemoCtaEditor.jsx"), "utf8");
       if (!editor.includes('testId="demo-cta-phone"')) {
         throw new Error("the editor's stage preview stands in no phone seat");
+      }
+      // Both CTA seats — this stage preview and the Export
+      // ready preview — pass the notch opt-out (Kasra's order,
+      // Dec 23 2026); no other seat in the editor may.
+      const bareSeats = editor.split("notch={false}").length - 1;
+      if (bareSeats !== 2) {
+        throw new Error(`the editor passes the notch opt-out at ${bareSeats} seats — the two CTA phones are the bare ones`);
       }
       const frameRule = rule(".demo-cta-frame");
       if (!frameRule.includes("width: var(--demo-cta-frame-w)") || !frameRule.includes("aspect-ratio: 9 / 16")) {
@@ -37956,8 +37981,11 @@ async function runDemoCtaChecks() {
         if (!screen || !phone.contains(screen)) {
           throw new Error("the editor's preview frame does not stand in the phone's screen");
         }
-        if (!phone.querySelector(".phone-mockup-notch") || !phone.querySelector(".phone-mockup-homebar")) {
-          throw new Error("the editor's preview phone is missing its notch or home bar");
+        if (phone.querySelector(".phone-mockup-notch")) {
+          throw new Error("the editor's preview phone still wears the camera island — Kasra took it off the CTA phones (Dec 23 2026)");
+        }
+        if (!phone.querySelector(".phone-mockup-homebar")) {
+          throw new Error("the editor's preview phone is missing its home bar");
         }
       } finally {
         clip.restore();
@@ -38017,8 +38045,11 @@ async function runDemoCtaChecks() {
           if (!stillSeat.closest(".phone-mockup-screen")) {
             throw new Error("the cover still does not stand in the phone's screen");
           }
-          if (!phone.querySelector(".phone-mockup-notch") || !phone.querySelector(".phone-mockup-homebar")) {
-            throw new Error("the Export phone is missing its notch or home bar");
+          if (phone.querySelector(".phone-mockup-notch")) {
+            throw new Error("the Export phone still wears the camera island — Kasra took it off the CTA phones (Dec 23 2026)");
+          }
+          if (!phone.querySelector(".phone-mockup-homebar")) {
+            throw new Error("the Export phone is missing its home bar");
           }
         }
       );
