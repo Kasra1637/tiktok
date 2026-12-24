@@ -2866,8 +2866,12 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   // the header and scroll inside their own slim bars; the preview
   // column's bar stood beside the player no matter how carefully
   // its height was budgeted, so the caps and the inner scroll are
-  // gone whole. The frame's height budget (index.css) is what
-  // keeps the sticky column inside one view while it is stuck.
+  // gone whole. The sticky seat itself left with the Nov 30 2026
+  // shared height and returned on Dec 23 2026 (Kasra's order) in
+  // natural-height form: no height budget and no inner scroll —
+  // the column stands at its own height and sticks as one piece,
+  // so the phone holds the top of the view while the settings
+  // column scrolls past it.
   const settingsRef = useRef(null);
   const appendNotReady = appendItems.length > 0 && !appendMeta;
   // Drag-and-drop import: files dragged from the desktop over the base
@@ -3945,12 +3949,21 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           stands at, and nothing in this column stretches or
           re-centres when a settings card opens or closes. The
           column never scrolls inside itself — the page scrolls,
-          as it did. */}
+          as it did. On desktop the column is sticky (Kasra's
+          order, Dec 23 2026): it holds its spot at the top of
+          the view while the settings column scrolls past it, so
+          the phone stays beside the section being edited and
+          every pick lands in it at once. The sticky seat is the
+          Nov 28 2026 seat's heir, in natural-height form: no
+          viewport height budget and no inner scroll — the
+          column stands at its own height and sticks as one
+          piece. Below lg it stands in the page's flow, as it
+          did. */}
       {/* `demo-cta-column` carries the one width token the stacked
           frame resolves below the two-column breakpoint, so the
           frame and the column cannot drift apart there. */}
       <div
-        className="demo-cta-column demo-cta-panel flex min-w-0 flex-col space-y-3 px-2"
+        className="demo-cta-column demo-cta-panel flex min-w-0 flex-col space-y-3 px-2 lg:sticky lg:top-6"
       >
         {/* Text-placement warnings live here and only here: right above the
             preview they describe, so the alert stays in view while copy is
@@ -4005,13 +4018,16 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           </div>
         )}
         
-        {/* The stage takes the column's leftover height (Kasra's
-            order, Nov 30 2026): it is the flex column's growing
-            child, so the player below stands at the column's
-            foot. It centres the frame and nothing more — since
-            the preview lock (Kasra's order, Dec 9 2026) the
-            frame's box is its own, so a taller or shorter stage
-            moves the frame's seat, never its size. */}
+        {/* The stage takes only the height its content stands
+            at (Kasra's order, Dec 12 2026): the Nov 30 2026
+            growing child is gone — the column stands at its
+            natural height and sticks at the top of the view on
+            desktop (Dec 23 2026), so the player below stands
+            directly under the stage, not at a stretched column's
+            foot. The stage centres the frame and nothing more —
+            since the preview lock (Kasra's order, Dec 9 2026)
+            the frame's box is its own, so a taller or shorter
+            stage moves the frame's seat, never its size. */}
         <div className="demo-cta-stage flex items-center justify-center" data-testid="demo-cta-stage">
         {/* A fixed 9:16 frame rather than a box that grows to the canvas.
             Portrait output filled the width of a flexible card and left black

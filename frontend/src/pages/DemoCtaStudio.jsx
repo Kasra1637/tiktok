@@ -148,10 +148,11 @@ export function DemoCtaStudio() {
       {/* The page scrolls end to end on every width: the grid below is plain
           flow, and neither column scrolls inside itself (Nov 28 2026) — the
           settings column stands in the page's flow and the preview column
-          sticks beside it, its frame height-budgeted so frame and player
-          stand inside one view. No viewport lock — founders scroll up and
-          down through every group (End Card, Story, Hook, Second clip,
-          Base clip & look) instead of paging inside a fixed frame. */}
+          sticks beside it on desktop at its natural height (Dec 23 2026),
+          with no height budget and no inner scroll. No viewport lock —
+          founders scroll up and down through every group (End Card, Story,
+          Hook, Second clip, Base clip & look) instead of paging inside a
+          fixed frame. */}
       <PageHeader
         icon={Smartphone}
         title="Demo + CTA"

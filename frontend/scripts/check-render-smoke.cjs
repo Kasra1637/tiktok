@@ -30373,29 +30373,36 @@ async function runDemoCtaChecks() {
     "the editor's columns stand independent: each ends at its own content, the preview keeps its height, and the settings column stacks naturally (Nov 30 2026, amended Dec 1 2026; independence, Dec 12 2026)",
     async (ctx) => {
       // The scroll half stands from the Nov 28 2026 round: neither
-      // column scrolls inside itself — the page scrolls. The sticky
-      // half is superseded by Kasra's shared-height order (Nov 30
-      // 2026): the grid stretches both columns to the row's height
-      // (no items-start), the preview stage grows to fill the
-      // preview column (the transport and trim close its foot).
-      // That order also bottom-anchored the settings column's last
-      // section — the End Card — at the column's foot with mt-auto;
-      // Kasra amended it on Dec 1 2026 after seeing the exported
-      // editor in the Create wizard: the preview column there runs
-      // far taller (Export ready plus the post kit below it), so
-      // the anchor left a long dead stretch in the middle of the
-      // settings column. The settings column now stacks at its
-      // natural height in every state: no mt-auto on the End Card,
-      // no flex-1 forcing the column to fill the shared height,
-      // the End Card follows Story Text in plain flow, and any
-      // free height lands below the column's last section instead
-      // of above it. The editing half is untouched: the stage
-      // still grows. A sticky preview column was sized to its
-      // content and stuck inside the row; a column that must match
-      // its neighbour's height cannot also be the viewport's
-      // height, so the sticky seat is gone whole. jsdom has no
-      // layout engine: this pins the structure that carries the
-      // rule, and the stylesheet half is pinned by the fit checks
+      // column scrolls inside itself — the page scrolls. The
+      // shared-height half (Nov 30 2026: the grid stretched both
+      // columns to the row's height and the preview stage grew to
+      // fill its column) is superseded whole by the independence
+      // order (Dec 12 2026): the grid starts both columns at the
+      // top (items-start), each column ends at its own content,
+      // and the stage keeps its own height in every state. The
+      // Nov 30 order also bottom-anchored the settings column's
+      // last section — the End Card — at the column's foot with
+      // mt-auto; Kasra amended it on Dec 1 2026 after seeing the
+      // exported editor in the Create wizard: the preview column
+      // there runs far taller (Export ready plus the post kit
+      // below it), so the anchor left a long dead stretch in the
+      // middle of the settings column. The settings column now
+      // stacks at its natural height in every state: no mt-auto
+      // on the End Card, no flex-1 forcing the column to fill a
+      // shared height, the End Card follows Story Text in plain
+      // flow, and any free height lands below the column's last
+      // section instead of above it. The sticky half returns on
+      // Kasra's order (Dec 23 2026): the Nov 30 round took the
+      // sticky seat away because a column matching its
+      // neighbour's height cannot also be the viewport's height
+      // — with the shared height gone, the seat stands again in
+      // natural-height form: the preview column sticks at the
+      // top of the view on desktop (lg:sticky, top-6), at its
+      // own content's height, with no viewport budget and no
+      // inner scroll, so the phone holds its spot while the
+      // settings column scrolls past it. jsdom has no layout
+      // engine: this pins the structure that carries the rule,
+      // and the stylesheet half is pinned by the fit checks
       // below. The visual equality itself is Kasra's served-page
       // check.
       const DemoCtaEditor = load("demoCta/DemoCtaEditor.jsx").DemoCtaEditor;
@@ -30407,12 +30414,15 @@ async function runDemoCtaChecks() {
           if (!previewColumn) {
             throw new Error("no preview column to check");
           }
-          if (/lg:sticky/.test(previewColumn.className)) {
+          if (
+            !previewColumn.classList.contains("lg:sticky") ||
+            !previewColumn.classList.contains("lg:top-6")
+          ) {
             throw new Error(
-              "the preview column is sticky again. Under the shared-height " +
-                "rule the column takes the row's full height and fills it; " +
-                "a sticky seat would size it to its content instead and the " +
-                "two columns would end on different lines."
+              "the preview column lost its sticky seat. It stands at its " +
+                "natural height and sticks at the top of the view on " +
+                "desktop (Dec 23 2026), so the phone stays beside the " +
+                "work while the settings column scrolls past it."
             );
           }
           if (
@@ -34672,14 +34682,16 @@ async function runDemoCtaChecks() {
   // own slim bars; the preview column's bar stood beside the
   // player no matter how carefully its height was budgeted, so
   // the caps and the inner scroll are gone whole. Both columns
-  // stand in the page's flow and share one height (Kasra's order,
-  // Nov 30 2026): the frame was measured against the stage its
-  // column gives it, not against a viewport budget, and the
-  // preview column's old sticky seat went with that budget. (The
-  // stage measure itself is superseded by the preview lock,
-  // Dec 9 2026 — the frame's box is its own now; the shared
-  // height and the page scroll stand.) A
-  // viewport lock back on the page would trap founders inside
+  // stand in the page's flow, each at its own natural height
+  // (independence, Kasra's order, Dec 12 2026 — superseding the
+  // Nov 30 2026 shared height): the frame is measured against
+  // its own locked token, not against a stage or a viewport
+  // budget (the preview lock, Dec 9 2026). The preview column's
+  // sticky seat, which went with the Nov 28 2026 budget, stands
+  // again in natural-height form (Kasra's order, Dec 23 2026):
+  // the column sticks at the top of the view on desktop, at its
+  // own content's height, with no budget and no inner scroll.
+  // A viewport lock back on the page would trap founders inside
   // fixed frames instead of scrolling through End Card, Story,
   // Hook, Second clip and Base clip & look.
   await check(
@@ -34719,20 +34731,25 @@ async function runDemoCtaChecks() {
             "inside itself, so the bar has no seat."
         );
       }
-      // The preview column is a full-height flex column (Nov 30
-      // 2026): no sticky seat and no cap — it takes the grid row's
-      // height like the settings column does, and its stage fills
-      // what the player does not spend.
-      if (!/demo-cta-column demo-cta-panel flex min-w-0 flex-col space-y-3 px-2/.test(editor)) {
+      // The preview column is a natural-height flex column with
+      // the sticky seat (Dec 23 2026): no cap and no inner
+      // scroll — it takes its own content's height, and on
+      // desktop it sticks at the top of the view (lg:sticky,
+      // top-6) so the phone holds its spot while the settings
+      // column scrolls past it.
+      if (!/demo-cta-column demo-cta-panel flex min-w-0 flex-col space-y-3 px-2 lg:sticky lg:top-6/.test(editor)) {
         throw new Error(
-          "the preview column is not the shared-height flex column. Without " +
-            "it the two columns end on different lines again."
+          "the preview column is not the natural-height sticky flex " +
+            "column. Without it the phone scrolls away with the page " +
+            "and the tall settings column stands beside dead space."
         );
       }
-      if (/demo-cta-column[^"]*lg:sticky/.test(editor)) {
+      const columnSeat = editor.match(/className="demo-cta-column[^"]*"/);
+      if (columnSeat && /max-h-\[|overflow-y-auto|overscroll-contain/.test(columnSeat[0])) {
         throw new Error(
-          "the preview column is sticky again. A column that must match " +
-            "its neighbour's height cannot also stick at the viewport's."
+          "the sticky preview column caps or scrolls inside itself. The " +
+            "Dec 23 2026 seat sticks as one piece at its natural height — " +
+            "no budget, no inner scroll (the Nov 28 2026 form stays gone)."
         );
       }
       // No height budget sizes the frame, from the viewport or
@@ -34838,8 +34855,8 @@ async function runDemoCtaChecks() {
       // preview starts on the same left edge as the frame's seat.
       // (The panel-scroll class that stood in this string is gone
       // with the columns' inner scroll, Nov 28 2026.)
-      if (!/demo-cta-column demo-cta-panel flex min-w-0 flex-col space-y-3 px-2/.test(src)) {
-        throw new Error("the preview column lost its shared 8px inset or its shared-height flex shape");
+      if (!/demo-cta-column demo-cta-panel flex min-w-0 flex-col space-y-3 px-2 lg:sticky lg:top-6/.test(src)) {
+        throw new Error("the preview column lost its shared 8px inset or its natural-height sticky flex shape");
       }
       // The seek knob and the scrubber ticks are centred on their
       // percentage, so at 0%/100% half of each reaches 8px past the

@@ -935,7 +935,23 @@ body {
  * card grows the settings column alone and the preview keeps
  * its exact height, spacing and design in every state. The
  * frame's locked box is untouched — it never read the row's
- * height, and it still does not. */
+ * height, and it still does not.
+ *
+ * The sticky seat returns (Kasra's order, Dec 23 2026): on
+ * desktop the preview column sticks at the top of the view
+ * (lg:sticky, top-6 in DemoCtaEditor.jsx) while the settings
+ * column scrolls past it, so the phone holds its spot beside
+ * the section being edited and every pick lands in it at
+ * once. This supersedes only the sticky half of the Nov 30
+ * 2026 round above: the seat returns in the Dec 12
+ * construction's own terms — the column stands at its
+ * natural height and sticks as one piece, with no viewport
+ * height budget and no inner scroll, the two things the
+ * Nov 28 2026 seat carried and this one does not. The
+ * columns' independence and the frame's lock are untouched:
+ * the sticky column's height is still its own content's,
+ * never the row's, and below lg the column stands in the
+ * page's flow as it did. */
 .demo-cta-column {
     --demo-cta-frame-w: min(100%, 240px);
 }

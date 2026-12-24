@@ -4834,3 +4834,20 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   now-unused Bookmark import goes with it. The smoke
   ADR 0370 check drops the label's face pin and pins
   the absence plus the chips row still standing.
+- Dec 23 2026 (Kasra's order, from his approved mock):
+  the Demo + CTA preview column sticks again. The
+  columns have stood independent at their natural
+  heights since Dec 12 2026, so the phone sat at the
+  top of a long page and scrolled away while the tall
+  settings column ran on beside dead space. The
+  preview column now carries lg:sticky lg:top-6 on
+  desktop: it stands at its own height (stage, player,
+  trim) and holds the top of the view while the
+  settings scroll, so every pick lands in the phone at
+  once. No viewport height budget and no inner scroll
+  return with it — the Nov 28 2026 seat's two burdens
+  stay gone — and below lg the column stands in the
+  page's flow. The frame's Dec 9 2026 lock is
+  untouched. The three smoke checks that pinned the
+  sticky seat's absence are re-based to pin its
+  natural-height form.
