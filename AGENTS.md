@@ -4747,3 +4747,20 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   The clip transitions catalog is a different selection
   and is untouched. Pinned in test_voice_reference.py's
   TestProviderMediaRoute and the frontend logic checks.
+- Dec 23 2026 (Kasra's order, from his approved mock):
+  the desktop sidebar is a permanent icon rail. The
+  wide bar and the collapse/expand function are gone
+  whole — both buttons, AppShell's collapsed state and
+  toggle, and the hookforge_sidebar_collapsed saved
+  preference — and the width is one fixed 80px rail
+  width (--sidebar-w; AppShell publishes the same value
+  as --app-sidebar-w and --sb-w). The seven nav items
+  keep their order, icons, routes and testids; the
+  icons grow to 25px in 50px seats and turn on hover
+  (rotate(-14deg) scale(1.1), spring). Labels and hints
+  leave the bar and ride a hover/focus card beside each
+  seat; the brand wordmark leaves, the logo tile stays;
+  the foot is the account avatar alone and the tour
+  replay as an icon, each with its card. The mobile
+  drawer is unchanged — wide rows, words in full, and
+  the draft shortcut, which never renders in the rail.

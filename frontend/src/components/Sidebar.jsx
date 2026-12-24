@@ -12,8 +12,6 @@ import {
   Briefcase,
   History as HistoryIcon,
   TrendingUp,
-  PanelLeftClose,
-  PanelLeftOpen,
   X,
   HelpCircle,
   CornerDownRight,
@@ -130,7 +128,98 @@ function LogoMark({ size = "md" }) {
   );
 }
 
-function NavItem({ item, collapsed, active, onNavigate, testId }) {
+/**
+ * The rail's hover card (Kasra's order, Dec 23 2026): the words that
+ * left the bar ride here — the label in semibold, the hint under it —
+ * sliding out to the right of the rail on hover or keyboard focus.
+ * It is aria-hidden because the seat itself already names the label
+ * (aria-label on the link or button); the card is the sighted reader's
+ * copy of the same words.
+ */
+function RailTip({ label, hint }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute left-[calc(100%+14px)] top-1/2 z-10 block min-w-[170px] -translate-x-1 -translate-y-1/2 rounded-xl border border-[color:var(--hairline)] bg-[hsl(228_14%_11%)] px-3 py-[9px] text-left opacity-0 shadow-[var(--shadow-xl)] transition-[opacity,transform] duration-200 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100"
+    >
+      <span className="block text-[13px] font-semibold leading-[1.2] text-foreground">{label}</span>
+      {hint ? (
+        <span className="mt-0.5 block text-[11.5px] leading-[1.25] text-muted-foreground">{hint}</span>
+      ) : null}
+    </span>
+  );
+}
+
+/**
+ * One rail seat: a 50px icon button, nothing else standing. The icon
+ * is 25px (18px in the wide bar it replaces) and turns on hover —
+ * rotate(-14deg) scale(1.1) on the mock's spring — where the wide
+ * bar's icon only grew a step. Active keeps the standing language:
+ * indigo fill, indigo icon, and the 3px indigo bar at the panel edge.
+ */
+function RailNavItem({ item, active, testId }) {
+  const Icon = item.icon;
+
+  return (
+    <Link
+      to={item.to}
+      data-testid={testId}
+      aria-label={item.label}
+      aria-current={active ? "page" : undefined}
+      className={`group relative flex h-[50px] w-[50px] items-center justify-center rounded-[14px] outline-none transition-[background-color,color,box-shadow] duration-200 ${
+        active
+          ? "bg-[color:var(--indigo-10)] text-foreground shadow-[inset_0_1px_0_0_rgba(129,140,248,0.2),var(--shadow-xs)]"
+          : "text-muted-foreground hover:bg-[color:var(--indigo-6)] hover:text-foreground"
+      }`}
+    >
+      {/* Active rail — a 3px indigo bar pinned to the panel edge. The
+          seat is centred in the 80px rail, so its left edge stands
+          15px in from the panel's. */}
+      <span
+        aria-hidden="true"
+        className={`absolute -left-[15px] top-1/2 -translate-y-1/2 rounded-r-full bg-[color:var(--brand-indigo)] transition-all duration-200 ${
+          active ? "h-[22px] w-[3px] opacity-100 shadow-[0_0_10px_var(--brand-indigo)]" : "h-2 w-[3px] opacity-0"
+        }`}
+      />
+      <Icon
+        aria-hidden="true"
+        className={`h-[25px] w-[25px] shrink-0 transition-[color,transform] duration-[350ms] ease-[cubic-bezier(.34,1.56,.64,1)] group-hover:-rotate-[14deg] group-hover:scale-110 ${
+          active ? "text-[color:var(--brand-indigo)]" : "text-muted-foreground group-hover:text-foreground"
+        }`}
+      />
+      <RailTip label={item.label} hint={item.hint} />
+    </Link>
+  );
+}
+
+function RailNavList() {
+  const isActive = useIsActive();
+
+  return (
+    /* One list, one gap — the rhythm rule from the wide bar carries
+       over, at the rail's roomier 8px step. No draft shortcut here:
+       the rail is icons only, and the line's words live in the
+       mobile drawer (see DraftShortcut). */
+    <nav className="flex flex-col items-center gap-2" aria-label="Main">
+      {NAV_ITEMS.map((item) => (
+        <RailNavItem
+          key={item.to}
+          item={item}
+          active={isActive(item.to) || (item.alsoActive ? isActive(item.alsoActive) : false)}
+          testId={item.testId}
+        />
+      ))}
+    </nav>
+  );
+}
+
+/**
+ * The wide nav row — the mobile drawer's seat, and the only wide seat
+ * left since the desktop bar became the rail (Dec 23 2026). Label and
+ * hint stand in full beside the 18px icon, exactly as they did in the
+ * wide desktop bar.
+ */
+function NavItem({ item, active, onNavigate, testId }) {
   const Icon = item.icon;
 
   return (
@@ -139,10 +228,7 @@ function NavItem({ item, collapsed, active, onNavigate, testId }) {
       onClick={onNavigate}
       data-testid={testId}
       aria-current={active ? "page" : undefined}
-      title={collapsed ? item.label : undefined}
-      className={`group relative flex items-center rounded-xl outline-none transition-[background-color,color,box-shadow] duration-200 ${
-        collapsed ? "h-10 w-10 justify-center" : "gap-3 px-3 py-2.5"
-      } ${
+      className={`group relative flex items-center gap-3 rounded-xl px-3 py-2.5 outline-none transition-[background-color,color,box-shadow] duration-200 ${
         active
           ? "bg-[color:var(--indigo-10)] text-foreground shadow-[inset_0_1px_0_0_rgba(129,140,248,0.2),var(--shadow-xs)]"
           : "text-muted-foreground hover:bg-[color:var(--indigo-6)] hover:text-foreground"
@@ -151,28 +237,26 @@ function NavItem({ item, collapsed, active, onNavigate, testId }) {
       {/* Active rail — a 3px indigo bar pinned to the panel edge. */}
       <span
         aria-hidden="true"
-        className={`absolute left-0 top-1/2 -translate-y-1/2 rounded-r-full bg-[color:var(--brand-indigo)] transition-all duration-200 ${
+        className={`absolute -left-3 top-1/2 -translate-y-1/2 rounded-r-full bg-[color:var(--brand-indigo)] transition-all duration-200 ${
           active ? "h-5 w-[3px] opacity-100 shadow-[0_0_10px_var(--brand-indigo)]" : "h-2 w-[3px] opacity-0"
-        } ${collapsed ? "-left-2" : "-left-3"}`}
+        }`}
       />
       <Icon
         className={`h-[18px] w-[18px] shrink-0 transition-[color,transform] duration-200 group-hover:scale-105 ${
           active ? "text-[color:var(--brand-indigo)]" : "text-muted-foreground group-hover:text-foreground"
         }`}
       />
-      {!collapsed && (
-        <span className="flex min-w-0 flex-col">
-          <span className={`text-sm leading-tight ${active ? "font-semibold" : "font-normal"}`}>
-            {item.label}
-          </span>
-          {/* Full --muted-foreground, no opacity modifier: at 12px the /70
-              variant fell below the WCAG AA 4.5:1 threshold on this bg.
-              Label and hint wrap in full (Kasra's order, Dec 16 2026):
-              the Profile hint was cut mid-word ("Your unique facts,
-              audience, an…"), so neither line truncates. */}
-          <span className="text-xs leading-tight text-muted-foreground">{item.hint}</span>
+      <span className="flex min-w-0 flex-col">
+        <span className={`text-sm leading-tight ${active ? "font-semibold" : "font-normal"}`}>
+          {item.label}
         </span>
-      )}
+        {/* Full --muted-foreground, no opacity modifier: at 12px the /70
+            variant fell below the WCAG AA 4.5:1 threshold on this bg.
+            Label and hint wrap in full (Kasra's order, Dec 16 2026):
+            the Profile hint was cut mid-word ("Your unique facts,
+            audience, an…"), so neither line truncates. */}
+        <span className="text-xs leading-tight text-muted-foreground">{item.hint}</span>
+      </span>
     </Link>
   );
 }
@@ -199,18 +283,18 @@ function NavItem({ item, collapsed, active, onNavigate, testId }) {
  * A nav item is a destination; this is a place the founder already is. It
  * sits directly under Create because that is where a draft lives, names
  * the app so the line is recognizable, and renders nothing when there is
- * nothing to continue — an empty wizard is not a draft. Collapsed, the rail
- * has no room for a label and the glyph alone would be a mystery, so it hides
- * there too.
+ * nothing to continue — an empty wizard is not a draft. The desktop rail
+ * is icons only and has no room for the line's words, so it never renders
+ * there; it lives in the mobile drawer, where the words fit.
  *
  * The geometry copies a nav row on purpose: same 18px glyph box, same gaps, so
  * the text lines up with the labels above it without a magic indent.
  */
-function DraftShortcut({ collapsed, testIdPrefix }) {
+function DraftShortcut({ testIdPrefix }) {
   const [draft, setDraft] = useState(() => readRecentDraft());
   useEffect(() => subscribeRecentDraft(setDraft), []);
   const href = draftHref(draft);
-  if (collapsed || !href) return null;
+  if (!href) return null;
   return (
     <Link
       to={href}
@@ -226,7 +310,7 @@ function DraftShortcut({ collapsed, testIdPrefix }) {
   );
 }
 
-function NavList({ collapsed, onNavigate, testIdPrefix = "" }) {
+function NavList({ onNavigate, testIdPrefix = "" }) {
   const isActive = useIsActive();
 
   return (
@@ -234,18 +318,17 @@ function NavList({ collapsed, onNavigate, testIdPrefix = "" }) {
        neighbours. `gap-1.5` rather than the 4px the old within-group spacing
        used: with the headings gone there is nothing marking a break, so the
        rhythm has to come from the spacing itself. */
-    <nav className={`flex flex-col gap-1.5 ${collapsed ? "items-center px-4" : "px-4"}`} aria-label="Main">
+    <nav className="flex flex-col gap-1.5 px-4" aria-label="Main">
       {NAV_ITEMS.map((item) => (
         <Fragment key={item.to}>
           <NavItem
             item={item}
-            collapsed={collapsed}
             active={isActive(item.to) || (item.alsoActive ? isActive(item.alsoActive) : false)}
             onNavigate={onNavigate}
             testId={`${testIdPrefix}${item.testId}`}
           />
           {item.testId === "create-nav-link" ? (
-            <DraftShortcut collapsed={collapsed} testIdPrefix={testIdPrefix} />
+            <DraftShortcut testIdPrefix={testIdPrefix} />
           ) : null}
         </Fragment>
       ))}
@@ -253,33 +336,45 @@ function NavList({ collapsed, onNavigate, testIdPrefix = "" }) {
   );
 }
 
-function SidebarFooter({ collapsed }) {
+/**
+ * The rail's foot: the account avatar alone and the tour replay as an
+ * icon button, each with its hover card. The wide account card and
+ * the wide "Show me around" pill left the desktop bar with the rest
+ * of the words (Dec 23 2026); both still stand in the drawer below.
+ */
+function RailFooter() {
   const { hasTourForPage, replayCurrentPageTour } = useOnboarding();
 
-  if (collapsed) {
-    return (
-      <div className="mt-auto flex flex-col items-center gap-3 px-4 pb-4">
-        {isClerkConfigured && (
-          <div className="flex justify-center">
-            <AccountButton
-              appearance={{ elements: { avatarBox: "h-8 w-8 rounded-lg" } }}
-            />
-          </div>
-        )}
-        {hasTourForPage && (
-          <button
-            type="button"
-            onClick={replayCurrentPageTour}
-            title="Show me around"
-            aria-label="Show me around"
-            className="flex h-10 w-10 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-[color:var(--indigo-6)] hover:text-foreground"
-          >
-            <HelpCircle className="h-[18px] w-[18px]" />
-          </button>
-        )}
-      </div>
-    );
-  }
+  return (
+    <div className="mt-auto flex flex-col items-center gap-2 pb-4">
+      {isClerkConfigured && (
+        <div className="group relative flex h-[50px] w-[50px] items-center justify-center rounded-[14px] transition-colors hover:bg-[color:var(--indigo-6)]">
+          <AccountButton
+            appearance={{ elements: { avatarBox: "h-8 w-8 rounded-lg" } }}
+          />
+          <RailTip label="Your Account" hint="Manage profile" />
+        </div>
+      )}
+      {hasTourForPage && (
+        <button
+          type="button"
+          onClick={replayCurrentPageTour}
+          aria-label="Show me around"
+          className="group relative flex h-[50px] w-[50px] items-center justify-center rounded-[14px] text-muted-foreground transition-colors hover:bg-[color:var(--indigo-6)] hover:text-foreground"
+        >
+          <HelpCircle
+            aria-hidden="true"
+            className="h-[25px] w-[25px] transition-[color,transform] duration-[350ms] ease-[cubic-bezier(.34,1.56,.64,1)] group-hover:-rotate-[14deg] group-hover:scale-110"
+          />
+          <RailTip label="Show me around" hint="Replay the tour for this page" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function SidebarFooter() {
+  const { hasTourForPage, replayCurrentPageTour } = useOnboarding();
 
   return (
     <div className="mt-auto px-4 pb-4 space-y-3">
@@ -313,17 +408,25 @@ function SidebarFooter({ collapsed }) {
 }
 
 /**
- * Fixed left navigation panel (desktop / large tablet).
+ * Fixed left navigation rail (desktop / large tablet).
  *
- * Replaces the former sticky top navbar. Collapsible down to an icon rail;
- * the chosen width is published to `--app-sidebar-w` by AppShell so other
- * fixed-position chrome can avoid overlapping it.
+ * Replaces the former sticky top navbar. Since Dec 23 2026 (Kasra's
+ * order, from his approved mock) the desktop bar is this icon rail
+ * for good: the collapse/expand function is removed whole — buttons,
+ * AppShell state and the saved preference — and the width is the one
+ * rail width, published to `--app-sidebar-w` by AppShell so other
+ * fixed-position chrome can avoid overlapping it. The brand wordmark
+ * leaves the bar; the logo tile stands alone at the top.
+ *
+ * The rail carries no scroll container of its own: its seats are a
+ * fixed, compact set, and a clipped overflow box would cut the hover
+ * cards off at the rail's edge.
  */
-export function Sidebar({ collapsed, onToggleCollapsed }) {
+export function Sidebar() {
   return (
     <aside
-      className="fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-[color:var(--hairline)] bg-[hsl(228_14%_8%_/_0.86)] backdrop-blur-xl lg:flex"
-      style={{ width: collapsed ? "var(--sidebar-w-collapsed)" : "var(--sidebar-w)" }}
+      className="fixed inset-y-0 left-0 z-30 hidden flex-col items-center border-r border-[color:var(--hairline)] bg-[hsl(228_14%_8%_/_0.86)] backdrop-blur-xl lg:flex"
+      style={{ width: "var(--sidebar-w)" }}
       data-testid="app-sidebar"
     >
       {/* Vertical brand sheen down the panel's inner edge. */}
@@ -332,53 +435,25 @@ export function Sidebar({ collapsed, onToggleCollapsed }) {
         className="pointer-events-none absolute inset-y-0 right-0 w-px bg-gradient-to-b from-[color:var(--indigo-35)] via-transparent to-transparent"
       />
 
-      {/* Brand + collapse control */}
-      <div className={`flex h-[60px] shrink-0 items-center ${collapsed ? "justify-center px-3" : "gap-2.5 px-5"}`}>
+      {/* Brand — the tile alone; its title carries the name. */}
+      <div className="flex h-[60px] shrink-0 items-center justify-center px-3">
         <Link
           to="/"
-          className="flex min-w-0 items-center gap-2.5 outline-none"
+          className="flex items-center outline-none"
           data-testid="logo-home-link"
           title="HookForge — go to home page"
         >
           <LogoMark />
-          {!collapsed && (
-            <span className="font-display truncate text-sm font-semibold tracking-tight">HookForge</span>
-          )}
         </Link>
-        {!collapsed && (
-          <button
-            type="button"
-            onClick={onToggleCollapsed}
-            aria-label="Collapse sidebar"
-            title="Collapse sidebar"
-            data-testid="sidebar-collapse-button"
-            className="ml-auto flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-[color:var(--indigo-8)] hover:text-foreground"
-          >
-            <PanelLeftClose className="h-4 w-4" />
-          </button>
-        )}
       </div>
 
-      {collapsed && (
-        <button
-          type="button"
-          onClick={onToggleCollapsed}
-          aria-label="Expand sidebar"
-          title="Expand sidebar"
-          data-testid="sidebar-expand-button"
-          className="mx-auto mb-3 flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-[color:var(--indigo-8)] hover:text-foreground"
-        >
-          <PanelLeftOpen className="h-4 w-4" />
-        </button>
-      )}
+      <div aria-hidden="true" className="divider-fade-line mb-4 w-11 shrink-0" />
 
-      <div className="mb-4 divider-fade-line" />
-
-      <div className="flex-1 overflow-y-auto overflow-x-hidden">
-        <NavList collapsed={collapsed} />
+      <div className="flex-1">
+        <RailNavList />
       </div>
 
-      <SidebarFooter collapsed={collapsed} />
+      <RailFooter />
     </aside>
   );
 }
@@ -455,10 +530,10 @@ export function MobileSidebar({ open, onClose }) {
         <div className="mb-4 divider-fade-line" />
 
         <div className="flex-1 overflow-y-auto">
-          <NavList collapsed={false} onNavigate={onClose} testIdPrefix="mobile-" />
+          <NavList onNavigate={onClose} testIdPrefix="mobile-" />
         </div>
 
-        <SidebarFooter collapsed={false} />
+        <SidebarFooter />
       </div>
     </div>
   );

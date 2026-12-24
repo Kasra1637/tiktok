@@ -6,44 +6,26 @@ import { ListenDock } from "./ListenDock";
 import { SaveSavedIndicator } from "./SaveSavedIndicator";
 import { useOnboarding } from "./onboarding/OnboardingProvider";
 
-const SIDEBAR_COLLAPSED_KEY = "hookforge_sidebar_collapsed";
-const SIDEBAR_W = 264;
-const SIDEBAR_W_COLLAPSED = 76;
+/* The one sidebar width (Kasra's order, Dec 23 2026): the desktop
+   sidebar is a permanent icon rail, so there is no wide width and no
+   collapse preference anymore — this single value is what every
+   offset below publishes. */
+const SIDEBAR_W = 80;
 
 export function AppShell({ children }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(() => {
-    try {
-      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
   const location = useLocation();
 
-  const toggleCollapsed = () => {
-    setCollapsed((prev) => {
-      const nextValue = !prev;
-      try {
-        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, nextValue ? "1" : "0");
-      } catch {
-        // Storage unavailable (private mode) — the preference just won't persist.
-      }
-      return nextValue;
-    });
-  };
-
-  // Publish the live sidebar width on :root so fixed-position chrome rendered
+  // Publish the sidebar width on :root so fixed-position chrome rendered
   // OUTSIDE this subtree can offset itself and not sit underneath the panel.
   // Reset to 0 on unmount so the Landing/legal pages — which have no sidebar —
   // get the full viewport back.
   useEffect(() => {
-    const width = collapsed ? SIDEBAR_W_COLLAPSED : SIDEBAR_W;
-    document.documentElement.style.setProperty("--app-sidebar-w", `${width}px`);
+    document.documentElement.style.setProperty("--app-sidebar-w", `${SIDEBAR_W}px`);
     return () => {
       document.documentElement.style.setProperty("--app-sidebar-w", "0px");
     };
-  }, [collapsed]);
+  }, []);
 
   // Close the mobile drawer on navigation so it never covers the page the
   // user just asked for.
@@ -70,7 +52,7 @@ export function AppShell({ children }) {
   return (
     <div
       className="relative min-h-screen hero-wash"
-      style={{ "--sb-w": collapsed ? `${SIDEBAR_W_COLLAPSED}px` : `${SIDEBAR_W}px` }}
+      style={{ "--sb-w": `${SIDEBAR_W}px` }}
     >
       {/* Skip link: without it keyboard users tab through the whole sidebar on every page before reaching the content. Visible only on focus. */}
       <a
@@ -79,7 +61,7 @@ export function AppShell({ children }) {
       >
         Skip to content
       </a>
-      <Sidebar collapsed={collapsed} onToggleCollapsed={toggleCollapsed} />
+      <Sidebar />
       <MobileSidebar open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
       {/* The one saved indicator (Kasra's order, Nov 27 2026): a
           single green check in the top chrome, app-wide — the

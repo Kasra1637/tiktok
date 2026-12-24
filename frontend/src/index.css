@@ -240,9 +240,11 @@ code, .font-mono {
 
         /* App chrome geometry. --app-sidebar-w is rewritten at runtime by
            AppShell so fixed-position UI (e.g. the tour help button) can dodge
-           the sidebar without prop-drilling through the onboarding provider. */
-        --sidebar-w: 264px;
-        --sidebar-w-collapsed: 76px;
+           the sidebar without prop-drilling through the onboarding provider.
+           --sidebar-w is the one rail width: the desktop sidebar is a
+           permanent icon rail (Dec 23 2026), so no second, wide width
+           stands anymore. */
+        --sidebar-w: 80px;
         --app-sidebar-w: 0px;
         --topbar-h: 60px;
     }

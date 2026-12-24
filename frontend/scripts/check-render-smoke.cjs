@@ -19945,23 +19945,31 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
   // The frame is a map of destinations; the draft line is the one thing in it
   // that remembers a place the founder already is. It has to appear only when
   // there is a real project behind it — a shortcut into an empty wizard looks
-  // like a destination and opens as a dead step.
-  await check("the sidebar offers the draft you were last inside", async (ctx) => {
-    const { Sidebar } = load("components/Sidebar.jsx");
+  // like a destination and opens as a dead step. Since the desktop bar became
+  // the icon rail (Dec 23 2026) the line's words live in the mobile drawer;
+  // the rail is icons only and never renders it.
+  await check("the draft shortcut lives in the mobile drawer and never in the rail", async (ctx) => {
+    const { Sidebar, MobileSidebar } = load("components/Sidebar.jsx");
     const { rememberDraft, forgetDraft } = load("lib/recentDraft.js");
-    const renderSidebar = (collapsed) =>
+    const renderDrawer = () =>
       React.createElement(
         OnboardingProvider,
         null,
-        React.createElement(Sidebar, { collapsed, onToggleCollapsed: () => {} })
+        React.createElement(MobileSidebar, { open: true, onClose: () => {} })
+      );
+    const renderRail = () =>
+      React.createElement(
+        OnboardingProvider,
+        null,
+        React.createElement(Sidebar)
       );
     try {
       forgetDraft();
       await act(async () => {
-        ctx.root.render(renderSidebar(false));
+        ctx.root.render(renderDrawer());
       });
       await act(async () => {});
-      if (ctx.container.querySelector('[data-testid="continue-draft"]')) {
+      if (ctx.container.querySelector('[data-testid="mobile-continue-draft"]')) {
         throw new Error("a draft shortcut appeared with nothing remembered");
       }
       // Written through the same call Create Video makes, so the live update is
@@ -19971,7 +19979,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
         rememberDraft({ projectId: "proj-42", appName: "Vocolens", step: "review" });
       });
       await act(async () => {});
-      const link = ctx.container.querySelector('[data-testid="continue-draft"]');
+      const link = ctx.container.querySelector('[data-testid="mobile-continue-draft"]');
       if (!link) {
         throw new Error("the remembered draft has no way back into it");
       }
@@ -19983,14 +19991,14 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
       if (!link.textContent.includes("Vocolens")) {
         throw new Error("the draft shortcut does not name the app it belongs to");
       }
-      // Collapsed, the rail has no room for a label and a glyph alone would be
-      // a mystery, so the line hides rather than becoming an unlabelled icon.
+      // The rail has no room for the line's words and a glyph alone would be
+      // a mystery, so the line never renders there.
       await act(async () => {
-        ctx.root.render(renderSidebar(true));
+        ctx.root.render(renderRail());
       });
       await act(async () => {});
       if (ctx.container.querySelector('[data-testid="continue-draft"]')) {
-        throw new Error("the collapsed rail still renders the draft shortcut");
+        throw new Error("the icon rail still renders the draft shortcut");
       }
     } finally {
       // The rail is still mounted here, so the cleanup is a real state update
@@ -21043,6 +21051,67 @@ async function runSidebarNavChecks() {
   );
 
   await check(
+    "the desktop sidebar is a permanent icon rail — no collapse, words on hover cards",
+    async () => {
+      // Kasra's order, Dec 23 2026, from his approved mock: the desktop
+      // sidebar is the slim icon rail for good. The collapse/expand
+      // function is removed whole — both buttons, AppShell's state and
+      // toggle, and the saved preference — and the labels and hints
+      // ride a hover card beside each icon instead of standing in the
+      // bar. Source-level like the nav checks around it.
+      const src = fs.readFileSync(
+        path.join(__dirname, "..", "src", "components", "Sidebar.jsx"),
+        "utf8"
+      );
+      const shell = fs.readFileSync(
+        path.join(__dirname, "..", "src", "components", "AppShell.jsx"),
+        "utf8"
+      );
+      for (const stale of [
+        "sidebar-collapse-button",
+        "sidebar-expand-button",
+        "onToggleCollapsed",
+        "PanelLeftClose",
+        "PanelLeftOpen",
+      ]) {
+        if (src.includes(stale)) {
+          throw new Error(`the removed collapse/expand function is back in the sidebar: ${stale}`);
+        }
+      }
+      for (const stale of ["hookforge_sidebar_collapsed", "SIDEBAR_W_COLLAPSED", "onToggleCollapsed"]) {
+        if (shell.includes(stale)) {
+          throw new Error(`AppShell still carries the removed sidebar collapse state: ${stale}`);
+        }
+      }
+      // The rail's geometry, from the mock: 50px seats, 25px icons
+      // (the wide bar's were 40px seats and 18px icons).
+      if (!src.includes("h-[50px] w-[50px]")) {
+        throw new Error("the rail seats are not the mock's 50px buttons");
+      }
+      if (!src.includes("h-[25px] w-[25px]")) {
+        throw new Error("the rail icons are not the mock's 25px");
+      }
+      // On hover the icon turns — the mock's rotate and grow on the
+      // spring, replacing the wide bar's scale-105 on the rail seats.
+      if (!src.includes("group-hover:-rotate-[14deg] group-hover:scale-110")) {
+        throw new Error("the rail icons no longer turn on hover");
+      }
+      // The words ride the hover card: each seat hands its label and
+      // hint to the card, names itself for keyboards and readers, and
+      // the card slides out to the rail's right.
+      if (!/aria-label=\{item\.label\}/.test(src)) {
+        throw new Error("the rail links lost the aria-label that names them");
+      }
+      if (!src.includes("label={item.label} hint={item.hint}")) {
+        throw new Error("the rail hover card no longer carries the item's label and hint");
+      }
+      if (!src.includes("left-[calc(100%+14px)]")) {
+        throw new Error("the hover card no longer slides out beside the rail");
+      }
+    }
+  );
+
+  await check(
     "the Create sidebar entry is a plain link with no pop-up",
     async () => {
       // ADR 0324 (superseding ADRs 0251/0259/0273): the Create
@@ -21226,7 +21295,7 @@ async function runCreateChooserChecks() {
       React.createElement(
         OnboardingProvider,
         null,
-        React.createElement(Sidebar, { collapsed: false, onToggleCollapsed: () => {} })
+        React.createElement(Sidebar)
       );
     const prevPath = global.__SMOKE_PATHNAME;
     try {
@@ -21483,7 +21552,7 @@ async function runDashboardChecks() {
             OnboardingProvider,
             null,
             React.createElement(Driver),
-            React.createElement(Sidebar, { collapsed: false, onToggleCollapsed: () => {} })
+            React.createElement(Sidebar)
           )
         );
       });
