@@ -21337,6 +21337,19 @@ async function runCreateChooserChecks() {
     if (cards.length !== 2) {
       throw new Error(`the fallback's row holds ${cards.length} cards, not the page's two`);
     }
+    // The skeleton alignment round (Dec 23 2026): the subline bar
+    // stands at the subline's own relaxed line height and the
+    // bullet bars at the bullet line's height — the card's head used
+    // to come up short, so the bullets and the button landed higher
+    // in the fallback than on the page.
+    const barsIn = (scope, cls) =>
+      [...scope.querySelectorAll("div")].filter((d) => typeof d.className === "string" && d.className.includes(cls));
+    if (!barsIn(cards[0], "h-[23px]").length) {
+      throw new Error("the chooser fallback's subline bar does not stand at the subline's line height");
+    }
+    if (barsIn(cards[0], "h-5 w-1/2").length !== 3) {
+      throw new Error("the chooser fallback's bullet bars do not stand at the bullet line's height");
+    }
   });
 
   await check("the sidebar's Create entry opens the chooser and stays lit inside the wizard", async (ctx) => {
@@ -32877,6 +32890,19 @@ async function runDemoCtaChecks() {
         }
         if (!skeleton.querySelector('[class*="shimmer-sweep"]')) {
           throw new Error("the skeleton tiles are not the app's shared Skeleton face");
+        }
+        // The skeleton alignment round (Dec 23 2026): a tile's label
+        // bars stand at the real tile's two label lines' own height
+        // and padding, so a settled tile lands at the same height
+        // the skeleton tile stood at.
+        const firstTile = tileRow.children[0];
+        const tileBars = (cls) =>
+          [...firstTile.querySelectorAll("div")].filter((d) => typeof d.className === "string" && d.className.includes(cls));
+        if (!tileBars("h-4 w-3/4").length || !tileBars("h-4 w-1/2").length) {
+          throw new Error("the skeleton tile's label bars do not stand at the real tile's label line heights");
+        }
+        if (tileBars("h-3").length) {
+          throw new Error("the skeleton tile still carries the undersized h-3 label bars");
         }
         if (dialog.querySelector('[data-testid="library-picker-close"]')) {
           throw new Error("the loading face still shows the header's close button");
@@ -45038,6 +45064,21 @@ async function runPageLoadChecks() {
     if (cards.length !== 6) {
       throw new Error(`the destination grid mirror holds ${cards.length} cards, not the page's six`);
     }
+    // The skeleton alignment round (Dec 23 2026): the hero's text bars
+    // stand at the hero text's own line heights, the section heading
+    // bar at the heading's 22px line, and a destination card's bars at
+    // its label and hint line heights — the bars set the cards'
+    // heights, so an undersized bar moved the whole grid when the
+    // page landed.
+    if (!barsWith(hero, "h-6 w-1/3").length || !barsWith(hero, "h-5 w-2/3").length) {
+      throw new Error("the fallback's hero bars do not stand at the hero text's line heights");
+    }
+    if (!barsWith(root, "h-[22px]").length) {
+      throw new Error("the fallback has no section heading bar at the heading's own height");
+    }
+    if (!barsWith(cards[0], "h-6 w-2/3").length || !barsWith(cards[0], "h-5 w-1/2").length) {
+      throw new Error("the fallback's destination card bars do not stand at the label and hint line heights");
+    }
   });
 
   await check("the page-load bundle's HookSnap fallback mirrors the page's own loading card (Nov 30 2026)", async (ctx) => {
@@ -45062,12 +45103,26 @@ async function runPageLoadChecks() {
     await mount(CreateLoading, {})(ctx);
     const root = ctx.container.querySelector('[data-testid="page-loading-create"]');
     if (!root) throw new Error("the Create fallback does not stand");
-    const pills = barsWith(root, "h-7 w-24");
-    if (pills.length !== 4) {
-      throw new Error(`the fallback's rail holds ${pills.length} segment mirrors, not the wizard's four`);
+    // The skeleton alignment round (Dec 23 2026): the fallback carries
+    // the page's masthead mirror and the rail's own geometry — four
+    // full-width segments with their number badges — not the four
+    // small pills the rail mirror used to draw, which matched neither
+    // the rail's width nor its height, so the wizard jumped when the
+    // loading face gave way.
+    if (!barsWith(root, "h-9 w-56").length) {
+      throw new Error("the Create fallback has no masthead mirror at the title's own height");
+    }
+    const rail = [...root.querySelectorAll("div")].find((d) => d.className.includes("items-stretch"));
+    if (!rail) throw new Error("the fallback's rail does not stand as the wizard's full-width segment row");
+    const badges = barsWith(rail, "h-5 w-5").filter((d) => d.className.includes("rounded-full"));
+    if (badges.length !== 4) {
+      throw new Error(`the fallback's rail holds ${badges.length} segment mirrors, not the wizard's four`);
     }
     const card = root.querySelector(".surface");
-    if (!card || barsWith(card, "h-24").length < 2) {
+    if (!card || !card.className.includes("surface-step")) {
+      throw new Error("the fallback's step card does not wear the step card's own surface-step gutter");
+    }
+    if (barsWith(card, "h-24").length < 2) {
       throw new Error("the fallback's step card does not mirror the studio loading card");
     }
   });
@@ -45087,6 +45142,34 @@ async function runPageLoadChecks() {
     if (pills.length < 3) {
       throw new Error("the fallback's filter row does not mirror the search, picker and sort pills");
     }
+    // The skeleton alignment round (Dec 23 2026): the filter row
+    // mirrors all six of the row's seats in their real order — the
+    // five h-10 pills (search, app picker, sort, status, kind) and
+    // the h-8 More filters button — and the card mirror matches the
+    // page's own loading card block for block: the work row stacked
+    // as a column, the feedback block standing in the media column,
+    // and the record's one container, not the paired boxes the
+    // mirror kept after the page moved to one.
+    if (pills.length !== 5) {
+      throw new Error(`the fallback's filter row holds ${pills.length} h-10 pills, not the row's five`);
+    }
+    const morePills = barsWith(root, "h-8").filter((d) => d.className.includes("rounded-full"));
+    if (morePills.length !== 1) {
+      throw new Error("the fallback's filter row has no More filters button mirror at its h-8 height");
+    }
+    const media = root.querySelector(".history-media");
+    if (!media || !barsWith(media, "h-9 w-full").length) {
+      throw new Error("the fallback's card mirror lost the feedback block the page's loading card carries");
+    }
+    if (![...media.querySelectorAll("div")].some((d) => d.className.includes("flex flex-col gap-2"))) {
+      throw new Error("the fallback's card mirror does not stack the work row as the page's loading card does");
+    }
+    if (root.querySelector(".history-record-sections")) {
+      throw new Error("the fallback's card mirror still pairs the record sections the page consolidated into one container");
+    }
+    if (barsWith(root, "min-w-[150px]").length) {
+      throw new Error("the fallback's card mirror still carries the retired side-by-side work row bars");
+    }
   });
 
   await check("the page-load bundle's profile detail fallback mirrors its header and group cards (Nov 30 2026)", async (ctx) => {
@@ -45102,6 +45185,17 @@ async function runPageLoadChecks() {
     }
     if (barsWith(root, "h-40 w-full").length < 2) {
       throw new Error("the profile fallback does not mirror its two group cards");
+    }
+    // The skeleton alignment round (Dec 23 2026): the loaded page
+    // opens with its back button over the masthead, and the masthead
+    // is the shared PageHeader — the fallback carries the back
+    // button's seat and the title bar at the title's own height, so
+    // the header cannot drop in when the profile lands.
+    if (!barsWith(root, "h-9 w-28").length) {
+      throw new Error("the profile fallback has no back button mirror over its masthead");
+    }
+    if (!barsWith(root, "h-9 w-48").length) {
+      throw new Error("the profile fallback's title bar does not stand at the title's own height");
     }
   });
 
@@ -45119,6 +45213,22 @@ async function runPageLoadChecks() {
     if (barsWith(root, "h-20 w-full").length < 2) {
       throw new Error("the assets fallback does not mirror the asset rows");
     }
+    // The skeleton alignment round (Dec 23 2026): the upload card's
+    // head bars stand at the SectionCard heading's and description's
+    // own line heights, the upload row at the input's and button's
+    // h-11, and both of the card's note lines stand — the card used
+    // to come up short on every one of those, so the rows below it
+    // jumped when the page landed.
+    const uploadCard = root.querySelector(".surface");
+    if (!barsWith(uploadCard, "h-[22px]").length || !barsWith(uploadCard, "h-6 w-full").length) {
+      throw new Error("the assets fallback's card head bars do not stand at the heading and description line heights");
+    }
+    if (barsWith(uploadCard, "h-11").length < 2) {
+      throw new Error("the assets fallback's upload row does not stand at the input and button height");
+    }
+    if (!barsWith(uploadCard, "h-5 w-64").length || !barsWith(uploadCard, "h-5 w-56").length) {
+      throw new Error("the assets fallback's upload card does not mirror both of the card's note lines");
+    }
   });
 
   await check("the page-load bundle's Brand fallback mirrors the research card and the details card (Nov 30 2026)", async (ctx) => {
@@ -45131,6 +45241,25 @@ async function runPageLoadChecks() {
     }
     if (root.querySelectorAll(".surface").length < 2) {
       throw new Error("the brand fallback does not mirror the research card and the details card");
+    }
+    // The skeleton alignment round (Dec 23 2026): the research
+    // card's mirror carries the card head at its own line heights
+    // and the form's real blocks — the URL grid at the inputs' h-11
+    // (the website field spanning both columns), the disclosure row
+    // and the actions row — where the mirror used to draw one short
+    // input bar and one short button bar for the whole form.
+    const researchCard = root.querySelectorAll(".surface")[0];
+    if (!barsWith(researchCard, "h-[22px]").length || !barsWith(researchCard, "h-6 w-full").length) {
+      throw new Error("the brand fallback's research head bars do not stand at the heading and description line heights");
+    }
+    if (![...researchCard.querySelectorAll("div")].some((d) => d.className.includes("sm:grid-cols-2"))) {
+      throw new Error("the brand fallback's research mirror has no two-column URL grid");
+    }
+    if (barsWith(researchCard, "h-11").length < 4) {
+      throw new Error("the brand fallback's research mirror does not stand at the form controls' h-11");
+    }
+    if (!barsWith(researchCard, "h-[38px]").length) {
+      throw new Error("the brand fallback's research mirror has no disclosure row mirror");
     }
   });
 
@@ -45146,6 +45275,159 @@ async function runPageLoadChecks() {
     if (!card || !barsWith(card, "h-8 w-48").length) {
       throw new Error("the analytics fallback does not mirror the page's own skeleton card");
     }
+  });
+
+  await check("the editor's loading faces mirror the editor's frame, header, toolbar and equal columns (Dec 23 2026)", async (ctx) => {
+    // The skeleton alignment round (Dec 23 2026): the editor chunk's
+    // fallback used to stand bare in the shell — no page frame, no
+    // masthead — over a grid whose columns matched neither the
+    // editor's equal halves nor its section stack, so the whole
+    // page moved when the editor landed. The fallback now stands in
+    // the page's own frame under the masthead mirror, over the
+    // toolbar mirror and the editor's real grid; the studio page's
+    // own two loading seats (the draft owner's wait and the render's
+    // wait) carry the same grid mirror instead of a lone h-96 block.
+    const { EditorLoading } = load("components/PageSkeletons.jsx");
+    await mount(EditorLoading, {})(ctx);
+    const root = ctx.container.querySelector('[data-testid="page-loading-editor"]');
+    if (!root) throw new Error("the editor fallback does not stand");
+    if (!root.className.includes("max-w-[1300px]")) {
+      throw new Error("the editor fallback does not stand in the page frame's column");
+    }
+    if (!barsWith(root, "h-9 w-56").length || !barsWith(root, "h-[26px]").length) {
+      throw new Error("the editor fallback has no masthead mirror at the masthead's own heights");
+    }
+    if (barsWith(root, "h-9 w-9").length !== 2) {
+      throw new Error("the editor fallback does not mirror the toolbar's undo and redo seats");
+    }
+    const grid = [...root.querySelectorAll("div")].find((d) => d.className.includes("lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"));
+    if (!grid) throw new Error("the editor fallback's grid is not the editor's two equal columns");
+    if (root.querySelectorAll(".surface-flush").length !== 5) {
+      throw new Error("the editor fallback does not mirror the settings column's five sections");
+    }
+    if (!barsWith(root, "max-w-[260px]").length) {
+      throw new Error("the editor fallback's preview mirror is not the phone's own seat width");
+    }
+    const app = fs.readFileSync(path.join(SRC, "App.js"), "utf8");
+    if (/function EditorLoading/.test(app)) {
+      throw new Error("App.js still carries its own bare editor fallback");
+    }
+    if (!app.includes("EditorLoading")) {
+      throw new Error("App.js does not take the editor fallback from the page skeletons");
+    }
+    const studio = fs.readFileSync(path.join(SRC, "pages", "DemoCtaStudio.jsx"), "utf8");
+    if (!studio.includes("EditorGridMirror")) {
+      throw new Error("the studio page's loading seats do not carry the editor grid mirror");
+    }
+    if (studio.includes("h-96")) {
+      throw new Error("the studio page still carries a lone h-96 loading block");
+    }
+  });
+
+  await check("the in-page loading faces carry the same mirrors as the fallbacks (Dec 23 2026)", async (ctx) => {
+    // The skeleton alignment round (Dec 23 2026): the pages' own
+    // loading faces are held to the same geometry as the fallbacks
+    // that hand over to them — the Dashboard hero's bars at its
+    // text's line heights, the wizard's face carrying the masthead
+    // mirror, the real rail's full-width segments and the step
+    // card's own gutter, and the profile page's face carrying the
+    // back button's seat over a masthead at the title's own height.
+    const never = new Promise(() => {});
+    const Dashboard = load("pages/Dashboard.jsx").default;
+    await withApi(
+      { getAppProfiles: () => never, getGenerationHistory: () => never },
+      async () => {
+        await mount(Dashboard, {})(ctx);
+        const hero = ctx.container.querySelector('[data-testid="dashboard-loading"]');
+        if (!hero) throw new Error("the Dashboard did not hold on its hero loading face");
+        if (!barsWith(hero, "h-6 w-1/3").length || !barsWith(hero, "h-5 w-2/3").length) {
+          throw new Error("the Dashboard hero loading bars do not stand at the hero text's line heights");
+        }
+      }
+    );
+    await act(async () => { ctx.root.unmount(); });
+    ctx.root = createRoot(ctx.container);
+    const CreateVideo = load("pages/CreateVideo.jsx").default;
+    await withApi(
+      { getAppProfiles: () => never, getStudioProject: () => never },
+      async () => {
+        await mount(CreateVideo, {})(ctx);
+        const face = ctx.container.querySelector('[data-testid="studio-loading"]');
+        if (!face) throw new Error("the wizard did not hold on its loading face");
+        if (!barsWith(ctx.container, "h-9 w-56").length) {
+          throw new Error("the wizard's loading face has no masthead mirror at the title's own height");
+        }
+        const badges = [...ctx.container.querySelectorAll("div")].filter(
+          (d) => typeof d.className === "string" && d.className.includes("h-5 w-5") && d.className.includes("rounded-full")
+        );
+        if (badges.length !== 4) {
+          throw new Error(`the wizard loading face's rail holds ${badges.length} segment mirrors, not the rail's four`);
+        }
+        if (!face.closest(".surface-step")) {
+          throw new Error("the wizard loading face's card does not wear the step card's own surface-step gutter");
+        }
+      }
+    );
+    await act(async () => { ctx.root.unmount(); });
+    ctx.root = createRoot(ctx.container);
+    const previousParams = global.__SMOKE_ROUTE_PARAMS;
+    global.__SMOKE_ROUTE_PARAMS = { profileId: "p1" };
+    try {
+      const AppProfileDetail = load("pages/AppProfileDetail.jsx").default;
+      await withApi(
+        { getAppProfile: () => never },
+        async () => {
+          await mount(AppProfileDetail, {})(ctx);
+          const face = ctx.container.querySelector('[data-testid="profile-loading"]');
+          if (!face) throw new Error("the profile page did not hold on its loading face");
+          if (!barsWith(ctx.container, "h-9 w-28").length) {
+            throw new Error("the profile loading face has no back button mirror over its masthead");
+          }
+          if (!barsWith(face, "h-9 w-48").length) {
+            throw new Error("the profile loading face's title bar does not stand at the title's own height");
+          }
+        }
+      );
+    } finally {
+      global.__SMOKE_ROUTE_PARAMS = previousParams;
+    }
+  });
+
+  await check("the backdrop demo picker's skeleton tiles match the real tiles (Dec 23 2026)", async (ctx) => {
+    // The skeleton alignment round (Dec 23 2026): like the library
+    // pop-up (Nov 29 2026), this picker loads as skeleton tiles
+    // only — no header, no helper line — and its tiles carry the
+    // real tile's geometry: the 3:4 thumb over one label bar at the
+    // label's own line height in the label's own padded seat.
+    const { BackdropDemoPicker } = load("components/studio/BackdropDemoPicker.jsx");
+    const doc = dom.window.document;
+    const never = new Promise(() => {});
+    await withApi(
+      { getAssets: () => never },
+      async () => {
+        await mount(BackdropDemoPicker, { open: true, profileId: "p1", onClose: () => {}, onPick: () => {} })(ctx);
+        const dialog = doc.querySelector('[data-testid="backdrop-demo-picker"]');
+        if (!dialog) throw new Error("the backdrop demo picker did not open");
+        const skeleton = dialog.querySelector('[data-testid="backdrop-demo-picker-loading"]');
+        if (!skeleton) throw new Error("the backdrop picker's loading face is not the skeleton tiles");
+        if (dialog.querySelector('[data-testid="backdrop-demo-picker-close"]')) {
+          throw new Error("the backdrop picker's loading face still shows the header's close button");
+        }
+        const tileRow = skeleton.querySelector(".grid");
+        if (!tileRow || tileRow.children.length < 6) {
+          throw new Error("the backdrop picker's loading face does not stand as a grid of skeleton tiles");
+        }
+        const firstTile = tileRow.children[0];
+        const tileBars = (cls) =>
+          [...firstTile.querySelectorAll("div")].filter((d) => typeof d.className === "string" && d.className.includes(cls));
+        if (!tileBars("h-5 w-3/4").length) {
+          throw new Error("the backdrop skeleton tile's label bar does not stand at the real tile's label line height");
+        }
+        if (tileBars("h-3").length) {
+          throw new Error("the backdrop skeleton tile still carries the undersized h-3 label bars");
+        }
+      }
+    );
   });
 
   await check("the page-load bundle fires HookSnap's deep-link project read beside the profile list (Nov 30 2026)", async (ctx) => {

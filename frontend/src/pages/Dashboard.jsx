@@ -95,9 +95,14 @@ function HeroLoading() {
     <div className="surface" role="status" aria-label="Loading your next step" data-testid="dashboard-loading">
       <div className="flex items-center gap-4">
         <Skeleton className="h-10 w-10 rounded-xl" />
-        <div className="flex-1 space-y-2">
-          <Skeleton className="h-4 w-1/3" />
-          <Skeleton className="h-4 w-2/3" />
+        {/* The bars stand at the hero text's own line heights
+            (skeleton alignment round, Dec 23 2026): the title's
+            24px line over the body's 20px line at the hero's own
+            space-y-1 rhythm, so the card stands the hero's exact
+            height while it loads. */}
+        <div className="flex-1 space-y-1">
+          <Skeleton className="h-6 w-1/3" />
+          <Skeleton className="h-5 w-2/3" />
         </div>
         <Skeleton className="h-11 w-40 rounded-xl" />
       </div>

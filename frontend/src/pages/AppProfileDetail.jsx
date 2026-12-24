@@ -374,12 +374,18 @@ export default function AppProfileDetail() {
     // reflows when the profile arrives. Never a bare spinner line.
     return (
       <PageFrame className="space-y-7">
-        <div className="flex items-start gap-3" aria-label="Loading profile" data-testid="profile-loading">
-          <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
-          <div className="flex-1 space-y-2">
-            <Skeleton className="h-5 w-48" />
-            <Skeleton className="h-3 w-full" />
+        {/* The loaded page opens with its back button over the
+            shared PageHeader, so the face carries the button's seat
+            and the masthead at its own heights (skeleton alignment
+            round, Dec 23 2026) — it used to carry neither, so the
+            whole page dropped in when the profile landed. */}
+        <Skeleton className="h-9 w-28 rounded-full" aria-hidden="true" />
+        <div aria-label="Loading profile" data-testid="profile-loading">
+          <div className="flex items-center gap-3" aria-hidden="true">
+            <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
+            <Skeleton className="h-9 w-48" />
           </div>
+          <Skeleton className="mt-2 h-[26px] w-full max-w-2xl" aria-hidden="true" />
         </div>
         <div className="space-y-4">
           <Skeleton className="h-14 w-full rounded-2xl" />

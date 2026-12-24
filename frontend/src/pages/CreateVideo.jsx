@@ -32,6 +32,7 @@ import EmptyState from "../components/EmptyState";
 import { GroupLabel } from "../components/SectionCard";
 import { Disclosure } from "../components/Disclosure";
 import { Skeleton } from "../components/ui/skeleton";
+import { HeaderMirror } from "../components/PageSkeletons";
 import { useTourEligibility } from "../components/onboarding/OnboardingProvider";
 
 import HookContinuityPanel from "../components/HookContinuityPanel";
@@ -4340,12 +4341,30 @@ export default function CreateVideo() {
   if (loading) {
     return (
       <PageFrame className="space-y-7">
-        <div className="flex items-center gap-2">
+        {/* The loading face mirrors the loaded page's head (skeleton
+            alignment round, Dec 23 2026): the masthead and the step
+            task line the page opens with, then the rail's four
+            full-width segments with their number badges — the four
+            small pills it used to draw matched neither the rail's
+            width nor its height — over one step card wearing the
+            step card's own surface-step gutter. */}
+        <HeaderMirror description={false} />
+        <Skeleton className="h-5 w-72" aria-hidden="true" />
+        <div className="flex min-w-0 items-stretch gap-1 sm:gap-1.5" aria-hidden="true">
           {STEPS.map((s) => (
-            <Skeleton key={s.key} className="h-7 w-24 shrink-0 rounded-full" />
+            <div
+              key={s.key}
+              className="flex min-w-0 flex-1 flex-col items-center gap-1 px-1 py-2 sm:flex-row sm:gap-2 sm:px-2.5"
+            >
+              <Skeleton className="h-5 w-5 shrink-0 rounded-full" />
+              <div className="flex min-w-0 flex-1 flex-col items-center sm:items-stretch">
+                <Skeleton className="h-4 w-16" />
+                <Skeleton className="hidden h-4 w-24 sm:block" />
+              </div>
+            </div>
           ))}
         </div>
-        <div className="surface rounded-2xl">
+        <div className="surface surface-step rounded-2xl">
           <div className="w-full space-y-4" aria-label="Loading studio" data-testid="studio-loading">
             <div className="flex items-start gap-3">
               <Skeleton className="h-8 w-8 shrink-0 rounded-lg" />

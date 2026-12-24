@@ -4,7 +4,6 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "./components/ui/sonner";
 import AppShell from "./components/AppShell";
 import PageTransition from "./components/PageTransition";
-import { Skeleton } from "./components/ui/skeleton";
 import ProtectedRoute from "./components/ProtectedRoute";
 import ErrorBoundary from "./components/ErrorBoundary";
 import AuthProvider from "./components/auth/AuthProvider";
@@ -50,6 +49,7 @@ import {
   HookCtaLoading,
   AssetsLoading,
   AnalyticsLoading,
+  EditorLoading,
 } from "./components/PageSkeletons";
 import { OnboardingProvider } from "./components/onboarding/OnboardingProvider";
 import { initVitals } from "./lib/vitals";
@@ -58,27 +58,11 @@ import { initVitals } from "./lib/vitals";
 // mirrors the editor layout with shimmer skeletons — the same loading
 // language every other page speaks — rather than a static line. Shared by
 // both /demo-cta routes: only one can match at a time, so one element
-// covers them.
-function EditorLoading() {
-  return (
-    <div
-      className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.3fr)] xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)]"
-      role="status"
-      aria-label="Loading the editor"
-    >
-      <div className="space-y-3">
-        <Skeleton className="h-10 w-full rounded-xl" />
-        <Skeleton className="h-24 w-full rounded-xl" />
-        <Skeleton className="h-10 w-2/3 rounded-xl" />
-      </div>
-      <div className="space-y-3">
-        <Skeleton className="aspect-[9/16] w-full max-w-sm rounded-xl" />
-        <Skeleton className="h-4 w-1/2" />
-      </div>
-      <span className="sr-only">Loading the editor…</span>
-    </div>
-  );
-}
+// covers them. The mirror itself lives in components/PageSkeletons.jsx
+// beside the other pages' (skeleton alignment round, Dec 23 2026): the
+// bare grid that used to stand here wore neither the page's frame nor
+// its masthead and matched neither the editor's equal columns nor its
+// section stack, so the whole page moved when the editor landed.
 const editorElement = (
   <Suspense fallback={<EditorLoading />}>
     <DemoCtaStudio />

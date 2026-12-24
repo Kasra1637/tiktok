@@ -101,9 +101,13 @@ export function BackdropDemoPicker({ open, profileId, selectedAssetId = "", onPi
               {Array.from({ length: 8 }).map((_, index) => (
                 <div key={index} className="overflow-hidden rounded-xl border border-[color:var(--hairline)]">
                   <Skeleton className="aspect-[3/4] w-full rounded-none border-0" />
-                  <div className="space-y-1.5 px-2 py-1.5">
-                    <Skeleton className="h-3 w-3/4 rounded-md border-0" />
-                    <Skeleton className="h-3 w-1/2 rounded-md border-0" />
+                  {/* The real tile's one label line in its own
+                      padded seat, at the label's line height
+                      (skeleton alignment round, Dec 23 2026) —
+                      the two short bars it replaces stood 10px
+                      taller than the tile they mirrored. */}
+                  <div className="px-2 py-1.5">
+                    <Skeleton className="h-5 w-3/4 rounded-md border-0" />
                   </div>
                 </div>
               ))}

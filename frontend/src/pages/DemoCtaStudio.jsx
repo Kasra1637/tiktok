@@ -5,7 +5,7 @@ import { TriangleAlert as AlertTriangle, Smartphone } from "lucide-react";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import PageHeader from "../components/PageHeader";
 import PageFrame from "../components/PageFrame";
-import { Skeleton } from "../components/ui/skeleton";
+import { EditorGridMirror } from "../components/PageSkeletons";
 import { api, getErrorMessage, durableMediaUrl } from "../lib/api";
 import { DemoCtaEditor } from "../demoCta/DemoCtaEditor";
 import { resolveDemoCtaOpenTarget } from "../demoCta/resolveOpenTarget";
@@ -13,7 +13,13 @@ import { useAccountOwner } from "../components/auth/AccountOwner";
 
 function ScopedEditor(props) {
   const owner = useAccountOwner();
-  if (!owner) return <Skeleton className="h-96 w-full" aria-label="Loading draft owner" />;
+  if (!owner) {
+    return (
+      <div role="status" aria-label="Loading draft owner">
+        <EditorGridMirror />
+      </div>
+    );
+  }
   return <div className="page-content-enter"><DemoCtaEditor key={`${owner}:${props.generation?.id || "standalone"}`} {...props} draftOwner={owner} /></div>;
 }
 
@@ -104,7 +110,9 @@ function EditorRoute({ generationId }) {
 
   if (!generation) {
     return (
-      <Skeleton className="h-96 w-full rounded-2xl" aria-label="Loading the finished render" />
+      <div role="status" aria-label="Loading the finished render">
+        <EditorGridMirror />
+      </div>
     );
   }
 

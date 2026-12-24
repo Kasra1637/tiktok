@@ -4803,3 +4803,26 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   smoke Features check (rendered nav shape, the shared
   list itself, both pages drawing from it) and in the
   Landing destinations check (rendered nav shape).
+- Dec 23 2026 (Kasra's order): the skeleton alignment
+  round — every loading skeleton stands in the exact
+  spot and shape of the UI it replaces. A text bar
+  stands at the line box of the text it replaces
+  (masthead title 36px, relaxed lede 26px, section
+  heading 22px). HeaderMirror's bars corrected once for
+  every fallback; the History fallback's card mirror
+  matches the page's own loading card block for block
+  and its filter row carries all six seats; the wizard's
+  loading faces (fallback and CreateVideo's own) carry
+  the masthead, the task line, the rail's real full-width
+  segments and the step card's surface-step gutter; the
+  profile page's faces carry the back button's seat; the
+  Assets and Brand card mirrors stand at their cards'
+  real heights and blocks; the editor fallback moves
+  into PageSkeletons as EditorLoading (frame, masthead,
+  toolbar, equal columns, five sections, the phone's
+  260px seat), and DemoCtaStudio's two waits carry the
+  same EditorGridMirror instead of a lone h-96 block;
+  both asset pickers' skeleton tiles match the real
+  tiles' label geometry (tiles only, as ordered Nov 29
+  2026). Smoke pins hold the mirrors to the pages' real
+  classes. No loaded page changed.
