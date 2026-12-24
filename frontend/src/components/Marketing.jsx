@@ -52,7 +52,7 @@ export function EyebrowPill({ strong = false, className, testId, children }) {
 export function MarketingHeader({ navLabel, links }) {
   return (
     <header className="sticky top-0 z-30 border-b border-[color:var(--hairline)] bg-[hsl(228_14%_7%_/_0.72)] backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
+      <div className="mx-auto flex h-16 max-w-[1300px] items-center justify-between px-5">
         <Link to="/" className="flex items-center gap-2.5">
           <span className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[color:var(--brand-indigo)] to-[color:var(--brand-indigo-dark)] text-white shadow-[var(--glow-indigo)]">
             <Sparkles className="h-[18px] w-[18px]" />
@@ -169,7 +169,7 @@ export function FinalCta({ testId, secondary = false }) {
 export function MarketingFooter({ productLinks, tagline = true }) {
   return (
     <footer className="relative z-10 border-t border-[color:var(--hairline)] bg-[hsl(228_14%_8%_/_0.6)] backdrop-blur-sm">
-      <div className="mx-auto max-w-6xl px-5 py-12">
+      <div className="mx-auto max-w-[1300px] px-5 py-12">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div className="lg:col-span-2">
             <div className="flex items-center gap-2.5">

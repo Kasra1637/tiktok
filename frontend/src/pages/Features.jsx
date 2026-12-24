@@ -73,7 +73,7 @@ export default function Features() {
       />
 
       {/* ---------- Intro ---------- */}
-      <section className="relative z-10 mx-auto max-w-6xl px-5 pb-8 pt-20 text-center sm:pt-24" data-testid="features-intro">
+      <section className="relative z-10 mx-auto max-w-[1300px] px-5 pb-8 pt-20 text-center sm:pt-24" data-testid="features-intro">
         <EyebrowPill className="mb-3">Features</EyebrowPill>
         <h1 className="font-display mx-auto max-w-2xl text-4xl font-semibold tracking-tight sm:text-5xl">
           Everything between the idea and the clip.
@@ -89,7 +89,7 @@ export default function Features() {
           below its copy and the closing CTA starts unpadded, so this block
           brings pt-8 above the first row and pb-16 below the last — 4rem of
           air on every boundary, the same space-y-16 the rows keep. */}
-      <main className="relative z-10 mx-auto max-w-6xl space-y-16 px-5 pb-16 pt-8" data-testid="features-page">
+      <main className="relative z-10 mx-auto max-w-[1300px] space-y-16 px-5 pb-16 pt-8" data-testid="features-page">
         {ROWS.map((row, i) => {
           const Mockup = MOCKUPS[row.id];
           const flip = i % 2 === 1;

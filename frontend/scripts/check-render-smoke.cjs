@@ -21263,7 +21263,7 @@ async function runCreateChooserChecks() {
     // paints no background of its own: AppShell's .hero-wash is the
     // background behind it, the same as behind every in-app page.
     const framed = [...ctx.container.querySelectorAll("div")].some(
-      (d) => typeof d.className === "string" && d.className.includes("max-w-[1150px]")
+      (d) => typeof d.className === "string" && d.className.includes("max-w-[1300px]")
     );
     if (!framed) throw new Error("the chooser does not stand in the page frame's column");
     if (ctx.container.querySelector(".hero-wash")) {
@@ -21276,7 +21276,7 @@ async function runCreateChooserChecks() {
     await mount(ChooserLoading, {})(ctx);
     const root = ctx.container.querySelector('[data-testid="page-loading-choose"]');
     if (!root) throw new Error("the chooser fallback does not stand");
-    if (!root.className.includes("max-w-[1150px]")) {
+    if (!root.className.includes("max-w-[1300px]")) {
       throw new Error("the chooser fallback does not stand in the page frame's column");
     }
     const grid = [...root.querySelectorAll("div")].find(
@@ -30175,15 +30175,15 @@ async function runDemoCtaChecks() {
     if (!skeletons.includes('testId="page-loading-choose" label="Loading Full Video"')) throw new Error("the chooser bundle fallback changed its name");
   });
 
-  // One column, one cap. PageFrame's default is the 1150px workspace column
+  // One column, one cap. PageFrame's default is the 1300px workspace column
   // and PageHeader's title block is its 768px text measure; without this pin a
   // later refactor re-decides the width and the horizontal jitter the
   // un-capped frame once had comes back.
   await check("the page column and masthead measures stay pinned", async () => {
     const frame = fs.readFileSync(path.join(SRC, "components", "PageFrame.jsx"), "utf8");
     const token = frame.match(/default:\s*"([^"]+)"/);
-    if (!token || !token[1].includes("max-w-[1150px]") || !token[1].includes("mx-auto")) {
-      throw new Error("PageFrame default is not the 1150px centred column");
+    if (!token || !token[1].includes("max-w-[1300px]") || !token[1].includes("mx-auto")) {
+      throw new Error("PageFrame default is not the 1300px centred column");
     }
     if (/narrow\s*:/.test(frame)) {
       throw new Error("PageFrame grew a second width token");
@@ -30191,6 +30191,18 @@ async function runDemoCtaChecks() {
     const header = fs.readFileSync(path.join(SRC, "components", "PageHeader.jsx"), "utf8");
     if (!/min-w-0 max-w-3xl/.test(header)) {
       throw new Error("PageHeader's title block lost its 768px cap");
+    }
+    // The marketing pages share the same 1300px cap at their section seats
+    // (Kasra's order, Dec 23 2026: one width on every page, landing
+    // included), so no page-level max-w-6xl stands in their files.
+    for (const rel of ["pages/Landing.jsx", "pages/Features.jsx", "components/Marketing.jsx"]) {
+      const src = fs.readFileSync(path.join(SRC, rel), "utf8");
+      if (src.includes("max-w-6xl")) {
+        throw new Error(`${rel} still carries a page-level max-w-6xl seat`);
+      }
+      if (!src.includes("max-w-[1300px]")) {
+        throw new Error(`${rel} lost the shared 1300px page cap`);
+      }
     }
   });
 
@@ -44932,7 +44944,7 @@ async function runPageLoadChecks() {
     await mount(DashboardLoading, {})(ctx);
     const root = ctx.container.querySelector('[data-testid="page-loading-dashboard"]');
     if (!root) throw new Error("the Dashboard fallback does not stand");
-    if (!root.className.includes("max-w-[1150px]")) {
+    if (!root.className.includes("max-w-[1300px]")) {
       throw new Error("the Dashboard fallback does not stand in the page frame's column");
     }
     const hero = root.querySelector(".surface");
@@ -44952,7 +44964,7 @@ async function runPageLoadChecks() {
     await mount(HookCtaLoading, {})(ctx);
     const root = ctx.container.querySelector('[data-testid="page-loading-hook-cta"]');
     if (!root) throw new Error("the HookSnap fallback does not stand");
-    if (!root.className.includes("max-w-[1150px]")) {
+    if (!root.className.includes("max-w-[1300px]")) {
       throw new Error("the HookSnap fallback does not stand in the page frame's column");
     }
     const card = root.querySelector(".surface");
@@ -45001,7 +45013,7 @@ async function runPageLoadChecks() {
     await mount(ProfileDetailLoading, {})(ctx);
     const root = ctx.container.querySelector('[data-testid="page-loading-profile-detail"]');
     if (!root) throw new Error("the profile detail fallback does not stand");
-    if (!root.className.includes("max-w-[1150px]")) {
+    if (!root.className.includes("max-w-[1300px]")) {
       throw new Error("the profile detail fallback does not stand in the page frame's column");
     }
     if (!barsWith(root, "h-14 w-full").length) {
@@ -45017,7 +45029,7 @@ async function runPageLoadChecks() {
     await mount(AssetsLoading, {})(ctx);
     const root = ctx.container.querySelector('[data-testid="page-loading-assets"]');
     if (!root) throw new Error("the Assets fallback does not stand");
-    if (!root.className.includes("max-w-[1150px]")) {
+    if (!root.className.includes("max-w-[1300px]")) {
       throw new Error("the Assets fallback does not stand in the page frame's column");
     }
     if (!root.querySelector(".surface")) {
@@ -45033,7 +45045,7 @@ async function runPageLoadChecks() {
     await mount(BrandLoading, {})(ctx);
     const root = ctx.container.querySelector('[data-testid="page-loading-brand"]');
     if (!root) throw new Error("the Brand fallback does not stand");
-    if (!root.className.includes("max-w-[1150px]")) {
+    if (!root.className.includes("max-w-[1300px]")) {
       throw new Error("the Brand fallback does not stand in the page frame's column");
     }
     if (root.querySelectorAll(".surface").length < 2) {
@@ -45046,7 +45058,7 @@ async function runPageLoadChecks() {
     await mount(AnalyticsLoading, {})(ctx);
     const root = ctx.container.querySelector('[data-testid="page-loading-analytics"]');
     if (!root) throw new Error("the Analytics fallback does not stand");
-    if (!root.className.includes("max-w-[1150px]")) {
+    if (!root.className.includes("max-w-[1300px]")) {
       throw new Error("the Analytics fallback does not stand in the page frame's column");
     }
     const card = root.querySelector(".surface");

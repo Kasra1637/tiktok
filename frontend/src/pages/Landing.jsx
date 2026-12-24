@@ -440,7 +440,7 @@ export default function Landing() {
 
       {/* ---------- Hero ---------- */}
       <section className="relative overflow-hidden" data-testid="landing-hero">
-        <div className="relative z-10 mx-auto max-w-6xl px-5 pb-24 pt-20 text-center sm:pt-28 lg:grid lg:grid-cols-[1.02fr_1fr] lg:items-center lg:gap-14 lg:text-left">
+        <div className="relative z-10 mx-auto max-w-[1300px] px-5 pb-24 pt-20 text-center sm:pt-28 lg:grid lg:grid-cols-[1.02fr_1fr] lg:items-center lg:gap-14 lg:text-left">
         <div className="min-w-0">
           <EyebrowPill testId="landing-hero-badge" className="animate-fade-up mb-5">
             Optimizing from your input
@@ -534,7 +534,7 @@ export default function Landing() {
       </section>
 
       {/* ---------- How it works ---------- */}
-      <section className="relative z-10 mx-auto max-w-6xl px-5 py-24" data-testid="landing-how-it-works">
+      <section className="relative z-10 mx-auto max-w-[1300px] px-5 py-24" data-testid="landing-how-it-works">
         <SectionHeading
           id="how-it-works"
           eyebrow="How it works"
@@ -572,7 +572,7 @@ export default function Landing() {
 
       {/* ---------- Your week: problem / solution ---------- */}
       <section
-        className="relative z-10 mx-auto max-w-6xl px-5 pb-24"
+        className="relative z-10 mx-auto max-w-[1300px] px-5 pb-24"
         data-testid="landing-your-week"
       >
         <SectionHeading
@@ -615,7 +615,7 @@ export default function Landing() {
       </section>
 
       {/* ---------- Features ---------- */}
-      <section className="relative z-10 mx-auto max-w-6xl px-5 pb-24" data-testid="landing-features">
+      <section className="relative z-10 mx-auto max-w-[1300px] px-5 pb-24" data-testid="landing-features">
         <SectionHeading
           id="features"
           eyebrow="What you get"

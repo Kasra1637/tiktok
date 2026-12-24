@@ -119,7 +119,7 @@ describe("CreateChooser", () => {
     // its own — AppShell's standing page background is its background,
     // like every other in-app page.
     const frame = view.container.firstChild;
-    expect(frame.className).toContain("max-w-[1150px]");
+    expect(frame.className).toContain("max-w-[1300px]");
     expect(view.container.querySelector(".hero-wash")).toBeNull();
     await view.unmount();
   });

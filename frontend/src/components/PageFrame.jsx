@@ -12,10 +12,14 @@ import { cn } from "../lib/utils";
  *
  * One width, and only one:
  *
- * - `default` — the workspace column: 1150px, centred inside the shell frame.
- *   Work and editor pages spend their room on grids, timelines and players,
- *   and 1150 is the widest column this app reads well at. The cap binds only
- *   past ~1480px viewports, so smaller windows keep the layout they had.
+ * - `default` — the workspace column: 1300px, centred inside the shell frame.
+ *   Work and editor pages spend their room on grids, timelines and players.
+ *   The column stood at 1150px until Kasra widened it on Dec 23 2026: the
+ *   extra room helps readability, usability and UX, and the one width covers
+ *   every page — the marketing pages carry the same 1300px cap at their
+ *   section seats (Landing, Features, Marketing), so the landing page and
+ *   the app pages share one measure. The cap binds only on wide viewports,
+ *   so smaller windows keep the layout they had.
  *
  * `max-w-*` only binds once the viewport is wider than the cap, so smaller
  * screens and phones are untouched.
@@ -24,7 +28,7 @@ import { cn } from "../lib/utils";
  * as the full frame — identical to `default`. Two names for one value is a way
  * for two pages to drift apart again, so it collapsed into `default`. The
  * `narrow` token collapsed into it for the same reason: two names for the same
- * 1150px value was drift waiting to happen.
+ * 1300px value was drift waiting to happen.
  *
  * The outer frame itself (1400px plus its padding) belongs to AppShell and is
  * deliberately not touched here; this component decides the column inside it.
@@ -35,7 +39,7 @@ import { cn } from "../lib/utils";
  * re-typing a pixel value that can drift.
  */
 export const PAGE_WIDTH_CLASS = {
-  default: "mx-auto w-full max-w-[1150px]",
+  default: "mx-auto w-full max-w-[1300px]",
 };
 
 // A sticky footer (the wizard arrows, `position: sticky; bottom: 1rem`) paints

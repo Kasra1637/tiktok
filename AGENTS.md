@@ -4764,3 +4764,16 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   replay as an icon, each with its card. The mobile
   drawer is unchanged — wide rows, words in full, and
   the draft shortcut, which never renders in the rail.
+- Dec 23 2026 (Kasra's order): one page width, 1300px,
+  on every page. PageFrame's default column widens from
+  1150px to 1300px (the AppShell 1400px shell already
+  fits it), and the marketing pages' section seats move
+  from max-w-6xl to the same 1300px cap — Landing (hero,
+  how-it-works, one section, features), Features (intro
+  and main), and Marketing (header bar and footer) — so
+  the landing page and the app pages share one measure.
+  Wider helps readability, usability and UX. Inner caps
+  stay: PageHeader's max-w-3xl masthead, the landing
+  capabilities section's max-w-5xl, cards and modals.
+  Pinned in the smoke page-column check, extended to the
+  marketing seats, and CreateChooser.test.jsx.
