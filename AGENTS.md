@@ -4789,3 +4789,17 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   CTA phones render no notch and keep the home bar,
   both CTA seats pass the opt-out, the landing seat
   never does.
+- Dec 23 2026 (Kasra's order): the top links do not
+  switch. The homepage and the Features page pass one
+  shared header list, MARKETING_NAV_LINKS in
+  Marketing.jsx — Features, How it works, Why HookForge,
+  What you get, Your control, in that order on both
+  pages. Landing passes it as it stands (its rendering
+  is unchanged); Features prefixes each section href
+  with "/" so the same links land on the homepage
+  sections they name. The Features header's old Home
+  entry and row-eyebrow links are gone; its ROWS data
+  still drives the page's own sections. Pinned in the
+  smoke Features check (rendered nav shape, the shared
+  list itself, both pages drawing from it) and in the
+  Landing destinations check (rendered nav shape).

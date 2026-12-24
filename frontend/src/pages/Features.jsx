@@ -6,7 +6,7 @@ import {
   Film,
   Video,
 } from "lucide-react";
-import { EyebrowPill, MarketingHeader, MarketingFooter, FinalCta } from "../components/Marketing";
+import { EyebrowPill, MarketingHeader, MarketingFooter, FinalCta, MARKETING_NAV_LINKS } from "../components/Marketing";
 import { MOCKUPS } from "./FeaturesMockups";
 
 /**
@@ -67,9 +67,15 @@ export default function Features() {
     <div className="relative min-h-screen hero-wash">
       <div className="noise-overlay" />
 
+      {/* The header list is the homepage's own (Kasra's order,
+          Dec 23 2026: the top links do not switch). The section
+          anchors name homepage sections, so from here each href
+          carries its "/" — the same words land on the sections
+          they name. ROWS below is this page's own section data
+          and no longer feeds the header. */}
       <MarketingHeader
         navLabel="Features page"
-        links={[{ to: "/", label: "Home" }, ...ROWS.map((r) => ({ href: `#feature-${r.id}`, label: r.eyebrow }))]} 
+        links={MARKETING_NAV_LINKS.map((l) => (l.href ? { ...l, href: `/${l.href}` } : l))}
       />
 
       {/* ---------- Intro ---------- */}

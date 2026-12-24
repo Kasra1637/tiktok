@@ -18234,6 +18234,23 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     for (const route of ["/create", "/demo-cta", "/brand", "/history", "/privacy", "/terms"]) {
       if (!ctx.container.querySelector(`a[href="${route}"]`)) throw new Error(`missing product/legal link: ${route}`);
     }
+    // The header row is the shared list (Kasra's order, Dec 23 2026:
+    // the top links do not switch) — these same five links stand on
+    // the Features page, its section links in their "/#…" home form,
+    // pinned in the Features check below.
+    const headerNav = [...ctx.container.querySelectorAll("header nav a")].map(
+      (a) => `${a.textContent.trim()} -> ${a.getAttribute("href")}`
+    );
+    const expectedHeaderNav = [
+      "Features -> /features",
+      "How it works -> #how-it-works",
+      "Why HookForge -> #your-week",
+      "What you get -> #features",
+      "Your control -> #pipeline",
+    ];
+    if (JSON.stringify(headerNav) !== JSON.stringify(expectedHeaderNav)) {
+      throw new Error(`landing header nav drifted from the shared list: ${JSON.stringify(headerNav)}`);
+    }
     if (ctx.container.querySelector("a button, button a")) throw new Error("landing actions must not nest interactive elements");
     const questions = ctx.container.querySelectorAll('[data-testid="landing-questions"] details');
     // Eight since ADR 0278 added the getting-started, Hook + CTA and
@@ -19431,11 +19448,13 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     }
   });
 
-  // Features page: six alternating rows, code-built mockups, nav both ways.
+  // Features page: six alternating rows, code-built mockups, one header.
   // Copy reuses the landing descriptions, so the claim pins above apply to
-  // Landing only — here the shape is pinned: one H1, five rows each with a
-  // heading and a mockup, in-page anchors that all resolve, a Home link back
-  // to landing, and a single closing CTA with no nested interactives.
+  // Landing only — here the shape is pinned: one H1, six rows each with a
+  // heading and a mockup, the header carrying the homepage's own link list
+  // (Kasra's order, Dec 23 2026: the top links do not switch — same words,
+  // same order on both pages, the section links in their "/#…" home form
+  // here), and a single closing CTA with no nested interactives.
   await check("Features showcases six highlights with working nav", async (ctx) => {
     const Features = load("pages/Features.jsx").default;
     await mount(Features)(ctx);
@@ -19447,11 +19466,42 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
       if (!row.querySelector("h2")?.textContent.trim()) throw new Error("a feature row has no heading");
     }
     const header = ctx.container.querySelector("header");
-    if (!header?.querySelector('a[href="/"]')) throw new Error("missing Home link back to landing");
-    for (const link of header.querySelectorAll('a[href^="#"]')) {
-      const target = link.getAttribute("href").slice(1);
-      if (!target || !ctx.container.querySelector(`[id="${target}"]`)) throw new Error(`broken features anchor: ${target}`);
+    if (!header?.querySelector('a[href="/"]')) throw new Error("missing the logo link home");
+    const navShape = [...header.querySelectorAll("nav a")].map(
+      (a) => `${a.textContent.trim()} -> ${a.getAttribute("href")}`
+    );
+    const expectedNav = [
+      "Features -> /features",
+      "How it works -> /#how-it-works",
+      "Why HookForge -> /#your-week",
+      "What you get -> /#features",
+      "Your control -> /#pipeline",
+    ];
+    if (JSON.stringify(navShape) !== JSON.stringify(expectedNav)) {
+      throw new Error(`features header nav drifted from the shared list: ${JSON.stringify(navShape)}`);
     }
+    // Both pages draw the header from the one shared list, and the list
+    // itself stands as pinned — a private list on either page, or the
+    // Features header fed by its own rows again, fails here.
+    const shared = load("components/Marketing.jsx").MARKETING_NAV_LINKS;
+    const expectedShared = [
+      { to: "/features", label: "Features" },
+      { href: "#how-it-works", label: "How it works" },
+      { href: "#your-week", label: "Why HookForge" },
+      { href: "#features", label: "What you get" },
+      { href: "#pipeline", label: "Your control" },
+    ];
+    if (JSON.stringify(shared) !== JSON.stringify(expectedShared)) {
+      throw new Error(`the shared header list drifted: ${JSON.stringify(shared)}`);
+    }
+    for (const page of ["pages/Landing.jsx", "pages/Features.jsx"]) {
+      const src = fs.readFileSync(path.join(SRC, page), "utf8");
+      if (!src.includes("MARKETING_NAV_LINKS")) throw new Error(`${page} does not draw its header from the shared list`);
+    }
+    const featuresSrc = fs.readFileSync(path.join(SRC, "pages/Features.jsx"), "utf8");
+    if (featuresSrc.includes("ROWS.map((r) => ({ href:")) throw new Error("the Features header is fed by its rows again");
+    const landingSrc = fs.readFileSync(path.join(SRC, "pages/Landing.jsx"), "utf8");
+    if (landingSrc.includes("const NAV_LINKS")) throw new Error("Landing grew a private header list again");
     if (!ctx.container.querySelector('[data-testid="features-final-cta"]')) throw new Error("missing closing CTA");
     if (ctx.container.querySelector("a button, button a")) throw new Error("features actions must not nest interactive elements");
   });

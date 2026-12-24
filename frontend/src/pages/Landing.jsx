@@ -12,7 +12,7 @@ import {
   Play, Link2,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
-import { EyebrowPill, MarketingHeader, MarketingFooter, FinalCta } from "../components/Marketing";
+import { EyebrowPill, MarketingHeader, MarketingFooter, FinalCta, MARKETING_NAV_LINKS } from "../components/Marketing";
 import { PhoneMockup } from "../components/PhoneMockup";
 
 const FEATURES = [
@@ -349,13 +349,6 @@ const WEEK_WITH = [
   "Ship consistently and let your real post results sharpen the next clip.",
 ];
 
-const NAV_LINKS = [
-  { href: "#how-it-works", label: "How it works" },
-  { href: "#your-week", label: "Why HookForge" },
-  { href: "#features", label: "What you get" },
-  { href: "#pipeline", label: "Your control" },
-];
-
 /** Full-page cinema aperture arcs behind the entire landing page. Decorative only. */
 function LandingBackdrop() {
   return <div aria-hidden="true" className="landing-aperture" />;
@@ -435,7 +428,7 @@ export default function Landing() {
 
       <MarketingHeader
         navLabel="Landing page"
-        links={[{ to: "/features", label: "Features" }, ...NAV_LINKS]}
+        links={MARKETING_NAV_LINKS}
       />
 
       {/* ---------- Hero ---------- */}

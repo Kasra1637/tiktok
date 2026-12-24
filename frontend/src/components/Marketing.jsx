@@ -44,10 +44,29 @@ export function EyebrowPill({ strong = false, className, testId, children }) {
 }
 
 /**
+ * The one header link list for the public pages (Kasra's order,
+ * Dec 23 2026: the top links do not switch). Both marketing pages
+ * pass this exact list to MarketingHeader — same words, same order,
+ * Features first in its seat — and only the page under the header
+ * changes. Landing passes it as it stands, so its section links
+ * stay the plain in-page anchors they have always been; Features
+ * prefixes each section href with "/" so the same links land on
+ * the homepage sections they name.
+ */
+export const MARKETING_NAV_LINKS = [
+  { to: "/features", label: "Features" },
+  { href: "#how-it-works", label: "How it works" },
+  { href: "#your-week", label: "Why HookForge" },
+  { href: "#features", label: "What you get" },
+  { href: "#pipeline", label: "Your control" },
+];
+
+/**
  * Sticky public header: logo home, one nav row, sign-in / account cluster.
  * Each link is `{ to, label }` for a router link or `{ href, label }` for
- * an in-page anchor — Landing mixes a /features link with section anchors,
- * Features mixes a Home link with row anchors.
+ * an anchor. Both pages pass MARKETING_NAV_LINKS, so the row reads the
+ * same on each; the Features page only rewrites the section hrefs to
+ * their "/#…" home form.
  */
 export function MarketingHeader({ navLabel, links }) {
   return (
