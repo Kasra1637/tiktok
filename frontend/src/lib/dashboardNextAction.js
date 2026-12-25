@@ -9,20 +9,8 @@
  * message. Only when none of those is true is the next thing a new
  * video.
  *
- * Pure by design: the page gathers the inputs (profile count, the
- * remembered draft from lib/recentDraft, the newest History rows —
- * which arrive newest first, the order the endpoint serves) and this
- * function only decides, so the precedence is testable without a page.
- *
- * Row statuses are the History vocabulary: "submitted" and
- * "generating" are in flight; "completed" and "archived" are finished
- * renders (an archived clip was finished, so it can still be finished
- * in Demo + CTA); "failed" is neither — a failure is History's to
- * explain, never the Dashboard's next action.
+ * The server supplies account-wide milestones and the newest eligible source.
  */
-
-const IN_FLIGHT = new Set(["submitted", "generating"]);
-const FINISHED = new Set(["completed", "archived"]);
 
 /** The fallback every empty or unreadable state lands on. */
 export const CREATE_ACTION = {
@@ -33,9 +21,7 @@ export const CREATE_ACTION = {
   to: "/create",
 };
 
-export function pickDashboardAction({ profilesCount = 0, draft = null, draftLink = "", generations = [] } = {}) {
-  const rows = Array.isArray(generations) ? generations : [];
-
+export function pickDashboardAction({ profilesCount = 0, draft = null, draftLink = "", generationState = null } = {}) {
   // (1) No App Profile at all: everything else is made from one, and
   // Create Video refuses to run without an approved profile.
   if (!profilesCount) {
@@ -62,7 +48,7 @@ export function pickDashboardAction({ profilesCount = 0, draft = null, draftLink
 
   // (3) A render in flight: the next thing is to watch it land, and
   // History is where renders land.
-  if (rows.some((row) => row && IN_FLIGHT.has(row.status))) {
+  if (generationState?.rendering) {
     return {
       kind: "rendering",
       title: "Your video is rendering",
@@ -72,25 +58,15 @@ export function pickDashboardAction({ profilesCount = 0, draft = null, draftLink
     };
   }
 
-  // (4) The newest finished render: its next step in the one journey
-  // is the finishing step, Demo + CTA, on that render itself. A
-  // finished Demo + CTA export stands in these rows as a completed
-  // row wearing segment_role "demo_cta" (ADR 0388): it is the
-  // finishing step's OUTPUT, never a render — opening the editor on
-  // it would edit the assembled export as its own source — so it is
-  // skipped here and the newest real render under it is what the
-  // action names. Rows with no role recorded still count as renders,
-  // as ADR 0388 holds.
-  const newestFinished = rows.find(
-    (row) => row && FINISHED.has(row.status) && row.id && row.segment_role !== "demo_cta",
-  );
-  if (newestFinished) {
+  // (4) An eligible render without a saved export can be finished.
+  const sourceId = generationState?.source_id;
+  if (sourceId) {
     return {
       kind: "finish",
       title: "Finish your latest video",
       body: "Your newest render is done — add its demo & closing message.",
       cta: "Finish it in Demo + CTA",
-      to: `/demo-cta/${newestFinished.id}`,
+      to: `/demo-cta/${encodeURIComponent(sourceId)}`,
     };
   }
 

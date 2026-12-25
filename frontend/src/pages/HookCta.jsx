@@ -425,10 +425,32 @@ export default function HookCta() {
     return () => clearTimeout(timer);
   }, [autosaveProjectId, autosaving, edits, hasEdits, hookBusy, savePicks]);
 
-  const selectProfile = (id) => {
-    if (!id || id === profileId) return;
-    setError(null);
-    dispatch({ type: "profile-selected", id });
+  const profileSwitch = useRef(false);
+  const flushPicks = async (scope) => {
+    while (scopeRef.current === scope) {
+      const pending = saveFlight.current;
+      if (pending) {
+        if (pending.scope === scope) await pending.promise;
+        else await pending.promise.catch(() => {});
+      } else if (Object.keys(draftRef.current.edits).length) {
+        await savePicks(scope, draftRef.current);
+      } else break;
+    }
+  };
+  const selectProfile = async (id) => {
+    if (!id || id === profileId || profileSwitch.current) return;
+    profileSwitch.current = true;
+    const scope = scopeRef.current;
+    try {
+      await flushPicks(scope);
+      if (scopeRef.current !== scope) return;
+      setError(null);
+      dispatch({ type: "profile-selected", id });
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      profileSwitch.current = false;
+    }
   };
 
   // The effective value of any draft field: a pending edit wins,
@@ -712,7 +734,7 @@ export default function HookCta() {
   // and the generation re-stamps the row with the picks it
   // consumed.
   const generateHook = async (birthSelection = false) => {
-    if (!project || draftRef.current.project?.id !== project.id || hookFlight.current) return;
+    if (!project || draftRef.current.project?.id !== project.id || hookFlight.current || profileSwitch.current) return;
     const id = project.id;
     const scope = scopeRef.current;
     // The draft session, not the row's id: only opening another draft or app
@@ -734,15 +756,7 @@ export default function HookCta() {
     try {
       // Join any active autosave, then drain edits made while it was in flight.
       // Never let a model request race a draft PATCH or use a click-time snapshot.
-      while (stillOpen()) {
-        const pending = saveFlight.current;
-        if (pending) {
-          if (pending.scope === scope) await pending.promise;
-          else await pending.promise.catch(() => {});
-        } else if (Object.keys(draftRef.current.edits).length) {
-          await savePicks(scope, draftRef.current);
-        } else break;
-      }
+      await flushPicks(scope);
       if (!stillOpen()) return;
       savingSettings = false;
       const saved = draftRef.current.project;

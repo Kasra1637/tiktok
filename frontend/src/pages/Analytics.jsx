@@ -14,7 +14,6 @@ import { api, getErrorMessage } from "../lib/api";
 import { readCurrentAppId, rememberCurrentAppId } from "../lib/currentApp";
 import { useReducedMotionPreference } from "../lib/reducedMotion";
 import { isWinnerRow, nextTakeFor, pickNextTake } from "../lib/nextTake";
-import { useVerifiedDraftIds } from "../hooks/useVerifiedDraftIds";
 import { useTourEligibility } from "../components/onboarding/OnboardingProvider";
 import TourStartLink from "../components/onboarding/TourStartLink";
 import { TrendingUp, AlertTriangle, Activity, ListChecks, CalendarDays, ThumbsUp, ThumbsDown, Minus, Crown, Download, RotateCcw, LayoutTemplate, PenLine, CopyPlus, ChevronDown } from "lucide-react";
@@ -180,7 +179,6 @@ export default function Analytics() {
   const reasons = feedback?.summary?.top_reasons || [];
   const renders = Array.isArray(generations) ? generations : null;
   const takePick = pickNextTake(renders);
-  const draftIds = useVerifiedDraftIds(selectedId, takePick?.studio_project_id);
   const hasFeedback = (feedback?.summary?.total || 0) > 0 || (feedback?.feedback?.length || 0) > 0;
   const hasAnything = hasFeedback || signals.length > 0 || reasons.length > 0 || (renders?.length || 0) > 0;
 
@@ -277,7 +275,7 @@ export default function Analytics() {
               Renders section (ADR 0272), so the pairing grid went
               with it and the ledger keeps the whole row. */}
           {renders?.length > 0 && (
-            <ClipResults generations={renders} profileId={selectedId} pick={takePick} draftIds={draftIds} verdictSummary={verdictSummary} />
+            <ClipResults generations={renders} profileId={selectedId} pick={takePick} verdictSummary={verdictSummary} />
           )}
           {renders !== null && renders.length > 0 && (
             <RenderActivity generations={renders} />
@@ -379,7 +377,7 @@ function shortDate(value) {
   return new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-function ClipResults({ generations, profileId, pick, draftIds, verdictSummary }) {
+function ClipResults({ generations, profileId, pick, verdictSummary }) {
   const clips = generations
     .filter((row) => row.status === "completed" || row.status === "archived")
     .sort((a, b) => (b.tiktok_views ?? -1) - (a.tiktok_views ?? -1));
@@ -394,7 +392,7 @@ function ClipResults({ generations, profileId, pick, draftIds, verdictSummary })
   const counted = clips.filter((row) => row.tiktok_views != null).length;
   const rated = clips.filter((row) => row.video_verdict).length;
   const historyHref = profileId ? `/history?profile=${encodeURIComponent(profileId)}` : "/history";
-  const pickNext = pick ? nextTakeFor(pick, historyHref, draftIds) : null;
+  const pickNext = pick ? nextTakeFor(pick, historyHref) : null;
   // Bars scale to the highest recorded count, so the leader reads full and
   // every other clip reads relative to it. A recorded zero still earns a
   // sliver; an unrecorded count earns no bar and no guess.
@@ -477,7 +475,7 @@ function ClipResults({ generations, profileId, pick, draftIds, verdictSummary })
             <ul aria-label="Saved clips, highest recorded views first; missing counts last." className="divide-fade">
               {visible.map((row, index) => {
                 const vote = row.video_verdict === "up" ? 1 : row.video_verdict === "down" ? -1 : 0;
-                const next = nextTakeFor(row, historyHref, draftIds);
+                const next = nextTakeFor(row, historyHref);
                 const winner = isWinnerRow(row);
                 return (
                   <li key={row.id} data-testid={`result-${row.id}`} className="space-y-2 px-3 py-3 transition-colors hover:bg-secondary/20">

@@ -37,7 +37,7 @@ test("retrying re-saves the bytes and clears the entry", async () => {
   const saveFn = jest.fn().mockResolvedValue({ id: "saved-1" });
   const row = await retryPendingSave(entry.id, saveFn, owner);
   expect(row).toEqual({ id: "saved-1" });
-  expect(saveFn).toHaveBeenCalledWith("gen-9", blob, "big.mp4");
+  expect(saveFn).toHaveBeenCalledWith("gen-9", blob, "big.mp4", entry.id);
   expect(listPendingSaves(owner)).toHaveLength(0);
 });
 
@@ -79,7 +79,7 @@ test("switching accounts isolates recovery metadata, bytes, mutations, and retri
   expect(listPendingSaves(a)).toEqual([first]);
   expect(getPendingBlob(first.id, a)).toBe(bytes);
   await expect(retryPendingSave(first.id, save, a)).resolves.toEqual({ id: "saved" });
-  expect(save).toHaveBeenCalledWith(null, bytes, "first.mp4");
+  expect(save).toHaveBeenCalledWith(null, bytes, "first.mp4", first.id);
   expect(listPendingSaves(a)).toEqual([]);
   expect(listPendingSaves(b)).toEqual([second]);
 });
@@ -93,4 +93,16 @@ test("legacy entries without an owner are not adopted by any account or local mo
     await expect(retryPendingSave("legacy", save, owner)).rejects.toThrow(/no longer listed/);
   }
   expect(save).not.toHaveBeenCalled();
+});
+
+test("the same export upserts one entry and concurrent retries share its save", async () => {
+  const blob = new Blob(["same video"], { type: "video/mp4" });
+  const entry = recordFailedSave({ owner, generationId: "gen-9", blob, message: "First failure" });
+  expect(recordFailedSave({ owner, generationId: "gen-9", blob, message: "Second failure" }).id).toBe(entry.id);
+  expect(listPendingSaves(owner).map((item) => item.message)).toEqual(["Second failure"]);
+  const save = jest.fn().mockResolvedValue({ id: "saved" });
+  const first = retryPendingSave(entry.id, save, owner);
+  const second = retryPendingSave(entry.id, save, owner);
+  await expect(Promise.all([first, second])).resolves.toEqual([{ id: "saved" }, { id: "saved" }]);
+  expect(save).toHaveBeenCalledTimes(1);
 });

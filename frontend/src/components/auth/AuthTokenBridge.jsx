@@ -28,9 +28,9 @@ export function AuthTokenBridge({ children }) {
   const { getToken, userId, isSignedIn } = useAuth();
 
   useEffect(() => {
-    setAuthTokenProvider((opts) => getToken(opts));
+    setAuthTokenProvider((opts) => getToken(opts), userId || null);
     return () => setAuthTokenProvider(null);
-  }, [getToken]);
+  }, [getToken, userId]);
 
   useEffect(() => {
     if (!isSignedIn) {

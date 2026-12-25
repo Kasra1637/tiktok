@@ -52,6 +52,16 @@ const EMPTY_FORM = {
   tone_voice: "",
 };
 
+const rowInputs = (row) => ({
+  form: profileToForm(row),
+  websiteUrl: row.website_url || "",
+  appstoreUrl: row.appstore_url || "",
+  playUrl: row.play_url || "",
+  supportUrls: productsToText(row.support_urls),
+  notes: row.notes || "",
+});
+const signatureForRow = (row) => JSON.stringify(rowInputs(row));
+
 function productsToText(products) {
   if (Array.isArray(products)) return products.join(", ");
   return products || "";
@@ -342,7 +352,13 @@ export default function BrandSetup() {
   // it is not, and nothing else on the page answers to this name.
   const manualCardRef = useRef(null);
 
-  const applyProfile = (data) => {
+  const brandRef = useRef(brand);
+  const liveRef = useRef(null);
+  liveRef.current = { form, websiteUrl, appstoreUrl, playUrl, supportUrls, notes };
+  const lastSavedRef = useRef(null);
+  const failedSignatureRef = useRef(null);
+  const applyProfile = useCallback((data) => {
+    brandRef.current = data;
     setBrand(data);
     setForm(profileToForm(data));
     setWebsiteUrl(data.website_url || "");
@@ -355,7 +371,10 @@ export default function BrandSetup() {
     // being worked on. A page that needs a profile but is not handed one, such
     // as the standalone Asset Library, can then open on the same app.
     rememberCurrentAppId(data.id);
-  };
+    liveRef.current = rowInputs(data);
+    lastSavedRef.current = JSON.stringify(liveRef.current);
+    failedSignatureRef.current = null;
+  }, []);
 
   // A missing picker is a missing way to switch apps, so its failure names
   // itself with its own retry rather than collapsing to no options.
@@ -400,7 +419,7 @@ export default function BrandSetup() {
       .finally(() => {
         if (profileReadSeq.current === seq) setLoadingActive(false);
       });
-  }, []);
+  }, [applyProfile]);
 
   // The Add an app door lands on this page with ?add=1 — the research
   // flow in its new-app state. The state holds while no profile stands
@@ -414,6 +433,9 @@ export default function BrandSetup() {
   // alone — the picker beside the door is the way back to an open app.
   const enterNewApp = useCallback(() => {
     profileReadSeq.current += 1;
+    brandRef.current = null;
+    lastSavedRef.current = null;
+    failedSignatureRef.current = null;
     setBrand(null);
     setForm(EMPTY_FORM);
     setWebsiteUrl("");
@@ -437,29 +459,28 @@ export default function BrandSetup() {
     refreshProfilesList();
   }, [loadBrand, refreshProfilesList, addParam, enterNewApp]);
 
-  const handleAddApp = () => {
+  const handleAddApp = () => changeProfile(() => {
     enterNewApp();
     navigate("/brand?add=1");
-  };
+  });
 
   const handleSelectProfile = (id) => {
-    if (!id) return;
-    const seq = (profileReadSeq.current += 1);
-    setLoadError(null);
-    setLoadingActive(true);
-    api
-      .getAppProfile(id)
-      .then((data) => {
+    if (!id || id === brandRef.current?.id) return;
+    return changeProfile(async () => {
+      const seq = ++profileReadSeq.current;
+      setLoadError(null);
+      setLoadingActive(true);
+      try {
+        const data = await api.getAppProfile(id);
+        if (profileReadSeq.current !== seq) return;
+        await flushProfile();
         if (profileReadSeq.current !== seq) return;
         applyProfile(data);
         refreshProfilesList();
-      })
-      .catch((err) => {
-        if (profileReadSeq.current === seq) toast.error(getErrorMessage(err));
-      })
-      .finally(() => {
+      } finally {
         if (profileReadSeq.current === seq) setLoadingActive(false);
-      });
+      }
+    });
   };
 
   /**
@@ -551,7 +572,7 @@ export default function BrandSetup() {
   // One payload builder for both save paths below: the manual Save and the
   // autosave send the same row, so an autosaved profile is never a thinner
   // record than a manually saved one.
-  const buildPayload = () => ({
+  const buildPayload = ({ form, websiteUrl, appstoreUrl, playUrl, supportUrls, notes }) => ({
     // The URL fields send their trimmed text verbatim — "" when the
     // founder cleared the field. The update endpoint writes what it
     // is sent (exclude_unset), so "" clears the stored URL; sending
@@ -583,125 +604,85 @@ export default function BrandSetup() {
     tone_voice: form.tone_voice,
   });
 
-  // The write itself, shared: update in place when a profile already exists,
-  // otherwise create one from the hand-typed fields — research is optional,
-  // not a prerequisite.
-  const persistProfile = async () => {
-    const payload = buildPayload();
-    return brand?.id
-      ? api.updateAppProfile(brand.id, payload)
-      : api.createBrand(payload);
-  };
-
-  // What the inputs look like as one string, and what a server row looks
-  // like as the same string. When the two agree there is nothing to save:
-  // research, refresh, profile switches and manual saves all land through
-  // applyProfile, so the form matching the row is the baseline syncing
-  // itself without scheduling a redundant write.
-  const liveSignature = () =>
-    JSON.stringify({ form, websiteUrl, appstoreUrl, playUrl, supportUrls, notes });
-  const signatureForRow = (row) =>
-    JSON.stringify({
-      form: profileToForm(row),
-      websiteUrl: row.website_url || "",
-      appstoreUrl: row.appstore_url || "",
-      playUrl: row.play_url || "",
-      supportUrls: productsToText(row.support_urls),
-      notes: row.notes || "",
-    });
-
-  // Autosave mirrors the Review step's rhythm (save ~1s after the last
-  // change through the same path as the manual button), because this form
-  // is the same shape of risk: 20+ fields behind one Save press, so an
-  // unpressed button reads as lost work. Silent saves never touch `saving`
-  // — locking the form on every debounced keystroke would interrupt the
-  // typing they follow — and the manual Save stays for an explicit save.
-  // Editing never changes approval status server-side, so autosaving an
-  // approved profile stores the edit without yanking its approval; the
-  // founder still re-approves explicitly, exactly as after a manual Save.
   const [autosaving, setAutosaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState("");
-  const brandRef = useRef(null);
-  brandRef.current = brand;
-  const liveRef = useRef(null);
-  liveRef.current = { form, websiteUrl, appstoreUrl, playUrl, supportUrls, notes };
-  const lastSavedRef = useRef(null);
+  const saveFlight = useRef(null);
+  const profileTransition = useRef(false);
   const saveProfileRef = useRef(null);
-  const saveProfile = async ({ silent = false } = {}) => {
-    if (silent) {
-      // A profile cannot be created without a name, and nagging about it on
-      // every keystroke would punish typing the name last. The manual Save
-      // still validates with a toast; autosave simply waits for a name.
-      if (!form.brand_name.trim()) return;
-      if (autosaving || saving || researching || approving || refreshing) return;
-    } else {
-      setSaving(true);
-    }
-    const sentBrandId = brand?.id || null;
-    const sentSignature = liveSignature();
-    if (silent) {
-      setAutosaving(true);
-    }
-    try {
-      const saved = await persistProfile();
-      // A profile switch (or a research run replacing the row) mid-flight:
-      // the result belongs to a screen the founder already left.
-      if ((brandRef.current?.id || null) !== sentBrandId) {
-        refreshProfilesList();
-        return;
-      }
-      const latest = JSON.stringify(liveRef.current);
-      if (silent && latest !== sentSignature) {
-        // Typed during the flight: keep the keystrokes, never clobber them
-        // with the older response. The id is still worth keeping (a create
-        // just minted it); the chained save below stores the newer text.
-        setBrand(saved);
-        refreshProfilesList();
-      } else {
+  const formSignature = JSON.stringify(liveRef.current);
+
+  const saveProfile = () => {
+    if (saveFlight.current) return saveFlight.current;
+    const sentBrandId = brandRef.current?.id || null;
+    const sentSignature = JSON.stringify(liveRef.current);
+    const payload = buildPayload(liveRef.current);
+    setAutosaving(true);
+    const flight = Promise.resolve().then(() => sentBrandId
+      ? api.updateAppProfile(sentBrandId, payload)
+      : api.createBrand(payload)
+    ).then((saved) => {
+      if ((brandRef.current?.id || null) !== sentBrandId) return;
+      if (JSON.stringify(liveRef.current) === sentSignature) {
         applyProfile(saved);
-        refreshProfilesList();
-        lastSavedRef.current = signatureForRow(saved);
-        if (silent) { setSaveStatus(""); signalSaved(); }
-      }
-    } catch (err) {
-      const message = getErrorMessage(err);
-      if (silent) {
-        setSaveStatus(`Could not autosave: ${message}`);
       } else {
-        const group = groupForSaveError(message);
-        if (group) toggleGroup(group, true);
-        toast.error(message);
+        // Keep edits made during the write, using the returned id on the next save.
+        brandRef.current = saved;
+        setBrand(saved);
+        lastSavedRef.current = sentSignature;
       }
-    } finally {
-      if (silent) {
-        setAutosaving(false);
-        // A change that landed mid-flight still owes a save now that the
-        // flag is clear. Compared against what this flight sent, not the
-        // baseline: a normalization gap between the typed text and the
-        // stored row must never read as a new edit, or this chains
-        // forever. Failures do not chain — the status names the failure
-        // and the next keystroke retries — so a dead server cannot spin
-        // this into a loop either.
-        if (JSON.stringify(liveRef.current) !== sentSignature) {
-          saveProfileRef.current?.({ silent: true });
-        }
-      } else {
-        setSaving(false);
-        setSaveStatus("");
+      failedSignatureRef.current = null;
+      refreshProfilesList();
+      setSaveStatus("");
+      signalSaved();
+    }).catch((err) => {
+      failedSignatureRef.current = sentSignature;
+      setSaveStatus(`Could not save: ${getErrorMessage(err)}`);
+      throw err;
+    }).finally(() => {
+      saveFlight.current = null;
+      setAutosaving(false);
+    });
+    saveFlight.current = flight;
+    return flight;
+  };
+  saveProfileRef.current = saveProfile;
+
+  const flushProfile = async () => {
+    if (saveFlight.current) await saveFlight.current;
+    while (JSON.stringify(liveRef.current) !== lastSavedRef.current) {
+      const row = brandRef.current;
+      if (row && JSON.stringify(liveRef.current) === signatureForRow(row)) return;
+      const { form, websiteUrl, appstoreUrl, playUrl, supportUrls, notes } = liveRef.current;
+      if (!form.brand_name.trim()) {
+        if (!row && !Object.values(form).some(Boolean) &&
+            !websiteUrl && !appstoreUrl && !playUrl && !supportUrls && !notes) return;
+        throw new Error("Please enter a brand name before saving.");
       }
+      await saveProfileRef.current();
     }
   };
-  saveProfileRef.current = (options) => saveProfile(options);
+
+  const changeProfile = async (change) => {
+    if (profileTransition.current || saving || researching || approving || refreshing) return;
+    profileTransition.current = true;
+    try {
+      await flushProfile();
+      await change();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      profileTransition.current = false;
+    }
+  };
   // Save ~1s after the last change, never during a research/refresh flight
   // or a manual save: the same button the founder would press, without
   // being asked. The baseline syncs itself whenever the form matches the
   // loaded row, so research, refreshes and profile switches never schedule
   // a redundant write.
-  const formSignature = liveSignature();
   useEffect(() => {
     if (saving || researching || approving || refreshing || autosaving) return undefined;
     const row = brandRef.current;
-    if (formSignature === lastSavedRef.current) return undefined;
+    if (formSignature === lastSavedRef.current || formSignature === failedSignatureRef.current) return undefined;
     if (row && formSignature === signatureForRow(row)) {
       lastSavedRef.current = formSignature;
       return undefined;
@@ -709,25 +690,21 @@ export default function BrandSetup() {
     if (!row && !liveRef.current.form.brand_name.trim()) return undefined;
     setSaveStatus("");
     const timer = setTimeout(() => {
-      saveProfileRef.current?.({ silent: true });
+      saveProfileRef.current().catch(() => {});
     }, 1000);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the signature
-    // is the inputs; the saver rides a ref so scheduling never re-fires.
   }, [formSignature, saving, researching, approving, refreshing, autosaving, brand?.id]);
 
   // Leaving the page inside the debounce still owes the save (ADR 0390): the
-  // timer above is cleared on unmount, so the write it would have made is made
-  // here instead. A flight already in the air covers its own snapshot and
-  // chains the newer text; a research, approve or refresh flight owns the row.
+  // timer above is cleared on unmount, so flush pending edits here.
   const unsaved = formSignature !== lastSavedRef.current &&
     (Boolean(brandRef.current) || Boolean(liveRef.current.form.brand_name.trim()));
   useUnsavedChangesGuard(unsaved);
   const flushOnLeave = useRef(null);
   flushOnLeave.current = () => {
     if (JSON.stringify(liveRef.current) === lastSavedRef.current) return;
-    if (!brandRef.current && !liveRef.current.form.brand_name.trim()) return;
-    saveProfileRef.current?.({ silent: true });
+    if (!liveRef.current.form.brand_name.trim() || researching || refreshing || approving) return;
+    flushProfile().catch(() => {});
   };
   useEffect(() => () => { flushOnLeave.current?.(); }, []);
 
@@ -741,28 +718,35 @@ export default function BrandSetup() {
       toast.error("Please enter a brand name before saving.");
       return;
     }
+    if (profileTransition.current) return;
+    profileTransition.current = true;
     setSaving(true);
     try {
-      const saved = await persistProfile();
-      applyProfile(saved);
-      refreshProfilesList();
+      await flushProfile();
       toast.success("App Profile saved!");
     } catch (err) {
       const group = groupForSaveError(getErrorMessage(err));
       if (group) toggleGroup(group, true);
       toast.error(getErrorMessage(err));
     } finally {
+      profileTransition.current = false;
       setSaving(false);
-      setSaveStatus("");
     }
   };
 
   const handleApprove = async (applyPending = true) => {
-    if (!brand?.id) return;
+    if (!brand?.id || profileTransition.current) return;
+    profileTransition.current = true;
     setApproving(true);
     try {
-      const saved = await api.approveAppProfile(brand.id, applyPending);
-      applyProfile(saved);
+      await flushProfile();
+      const signature = JSON.stringify(liveRef.current);
+      const saved = await api.approveAppProfile(brandRef.current.id, applyPending);
+      if (signature === JSON.stringify(liveRef.current)) applyProfile(saved);
+      else {
+        brandRef.current = saved;
+        setBrand(saved);
+      }
       refreshProfilesList();
       toast.success("App Profile approved — ready for video generation.");
     } catch (err) {
@@ -772,6 +756,7 @@ export default function BrandSetup() {
       if (group) toggleGroup(group, true);
       toast.error(getErrorMessage(err));
     } finally {
+      profileTransition.current = false;
       setApproving(false);
     }
   };

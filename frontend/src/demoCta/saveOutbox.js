@@ -25,6 +25,8 @@ const keyFor = (owner) => typeof owner === "string" && owner ? `${STORAGE_PREFIX
 // live here while the tab does. Entries whose blob is gone (reload,
 // another tab) still render — with a re-export step instead of Download.
 const blobById = new Map();
+const exportIds = new WeakMap();
+const saveFlights = new Map();
 
 function notify() {
   try {
@@ -71,13 +73,32 @@ function newEntryId() {
   });
 }
 
+// A new encode gets a new id, even when the source and filename match.
+export function exportIdFor({ owner, generationId, filename, blob }) {
+  const destination = JSON.stringify([owner, generationId || null, filename]);
+  let ids = exportIds.get(blob);
+  if (!ids) {
+    ids = new Map();
+    exportIds.set(blob, ids);
+  }
+  if (!ids.has(destination)) ids.set(destination, newEntryId());
+  return ids.get(destination);
+}
+
+export function runExportSave(id, save) {
+  if (saveFlights.has(id)) return saveFlights.get(id);
+  const flight = Promise.resolve().then(save).finally(() => saveFlights.delete(id));
+  saveFlights.set(id, flight);
+  return flight;
+}
+
 /**
  * Record a save that failed before any server row existed. Returns the entry.
  */
 export function recordFailedSave({ owner, generationId = null, filename = "demo-cta.mp4", size = 0, mime = "video/mp4", message = "", blob = null }) {
   if (!keyFor(owner)) return null;
   const entry = {
-    id: newEntryId(),
+    id: blob ? exportIdFor({ owner, generationId, filename, blob }) : newEntryId(),
     owner,
     generationId,
     filename,
@@ -87,7 +108,7 @@ export function recordFailedSave({ owner, generationId = null, filename = "demo-
     at: new Date().toISOString(),
   };
   if (blob) blobById.set(entry.id, { owner, blob });
-  const next = [entry, ...readStored(owner)].slice(0, MAX_ENTRIES);
+  const next = [entry, ...readStored(owner).filter((pending) => pending.id !== entry.id)].slice(0, MAX_ENTRIES);
   const kept = new Set(next.map((e) => e.id));
   for (const [id, bytes] of blobById) {
     if (bytes.owner === owner && !kept.has(id)) blobById.delete(id);
@@ -144,7 +165,7 @@ export async function retryPendingSave(id, saveFn, owner) {
   const blob = getPendingBlob(id, owner);
   if (!blob) throw new Error("The file bytes are gone (the tab reloaded). Re-export it from the editor.");
   try {
-    const row = await saveFn(entry.generationId || null, blob, entry.filename);
+    const row = await runExportSave(id, () => saveFn(entry.generationId || null, blob, entry.filename, id));
     clearPendingSave(id, owner);
     return row;
   } catch (err) {

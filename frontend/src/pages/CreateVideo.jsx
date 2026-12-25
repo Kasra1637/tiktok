@@ -695,6 +695,7 @@ export default function CreateVideo() {
   useEffect(() => {
     loadFacets();
   }, [loadFacets]);
+  const profileAnglesRequest = useRef(0);
   useEffect(() => {
     let cancelled = false;
     // The deep link's project read names its project outright, so it
@@ -785,7 +786,9 @@ export default function CreateVideo() {
           // angle step when none was asked for, so the link survives the
           // profiles load instead of being overridden by it.
           if (!params.get("step")) setStep(1);
+          const request = ++profileAnglesRequest.current;
           api.getContentAngles(chosen.id).then((d) => {
+            if (cancelled || request !== profileAnglesRequest.current) return;
             adoptAngles(d);
             // A set appearing with no pick standing parks on its
             // first angle (Dec 6 2026, Kasra's order): the pick is
@@ -802,7 +805,7 @@ export default function CreateVideo() {
               dispatchDraft({ type: "angle-selected", id: loaded[0].id });
             }
           }).catch((err) => {
-            if (!cancelled) {
+            if (!cancelled && request === profileAnglesRequest.current) {
               setAngles([]);
               setObjectiveEvidence({});
               setVerdictObjectiveEvidence({});
@@ -819,6 +822,7 @@ export default function CreateVideo() {
       });
     return () => {
       cancelled = true;
+      profileAnglesRequest.current += 1;
     };
     // projectParam / profileParam only: a ?step= mirror write changes the
     // params object but neither input this load reads.
@@ -990,14 +994,19 @@ export default function CreateVideo() {
     // way's apply, which lands through this same handler — is
     // a real answer: the standing profile is no longer a
     // parked one.
+    const request = ++profileAnglesRequest.current;
     profileParkedRef.current = false;
     dispatchDraft({ type: "profile-selected", id });
     setAngles([]);
+    setObjectiveEvidence({});
+    setVerdictObjectiveEvidence({});
+    setAngleError(null);
     clearRecommendations();
     // A deliberate template choice is per app, not per session.
     templateChosenByHand.current = false;
     try {
       const data = await api.getContentAngles(id);
+      if (request !== profileAnglesRequest.current) return;
       adoptAngles(data);
       // The switch just reset the draft, so this app's set appears
       // with no pick standing: it parks on its first angle, the
@@ -1008,6 +1017,7 @@ export default function CreateVideo() {
         dispatchDraft({ type: "angle-selected", id: loaded[0].id });
       }
     } catch (err) {
+      if (request !== profileAnglesRequest.current) return;
       setAngles([]);
       setObjectiveEvidence({});
       setVerdictObjectiveEvidence({});

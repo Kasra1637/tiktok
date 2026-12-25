@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -816,12 +816,37 @@ export default function AssetLibrary({
       : otherAssets
   ).filter((a) => !isVideoAsset(a));
 
+  const scope = useMemo(() => ({ activeProfileId, projectId }), [activeProfileId, projectId]);
+  const scopeRef = useRef(null);
+  const inScope = useCallback(() => scopeRef.current === scope, [scope]);
+  const currentLoad = useRef(null);
+  useLayoutEffect(() => {
+    scopeRef.current = scope;
+    setAssets([]);
+    setError(null);
+    setNotice(null);
+    setBusy(false);
+    setAttachBusyId("");
+    setLabel("");
+    if (fileRef.current) fileRef.current.value = "";
+    setLastUploadedId("");
+    setUploadWarnings({});
+    exitSelectMode();
+    deleteConfirmResolveRef.current?.(false);
+    deleteConfirmResolveRef.current = null;
+    setDeleteConfirm(null);
+    bulkConfirmResolveRef.current?.(false);
+    bulkConfirmResolveRef.current = null;
+    setBulkConfirm(null);
+    return () => { scopeRef.current = null; };
+  }, [scope, exitSelectMode]);
+
   // Only the newest list read may land. Switching apps starts a second read
   // while the first is still in the air, and whichever answer arrives last is
   // not the app the founder is looking at (ADR 0391).
   const loadSeq = useRef(0);
   const load = useCallback(async () => {
-    if (!activeProfileId) return;
+    if (!activeProfileId || !inScope()) return;
     const seq = (loadSeq.current += 1);
     setLoading(true);
     setError(null);
@@ -829,7 +854,7 @@ export default function AssetLibrary({
       const data = await api.getAssets(activeProfileId, {
         include_archived: includeArchived || undefined,
       });
-      if (seq !== loadSeq.current) return;
+      if (!inScope() || seq !== loadSeq.current) return;
       // ADR 0326: embedded, this list IS the presenter photo section,
       // and that section is for faces only — the uploads split by job.
       // Every upload is typed server-side by kind (ADR 0274) and only
@@ -844,7 +869,7 @@ export default function AssetLibrary({
           : rows
       );
     } catch (err) {
-      if (seq !== loadSeq.current) return;
+      if (!inScope() || seq !== loadSeq.current) return;
       // A profile that no longer exists, or belongs to someone else, arrives as
       // a 404 with a bare "App Profile not found". On the standalone page the
       // founder can fix that by picking another app, so say so instead of
@@ -859,9 +884,13 @@ export default function AssetLibrary({
         setError(getErrorMessage(err));
       }
     } finally {
-      if (seq === loadSeq.current) setLoading(false);
+      if (inScope() && seq === loadSeq.current) setLoading(false);
     }
-  }, [activeProfileId, includeArchived, embedded]);
+  }, [activeProfileId, includeArchived, embedded, inScope]);
+  useLayoutEffect(() => {
+    loadSeq.current += 1;
+    currentLoad.current = load;
+  }, [load]);
 
   useEffect(() => {
     load();
@@ -928,7 +957,8 @@ export default function AssetLibrary({
     setSearchParams(nextId ? { profile: nextId } : {}, { replace: true });
   };
 
-  const handleUpload = async (event) => {    const file = event.target.files?.[0];
+  const handleUpload = async (event) => {
+    const file = event.target.files?.[0];
     if (!file || !activeProfileId) return;
     if (file.size > ASSET_MAX_BYTES) {
       // Refused before any request: the library's ceiling, stated on the page.
@@ -948,6 +978,7 @@ export default function AssetLibrary({
       // The operator asserts they have the right to use this asset.
       form.append("rights_confirmed", "true");
       const created = await api.uploadAsset(activeProfileId, form);
+      if (!inScope()) return;
       setLabel("");
       if (fileRef.current) fileRef.current.value = "";
       // Embedded in the wizard with an open draft that has no face yet, the
@@ -962,12 +993,14 @@ export default function AssetLibrary({
       if (embedded && projectId && created && created.kind === "character_reference" && !draftHasFace) {
         try {
           const attachResult = await api.attachAsset(projectId, { asset_id: created.id });
+          if (!inScope()) return;
           attachedNote = " It is attached to this draft.";
           onProjectChanged?.();
           if (Array.isArray(attachResult?.assets)) {
             onProjectAssetsChanged?.(attachResult.assets);
           }
         } catch (attachErr) {
+          if (!inScope()) return;
           // The upload itself succeeded, so this is additive: the photo is
           // in the library and can still be attached by hand.
           setError(getErrorMessage(attachErr));
@@ -986,12 +1019,12 @@ export default function AssetLibrary({
         setUploadWarnings((prev) => ({ ...prev, [created.id]: created.face_warning }));
       }
       if (created?.id) setLastUploadedId(created.id);
-      load();
+      currentLoad.current();
       onChanged?.();
     } catch (err) {
-      setError(getErrorMessage(err));
+      if (inScope()) setError(getErrorMessage(err));
     } finally {
-      setBusy(false);
+      if (inScope()) setBusy(false);
     }
   };
 
@@ -1019,20 +1052,22 @@ export default function AssetLibrary({
     setNotice(null);
     try {
       const result = await api.attachAsset(projectId, { asset_id: asset.id });
+      if (!inScope()) return;
       // No announcement (ADR 0263): the row's own Attached state is
       // the confirmation, and it is already on screen — the old
       // "Now using ... for this video." notice repeated it inside
       // the Presenter Photo card.
-      await load();
+      await currentLoad.current();
+      if (!inScope()) return;
       onProjectChanged?.();
       if (Array.isArray(result?.assets)) {
         onProjectAssetsChanged?.(result.assets);
       }
       onChanged?.();
     } catch (err) {
-      setError(getErrorMessage(err));
+      if (inScope()) setError(getErrorMessage(err));
     } finally {
-      setAttachBusyId("");
+      if (inScope()) setAttachBusyId("");
     }
   };
 
@@ -1043,17 +1078,19 @@ export default function AssetLibrary({
     setNotice(null);
     try {
       const result = await api.detachAsset(projectId, asset.id);
+      if (!inScope()) return;
       setNotice(`Removed "${asset.label || asset.name || asset.kind}" from this video.`);
-      await load();
+      await currentLoad.current();
+      if (!inScope()) return;
       onProjectChanged?.();
       if (Array.isArray(result?.assets)) {
         onProjectAssetsChanged?.(result.assets);
       }
       onChanged?.();
     } catch (err) {
-      setError(getErrorMessage(err));
+      if (inScope()) setError(getErrorMessage(err));
     } finally {
-      setBusy(false);
+      if (inScope()) setBusy(false);
     }
   };
 
@@ -1073,22 +1110,24 @@ export default function AssetLibrary({
           names: uses.map((u) => u.name).join(", "),
         });
       });
-      if (!confirmed) return;
+      if (!confirmed || !inScope()) return;
     }
     setBusy(true);
     try {
       const result = await api.deleteAsset(asset.id);
+      if (!inScope()) return;
       if (result?.note) setNotice(result.note);
       // Awaited, like the attach/detach reloads: the row's new
       // state stands when the click settles, not whenever the
       // list happens to land (Nov 28 2026 — the same first-click
       // rule as the rest of this section's actions).
-      await load();
+      await currentLoad.current();
+      if (!inScope()) return;
       onChanged?.();
     } catch (err) {
-      setError(getErrorMessage(err));
+      if (inScope()) setError(getErrorMessage(err));
     } finally {
-      setBusy(false);
+      if (inScope()) setBusy(false);
     }
   };
 
@@ -1104,12 +1143,13 @@ export default function AssetLibrary({
       bulkConfirmResolveRef.current = resolve;
       setBulkConfirm({ count: picked.length, usedCount });
     });
-    if (!confirmed) return;
+    if (!confirmed || !inScope()) return;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
       const result = await api.bulkDeleteAssets(picked.map((a) => a.id));
+      if (!inScope()) return;
       const deletedIds = new Set(result?.deleted || []);
       const failed = result?.failed || [];
       // The answer is the truth, applied directly: deleted tiles
@@ -1133,9 +1173,9 @@ export default function AssetLibrary({
       exitSelectMode();
       onChanged?.();
     } catch (err) {
-      setError(getErrorMessage(err));
+      if (inScope()) setError(getErrorMessage(err));
     } finally {
-      setBusy(false);
+      if (inScope()) setBusy(false);
     }
   };
 
@@ -1145,11 +1185,13 @@ export default function AssetLibrary({
       await api.updateAsset(asset.id, {
         status: asset.status === "archived" ? "active" : "archived",
       });
-      await load();
+      if (!inScope()) return;
+      await currentLoad.current();
+      if (!inScope()) return;
     } catch (err) {
-      setError(getErrorMessage(err));
+      if (inScope()) setError(getErrorMessage(err));
     } finally {
-      setBusy(false);
+      if (inScope()) setBusy(false);
     }
   };
 

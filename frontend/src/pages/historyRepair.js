@@ -86,12 +86,14 @@ export function describeHistoryAttention(attention) {
 /**
  * Where the banner's link lands: its first clip, named by the anchor,
  * with the hook-text search cleared so the target is never filtered
- * out. Server filters (app, status) are kept; only presentation moves.
+ * out. Keep the kind filter only when the target matches it.
  */
 export function historyAttentionLink(searchParams, attention) {
   const params = new URLSearchParams(searchParams);
   params.delete("copy");
   params.delete("q");
+  const targetKind = attention.first.segment_role === "demo_cta" ? "demo_cta" : "render";
+  if (params.get("kind") && params.get("kind") !== targetKind) params.delete("kind");
   const search = params.toString();
   return { search: search ? `?${search}` : "", hash: `#generation-${attention.first.id}` };
 }
@@ -154,15 +156,4 @@ export function pageForRowIndex(index, pageSize = 50) {
  */
 export function shouldShowHistoryEmpty({ loading, error, rowsLength }) {
   return !loading && !error && rowsLength === 0;
-}
-
-/**
- * Whether the plan link may show for one render. A draft that is verified
- * gone offers nothing for any render, winner or not; an unverified list
- * fails open to the link exactly as before verification existed.
- */
-export function shouldOfferDraftLink(studioProjectId, draftIds) {
-  if (!studioProjectId) return false;
-  if (draftIds && !draftIds.has(studioProjectId)) return false;
-  return true;
 }

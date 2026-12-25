@@ -147,7 +147,8 @@ test("a cloud storage refusal retains the export bytes and never reports it save
     expect(getPendingBlob(pending.id, "user_alex")).toBe(bytes);
 
     await act(async () => { await probe.hook().saveExport(bytes, "demo-cta.mp4"); });
-    expect(api.saveDemoCtaExport).toHaveBeenLastCalledWith("gen-1", bytes, "demo-cta.mp4", "user_alex");
+    expect(api.saveDemoCtaExport).toHaveBeenLastCalledWith("gen-1", bytes, "demo-cta.mp4", "user_alex", expect.any(String));
+    expect(api.saveDemoCtaExport.mock.calls.at(-1)[4]).toBe(api.saveDemoCtaExport.mock.calls.at(-2)[4]);
     expect(setSaved).toHaveBeenCalledWith({ id: "durable" });
     expect(listPendingSaves("user_alex")).toEqual([]);
   } finally {

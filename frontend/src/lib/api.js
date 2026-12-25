@@ -1,6 +1,7 @@
 import axios from "axios";
 import { isClerkConfigured } from "./clerk";
 import { shouldRetryWithFreshToken, shouldForceSignIn } from "./authRecovery";
+import { signInPathFor } from "./authRedirect";
 import { errorMessageFor } from "./errorMessage";
 
 const BACKEND_URL = (process.env.REACT_APP_BACKEND_URL || "").replace(/\/+$/, "");
@@ -123,8 +124,11 @@ const SAVE_POLL_TIMEOUT = 1900000;
  * `{ skipCache: true }` using the same source as the first attempt.
  */
 let getTokenFn = null;
+let authUserId = null;
+let recoveringSession = false;
 
-export function setAuthTokenProvider(fn) {
+export function setAuthTokenProvider(fn, userId = null) {
+  authUserId = userId;
   getTokenFn = typeof fn === "function" ? fn : null;
 }
 
@@ -141,7 +145,7 @@ async function currentToken(forceFresh = false) {
   try {
     const clerk = typeof window !== "undefined" ? window.Clerk : null;
     if (clerk && clerk.session) {
-      const t = await clerk.session.getToken();
+      const t = await clerk.session.getToken(opts);
       if (t) return t;
     }
   } catch (e) {
@@ -159,7 +163,11 @@ async function currentToken(forceFresh = false) {
  * below handles — never the page-level `.catch(() => setX([]))` handlers.
  */
 client.interceptors.request.use(async (config) => {
-  const token = await currentToken();
+  if (!config._authRetried) config._authUserId = authUserId;
+  const token = config._authRetried ? null : await currentToken();
+  if (config._authUserId !== authUserId || recoveringSession) {
+    throw new axios.CanceledError("The account session changed.");
+  }
   if (token) {
     config.headers = config.headers || {};
     config.headers.Authorization = `Bearer ${token}`;
@@ -182,32 +190,39 @@ client.interceptors.request.use(async (config) => {
  * marketing visitor is never bounced to sign-in by a backend misconfiguration.
  */
 client.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (response.config._authUserId !== authUserId || recoveringSession) {
+      throw new axios.CanceledError("The account session changed.");
+    }
+    return response;
+  },
   async (err) => {
     const config = err?.config;
     const status = err?.response?.status;
-    if (!config || !shouldRetryWithFreshToken({ status, alreadyRetried: config._authRetried })) {
-      throw err;
+    if (!config || status !== 401 || config._authUserId !== authUserId || recoveringSession) throw err;
+    const attemptedAuth = Boolean(config.headers?.Authorization);
+    if (shouldRetryWithFreshToken({ status, alreadyRetried: config._authRetried })) {
+      config._authRetried = true;
+      const fresh = await currentToken(true);
+      if (config._authUserId !== authUserId || recoveringSession) throw err;
+      if (fresh) {
+        config.headers = config.headers || {};
+        config.headers.Authorization = `Bearer ${fresh}`;
+        return client(config);
+      }
     }
-    config._authRetried = true;
-    const fresh = await currentToken(true);
-    if (fresh) {
-      config.headers = config.headers || {};
-      config.headers.Authorization = `Bearer ${fresh}`;
-      return client(config);
-    }
-    const attemptedAuth = Boolean(
-      config.headers && config.headers.Authorization
-    );
     if (
-      shouldForceSignIn({
-        attemptedAuth,
-        clerkConfigured: isClerkConfigured,
-        pathname:
-          typeof window !== "undefined" ? window.location.pathname : "",
-      })
+      typeof window !== "undefined" &&
+      shouldForceSignIn({ attemptedAuth, clerkConfigured: isClerkConfigured, pathname: window.location.pathname })
     ) {
-      window.location.href = "/sign-in";
+      recoveringSession = true;
+      const target = signInPathFor(window.location);
+      // Clerk can still see a session locally after the API rejects its fresh token.
+      Promise.resolve().then(() => window.Clerk?.signOut?.({ redirectUrl: target }))
+        .catch(() => {})
+        .finally(() => {
+          if (window.location.pathname !== "/sign-in") window.location.replace(target);
+        });
     }
     throw err;
   }
@@ -591,11 +606,11 @@ export const api = {
   // Past 8 MB the file goes up in 8 MB parts with a final complete call,
   // because no single request may trip the host's 32 MB ceiling. Small
   // exports keep the exact single-request path they always had.
-  saveDemoCtaExport: async (generationId, blob, filename = "demo-cta.mp4", owner) => {
+  saveDemoCtaExport: async (generationId, blob, filename = "demo-cta.mp4", owner, exportId = newUploadId()) => {
     if (!owner) throw new Error("Sign in to the account that created this export before saving.");
     // The verified server identity must still match the one that owns these
     // bytes, even after a token refresh or between multipart requests.
-    const headers = { "X-Export-Owner": owner };
+    const headers = { "X-Export-Owner": owner, "X-Export-Id": exportId };
     const path = generationId
       ? `/generations/${generationId}/demo-cta-result`
       : "/demo-cta-result";

@@ -60,29 +60,33 @@ describe("pickNextTake", () => {
 
 describe("nextTakeFor", () => {
   test("a winner with a live draft names the take", () => {
-    expect(nextTakeFor(winner(), "/history", new Set(["draft1"]))).toEqual({
+    expect(nextTakeFor(winner(), "/history")).toEqual({
       label: "Another take like this",
       to: "/create?project=draft1",
     });
   });
 
   test("a non-winner with a draft keeps Reuse draft", () => {
-    expect(nextTakeFor(winner({ video_verdict: null }), "/history", new Set(["draft1"])).label).toBe("Reuse draft");
+    expect(nextTakeFor(winner({ video_verdict: null }), "/history").label).toBe("Reuse draft");
   });
 
-  test("an unverified list fails open to the draft link", () => {
-    expect(nextTakeFor(winner(), "/history", null).to).toBe("/create?project=draft1");
+  test("a Quick Hook winner reopens in Quick Hook", () => {
+    expect(nextTakeFor(winner({ project_surface: "hook_cta", project_exists: true }), "/history").to).toBe("/hook-cta?project=draft1");
+  });
+
+  test("an older response without a draft existence flag still links", () => {
+    expect(nextTakeFor(winner(), "/history").to).toBe("/create?project=draft1");
   });
 
   test("a verified-gone draft falls through to styling the finished clip", () => {
-    expect(nextTakeFor(winner(), "/history", new Set(["other"]))).toEqual({
+    expect(nextTakeFor(winner({ project_exists: false }), "/history")).toEqual({
       label: "Style clip",
       to: "/demo-cta/w1",
     });
   });
 
   test("a verified-gone draft on an archived row falls back to reviewing it", () => {
-    expect(nextTakeFor(winner({ status: "archived", studio_project_id: "ghost" }), "/history", new Set())).toEqual({
+    expect(nextTakeFor(winner({ status: "archived", studio_project_id: "ghost", project_exists: false }), "/history")).toEqual({
       label: "Review clip",
       to: "/history#generation-w1",
     });

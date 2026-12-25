@@ -1045,6 +1045,20 @@ class TestHookRetry:
         original = _run(api.get_generation(gen["id"], ANON))
         assert original["status"] == "failed"
 
+    def test_concurrent_history_retry_submits_once(self, api, monkeypatch):
+        gen, calls, _ = self._failed_hook(api, monkeypatch, "Concurrent Hook Retry")
+
+        async def retry_twice():
+            return await asyncio.gather(*(
+                api.retry_generation(gen["id"], ANON) for _ in range(2)
+            ))
+
+        first, second = _run(retry_twice())
+        assert first["id"] == second["id"]
+        assert first["attempt"] == second["attempt"] == 2
+        assert len(calls) == 2  # Initial render plus one retry.
+
+
     def test_retry_without_a_hook_line_is_refused_before_the_provider(self, api, monkeypatch):
         gen, calls, project = self._failed_hook(api, monkeypatch, "Hook Retry No Line")
         _run(api._execute(

@@ -63,7 +63,6 @@ import {
   describeHistoryAttention,
   historyAttentionLink,
   shouldShowHistoryEmpty,
-  shouldOfferDraftLink,
   shouldApplyDeepLinkPage,
   pageForRowIndex,
 } from "./historyRepair";
@@ -196,6 +195,8 @@ describe("history attention contract", () => {
   // Server filters (app, status) ride along untouched.
   test.each([
     ["repair links to its first clip and drops the search", [{ id: "f1", status: "failed", audience: "QA" }], "q=pier", "", "#generation-f1"],
+    ["repair drops an incompatible kind filter", [{ id: "f1", status: "failed" }], "kind=demo_cta", "", "#generation-f1"],
+    ["repair keeps the matching kind filter", [{ id: "f1", status: "failed" }], "kind=render", "?kind=render", "#generation-f1"],
     ["repair keeps the server filters and drops a stale copy param", [{ id: "f1", status: "failed", audience: "QA" }], "profile=b1&status=failed&copy=without", "?profile=b1&status=failed", "#generation-f1"],
   ])("link: %s", (_label, rows, params, search, hash) => {
     const link = historyAttentionLink(new URLSearchParams(params), getHistoryAttention(rows));
@@ -228,17 +229,6 @@ describe("history empty state", () => {
   });
 });
 
-describe("history draft links", () => {
-  test("a confirmed-gone draft offers no link, even for non-winners", () => {
-    expect(shouldOfferDraftLink("gone", new Set(["kept"]))).toBe(false);
-  });
-
-  test("an unverified list fails open to the draft link", () => {
-    expect(shouldOfferDraftLink("maybe", null)).toBe(true);
-    expect(shouldOfferDraftLink("kept", new Set(["kept"]))).toBe(true);
-  });
-});
-
 describe("PendingSaveCard", () => {
   test("a cloud storage failure leaves Download and retries the same MP4 without encoding again", async () => {
     const bytes = new Blob(["the finished MP4"], { type: "video/mp4" });
@@ -258,7 +248,7 @@ describe("PendingSaveCard", () => {
       expect(download.getAttribute("download")).toBe(entry.filename);
       expect(URL.createObjectURL).toHaveBeenCalledWith(bytes);
       await act(async () => { container.querySelector(`[data-testid="pending-save-retry-${entry.id}"]`).click(); });
-      expect(api.saveDemoCtaExport).toHaveBeenCalledWith("gen-1", bytes, entry.filename, owner);
+      expect(api.saveDemoCtaExport).toHaveBeenCalledWith("gen-1", bytes, entry.filename, owner, entry.id);
       expect(onResolved).toHaveBeenCalledTimes(1);
       expect(listPendingSaves(owner)).toEqual([]);
     } finally {
@@ -287,11 +277,11 @@ describe("PendingSaveCard", () => {
     container.remove();
   });
 
-  test("a reloaded-tab failure sends the founder back to re-export", async () => {
-    const entry = recordFailedSave({ owner, generationId: null, filename: "demo-cta.mp4", message: "Too large." });
+  test.each([[null, "/demo-cta"], ["gen-1", "/demo-cta/gen-1"]])("re-export restores the original source (%s)", async (generationId, href) => {
+    const entry = recordFailedSave({ owner, generationId, filename: "demo-cta.mp4", message: "Too large." });
     const { container, root, text } = await renderCard(entry);
     expect(text).toContain("re-export it from Demo + CTA");
-    expect(container.querySelector('[data-testid^="pending-save-reexport-"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid^="pending-save-reexport-"]')?.getAttribute("href")).toBe(href);
     expect(container.querySelector('[data-testid^="pending-save-retry-"]')).toBeNull();
     await act(async () => {
       root.unmount();

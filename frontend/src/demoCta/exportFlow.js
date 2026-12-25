@@ -7,7 +7,7 @@ import { clampImageSeconds, normalizeImageMotion } from "./imageSequence";
 import { appendShapeOf } from "./appendSequence";
 import { prepareHandViewImages, prepareProppedViewImages } from "./handView";
 import { useExportErrors } from "./useExportErrors";
-import { clearPendingSavesFor, recordFailedSave } from "./saveOutbox";
+import { clearPendingSavesFor, exportIdFor, recordFailedSave, runExportSave } from "./saveOutbox";
 
 /**
  * Decode one added image for the export's compositor. ImageBitmap is the
@@ -130,7 +130,10 @@ export function useExportFlow(settings) {
     setSaveError(null);
     clearExportErrors();
     try {
-      const savedRow = await api.saveDemoCtaExport(generation?.id, blob, name, owner);
+      const exportId = exportIdFor({ owner, generationId: generation?.id, filename: name, blob });
+      const savedRow = await runExportSave(exportId, () =>
+        api.saveDemoCtaExport(generation?.id, blob, name, owner, exportId)
+      );
       setSaved(savedRow);
       recordSignal("video_downloaded", "demo_cta_exported", {
         brand_profile_id: generation?.brand_profile_id || "",

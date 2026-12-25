@@ -234,12 +234,13 @@ export default function Dashboard() {
     profilesCount: 0,
     approvedProfilesCount: 0,
     generations: [],
+    generationState: null,
   });
   const [posterFailed, setPosterFailed] = useState(() => new Set());
 
   useEffect(() => {
     let cancelled = false;
-    Promise.allSettled([api.getAppProfiles(), api.getGenerationHistory({ limit: 12 })]).then(
+    Promise.allSettled([api.getAppProfiles(), api.getGenerationHistory({ limit: 12, dashboard: true })]).then(
       ([profilesRes, historyRes]) => {
         if (cancelled) return;
         const loadedProfiles =
@@ -249,6 +250,7 @@ export default function Dashboard() {
           failed: profilesRes.status === "rejected" || historyRes.status === "rejected",
           profilesCount: loadedProfiles.length,
           approvedProfilesCount: loadedProfiles.filter((p) => p.status === "approved").length,
+          generationState: historyRes.status === "fulfilled" ? historyRes.value.dashboard : null,
           generations:
             historyRes.status === "fulfilled" ? historyRes.value.generations || [] : [],
         });
@@ -268,13 +270,11 @@ export default function Dashboard() {
         profilesCount: state.profilesCount,
         draft,
         draftLink: draftHref(draft),
-        generations: state.generations,
+        generationState: state.generationState,
       });
   const recent = state.generations.slice(0, 5);
-  const hasCompletedRender = state.generations.some((g) => g.status === "completed");
-  const hasDemoExport = state.generations.some(
-    (g) => g.status === "completed" && g.segment_role === "demo_cta"
-  );
+  const hasCompletedRender = Boolean(state.generationState?.has_render);
+  const hasDemoExport = Boolean(state.generationState?.has_export);
 
   return (
     <PageFrame className="space-y-7">

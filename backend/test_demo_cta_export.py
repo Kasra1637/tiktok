@@ -675,3 +675,73 @@ class TestChunkedUploadSave:
         self._complete(api, upload_id)
         staged = api.pipeline.UPLOADS_DIR / "demo-cta-parts" / upload_id
         assert not staged.exists()
+
+
+def test_single_save_concurrency_and_multipart_replay_share_one_export(api):
+    from models import DemoCtaUploadCompleteRequest
+
+    _, _, source = _completed_generation(api)
+    export_id = str(uuid.uuid4())
+
+    async def race():
+        return await asyncio.gather(*(
+            api.save_demo_cta_export(
+                generation_id=source, file=_upload(), user_id=ANON, export_id=export_id,
+            ) for _ in range(2)
+        ))
+
+    first, second = _run(race())
+    assert second["id"] == first["id"]
+    records = _run(api._fetch_all(
+        "SELECT id FROM generations WHERE user_id = ? AND idempotency_key = ?",
+        (ANON, f"demo-cta-export:{export_id}"),
+    ))
+    assert [row["id"] for row in records] == [first["id"]]
+
+    joined_id = str(uuid.uuid4())
+    request = DemoCtaUploadCompleteRequest(generation_id=source, filename="clip.mp4", total=1)
+    _run(api.save_demo_cta_part(joined_id, 0, 1, _upload(), ANON))
+    joined = _run(api.complete_demo_cta_upload(joined_id, request, ANON, export_id=joined_id))
+    replay = _run(api.complete_demo_cta_upload(joined_id, request, ANON, export_id=joined_id))
+    assert joined["id"] == replay["id"] != first["id"]
+    assert _run(api.save_demo_cta_export(
+        generation_id=source, file=_upload(), user_id=ANON, export_id=joined_id,
+    ))["id"] == joined["id"]
+
+
+def test_history_verifies_old_drafts_and_dashboard_uses_account_wide_state(api):
+    owner = "audit-dashboard-fixture"
+    _, draft, _ = _completed_generation(api)
+    archived, exported, missing, eligible, exported_clip = [str(uuid.uuid4()) for _ in range(5)]
+
+    async def seed():
+        await api._execute("UPDATE studio_projects SET user_id = ? WHERE id = ?", (owner, draft["id"]))
+        for _ in range(55):
+            await api._execute(
+                "INSERT INTO studio_projects (id, user_id, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                (str(uuid.uuid4()), owner, "2026-02-01", "2026-02-01"),
+            )
+        for row_id, date, status, role, source, video, project in [
+            (archived, "2026-01-10", "archived", "primary", None, True, None),
+            (exported, "2026-01-09", "completed", "primary", None, True, None),
+            (missing, "2026-01-08", "completed", "primary", None, False, None),
+            (eligible, "2026-01-07", "completed", "primary", None, True, draft["id"]),
+            (exported_clip, "2026-01-12", "archived", "demo_cta", exported, True, None),
+            ("deleted-draft-render", "2026-01-13", "failed", "primary", None, False, "unknown-draft"),
+        ]:
+            await api._execute(
+                "INSERT INTO generations (id, user_id, created_at, updated_at, status, segment_role, "
+                "prompt_used, r2_url, studio_project_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (row_id, owner, date, date, status, role, source,
+                 "https://example.invalid/local-fixture.mp4" if video else None, project),
+            )
+
+    _run(seed())
+    recent = _run(api.generation_history(limit=1, user_id=owner, dashboard=True))
+    assert [row["id"] for row in recent["generations"]] == ["deleted-draft-render"]
+    assert recent["generations"][0]["project_exists"] is False
+    assert recent["dashboard"] == {
+        "has_render": True, "has_export": True, "rendering": False, "source_id": eligible,
+    }
+    all_rows = _run(api.generation_history(user_id=owner))["generations"]
+    assert next(row for row in all_rows if row["id"] == eligible)["project_exists"] is True

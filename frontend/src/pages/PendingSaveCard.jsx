@@ -50,7 +50,7 @@ function OwnedPendingSaveCard({ entry, owner, onResolved }) {
     try {
       await retryPendingSave(
         entry.id,
-        (generationId, file, filename) => api.saveDemoCtaExport(generationId, file, filename, owner),
+        (generationId, file, filename, exportId) => api.saveDemoCtaExport(generationId, file, filename, owner, exportId),
         owner,
       );
       onResolved?.();
@@ -92,7 +92,7 @@ function OwnedPendingSaveCard({ entry, owner, onResolved }) {
             </Button>
           ) : (
             <Button variant="secondary" size="sm" asChild>
-              <Link to="/demo-cta" data-testid={`pending-save-reexport-${entry.id}`}>
+              <Link to={entry.generationId ? `/demo-cta/${encodeURIComponent(entry.generationId)}` : "/demo-cta"} data-testid={`pending-save-reexport-${entry.id}`}>
                 Open Demo + CTA <ChevronRight className="h-3.5 w-3.5" />
               </Link>
             </Button>

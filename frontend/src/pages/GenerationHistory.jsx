@@ -27,7 +27,7 @@ import { PostKitSection } from "../components/PostKitSection";
 import { HistoryFeedback } from "../components/HistoryFeedback";
 import { VideoVerdict } from "../components/VideoVerdict";
 import { recordSignal } from "../lib/feedback";
-import { isWinnerRow } from "../lib/nextTake";
+import { hasLiveDraft, isWinnerRow } from "../lib/nextTake";
 import { PendingSaveRecovery } from "./PendingSaveCard";
 import {
   historyActionError,
@@ -38,10 +38,8 @@ import {
   shouldApplyDeepLinkPage,
   pageForRowIndex,
   shouldShowHistoryEmpty,
-  shouldOfferDraftLink,
 } from "./historyRepair";
 import { useAwaitingHistoryPoll } from "./historyPolling";
-import { useVerifiedDraftIds } from "../hooks/useVerifiedDraftIds";
 import { useTourEligibility } from "../components/onboarding/OnboardingProvider";
 import TourStartLink from "../components/onboarding/TourStartLink";
 import { sentenceCase } from "../lib/copyCase";
@@ -260,7 +258,7 @@ function describeSnapshot(snapshot) {
 // deep-link state while the rows stay put. Props are stable callbacks plus
 // row objects react-query structurally shares, so untouched rows skip the
 // re-render and only the changed row pays for one.
-const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, deepLinked = false, draftIds = null, pollState = "active", selectable = false, selected = false, onToggleSelect }) {
+const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, deepLinked = false, pollState = "active", selectable = false, selected = false, onToggleSelect }) {
   // A #generation- deep link (export "View in History", Analytics "View
   // render") opens this row; when it is still awaiting its TikTok link,
   // finish the job by focusing that input, so the founder lands with the
@@ -405,7 +403,10 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
     // clears), the observer must arm on the new frame, not the old.
   }, [videoAttached, downloadUrl, previewBroken]);
 
+  const actionInFlight = useRef(false);
   const act = async (fn, action = "finish this") => {
+    if (actionInFlight.current) return;
+    actionInFlight.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -414,6 +415,7 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
     } catch (err) {
       setError(historyActionError(err, action));
     } finally {
+      actionInFlight.current = false;
       setBusy(false);
     }
   };
@@ -909,7 +911,7 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                   </Link>
                 </Button>
               )}
-              {shouldOfferDraftLink(row.studio_project_id, draftIds) && (
+              {hasLiveDraft(row) && (
                 <Button
                   variant="secondary"
                   asChild
@@ -1443,14 +1445,6 @@ export default function GenerationHistory() {
     loadProfiles();
   }, [loadProfiles]);
 
-  // One owner for the verification both the winner entry and the variation
-  // entry read: a confirmed-gone draft offers nothing, an unverified list
-  // links as before. Runs only when some visible row names a draft.
-  const draftIds = useVerifiedDraftIds(
-    profileFilter,
-    rows.some((r) => r.studio_project_id)
-  );
-
   useTourEligibility("history", !loading && !error && rows.length === 0 && !profileFilter && !statusFilter && !query && !hashId);
 
   // One banner, driven by data: selection, words, and link each have one
@@ -1512,7 +1506,6 @@ export default function GenerationHistory() {
       onChanged={load}
       onUpdated={updateRow}
       deepLinked={hashId !== "" && hashId === row.id}
-      draftIds={draftIds}
       pollState={pollStates[row.id] || "active"}
       selectable={selectMode}
       selected={selectedIds.has(row.id)}

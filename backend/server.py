@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Annotated, Optional
 from urllib.parse import urlsplit
 
 import aiosqlite  # re-exported for tests that monkeypatch aiosqlite.connect
@@ -2641,6 +2641,38 @@ def _sweep_stale_demo_cta_parts() -> None:
             continue
 
 
+def _demo_cta_export_key(value: str | None) -> str | None:
+    if not value:
+        return None
+    if not GENERATED_ID_RE.fullmatch(value):
+        raise HTTPException(status_code=400, detail="That export id is not valid.")
+    return f"demo-cta-export:{value.lower()}"
+
+
+async def _find_demo_cta_export(user_id: str, key: str | None, generation_id: str | None):
+    if not key:
+        return None
+    row = await _fetch_one(
+        "SELECT id, r2_url, post_kit, prompt_used, segment_role FROM generations "
+        "WHERE user_id = ? AND idempotency_key = ?", (user_id, key),
+    )
+    if row and (row["segment_role"] != "demo_cta" or row["prompt_used"] != generation_id):
+        raise HTTPException(status_code=409, detail="That export id already belongs to a different save.")
+    return row
+
+
+def _demo_cta_saved_response(result_id: str, r2_url: str, post_kit) -> dict:
+    return {
+        "id": result_id,
+        "status": "completed",
+        "video_url": media_signing.build_signed_path(f"{result_id}.mp4"),
+        "playback_url": media_signing.build_signed_path(f"{result_id}.mp4"),
+        "poster_url": media_signing.build_signed_poster_path(f"{result_id}.jpg"),
+        "r2_url": r2_url or "",
+        "post_kit": _parse_post_kit(post_kit),
+    }
+
+
 async def _store_demo_cta_result(
     *,
     target: Path,
@@ -2648,6 +2680,7 @@ async def _store_demo_cta_result(
     generation_id: str | None,
     user_id: str,
     background_tasks: BackgroundTasks = None,
+    export_key: str | None = None,
 ) -> dict:
     """
     File one finished export into History, from bytes already on disk.
@@ -2717,10 +2750,12 @@ async def _store_demo_cta_result(
             segment_role, segment_index, strategy_version, attempt,
             prompt_used, retryable, approved, post_kit, quality_report,
             requested_at, completed_at, created_at, updated_at, user_id, video_url, r2_url, location, wardrobe,
-            hook_line, script, cta, objective, audience, demo_brief, voice_direction, sound_direction, content_angle_id, hook_moment, kind, surface)
+            hook_line, script, cta, objective, audience, demo_brief, voice_direction, sound_direction, content_angle_id, hook_moment, kind, surface, idempotency_key)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed',
                    ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                   ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(user_id, idempotency_key)
+           WHERE idempotency_key IS NOT NULL AND idempotency_key != '' DO NOTHING""",
         (
             result_id,
             parent.get("studio_project_id") if parent else None,
@@ -2775,24 +2810,24 @@ async def _store_demo_cta_result(
             parent.get("hook_moment") if parent else None,
             parent.get("kind") if parent else None,
             parent.get("surface") if parent else None,
+            export_key,
         ),
     )
 
-    logger.info(
-        "Stored native Demo + CTA export %s%s",
-        result_id,
-        f" for generation {generation_id}" if generation_id else " with no parent",
-    )
+    # The database selects one successful row. Remove only the loser's files.
+    winning = await _find_demo_cta_export(user_id, export_key, generation_id)
+    if winning and winning["id"] != result_id:
+        try:
+            target.unlink(missing_ok=True)
+            if r2_url:
+                await asyncio.to_thread(storage_service.delete_video, user_id, result_id)
+        except Exception:
+            logger.warning("Could not remove duplicate export cache %s", result_id, exc_info=True)
+        return _demo_cta_saved_response(winning["id"], winning["r2_url"], winning["post_kit"])
+
+    logger.info("Stored native Demo + CTA export %s", result_id)
     await _schedule_poster(background_tasks, result_id, user_id)
-    return {
-        "id": result_id,
-        "status": "completed",
-        "video_url": media_signing.build_signed_path(f"{result_id}.mp4"),
-        "playback_url": media_signing.build_signed_path(f"{result_id}.mp4"),
-        "poster_url": media_signing.build_signed_poster_path(f"{result_id}.jpg"),
-        "r2_url": r2_url,
-        "post_kit": _parse_post_kit(parent.get("post_kit") if parent else None),
-    }
+    return _demo_cta_saved_response(result_id, r2_url, parent.get("post_kit") if parent else None)
 
 
 async def _demo_cta_export_user(
@@ -2814,6 +2849,7 @@ async def save_demo_cta_export(
     generation_id: str | None = None,
     user_id: str = Depends(_demo_cta_export_user),
     background_tasks: BackgroundTasks = None,
+    export_id: Annotated[str | None, Header(alias="X-Export-Id")] = None,
 ):
     """
     Save the native Product Demo + CTA export into History.
@@ -2835,6 +2871,10 @@ async def save_demo_cta_export(
     the three spend gates. Those guard a paid render, and this is a file the
     founder already made.
     """
+    export_key = _demo_cta_export_key(export_id)
+    existing = await _find_demo_cta_export(user_id, export_key, generation_id)
+    if existing:
+        return _demo_cta_saved_response(existing["id"], existing["r2_url"], existing["post_kit"])
     # Checked again inside _store_demo_cta_result; here it refuses before
     # the bytes are read.
     if not (file.filename or "").lower().endswith((".mp4", ".mov", ".webm")):
@@ -2855,6 +2895,7 @@ async def save_demo_cta_export(
         generation_id=generation_id,
         user_id=user_id,
         background_tasks=background_tasks,
+        export_key=export_key,
     )
 
 
@@ -2931,6 +2972,7 @@ async def complete_demo_cta_upload(
     payload: DemoCtaUploadCompleteRequest,
     user_id: str = Depends(_demo_cta_export_user),
     background_tasks: BackgroundTasks = None,
+    export_id: Annotated[str | None, Header(alias="X-Export-Id")] = None,
 ):
     """
     Join a chunked upload's staged parts and file the export into History.
@@ -2939,6 +2981,11 @@ async def complete_demo_cta_upload(
     must be present, in order, under the total ceiling. The joined file
     then takes the exact same store path as a single-shot save.
     """
+    export_key = _demo_cta_export_key(export_id or upload_id)
+    existing = await _find_demo_cta_export(user_id, export_key, payload.generation_id)
+    if existing:
+        shutil.rmtree(_demo_cta_upload_dir(upload_id), ignore_errors=True)
+        return _demo_cta_saved_response(existing["id"], existing["r2_url"], existing["post_kit"])
     upload_dir = _demo_cta_upload_dir(upload_id)
     if not upload_dir.is_dir():
         raise HTTPException(status_code=404, detail="That upload was not found.")
@@ -2981,6 +3028,7 @@ async def complete_demo_cta_upload(
         generation_id=payload.generation_id,
         user_id=user_id,
         background_tasks=background_tasks,
+        export_key=export_key,
     )
     shutil.rmtree(upload_dir, ignore_errors=True)
     _sweep_stale_demo_cta_parts()

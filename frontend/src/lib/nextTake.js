@@ -19,21 +19,17 @@ export function pickNextTake(renders) {
     .sort((a, b) => (b.tiktok_views ?? -1) - (a.tiktok_views ?? -1))[0] || null;
 }
 
-/**
- * One click onward from a finished clip, through the draft when it resolves.
- *
- * A present-and-verified draft reopens in Create Video — named for what a
- * winner reuses. A draft that is verified gone — or a row that never had
- * one — falls through to styling the finished clip, and an archived row to
- * reviewing it, so the action never links a project that no longer resolves.
- * An unverified list fails open to the draft link: what the page linked
- * before verification existed.
- */
-export function nextTakeFor(row, historyHref, draftIds) {
-  if (row.studio_project_id && (!draftIds || draftIds.has(row.studio_project_id))) {
+// Older History responses may omit the flag. Only a confirmed absence hides a draft.
+export function hasLiveDraft(row) {
+  return Boolean(row.studio_project_id && row.project_exists !== false);
+}
+
+export function nextTakeFor(row, historyHref) {
+  if (hasLiveDraft(row)) {
+    const path = row.project_surface === "hook_cta" ? "/hook-cta" : "/create";
     return {
       label: isWinnerRow(row) ? "Another take like this" : "Reuse draft",
-      to: `/create?project=${encodeURIComponent(row.studio_project_id)}`,
+      to: `${path}?project=${encodeURIComponent(row.studio_project_id)}`,
     };
   }
   if (row.status === "completed") return { label: "Style clip", to: `/demo-cta/${row.id}` };

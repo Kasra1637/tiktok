@@ -131,6 +131,15 @@ global.MessageEvent = dom.window.MessageEvent;
 // page throws "Image is not defined" on import and every check reports a
 // component crash instead of the assertion it meant to make.
 global.Image = dom.window.Image;
+// Canvas drawing is stubbed in editor fixtures. Give incidental previews a
+// PNG encoder too. Cover-specific checks can override it to inspect output.
+const smokePng = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jCioAAAAASUVORK5CYII=",
+  "base64"
+);
+dom.window.HTMLCanvasElement.prototype.toBlob = function (callback) {
+  queueMicrotask(() => callback(new dom.window.Blob([smokePng], { type: "image/png" })));
+};
 // The Demo + CTA editor remembers which setting groups are open, and reads that
 // on mount via `window.localStorage`. jsdom's own storage throws on this opaque
 // origin, and the editor's try/catch then falls back to defaults — so the panel
@@ -10093,6 +10102,33 @@ async function main() {
   // go. Skipping phases stays the pills' job alone. The arrows are arrow-only
   // (no Back/Continue words), centred, and sticky to the bottom of the scroll
   // so they are always within reach on a long step.
+  await check("wizard keeps the newest app angles when profile reads finish out of order", async (ctx) => {
+    global.__SMOKE_PARAMS = "?step=profile";
+    const pending = {};
+    const apps = [PROFILE, { ...PROFILE, id: "p2", brand_name: "Second app" }, { ...PROFILE, id: "p3", brand_name: "Third app" }];
+    await withApi({
+      getAppProfiles: async () => ({ profiles: apps }),
+      getContentAngles: async (id) => new Promise((resolve) => { pending[id] = resolve; }),
+    }, async () => {
+      await mount(CreateVideo, {})(ctx);
+      const choose = (name) => clickEl(ctx, [...ctx.container.querySelectorAll("button")].find((button) => button.textContent.includes(name)));
+      await choose("Second app");
+      await choose("Third app");
+      for (const id of ["p3", "p2", PROFILE.id]) {
+        if (!pending[id]) throw new Error(`No angle read for ${id}`);
+        await act(async () => pending[id]({ angles: [{ id, title: `Angle for ${id}` }] }));
+      }
+      const selected = ctx.container.querySelector('[data-testid="wizard-section-body-angle"]');
+      if (!selected) throw new Error("The selected app did not open the angle step");
+      const reveal = [...selected.querySelectorAll("button")].find((button) => /view.*angle|see.*angle|audience angles/i.test(button.textContent));
+      if (reveal) await clickEl(ctx, reveal);
+      if (!ctx.container.querySelector('[data-testid="angle-option-p3"]') ||
+          ctx.container.querySelector('[data-testid="angle-option-p2"]')) {
+        throw new Error("A late angle read changed the selected app's angles");
+      }
+    });
+  });
+
   await check("wizard arrows walk the steps in order", async (ctx) => {
     // ?step=profile pins the wizard on step 1: without it the profile load
     // auto-advances to the angle step (CreateVideo selectProfile path).
@@ -20307,9 +20343,8 @@ async function runAnalyticsChecks() {
   await check("Analytics never links a deleted draft from the recommendation", async (ctx) => {
     await mountAnalytics(ctx, {
       getGenerationHistory: async () => ({ generations: [
-        { id: "top", status: "completed", hook_line: "A good opening", tiktok_views: 9000, tiktok_url: "https://www.tiktok.com/@founder/video/123", video_verdict: "up", studio_project_id: "ghost" },
+        { id: "top", status: "completed", hook_line: "A good opening", tiktok_views: 9000, tiktok_url: "https://www.tiktok.com/@founder/video/123", video_verdict: "up", studio_project_id: "ghost", project_exists: false },
       ] }),
-      getStudioProjects: async () => ({ projects: [{ id: "something-else" }] }),
     });
     await act(async () => {});
     const pick = ctx.container.querySelector('[data-testid="analytics-next-take"]');
@@ -20323,12 +20358,11 @@ async function runAnalyticsChecks() {
     }
   });
 
-  await check("Analytics keeps Reuse draft when draft verification fails", async (ctx) => {
+  await check("Analytics keeps Reuse draft on older History responses", async (ctx) => {
     await mountAnalytics(ctx, {
       getGenerationHistory: async () => ({ generations: [
         { id: "top", status: "completed", hook_line: "A good opening", tiktok_views: 9000, tiktok_url: "https://www.tiktok.com/@founder/video/123", video_verdict: "up", studio_project_id: "draft1" },
       ] }),
-      getStudioProjects: async () => { throw new Error("offline"); },
     });
     await act(async () => {});
     const pick = ctx.container.querySelector('[data-testid="analytics-next-take"]');
@@ -21606,6 +21640,7 @@ async function runDashboardChecks() {
     forgetDraft();
     await mountDashboard(ctx, {
       getGenerationHistory: async () => ({
+        dashboard: { rendering: true, source_id: "g0" },
         generations: [
           { id: "g1", status: "generating" },
           { id: "g0", status: "completed", hook_line: "Older finished" },
@@ -21620,6 +21655,7 @@ async function runDashboardChecks() {
     forgetDraft();
     await mountDashboard(ctx, {
       getGenerationHistory: async () => ({
+        dashboard: { source_id: "g1", has_render: true },
         generations: [
           { id: "g1", status: "completed", hook_line: "First hook", poster_url: "/media/poster-g1.jpg" },
           { id: "g2", status: "completed", hook_line: "Second hook" },
@@ -22336,6 +22372,35 @@ async function runHookCtaChecks() {
       if (sequence.join(",") !== "save:feeling,save:reaction,generate:reaction") {
         throw new Error(`generation did not use the last acknowledged pick: ${sequence}`);
       }
+    });
+  });
+
+  await check("HookSnap saves pending picks before switching apps", async (ctx) => {
+    const second = { ...PROFILE, id: "p2", brand_name: "Second app" };
+    const row = hookRow({ id: "hook-cta-1", hook_line: HOOK, hook_opening: "action" });
+    const sequence = [];
+    let refuse = true;
+    await inHookCta(ctx, {
+      getAppProfiles: async () => ({ profiles: [PROFILE, second] }),
+      getHookCtaProjects: async (id) => {
+        if (id === second.id && !sequence.includes("switch")) sequence.push("switch");
+        return { projects: [] };
+      },
+      createHookCtaProject: async () => row,
+      getGenerations: async () => ({ generations: [] }),
+      updateStudioProject: async (_id, patch) => {
+        sequence.push(patch.hook_opening);
+        if (refuse) throw new Error("Saving unavailable");
+        return { ...row, ...patch };
+      },
+    }, "", async () => {
+      await pickPairButton(ctx, "hook-picks-opening", "feeling");
+      const choose = () => chooseOption(ctx, ctx.container.querySelector('[data-testid="hook-cta-app-picker"]'), second.id);
+      await choose();
+      if (sequence.join(",") !== "feeling") throw new Error(`Failed save did not block switch: ${sequence}`);
+      refuse = false;
+      await choose();
+      if (sequence.join(",") !== "feeling,feeling,switch") throw new Error(`Settings did not save before switch: ${sequence}`);
     });
   });
 
@@ -29116,6 +29181,41 @@ async function runBrandSetupChecks() {
         }
       }
     );
+  });
+
+  await check("App Profile flushes edits before approve or switch and keeps failed edits", async (ctx) => {
+    let row = researched;
+    let refuse = true;
+    const sequence = [];
+    await withApi({
+      getActiveBrand: async () => row,
+      getAppProfiles: async () => ({ profiles: [row, handTyped] }),
+      getAppProfile: async () => { sequence.push("switch"); return handTyped; },
+      updateAppProfile: async (_id, patch) => {
+        sequence.push(`save:${patch.brand_name}`);
+        if (refuse) throw new Error("Saving unavailable");
+        row = { ...row, ...patch };
+        return row;
+      },
+      approveAppProfile: async () => {
+        sequence.push(`approve:${row.brand_name}`);
+        return { ...row, status: "approved" };
+      },
+    }, async () => {
+      await mount(BrandSetup, {})(ctx);
+      const typeName = (name) => typeInto(ctx, ctx.container.querySelector('[data-testid="brand-name-field"]'), name, "no app name field");
+      const approve = () => clickEl(ctx, ctx.container.querySelector('[data-testid="approve-profile-button"]'));
+      await typeName("First edit");
+      await approve();
+      if (sequence.join(",") !== "save:First edit") throw new Error(`Approval escaped failed save: ${sequence}`);
+      refuse = false;
+      await approve();
+      await typeName("Second edit");
+      await chooseOption(ctx, ctx.container.querySelector('[data-testid="app-profile-picker"]'), handTyped.id);
+      if (sequence.join(",") !== "save:First edit,save:First edit,approve:First edit,save:Second edit,switch") {
+        throw new Error(`Profile action lost a pending edit: ${sequence}`);
+      }
+    });
   });
 
   await check("clearing a stored Website URL saves the clear instead of restoring the old URL", async (ctx) => {
@@ -36687,6 +36787,7 @@ async function runDemoCtaChecks() {
     const hadScroll = Object.prototype.hasOwnProperty.call(dom.window.HTMLElement.prototype, "scrollIntoView");
     const originalScroll = dom.window.HTMLElement.prototype.scrollIntoView;
     dom.window.HTMLElement.prototype.scrollIntoView = () => {};
+    const originalCreate = URL.createObjectURL;
     const originalRevoke = URL.revokeObjectURL;
     URL.revokeObjectURL = () => {};
     const downloads = [];
@@ -36694,12 +36795,27 @@ async function runDemoCtaChecks() {
     const fontSets = [];
     const fillStyles = [];
     const translates = [];
+    const canvasPaints = new WeakMap();
+    const encodedPaints = new WeakMap();
+    const paintedUrls = new Map();
+    let downloadedPaint = { fills: [], fontSets: [], fillStyles: [] };
+    URL.createObjectURL = (file) => {
+      const paint = encodedPaints.get(file);
+      if (!paint) return originalCreate(file);
+      const url = `blob:cover-fixture-${paintedUrls.size}`;
+      paintedUrls.set(url, paint);
+      return url;
+    };
     let videoName = "";
     let savedDraft = null;
     let savedPrefs = null;
     const stubGetContext = dom.window.HTMLCanvasElement.prototype.getContext;
     dom.window.HTMLCanvasElement.prototype.getContext = function () {
       const canvasEl = this;
+      if (!canvasPaints.has(canvasEl)) {
+        canvasPaints.set(canvasEl, { fills: [], fontSets: [], fillStyles: [] });
+      }
+      const paint = canvasPaints.get(canvasEl);
       return new Proxy({}, {
         get: (t, prop) => {
           if (prop === "canvas") return canvasEl;
@@ -36711,7 +36827,10 @@ async function runDemoCtaChecks() {
               height: h,
             });
           }
-          if (prop === "fillText") return (text) => { fills.push(String(text)); };
+          if (prop === "fillText") return (text) => {
+            fills.push(String(text));
+            paint.fills.push(String(text));
+          };
           if (prop === "translate") {
             return (x, y) => {
               if (!canvasEl.isConnected) translates.push([Number(x) || 0, Number(y) || 0]);
@@ -36724,7 +36843,9 @@ async function runDemoCtaChecks() {
         },
         set: (t, prop, value) => {
           if (!canvasEl.isConnected && (prop === "font" || prop === "fillStyle")) {
-            (prop === "font" ? fontSets : fillStyles).push(String(value));
+            const key = prop === "font" ? "fontSets" : "fillStyles";
+            (key === "fontSets" ? fontSets : fillStyles).push(String(value));
+            paint[key].push(String(value));
           }
           return true;
         },
@@ -36732,11 +36853,18 @@ async function runDemoCtaChecks() {
     };
     const origToBlob = dom.window.HTMLCanvasElement.prototype.toBlob;
     dom.window.HTMLCanvasElement.prototype.toBlob = function (cb) {
-      cb(new Blob(["png-bytes"], { type: "image/png" }));
+      const file = new Blob(["png-bytes"], { type: "image/png" });
+      const paint = canvasPaints.get(this);
+      if (paint) encodedPaints.set(file, paint);
+      cb(file);
     };
     const origAnchorClick = dom.window.HTMLAnchorElement.prototype.click;
     dom.window.HTMLAnchorElement.prototype.click = function () {
-      downloads.push(this.getAttribute("download") || "");
+      const filename = this.getAttribute("download") || "";
+      downloads.push(filename);
+      if (filename.endsWith("-cover.png")) {
+        downloadedPaint = paintedUrls.get(this.href) || downloadedPaint;
+      }
     };
     const blob = new Blob([new Uint8Array([0, 0, 0, 8, 102, 116, 121, 112])], { type: "video/mp4" });
     blob.slice = () => ({ arrayBuffer: async () => new Uint8Array([0, 0, 0, 8, 102, 116, 121, 112]).buffer });
@@ -36770,11 +36898,7 @@ async function runDemoCtaChecks() {
           throw new Error("no Download cover button stands in the Export ready card");
         }
         if (inspect) await inspect(ctx, clip, { fills, fontSets, fillStyles, translates });
-        // Only paints from this click count: the preview loop
-        // paints through the same recording context.
-        fills.length = 0;
-        fontSets.length = 0;
-        fillStyles.length = 0;
+        // Trace the delivered PNG itself because the preview may already hold it.
         await clickEl(ctx, coverButton, "download the cover");
         const deadline = Date.now() + 9000;
         while (!downloads.some((d) => d.endsWith("-cover.png")) && Date.now() < deadline) {
@@ -36798,6 +36922,7 @@ async function runDemoCtaChecks() {
       global.fetch = originalFetch;
       if (hadScroll) dom.window.HTMLElement.prototype.scrollIntoView = originalScroll;
       else delete dom.window.HTMLElement.prototype.scrollIntoView;
+      URL.createObjectURL = originalCreate;
       URL.revokeObjectURL = originalRevoke;
       dom.window.HTMLCanvasElement.prototype.getContext = stubGetContext;
       dom.window.HTMLCanvasElement.prototype.toBlob = origToBlob;
@@ -36806,7 +36931,7 @@ async function runDemoCtaChecks() {
       clip.restore();
       delete global.__SMOKE_DRAFTS;
     }
-    return { downloads, fills, fontSets, fillStyles, translates, videoName, savedDraft, savedPrefs };
+    return { downloads, ...downloadedPaint, translates, videoName, savedDraft, savedPrefs };
   };
 
   await check(
@@ -41015,6 +41140,36 @@ async function runDemoCtaChecks() {
     );
   });
 
+  await check("Assets ignores an upload completion from the previous app", async (ctx) => {
+    const AssetLibrary = load("pages/AssetLibrary.jsx").default;
+    const nodeFormData = global.FormData;
+    global.FormData = dom.window.FormData;
+    let finishUpload;
+    const reads = [];
+    try {
+      await withApi({
+        getAssets: async (id) => {
+          reads.push(id);
+          return { assets: [{ id, kind: "character_reference", label: `Photo for ${id}`, status: "active" }] };
+        },
+        uploadAsset: async () => new Promise((resolve) => { finishUpload = resolve; }),
+      }, async () => {
+        await mount(AssetLibrary, { profileId: "p1" })(ctx);
+        const input = ctx.container.querySelector('input[aria-label="Asset file"]');
+        Object.defineProperty(input, "files", { value: [new dom.window.File(["photo"], "first.png", { type: "image/png" })] });
+        await act(async () => input.dispatchEvent(new dom.window.Event("change", { bubbles: true })));
+        if (!finishUpload) throw new Error("Upload did not start");
+        await mount(AssetLibrary, { profileId: "p2" })(ctx);
+        await act(async () => finishUpload({ id: "uploaded", label: "Previous app upload", kind: "character_reference" }));
+        if (reads.at(-1) !== "p2" || !ctx.text().includes("Photo for p2") || ctx.text().includes("Previous app upload")) {
+          throw new Error(`The old upload affected the new app: ${reads}`);
+        }
+      });
+    } finally {
+      global.FormData = nodeFormData;
+    }
+  });
+
   await check("the Assets page states its 200 MB cap and refuses a larger file before uploading (ADR 0389)", async (ctx) => {
     const AssetLibrary = load("pages/AssetLibrary.jsx").default;
     const nodeFormData = global.FormData;
@@ -42769,10 +42924,9 @@ async function runDemoCtaChecks() {
       await withApi(
         {
           getGenerationHistory: async () => ({
-            generations: [{ ...COMPLETED, id: "gen-ghost", hook_line: "A winner", video_verdict: "up", tiktok_url: "https://www.tiktok.com/@founder/video/5", tiktok_views: 9000, studio_project_id: "ghost", brand_name: "Test App", duration: 10, audience: "Night scrollers" }],
+            generations: [{ ...COMPLETED, id: "gen-ghost", hook_line: "A winner", video_verdict: "up", tiktok_url: "https://www.tiktok.com/@founder/video/5", tiktok_views: 9000, studio_project_id: "ghost", project_exists: false, brand_name: "Test App", duration: 10, audience: "Night scrollers" }],
           }),
           getAppProfiles: async () => ({ profiles: [PROFILE] }),
-          getStudioProjects: async () => ({ projects: [{ id: "something-else" }] }),
         },
         async () => {
           await mount(GenerationHistory, { onChanged: () => {} })(ctx);

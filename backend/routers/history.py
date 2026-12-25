@@ -950,6 +950,16 @@ async def retry_generation(generation_id: str, user_id: str = Depends(get_curren
             detail="This failure is not retryable: " + str(row.get("error") or "")[:200],
         )
 
+    retry_key = f"history-retry:{generation_id}"
+    existing = await _fetch_one(
+        "SELECT * FROM generations WHERE user_id = ? AND idempotency_key = ?",
+        (user_id, retry_key),
+    )
+    if existing:
+        result = await _with_verdicts(_public_generation(existing), user_id)
+        result["idempotent_replay"] = True
+        return result
+
     project_id = row.get("studio_project_id")
     if not project_id:
             raise HTTPException(
@@ -998,6 +1008,7 @@ async def retry_generation(generation_id: str, user_id: str = Depends(get_curren
             generate_audio=None,
             resolution=None,
             attempt=int(row.get("attempt") or 1) + 1,
+            idempotency_key=retry_key,
             segment_role=row.get("segment_role") or "primary",
             request_id=(request.state.request_id if request is not None and getattr(request, "state", None) else ""),
         )
@@ -1045,6 +1056,7 @@ async def retry_generation(generation_id: str, user_id: str = Depends(get_curren
         segment_role=row.get("segment_role") or "primary",
         segment_index=int(row.get("segment_index") or 0),
         attempt=int(row.get("attempt") or 1) + 1,
+        idempotency_key=retry_key,
         # The failed row's frozen backdrop stretch rides the
         # retry (Dec 17 2026): a retry is the same render, so the
         # stretch the founder picked for it is part of what is
@@ -1429,12 +1441,47 @@ async def archive_generation(generation_id: str, user_id: str = Depends(get_curr
     ), user_id)
 
 
+async def _dashboard_generation_state(user_id: str) -> dict:
+    """Account-wide progress and sources, independent of the recent list."""
+    milestones = await _fetch_one(
+        """SELECT
+               MAX(CASE WHEN status IN ('completed', 'archived') AND
+                    COALESCE(segment_role, '') != 'demo_cta' THEN 1 ELSE 0 END) AS has_render,
+               MAX(CASE WHEN status IN ('completed', 'archived') AND
+                    segment_role = 'demo_cta' THEN 1 ELSE 0 END) AS has_export,
+               MAX(CASE WHEN status IN ('submitted', 'generating') THEN 1 ELSE 0 END) AS rendering
+           FROM generations WHERE user_id = ?""",
+        (user_id,),
+    )
+    # Native exports record their source id in prompt_used.
+    candidates = await _fetch_all(
+        """SELECT g.id, g.status, g.video_url, g.r2_url FROM generations g
+           WHERE g.user_id = ? AND g.status = 'completed'
+             AND COALESCE(g.segment_role, '') != 'demo_cta'
+             AND NOT EXISTS (
+                 SELECT 1 FROM generations export
+                 WHERE export.user_id = g.user_id AND export.segment_role = 'demo_cta'
+                   AND export.prompt_used = g.id AND export.status IN ('completed', 'archived')
+             )
+           ORDER BY g.created_at DESC""",
+        (user_id,),
+    )
+    source_id = next((row["id"] for row in candidates if _playback_url(row)), None)
+    return {
+        "has_render": bool(milestones["has_render"]),
+        "has_export": bool(milestones["has_export"]),
+        "rendering": bool(milestones["rendering"]),
+        "source_id": source_id,
+    }
+
+
 @router.get("/history/generations")
 async def generation_history(
     brand_profile_id: str = "",
     status: str = "",
     limit: int = 100,
     user_id: str = Depends(get_current_user_id),
+    dashboard: bool = False,
 ):
     """
     Generation history with everything needed to judge a result at a glance:
@@ -1459,9 +1506,9 @@ async def generation_history(
                    g.wardrobe, g.quality_report,
                    b.brand_name, g.objective, g.hook_line, g.demo_brief, g.audience,
                    p.strategy_version, p.kind AS project_kind,
-                   p.surface AS project_surface, ca.kind AS angle_kind
+                   p.surface AS project_surface, p.id AS live_project_id, ca.kind AS angle_kind
             FROM generations g
-            LEFT JOIN studio_projects p ON p.id = g.studio_project_id
+            LEFT JOIN studio_projects p ON p.id = g.studio_project_id AND p.user_id = g.user_id
             LEFT JOIN content_angles ca ON ca.id = p.content_angle_id
             LEFT JOIN brand_profiles b ON b.id = g.brand_profile_id
             WHERE {' AND '.join(clauses)}
@@ -1511,6 +1558,7 @@ async def generation_history(
         # its own page instead of into the wizard. "" when the
         # project carries no surface (every wizard row) or is gone.
         entry["project_surface"] = entry.get("project_surface") or ""
+        entry["project_exists"] = bool(entry.pop("live_project_id", None))
         entry["tiktok_url"] = (entry.get("tiktok_url") or "").strip() or None
         views = entry.get("tiktok_views")
         entry["tiktok_views"] = int(views) if views is not None else None
@@ -1536,7 +1584,10 @@ async def generation_history(
         await _verdict_rows_for_summary(user_id, brand_profile_id))
     verdict_summary = {key: verdict_full[key]
                        for key in ("total", "up", "down", "ready", "shared")}
-    return {"generations": out, "verdict_summary": verdict_summary}
+    result = {"generations": out, "verdict_summary": verdict_summary}
+    if dashboard:
+        result["dashboard"] = await _dashboard_generation_state(user_id)
+    return result
 
 
 async def _delete_one_generation(generation_id: str, user_id: str) -> dict:

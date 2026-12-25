@@ -857,6 +857,20 @@ class TestRetry:
         assert original["status"] == "failed"
         assert len(calls) == 2
 
+
+    def test_concurrent_history_retry_submits_once(self, api, monkeypatch):
+        gen, calls = self._failed(api, monkeypatch, "Concurrent History Retry")
+
+        async def retry_twice():
+            return await asyncio.gather(*(
+                api.retry_generation(gen["id"], ANON) for _ in range(2)
+            ))
+
+        first, second = _run(retry_twice())
+        assert first["id"] == second["id"]
+        assert first["attempt"] == second["attempt"] == 2
+        assert len(calls) == 2  # Initial render plus one retry.
+
     def test_original_failure_is_preserved(self, api, monkeypatch):
         gen, _ = self._failed(api, monkeypatch, "Retry Preserved")
         _run(api.retry_generation(gen["id"], ANON))
