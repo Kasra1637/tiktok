@@ -19553,18 +19553,40 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     }
     const featuresSrc = fs.readFileSync(path.join(SRC, "pages/Features.jsx"), "utf8");
     if (featuresSrc.includes("ROWS.map((r) => ({ href:")) throw new Error("the Features header is fed by its rows again");
+    // The previews stand container-free at the page's own scale and
+    // height (Dec 24 2026, Kasra's order): no .surface shell in any row,
+    // every preview seated in the shared frame at the shared 2fr/3fr
+    // grid, and the one scale (zoom 1.3) with the one common height
+    // (468px) standing in index.css, where those numbers live.
+    if (!featuresSrc.includes("lg:grid-cols-[2fr_3fr]")) throw new Error("the features rows lost the shared 2fr/3fr grid");
+    for (const row of rows) {
+      if (row.querySelector(".surface")) throw new Error("a features preview still sits in a .surface container");
+      if (!row.querySelector(".features-preview-frame .features-preview-scale")) {
+        throw new Error("a features preview is not seated in the shared preview frame");
+      }
+    }
+    const cssSrc = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
+    if (!/\.features-preview-frame\s*\{[^}]*height:\s*468px/.test(cssSrc)) {
+      throw new Error("the features previews lost their one common height");
+    }
+    if (!/\.features-preview-scale\s*\{[^}]*zoom:\s*1\.3/.test(cssSrc)) {
+      throw new Error("the features previews lost their one scale");
+    }
     const landingSrc = fs.readFileSync(path.join(SRC, "pages/Landing.jsx"), "utf8");
     if (landingSrc.includes("const NAV_LINKS")) throw new Error("Landing grew a private header list again");
     if (!ctx.container.querySelector('[data-testid="features-final-cta"]')) throw new Error("missing closing CTA");
     if (ctx.container.querySelector("a button, button a")) throw new Error("features actions must not nest interactive elements");
   });
 
-  // The mockups follow the product (ADR 0260): the script mock's words
-  // wear the real generated-text highlight (ADR 0258) in a hook +
-  // two-beat shape — never the retired frame; the render mock shows a
-  // filled presenter under both platforms' safe-zone guides with no
-  // text banner burned into the clip; the demo mock frames a browser
-  // window over a three-step sequence timeline.
+  // The mocks' depicted content stands as the product shapes it
+  // (ADR 0260): the script mock's words wear the generated-text
+  // highlight (ADR 0258) in a hook + two-beat shape — never the retired
+  // frame; the render mock shows a filled presenter under both
+  // platforms' safe-zone guides with no text banner burned into the
+  // clip; the demo mock frames a browser window over a three-step
+  // sequence timeline. Their treatment is the page's own, though
+  // (Dec 24 2026, Kasra's order): no mock boxes its insides in an
+  // .inset-panel — the page's hairline rows carry them instead.
   await check("Features mockups mirror the real script, render and demo", async (ctx) => {
     const Features = load("pages/Features.jsx").default;
     await mount(Features)(ctx);
@@ -19593,6 +19615,11 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     const timeline = demoRow.querySelector('[data-testid="demo-mock-timeline"]');
     if (!timeline || !timeline.firstElementChild || timeline.firstElementChild.children.length !== 3) {
       throw new Error("the demo mock's sequence timeline does not hold three steps");
+    }
+    for (const row of ctx.container.querySelectorAll('[data-testid^="features-row-"]')) {
+      if (row.querySelector(".inset-panel")) {
+        throw new Error("a features mock still boxes its insides in an inset panel");
+      }
     }
   });
 

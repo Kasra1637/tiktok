@@ -8,24 +8,28 @@ import {
 } from "lucide-react";
 
 /**
- * Code-built stand-ins for app UI on the Features page. Simplified panels
- * in the same tokens (.surface, .inset-panel, .eyebrow, hairlines) —
- * schematic, not clones. One owner for all six mockups; the page keeps
- * row data and layout, and picks a mockup per row id from MOCKUPS.
+ * Code-built stand-ins for app UI on the Features page. They stand
+ * container-free on the page (Dec 24 2026, Kasra's order): no .surface
+ * shell around them and no .inset-panel boxes inside them — the page's
+ * own open treatment governs them (hairline rows, one scale, one
+ * height; see index.css .features-preview-*), not the app screens'
+ * panel system. Schematic, not clones. One owner for all six mockups;
+ * the page keeps row data and layout, and picks a mockup per row id
+ * from MOCKUPS.
  */
 
 function ProfileMockup() {
   return (
-    <div className="surface" aria-hidden="true">
+    <div aria-hidden="true">
       <div className="flex items-center justify-between gap-2">
         <span className="eyebrow">App profile</span>
         <span className="inline-flex items-center gap-1 rounded-full border border-[color:var(--indigo-15)] bg-[color:var(--indigo-8)] px-2 py-0.5 text-xs font-semibold text-[color:var(--brand-indigo)]">
           <BadgeCheck className="h-3 w-3" /> Approved
         </span>
       </div>
-      <ul className="mt-4 space-y-2.5">
+      <ul className="mt-4 divide-fade">
         {["What it does, in your words", "Who it is for", "Proof moment"].map((line) => (
-          <li key={line} className="inset-panel flex items-center gap-2.5">
+          <li key={line} className="flex items-center gap-2.5 py-3.5 first:pt-0 last:pb-0">
             <Check className="h-3.5 w-3.5 shrink-0 text-[color:var(--brand-indigo)]" />
             <span className="text-base text-muted-foreground">{line}</span>
           </li>
@@ -37,22 +41,21 @@ function ProfileMockup() {
 
 function TemplatesMockup() {
   return (
-    // The one row whose mockup skipped the .surface shell: without it this
-    // column sat lighter and shallower than the other five. The two options
-    // are .inset-panel asides, never nested cards, so the shared 20px gutter
-    // and 12px radius come from the token, not a local p-3.5.
-    <div className="surface" aria-hidden="true">
-      <div className="grid gap-3 sm:grid-cols-2">
+    // The two options stand open on the page, no boxes: the picked one
+    // carries an indigo rail at its left edge, the other a clear rail of
+    // the same width, so the two columns' words start on one line.
+    <div aria-hidden="true">
+      <div className="grid gap-8 sm:grid-cols-2">
         {[
           { name: "Cold open", fit: 92, picked: true },
           { name: "Myth vs fact", fit: 84, picked: false },
         ].map((t) => (
           <div
             key={t.name}
-            className={`inset-panel ${
+            className={`border-l-2 pl-4 ${
               t.picked
-                ? "border-[color:var(--indigo-35)] bg-[color:var(--indigo-6)]"
-                : ""
+                ? "border-[color:var(--indigo-35)]"
+                : "border-transparent"
             }`}
           >
             <div className="flex items-center justify-between gap-2">
@@ -71,18 +74,17 @@ function TemplatesMockup() {
 }
 
 function ScriptMockup() {
-  // The words wear the app's real generated-text treatment (ADR 0258):
-  // plain text on the one light indigo highlight, never a framed box —
-  // the mockup follows the product, so the retired .spoken-line-frame
-  // stays retired here too. The story shows its two beats, the shape
-  // the strategy writes.
+  // The words wear the generated-text treatment (ADR 0258): plain text
+  // on the one light indigo highlight, never a framed box — so the
+  // retired .spoken-line-frame stays retired here too. The story shows
+  // its two beats, the shape the strategy writes.
   const lines = [
     { label: "Hook", text: "the line your presenter says first." },
     { label: "Beat 1", text: "the moment your viewer recognises as their own." },
     { label: "Beat 2", text: "the turn that hands off to your demo." },
   ];
   return (
-    <div className="surface" aria-hidden="true">
+    <div aria-hidden="true">
       <span className="eyebrow">Script plan</span>
       <div className="mt-4 space-y-2.5">
         {lines.map((line) => (
@@ -91,7 +93,7 @@ function ScriptMockup() {
             <span className="generated-highlight">{line.text}</span>
           </p>
         ))}
-        <p className="inset-panel flex items-start gap-2 text-base leading-relaxed">
+        <p className="divider-fade flex items-start gap-2 pt-3.5 text-base leading-relaxed">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[color:var(--brand-coral)]" />
           <span className="text-muted-foreground">Craft check: grade B — one line to tighten.</span>
         </p>
@@ -106,8 +108,8 @@ function RenderMockup() {
   // as dashed guides — annotations on the mockup, never a text banner
   // burned into the clip itself.
   return (
-    <div className="surface" aria-hidden="true">
-      <div className="relative mx-auto aspect-[9/16] w-44 overflow-hidden rounded-2xl border border-[color:var(--hairline)] bg-gradient-to-b from-[color:var(--indigo-15)] via-[color:var(--indigo-8)] to-black/70">
+    <div aria-hidden="true">
+      <div className="relative aspect-[9/16] w-44 overflow-hidden rounded-2xl border border-[color:var(--hairline)] bg-gradient-to-b from-[color:var(--indigo-15)] via-[color:var(--indigo-8)] to-black/70">
         <div className="absolute inset-x-6 top-[10%] h-[46%] rounded-t-full bg-white/5" />
         <div className="absolute inset-x-0 bottom-0 top-[18%]">
           <div className="mx-auto h-[36%] w-[36%] rounded-full bg-gradient-to-br from-[color:var(--brand-indigo)] to-[color:var(--brand-indigo-dark)] opacity-90" />
@@ -136,7 +138,7 @@ function RenderMockup() {
 
 function OutcomesMockup() {
   return (
-    <div className="surface" aria-hidden="true">
+    <div aria-hidden="true">
       <div className="flex items-center justify-between gap-2">
         <span className="eyebrow">History</span>
         <span className="inline-flex items-center gap-1 rounded-full border border-[color:var(--hairline)] px-2 py-0.5 text-xs font-semibold text-muted-foreground">
@@ -170,7 +172,10 @@ function DemoMockup() {
     { label: "End card", width: "w-[24%]", tone: "bg-[color:var(--indigo-35)]" },
   ];
   return (
-    <div className="surface" aria-hidden="true">
+    // The browser frame's bars and the timeline are percentage-built,
+    // so this preview carries a set width — 544px, the width its
+    // content filled inside the old card — for them to resolve against.
+    <div className="w-[34rem] max-w-full" aria-hidden="true">
       <span className="eyebrow">Demo + CTA</span>
       <div className="mt-4 overflow-hidden rounded-xl border border-[color:var(--hairline)] bg-black/60">
         <div className="flex items-center gap-1.5 divider-fade-b bg-white/5 px-3 py-2">

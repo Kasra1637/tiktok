@@ -4897,3 +4897,13 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   spans 112–116 chars. The workflow smoke check
   re-pins the step 3 phrase to the new wording and
   now holds the whole set inside one length band.
+- Dec 24 2026 (Kasra's order): the Features page's six
+  previews lose the .surface container entirely — no
+  fill, border, shadow, or ring — and stand on the page
+  at one unified scale (x1.3) and one common height
+  (468px, set by the render phone), on a 2fr/3fr grid
+  with the page's 56px/64px gaps, flush to the text
+  side. The page's own open treatment replaces the
+  .inset-panel boxes inside them (hairline rows, an
+  indigo rail on the picked template); the shared
+  .surface class itself is untouched everywhere else.

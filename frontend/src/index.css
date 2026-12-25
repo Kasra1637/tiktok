@@ -395,6 +395,35 @@ body {
     }
 }
 
+/* ---------- Features page previews (Dec 24 2026, Kasra's order) ----------
+   The six Features previews stand WITHOUT the `.surface` container — no
+   fill, no border, no shadow, no ring — directly on the page, and they
+   follow the page's own unified system rather than mirroring the app's
+   screens: one scale, one height, one seat. On desktop every preview is
+   zoomed to 1.3x its natural size and seated in a frame of one common
+   height (468px = 360px of natural height at that scale; the render
+   mockup's phone is the tallest preview and sets the measure), top
+   edges on the frame's top line. The frame's flex justification seats
+   each preview flush to the column edge nearest the row's text; the
+   page flips it on alternating rows. Below lg the rows stack and the
+   previews stand at natural size with no fixed height. */
+.features-preview-frame {
+    display: flex;
+    align-items: flex-start;
+}
+.features-preview-scale {
+    width: fit-content;
+    max-width: 100%;
+}
+@media (min-width: 1024px) {
+    .features-preview-frame {
+        height: 468px;
+    }
+    .features-preview-scale {
+        zoom: 1.3;
+    }
+}
+
 /* The Create Video step card. Same 20px gutter as the `.inset-panel` asides
    inside it at every width, so a step's container and its containers share one
    padding. Declared after the `.surface` media query so it wins on desktop. */

@@ -104,15 +104,27 @@ export default function Features() {
               key={row.id}
               id={`feature-${row.id}`}
               data-testid={`features-row-${row.id}`}
-              className="grid scroll-mt-24 items-center gap-8 lg:grid-cols-2 lg:gap-14"
+              className="grid scroll-mt-24 items-start gap-8 lg:grid-cols-[2fr_3fr] lg:gap-14"
             >
               <div className={flip ? "lg:order-2" : ""}>
                 <span className="eyebrow eyebrow-accent">{row.eyebrow}</span>
                 <h2 className="font-display mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">{row.title}</h2>
                 <p className="mt-3 text-base leading-relaxed text-muted-foreground">{row.body}</p>
               </div>
+              {/* The preview stands container-free on the page at the
+                  page's one scale and height (index.css,
+                  .features-preview-*), flush to the edge nearest the
+                  text: left on a plain row, right on a flipped row,
+                  where the element column sits left of the copy. */}
               <div className={flip ? "lg:order-1" : ""}>
-                <Mockup />
+                <div
+                  data-testid={`features-preview-${row.id}`}
+                  className={`features-preview-frame ${flip ? "justify-start lg:justify-end" : "justify-start"}`}
+                >
+                  <div className="features-preview-scale">
+                    <Mockup />
+                  </div>
+                </div>
               </div>
             </section>
           );
