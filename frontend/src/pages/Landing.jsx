@@ -144,25 +144,25 @@ const FLOW_STEPS = [
   {
     step: "2",
     label: "Pick goal + viewer",
-    line: "Choose the exact buyer you want to reach and the outcome you want — so every video has a clear job.",
+    line: "Choose the exact buyer you want to reach and the result you want from the video — so every video has a clear job.",
     outcome: "One viewer, one outcome",
   },
   {
     step: "3",
     label: "Pick your template",
-    line: "Choose from openings scored for your product and your goal, then add one clear presenter photo.",
+    line: "Choose from openings scored for your product and your goal, then add one clear photo of the presenter you picked.",
     outcome: "Openings that earn the watch",
   },
   {
     step: "4",
     label: "Review, then make it",
-    line: "Read and polish the script and the plan first — nothing is made until you say go.",
+    line: "Read and polish the script and the plan first, line by line and at your own pace — nothing is made until you say go.",
     outcome: "A clip worth posting",
   },
   {
     step: "5",
     label: "Add your real demo",
-    line: "Pair your clip with your real product footage and captions, add the closing message you write, and download one ready-to-post video.",
+    line: "Pair it with your real product footage, add the closing message you write, and download one ready-to-post video.",
     outcome: "Your demo stays yours",
   },
 ];

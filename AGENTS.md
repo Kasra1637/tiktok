@@ -4889,3 +4889,11 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   seats the same component for Landing and Features —
   no per-page variants. One smoke check pins both
   seats, the threshold and the tap.
+- Dec 24 2026 (Kasra's rule): the five How it works
+  step lines match each other in length, within
+  5–10 characters. Step 1's line is the reference
+  (114 chars) and stays word for word; steps 2–5
+  are reworded to his approved lines, so the set
+  spans 112–116 chars. The workflow smoke check
+  re-pins the step 3 phrase to the new wording and
+  now holds the whole set inside one length band.

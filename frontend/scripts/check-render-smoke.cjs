@@ -18232,11 +18232,22 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     // One verbatim action phrase per step, in step order (ADR 0268
     // re-pinned these to the kept copy polish: the steps were reworded,
     // so the phrases now name what each step actually says today —
-    // approve the facts, pick goal + viewer, the presenter photo,
+    // approve the facts, pick goal + viewer, the photo of the presenter,
     // nothing is made until you say go, and the ready-to-post download;
-    // the last two re-pinned by the Dec 24 2026 site copy round).
-    for (const phrase of ["approve the facts", "Pick goal + viewer", "presenter photo", "nothing is made until you say go", "download one ready-to-post video"]) {
+    // the last two re-pinned by the Dec 24 2026 site copy round, the
+    // presenter phrase by the even step lines round the same day).
+    for (const phrase of ["approve the facts", "Pick goal + viewer", "photo of the presenter", "nothing is made until you say go", "download one ready-to-post video"]) {
       if (!workflow.includes(phrase)) throw new Error(`missing workflow action: ${phrase}`);
+    }
+    // Kasra's rule (Dec 24 2026): the five step lines match each
+    // other in length, within 5–10 characters — step 1's line is
+    // the reference and stays word for word; the approved set
+    // spans 112–116 chars, so the whole set must sit in one band.
+    const stepLines = [...ctx.container.querySelectorAll('[data-testid="landing-how-it-works"] .how-step p')].map((p) => p.textContent);
+    if (stepLines.length !== 5) throw new Error("expected five workflow step lines");
+    const lineLengths = stepLines.map((l) => l.length);
+    if (Math.max(...lineLengths) - Math.min(...lineLengths) > 10) {
+      throw new Error(`workflow step lines drifted apart in length: ${JSON.stringify(lineLengths)}`);
     }
     if (workflow.includes("Tone is optional")) {
       throw new Error("Landing still promises a video Tone control that no longer exists (ADR 0091)");
