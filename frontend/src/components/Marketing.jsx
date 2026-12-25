@@ -56,7 +56,7 @@ export function EyebrowPill({ strong = false, className, testId, children }) {
 export const MARKETING_NAV_LINKS = [
   { to: "/features", label: "Features" },
   { href: "#how-it-works", label: "How it works" },
-  { href: "#your-week", label: "Why HookForge" },
+  { href: "#your-week", label: "Why it works" },
   { href: "#features", label: "What you get" },
   { href: "#pipeline", label: "Your control" },
 ];
@@ -134,10 +134,10 @@ export function FinalCta({ testId, secondary = false }) {
               <Zap className="h-3 w-3" /> Ready when you are
             </EyebrowPill>
             <h2 className="font-display mt-5 text-3xl font-semibold tracking-tight sm:text-4xl">
-              Your next post is already in your app.
+              Your next post is already in your product.
             </h2>
             <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-muted-foreground">
-              Start with your app&apos;s facts, review the script, and render a Hook + Story in
+              Start with your product&apos;s facts, review the script, and make a finished opening in
               minutes — then let its results teach the next one.
             </p>
             <div className="mt-9 flex flex-col items-center justify-center gap-3.5 sm:flex-row">
@@ -230,7 +230,7 @@ export function MarketingFooter({ productLinks, tagline = true }) {
         <div className="pt-10">
           <div className="flex flex-col items-center justify-between gap-3 divider-fade pt-6 sm:flex-row">
             <p className="text-sm text-muted-foreground">
-              &copy; {new Date().getFullYear()} HookForge. Built for mobile-app founders and marketers.
+              &copy; {new Date().getFullYear()} HookForge. Built for software founders.
             </p>
             {tagline && (
               <p className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">

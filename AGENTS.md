@@ -4863,3 +4863,16 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   a paste is unchanged. Backend tests pin the source, the
   guard and the join with links; a smoke check pins the
   door's face and payload.
+- Dec 24 2026 (Kasra's order): the landing page and
+  Features page copy is rewritten from his approved
+  copy document — outcome-first, plain words, the
+  app's name out of the copy (the logo wordmark and
+  the © line stand as brand marks), no prices. The
+  nav label "Why HookForge" becomes "Why it works";
+  the footer line reads "Built for software
+  founders." Smoke pins that held the old lines are
+  re-based to the new copy: the length pins on the
+  feature descriptions, pipeline bodies, and step
+  titles now pin each line's own exact length or
+  wording, since the approved lines no longer share
+  one length.

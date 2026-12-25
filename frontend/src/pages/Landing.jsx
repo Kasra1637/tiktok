@@ -20,7 +20,7 @@ const FEATURES = [
     icon: Briefcase,
     title: "Facts you approve",
     description:
-      "Drop your site or store link in once. HookForge pulls the real facts from it, so every video stays true to your product and your brand.",
+      "Drop your page link in once — or paste your page's words if you have no site yet. The studio pulls the real facts, so every video stays true to your product.",
   },
   {
     icon: Target,
@@ -32,25 +32,25 @@ const FEATURES = [
     icon: FileText,
     title: "Your voice, one script",
     description:
-      "Your hook and script arrive in your voice, graded on craft before any render. Weak lines flagged — no grade ever blocks your renders.",
+      "Your hook and script arrive written in your voice, checked for craft before anything is made. Weak lines are flagged — and the grade never blocks you.",
   },
   {
     icon: Clapperboard,
     title: "Never filmed",
     description:
-      "Your photo and script become a finished presenter video in minutes. No camera, no studio, no reshoots — change a line, render again.",
+      "Your photo and script become a finished presenter video in minutes. No camera, no studio, no reshoots — change a line, make it again. Add a short recording of your own voice, and the standard style can speak guided by it.",
   },
   {
     icon: Film,
     title: "Demo, finished",
     description:
-      "Your screen recording lands in a clean phone or browser frame — smooth zoom, captions, and a strong closing CTA, exported as one MP4.",
+      "Your screen recording lands in a clean phone frame — smooth zoom, captions, nine ways for your words to arrive on screen, and a closing message you write. Download one finished video.",
   },
   {
     icon: Video,
     title: "Results that teach",
     description:
-      "Post, then log the views, retention, saves, and shares. Three clips in, HookForge sees what holds people and steers your next ones.",
+      "Post, then log the views, watch time, saves, and shares by hand. Three clips in, the patterns show what holds people and steer your next ones. They measure reach — never sales.",
   },
 ];
 
@@ -137,8 +137,8 @@ const STEP_ART = {
 const FLOW_STEPS = [
   {
     step: "1",
-    label: "Introduce your app",
-    line: "Paste your website or store link and approve the facts once — every future video starts from them.",
+    label: "Introduce your product",
+    line: "Paste your page link — or your page's own words — and approve the facts once. Every future video starts from them.",
     outcome: "Built from your facts",
   },
   {
@@ -150,19 +150,19 @@ const FLOW_STEPS = [
   {
     step: "3",
     label: "Pick your template",
-    line: "Choose from ranked suggestions for your app, then upload one clear presenter photo.",
+    line: "Choose from openings scored for your product and your goal, then add one clear presenter photo.",
     outcome: "Openings that earn the watch",
   },
   {
     step: "4",
-    label: "Review then render",
-    line: "The script and plan are free to edit and polish — you only pay when you are ready to render the video.",
+    label: "Review, then make it",
+    line: "Read and polish the script and the plan first — nothing is made until you say go.",
     outcome: "A clip worth posting",
   },
   {
     step: "5",
     label: "Add your real demo",
-    line: "Pair your clip with real product footage, captions, and a closing CTA, then export one ready-to-post MP4.",
+    line: "Pair your clip with your real product footage and captions, add the closing message you write, and download one ready-to-post video.",
     outcome: "Your demo stays yours",
   },
 ];
@@ -336,7 +336,7 @@ function HeroStory() {
  * quietly flatters the product.
  */
 const WEEK_WITHOUT = [
-  "Rewrite your app’s story from scratch every time you try to post.",
+  "Rewrite your product's story from scratch every time you try to post.",
   "Hunt other brands’ winning posts and bend your product to fit.",
   "Spend hours filming, retaking, and editing instead of shipping.",
   "Post inconsistently with no clear idea which angles actually worked.",
@@ -345,7 +345,7 @@ const WEEK_WITHOUT = [
 const WEEK_WITH = [
   "Start every video from your approved product facts in seconds.",
   "Openings drawn from your own product, reasons and limitations.",
-  "Edit a finished script and render in minutes — zero filming required.",
+  "Edit a finished script and have it made in minutes — zero filming required.",
   "Ship consistently and let your real post results sharpen the next clip.",
 ];
 
@@ -360,52 +360,52 @@ const PIPELINE_BLOCKS = [
     tone: "coral",
     kicker: "Hook + Story",
     title: "The opening, written to hold",
-    body: "Create one AI-generated clip: a hook built to stop the scroll, followed by the story that earns the click. Your real app demo and closing message are never generated footage. Record it yourself, using the separate brief as a guide.",
+    body: "One made-for-you clip: a hook built to stop the scroll, followed by the story that earns the click. Your real demo and closing message are never made-up footage. Record them yourself, using the separate brief as a guide.",
   },
   {
     icon: Film,
     tone: "indigo",
     kicker: "Demo + CTA",
     title: "Your footage, centre stage",
-    body: "Style a base clip — your recording or Hook + Story. Add a second clip to it, or use Real Video to put a recording in a phone over it. Set each clip's look, framing, zoom, hook text and an end card you write. Export your TikTok MP4.",
+    body: "Style a base clip — your recording, or the opening you made. Add a second clip after it, or lay a recording in a phone over it. Set each clip's look, framing, zoom, the words on screen and how they arrive, and an end card you write. Download your finished video.",
   },
   {
     icon: ShieldCheck,
     tone: "indigo",
     kicker: "Your review",
     title: "Nothing ships without your yes",
-    body: "Approve your app profile and review the script before rendering. A craft grade scores the words and names the weakest line, so you know what to fix first. Review the finished clip, download it, and choose where and when to publish.",
+    body: "Approve your product profile and review the script before anything is made. A craft grade scores the words and names the weakest line, so you know what to fix first. A voice guide can read each step aloud while you tap your answers. Review the finished clip, download it, and choose where and when to publish.",
   },
 ];
 
 const QUESTIONS = [
   {
     question: "What do I need to get started?",
-    answer: "Your product's link and one clear photo of your presenter. HookForge studies the link, drafts the hook and script from your product facts, and builds the video around your photo — no filming, no blank page.",
+    answer: "Your product's link and one clear photo of your presenter. No page yet? Paste your page's words instead. The studio studies what you give it, drafts the hook and script from your product facts, and builds the video around your photo — no filming, no blank page.",
   },
   {
     question: "How does my photo become a video that stops the scroll?",
     answer: "Your photo becomes the presenter — a real person on screen, already moving from the first frame, not a still picture that talks. The hook lands in the first two seconds, the story keeps the scene alive around them, and your real demo and closing message finish the job. The whole video is built for TikTok and ready in a few minutes, with no filming or editing from you.",
   },
   {
-    question: "What is Hook + CTA?",
-    answer: "The short route. A four-to-five-second hook is rendered on its own, then you finish it on the same page with your real demo and closing message, and a post kit — caption, cover text, and five hashtags picked by volume — comes with it.",
+    question: "What is the short route?",
+    answer: "Quick Hook. A four-to-five-second hook is made on its own, then you finish it on the same page with your real demo and closing message. A post kit comes with it — the caption, the cover words, and five hashtags picked by how many posts use them. You also pick the hook's tone: catchy, warm, or bold.",
   },
   {
     question: "Does the video use my real face and voice?",
-    answer: "Your photo guides the AI presenter; it is not a recording of you or a clone of your voice. Check the likeness and delivery in the finished clip before using it.",
+    answer: "Your photo guides the presenter; it is not a recording of you or a copy of your voice. If you add a short recording of your own voice, the standard video style can speak guided by it; the other style speaks in its own voice. Check the likeness and the sound in the finished clip before using it.",
   },
   {
-    question: "Does HookForge post or track results for me?",
-    answer: "No. Download your videos and publish them yourself. In History, add the posted TikTok link and paste back the results — views, 3-second retention, average watch, saves, and shares. Analytics lines those numbers up against each clip’s craft score, and from three posted clips the patterns start steering your next videos. Views are manually logged, not synced from TikTok, and do not prove conversions.",
+    question: "Does it post or track results for me?",
+    answer: "No. Download your videos and publish them yourself. In History, add the posted TikTok link and paste back the results — views, how long people watched, saves, and shares. Analytics lines those numbers up against each clip's craft grade, and from three posted clips the patterns start steering your next videos. Results are logged by hand, not pulled in for you, and views measure reach — they do not prove sales.",
   },
   {
     question: "Can I use footage I already have?",
-    answer: "Yes. Open Demo + CTA with your own video, including a screen recording. You don’t need to generate a Hook + Story first — the studio finishes what you bring.",
+    answer: "Yes. Open the demo step with your own video, including a screen recording. You don't need a made opening first — the studio finishes what you bring.",
   },
   {
-    question: "Will my clip have sound, and how can I export it?",
-    answer: "Audio depends on the video model you pick; you can generate with sound or silent for voiceover. Demo + CTA exports a crisp 1080×1920 MP4 at 30 fps directly in Chrome or Edge, ready for TikTok, Reels, and Shorts.",
+    question: "Will my clip have sound, and how do I get it?",
+    answer: "Sound depends on the video style you pick; you can make your video with sound, or silent if you will add your own voice over it. The demo step hands you one finished video file, ready for TikTok, Reels, and Shorts.",
   },
 ];
 
@@ -436,21 +436,21 @@ export default function Landing() {
         <div className="relative z-10 mx-auto max-w-[1300px] px-5 pb-24 pt-20 text-center sm:pt-28 lg:grid lg:grid-cols-[1.02fr_1fr] lg:items-center lg:gap-14 lg:text-left">
         <div className="min-w-0">
           <EyebrowPill testId="landing-hero-badge" className="animate-fade-up mb-5">
-            Optimizing from your input
+            From your product's facts
           </EyebrowPill>
 
           <h1
             className="animate-fade-up font-display text-hero font-semibold leading-[1.12] tracking-tight sm:text-hero-wide sm:leading-[1.05]"
             style={{ animationDelay: "60ms" }}
           >
-            <span className="text-gradient-headline">Turn your app’s URL into a scroll-stopping video in minutes.</span>
+            <span className="text-gradient-headline">Turn your product's page into a scroll-stopping video in minutes.</span>
           </h1>
 
           <p
             className="animate-fade-up mx-auto mt-4 max-w-2xl text-base leading-relaxed text-muted-foreground sm:mt-7"
             style={{ animationDelay: "120ms" }}
           >
-            No filming, no editing, no blank page—get tailored video, captions and hashtags automatically.
+            No filming, no editing, no blank page — get a tailored video, its caption and hashtags, all written for you.
           </p>
 
           <div
@@ -495,7 +495,7 @@ export default function Landing() {
             style={{ animationDelay: "220ms" }}
           >
             <span className="flex flex-1 flex-col items-center gap-1.5 text-center sm:flex-none sm:flex-row sm:text-left">
-              <Check className="h-3.5 w-3.5 text-[color:var(--brand-indigo)]" /> Review before rendering
+              <Check className="h-3.5 w-3.5 text-[color:var(--brand-indigo)]" /> Review before anything is made
             </span>
             <span className="flex flex-1 flex-col items-center gap-1.5 text-center sm:flex-none sm:flex-row sm:text-left">
               <Check className="h-3.5 w-3.5 text-[color:var(--brand-indigo)]" /> Keep your real demo
@@ -531,8 +531,8 @@ export default function Landing() {
         <SectionHeading
           id="how-it-works"
           eyebrow="How it works"
-          title="From app facts to a video worth posting"
-          lede="Five steps, one flow — your facts in, a finished Hook + Story out, and a demo that stays unmistakably yours."
+          title="From your product's facts to a video worth posting"
+          lede="Five steps, one flow — your facts in, a finished opening and story out, and a demo that stays unmistakably yours."
         />
 
         {/* Visual strip: one branded illustration per step, a badge, one
@@ -572,7 +572,7 @@ export default function Landing() {
           id="your-week"
           eyebrow="The difference"
           title="Your week, with the blank page removed"
-          lede="Founders don’t stop posting because they run out of ideas. They stop because every video starts at zero — HookForge makes sure it never does."
+          lede="Founders don't stop posting because they run out of ideas. They stop because every video starts at zero — this studio makes sure it never does."
         />
 
         <div className="grid gap-5 lg:grid-cols-2">
@@ -593,7 +593,7 @@ export default function Landing() {
               is a masked pseudo-element instead, which nothing can override. */}
           <div className="border-gradient relative rounded-2xl p-[1px]">
             <div className="surface surface-interactive shimmer-on-hover rounded-2xl">
-              <span className="eyebrow eyebrow-accent">With HookForge</span>
+              <span className="eyebrow eyebrow-accent">With the studio</span>
               <ul className="mt-5 space-y-3.5">
                 {WEEK_WITH.map((line) => (
                   <li key={line} className="flex gap-3 text-sm leading-relaxed text-muted-foreground">
@@ -613,7 +613,7 @@ export default function Landing() {
           id="features"
           eyebrow="What you get"
           title="Everything between idea and posted"
-          lede="Not a video generator with a text box. A working studio that remembers your app, your choices, and what your audience actually watched."
+          lede="Not a video maker with a text box. A working studio that remembers your product, your choices, and what your audience actually watched."
         />
 
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -638,8 +638,8 @@ export default function Landing() {
         <SectionHeading
           id="pipeline"
           eyebrow="Your control"
-          title="You direct. HookForge produces."
-          lede="The AI writes and renders the opening. Your product, your footage, and your judgment stay exactly where they belong — with you."
+          title="You direct. It produces."
+          lede="The opening is written and made for you. Your product, your footage, and your judgment stay exactly where they belong — with you."
         />
 
         <div className="space-y-4">

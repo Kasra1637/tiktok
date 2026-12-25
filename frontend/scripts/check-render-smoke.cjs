@@ -18186,7 +18186,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
       if (unsupported.test(copy)) throw new Error(`unsupported landing promise: ${unsupported}`);
     }
     expectText(ctx, "limitations", "template fit is not presented as proven performance");
-    expectText(ctx, "no grade ever blocks your renders", "the craft grade is disclosed as advisory only");
+    expectText(ctx, "the grade never blocks you", "the craft grade is disclosed as advisory only");
     expectAbsent(ctx, "Claims checked before they cost you", "the claim check is gone");
   });
 
@@ -18202,20 +18202,20 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     const generation = text("landing-capability-generation");
     const editor = text("landing-capability-editor");
     const review = text("landing-capability-review");
-    for (const phrase of ["one AI-generated clip", "demo and closing message are never generated footage", "Record it yourself"]) {
+    for (const phrase of ["One made-for-you clip", "demo and closing message are never made-up footage", "Record them yourself"]) {
       if (!generation.includes(phrase)) throw new Error(`missing generation boundary: ${phrase}`);
     }
-    for (const phrase of ["a base clip", "an end card you write", "second clip", "Real Video", "your TikTok MP4"]) {
+    for (const phrase of ["a base clip", "an end card you write", "second clip", "lay a recording in a phone over it", "Download your finished video"]) {
       if (!editor.includes(phrase)) throw new Error(`missing editor boundary: ${phrase}`);
     }
     if (!review.includes("A craft grade scores the words")) throw new Error("the review block no longer discloses the craft grade");
     const answers = [...ctx.container.querySelectorAll('[data-testid="landing-questions"] details')].map((e) => e.textContent.replace(/\s+/g, " "));
     for (const pattern of [
-      /own video.*don’t need to generate a Hook \+ Story first/,
-      /not a recording of you or a clone of your voice/,
-      /Audio depends on the video model you pick; you can generate with sound or silent for voiceover/,
-      /1080×1920 MP4 at 30 fps.*Chrome or Edge/,
-      /publish them yourself.*posted TikTok link.*manually logged, not synced from TikTok.*do not prove conversions/,
+      /own video.*don't need a made opening first/,
+      /not a recording of you or a copy of your voice/,
+      /Sound depends on the video style you pick; you can make your video with sound, or silent if you will add your own voice over it/,
+      /one finished video file, ready for TikTok, Reels, and Shorts/,
+      /publish them yourself.*posted TikTok link.*logged by hand, not pulled in for you.*do not prove sales/,
     ]) {
       if (!answers.some((a) => pattern.test(a))) throw new Error(`missing buyer disclosure: ${pattern}`);
     }
@@ -18232,9 +18232,10 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     // One verbatim action phrase per step, in step order (ADR 0268
     // re-pinned these to the kept copy polish: the steps were reworded,
     // so the phrases now name what each step actually says today —
-    // approve the facts, pick goal + viewer, the presenter photo, review
-    // then render, and the ready-to-post export).
-    for (const phrase of ["approve the facts", "Pick goal + viewer", "presenter photo", "Review then render", "export one ready-to-post MP4"]) {
+    // approve the facts, pick goal + viewer, the presenter photo,
+    // nothing is made until you say go, and the ready-to-post download;
+    // the last two re-pinned by the Dec 24 2026 site copy round).
+    for (const phrase of ["approve the facts", "Pick goal + viewer", "presenter photo", "nothing is made until you say go", "download one ready-to-post video"]) {
       if (!workflow.includes(phrase)) throw new Error(`missing workflow action: ${phrase}`);
     }
     if (workflow.includes("Tone is optional")) {
@@ -18257,7 +18258,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     const expectedHeaderNav = [
       "Features -> /features",
       "How it works -> #how-it-works",
-      "Why HookForge -> #your-week",
+      "Why it works -> #your-week",
       "What you get -> #features",
       "Your control -> #pipeline",
     ];
@@ -18281,7 +18282,10 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
   // supersedes the exact-160 length rule: on Kasra's order the six
   // descriptions were shortened into a 130-135 char band (his reworked
   // lines), close enough that no card ends with ragged empty space.
-  await check("Landing feature cards are the six Kasra picked, descriptions in the 130 to 135 band", async (ctx) => {
+  // The Dec 24 2026 site copy round (Kasra's approved copy document)
+  // supersedes the band: each description is pinned at its exact
+  // length below, so the new lines cannot silently drift either.
+  await check("Landing feature cards are the six Kasra picked, descriptions at their pinned lengths", async (ctx) => {
     await mount(Landing)(ctx);
     const headings = [...ctx.container.querySelectorAll('[data-testid="landing-features"] h3')];
     if (headings.length !== 6) throw new Error("expected six feature cards");
@@ -18297,10 +18301,18 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     if (JSON.stringify(titles) !== JSON.stringify(expectedTitles)) {
       throw new Error(`feature titles drifted: ${JSON.stringify(titles)}`);
     }
+    const expectedLengths = {
+      "Facts you approve": 157,
+      "One clear outcome": 133,
+      "Your voice, one script": 150,
+      "Never filmed": 221,
+      "Demo, finished": 183,
+      "Results that teach": 176,
+    };
     for (const h of headings) {
       const title = h.textContent;
       const description = h.parentElement.querySelector("p")?.textContent ?? "";
-      if (description.length < 130 || description.length > 135) throw new Error(`feature description under "${title}" is ${description.length} chars, outside the 130-135 band`);
+      if (description.length !== expectedLengths[title]) throw new Error(`feature description under "${title}" is ${description.length} chars, not ${expectedLengths[title]}`);
     }
   });
 
@@ -18309,8 +18321,10 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
   // ships without your yes"), which stands unchanged — so the three
   // blocks read as one set and no body ends with ragged empty space.
   // The titles and lengths are pinned here so a future copy edit cannot
-  // silently drift them apart again.
-  await check("Landing pipeline bodies share one length", async (ctx) => {
+  // silently drift them apart again. The Dec 24 2026 site copy round
+  // (Kasra's approved copy document) supersedes the shared length:
+  // each body is pinned at its own exact length below.
+  await check("Landing pipeline bodies are the pinned lengths", async (ctx) => {
     await mount(Landing)(ctx);
     const expectedTitles = [
       "The opening, written to hold",
@@ -18325,22 +18339,37 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     if (JSON.stringify(titles) !== JSON.stringify(expectedTitles)) {
       throw new Error(`pipeline titles drifted: ${JSON.stringify(titles)}`);
     }
+    const expectedLengths = {
+      "The opening, written to hold": 220,
+      "Your footage, centre stage": 262,
+      "Nothing ships without your yes": 309,
+    };
     for (const b of blocks) {
       const title = b.querySelector("h3")?.textContent ?? "";
       const body = b.querySelector("p")?.textContent ?? "";
-      if (body.length !== 231) throw new Error(`pipeline body under "${title}" is ${body.length} chars, not 231`);
+      if (body.length !== expectedLengths[title]) throw new Error(`pipeline body under "${title}" is ${body.length} chars, not ${expectedLengths[title]}`);
     }
   });
 
-  // Kasra's rule for the How it works strip: every step title matches the
-  // anchor title ("Introduce your app") — exactly 18 chars — pinned here
-  // for the same reason as the feature cards above.
-  await check("Landing step titles share one length", async (ctx) => {
+  // Kasra's rule for the How it works strip: the five step titles are
+  // pinned verbatim here for the same reason as the feature cards
+  // above. They shared one length (18 chars, the anchor title
+  // "Introduce your app") until the Dec 24 2026 site copy round, whose
+  // approved titles no longer share a length.
+  await check("Landing step titles are the pinned five", async (ctx) => {
     await mount(Landing)(ctx);
     const headings = [...ctx.container.querySelectorAll('[data-testid="landing-how-it-works"] h3')];
     if (headings.length !== 5) throw new Error("expected five step titles");
-    for (const h of headings) {
-      if (h.textContent.length !== 18) throw new Error(`step title is ${h.textContent.length} chars, not 18: ${h.textContent}`);
+    const expectedTitles = [
+      "Introduce your product",
+      "Pick goal + viewer",
+      "Pick your template",
+      "Review, then make it",
+      "Add your real demo",
+    ];
+    const titles = headings.map((h) => h.textContent);
+    if (JSON.stringify(titles) !== JSON.stringify(expectedTitles)) {
+      throw new Error(`step titles drifted: ${JSON.stringify(titles)}`);
     }
   });
 
@@ -18363,10 +18392,10 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
       return eyebrow.closest(".surface");
     };
     const scratch = cardFor("Starting from scratch");
-    const withForge = cardFor("With HookForge");
+    const withForge = cardFor("With the studio");
     if (!scratch || !withForge) throw new Error("both Your week columns must be surface cards");
     const hoverClasses = (el) => ["surface-interactive", "shimmer-on-hover"].filter((c) => el.classList.contains(c));
-    if (hoverClasses(withForge).length !== 2) throw new Error("the With HookForge column lost its hover treatment");
+    if (hoverClasses(withForge).length !== 2) throw new Error("the With the studio column lost its hover treatment");
     if (JSON.stringify(hoverClasses(scratch)) !== JSON.stringify(hoverClasses(withForge))) {
       throw new Error(`the Starting from scratch column does not share the hover treatment: ${scratch.className}`);
     }
@@ -19251,7 +19280,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     const hero = ctx.container.querySelector('[data-testid="landing-hero"]');
     if (!hero) throw new Error("no hero section rendered");
     const h1 = hero.querySelector("h1");
-    if (!h1 || h1.textContent.replace(/\s+/g, " ").trim() !== "Turn your app’s URL into a scroll-stopping video in minutes.") {
+    if (!h1 || h1.textContent.replace(/\s+/g, " ").trim() !== "Turn your product's page into a scroll-stopping video in minutes.") {
       throw new Error("the hero headline is not the pinned line (ADR 0268)");
     }
     if (!h1.querySelector(".text-gradient-headline") || h1.querySelector(".text-shine") || h1.querySelector(".text-gradient-brand")) {
@@ -19280,7 +19309,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     const text = hero.textContent.replace(/\s+/g, " ");
     if (
       !text.includes(
-        "No filming, no editing, no blank page—get tailored video, captions and hashtags automatically."
+        "No filming, no editing, no blank page — get a tailored video, its caption and hashtags, all written for you."
       )
     ) {
       throw new Error("the hero sub-headline is not the pinned line (ADR 0268)");
@@ -19322,7 +19351,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     if (!h1) throw new Error("the hero headline is missing");
     const badge = hero.querySelector('[data-testid="landing-hero-badge"]');
     if (!badge) throw new Error("the hero learning badge is missing (ADR 0277)");
-    if (badge.textContent.trim() !== "Optimizing from your input") {
+    if (badge.textContent.trim() !== "From your product's facts") {
       throw new Error("the hero badge does not carry the pinned line (ADR 0279)");
     }
     if (h1.parentElement.firstElementChild !== badge) {
@@ -19412,7 +19441,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     await mount(load("pages/Landing.jsx").default)(ctx);
     const hero = ctx.container.querySelector('[data-testid="landing-hero"]');
     if (!hero) throw new Error("no hero section rendered");
-    const points = ["Review before rendering", "Keep your real demo", "Publish on your terms"].map((words) =>
+    const points = ["Review before anything is made", "Keep your real demo", "Publish on your terms"].map((words) =>
       [...hero.querySelectorAll("span")].find((s) => s.textContent.trim() === words)
     );
     if (points.some((s) => !s)) throw new Error("a hero point is missing");
@@ -19486,7 +19515,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     const expectedNav = [
       "Features -> /features",
       "How it works -> /#how-it-works",
-      "Why HookForge -> /#your-week",
+      "Why it works -> /#your-week",
       "What you get -> /#features",
       "Your control -> /#pipeline",
     ];
@@ -19500,7 +19529,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     const expectedShared = [
       { to: "/features", label: "Features" },
       { href: "#how-it-works", label: "How it works" },
-      { href: "#your-week", label: "Why HookForge" },
+      { href: "#your-week", label: "Why it works" },
       { href: "#features", label: "What you get" },
       { href: "#pipeline", label: "Your control" },
     ];
@@ -19732,6 +19761,10 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
   // "proven hooks" claim became the comparison line, restoring the
   // fit-limitations disclosure), landing at 63 chars — the pair is now
   // 63/63 and the rows run 3, 0, 6 and 3 chars apart.
+  // The Dec 24 2026 site copy round re-pinned rows 1 and 3 to Kasra's
+  // approved document: row 1's without-bullet now names the product
+  // (69), and row 3's with-bullet says "have it made" where it said
+  // "render" (75) — the rows now run 7, 0, 12 and 3 chars apart.
   await check("the problem/solution bullets are length-matched", async (ctx) => {
     await mount(Landing)(ctx);
     const row = /lucide-x[\s\S]*?lucide-check/;
@@ -19746,9 +19779,9 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     if (without.length === 0) throw new Error("found no X-marked rows to compare");
     if (with_.length === 0) throw new Error("found no check-marked rows to compare");
     const expectedLengths = [
-      [65, 62],
+      [69, 62],
       [62, 62],
-      [63, 69],
+      [63, 75],
       [68, 71],
     ];
     if (without.length !== expectedLengths.length || with_.length !== expectedLengths.length) {
@@ -19760,7 +19793,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
       const [wantWithout, wantWith] = expectedLengths[i];
       if (without[i].length !== wantWithout || with_[i].length !== wantWith) {
         throw new Error(
-          `problem/solution bullets: row ${i + 1} lengths drifted from the ADR 0268/0269 pin\n` +
+          `problem/solution bullets: row ${i + 1} lengths drifted from the ADR 0268/0269 pin (rows 1 and 3 re-pinned Dec 24 2026)\n` +
             `        without (${without[i].length}, pinned ${wantWithout}): ${JSON.stringify(without[i])}\n` +
             `        with    (${with_[i].length}, pinned ${wantWith}): ${JSON.stringify(with_[i])}`
         );
