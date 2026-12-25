@@ -277,6 +277,7 @@ export default function BrandSetup() {
   const [playUrl, setPlayUrl] = useState("");
   const [supportUrls, setSupportUrls] = useState("");
   const [notes, setNotes] = useState("");
+  const [pageCopy, setPageCopy] = useState("");
   const [researching, setResearching] = useState(false);
   const [analyzeError, setAnalyzeError] = useState(null);
 
@@ -462,28 +463,37 @@ export default function BrandSetup() {
   };
 
   /**
-   * One research run, shared by the card's submit and the Research menu's
-   * "Research into new draft" item — both send the URLs in this box and land
-   * on whatever the server returns.
+   * One research run, shared by the card's submit, the Research menu's
+   * "Research into new draft" item, and the paste door below the action
+   * row — all send the URLs in this box and land on whatever the server
+   * returns; the paste door also sends the pasted page copy, which the
+   * server reads as one more source (and, with no URLs at all, as the
+   * only one).
    *
    * With a profile already open the server stores a separate draft rather than
    * updating it, so the toast names which happened. The menu's "Creates
    * separate draft" caption is off screen by then, and a fork reported as an
    * ordinary re-research is exactly the surprise this page must not hand over.
    */
-  const runResearch = async () => {
+  const runResearch = async (options = {}) => {
+    // The Research menu's item hands this its click event; only the paste
+    // door's plain options object carries a pageCopyText.
+    const pasteText = typeof options?.pageCopyText === "string" ? options.pageCopyText.trim() : "";
     // Adding an app forks by definition — the draft researched here is
     // a separate profile — so its toast names the fork like the
     // open-profile run does, as long as there is another profile to
     // leave untouched.
     const forking = Boolean(brand?.id) || (addingApp && profiles.length > 0);
-    if (!websiteUrl.trim() && !appstoreUrl.trim() && !playUrl.trim()) {
+    const hasUrls = Boolean(websiteUrl.trim() || appstoreUrl.trim() || playUrl.trim());
+    if (!hasUrls && !pasteText) {
       toast.error("Enter your app's website, App Store URL, Google Play URL, or a combination.");
       return;
     }
     setResearching(true);
     setAnalyzeError(null);
-    const toastId = toast.loading("Researching your app pages…");
+    const toastId = toast.loading(
+      pasteText && !hasUrls ? "Building your draft from your copy…" : "Researching your app pages…"
+    );
     try {
       const data = await api.researchAppProfile({
         website_url: websiteUrl.trim() || undefined,
@@ -491,12 +501,15 @@ export default function BrandSetup() {
         play_url: playUrl.trim() || undefined,
         support_urls: textToProducts(supportUrls),
         notes: notes.trim() || undefined,
+        page_copy: pasteText || undefined,
       });
       applyProfile(data);
       refreshProfilesList();
       toast.success(
         forking
-          ? "New draft researched from these URLs — your other profile is untouched."
+          ? pasteText && !hasUrls
+            ? "New draft researched from your copy — your other profile is untouched."
+            : "New draft researched from these URLs — your other profile is untouched."
           : "App research complete — review the draft profile, then approve it.",
         { id: toastId }
       );
@@ -517,6 +530,18 @@ export default function BrandSetup() {
   const handleResearchApp = async (e) => {
     e.preventDefault();
     await runResearch();
+  };
+
+  // The paste door's own run: the box must hold copy before it can build
+  // anything — an empty box clicked with URLs filled would otherwise run
+  // the link research the founder did not ask this button for.
+  const handlePasteCopy = async () => {
+    const text = pageCopy.trim();
+    if (!text) {
+      toast.error("Paste your page copy into the box first.");
+      return;
+    }
+    await runResearch({ pageCopyText: text });
   };
 
   const handleFieldChange = (key) => (e) => {
@@ -1066,6 +1091,42 @@ export default function BrandSetup() {
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
+            </div>
+            {/* The no-website door (Dec 24 2026, Kasra's order): a product
+                with no page yet — or a page that is not live — had no way
+                in but the hand-filled card. Under the same hairline the
+                action row stands behind, the founder pastes the words
+                from their page and the same research extraction builds
+                the draft from the copy; the profile it creates saves
+                with the link fields empty. Always rendered, like the
+                link fields above it: with a profile open, a paste run
+                forks a separate draft exactly as a link run does. */}
+            <div className="divider-fade flex flex-col gap-2 pt-4" data-testid="page-copy-door">
+              <h4 className="text-base font-semibold text-foreground">No website yet? Paste your page copy</h4>
+              <p className="text-sm text-muted-foreground">
+                Copy the words from your page — headline, what it does, who it is for — and paste them here. The same extraction builds your draft from the copy.
+              </p>
+              <Textarea
+                value={pageCopy}
+                onChange={(e) => setPageCopy(e.target.value)}
+                placeholder="Turn any product page into a scroll-stopping TikTok in minutes. Built for software founders who would rather ship than film. Paste a link, get a hook, a presenter, a demo and a call to action — ready to post…"
+                className="min-h-[120px]"
+                data-testid="page-copy-input"
+              />
+              <div>
+                <Button
+                  type="button"
+                  onClick={handlePasteCopy}
+                  disabled={researching}
+                  busy={researching}
+                  etaSeconds={BUSY_ETA_SECONDS.research}
+                  variant="accent"
+                  className="w-full sm:w-auto"
+                  data-testid="page-copy-build-button"
+                >
+                  Build my profile from this copy
+                </Button>
+              </div>
             </div>
             {/* No autosave words stand here anymore (Nov 27 2026,
                 Kasra's order): a completed silent save is the one

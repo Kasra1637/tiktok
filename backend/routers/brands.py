@@ -1114,8 +1114,14 @@ APP_RESEARCH_CAPS = {
     "app_store": 6000,
     "google_play": 6000,
     "support": 4000,
+    "page_copy": 6000,
 }
 APP_RESEARCH_MAX_SUPPORT_URLS = 5
+# The pasted-copy floor: below this many characters a paste cannot carry
+# even a headline, what the product does and who it is for (a landing
+# page's hero block alone usually runs past it), so the research endpoint
+# refuses it plainly instead of drafting a thin profile in silence.
+APP_RESEARCH_PAGE_COPY_MIN_CHARS = 200
 BRAND_URL_TEXT_MAX_CHARS = 8000
 
 # `recommended_cta` was here and is now gone: an angle describes the hook and
@@ -1293,7 +1299,10 @@ async def research_app_profile(payload: AppProfileResearchRequest, user_id: str 
     """Research an app or software product from its public pages and draft an App Profile.
 
     Fetches the website, App Store and Google Play pages plus up to 5 support
-    URLs, then asks OpenRouter to draft the full profile. The result is stored
+    URLs, then asks OpenRouter to draft the full profile. Pasted page copy
+    (payload.page_copy) joins as one more labelled source that skips the
+    fetch — the no-website door — and on its own is a complete source: the
+    draft it builds saves with the URL fields empty. The result is stored
     as status='draft' — the founder must review and approve it (POST
     /app-profiles/{id}/approve) before it drives video generation.
     """
@@ -1315,7 +1324,17 @@ async def research_app_profile(payload: AppProfileResearchRequest, user_id: str 
             len(skipped_support), APP_RESEARCH_MAX_SUPPORT_URLS,
             ", ".join(skipped_support),
         )
-    if not (website or appstore or play):
+    page_copy = (payload.page_copy or "").strip()
+    if page_copy and len(page_copy) < APP_RESEARCH_PAGE_COPY_MIN_CHARS:
+        # A paste the founder bothered to make is never dropped quietly:
+        # too short to draft from, it is refused with the ask for more.
+        raise HTTPException(
+            status_code=400,
+            detail="That pasted copy is too short to build a profile from. "
+                   "Paste more of your page — the headline, what your product "
+                   "does, who it is for, and its main features.",
+        )
+    if not (website or appstore or play or page_copy):
         raise HTTPException(
             status_code=400,
             detail="Provide your app's website, App Store URL, Google Play URL, or a combination.",
@@ -1342,6 +1361,13 @@ async def research_app_profile(payload: AppProfileResearchRequest, user_id: str 
         label = f"support_{i + 1} ({u})"
         requested_sources.append(label)
         sources[label] = await _cfg("_fetch_url_text")(u, APP_RESEARCH_CAPS["support"])
+    if page_copy:
+        # The founder's own page copy, pasted because there is no page to
+        # fetch yet. It enters the extraction under its own label, capped
+        # like every fetched source, and is recorded as read exactly like
+        # one — it is the product's page text, merely hand-delivered.
+        requested_sources.append("page_copy")
+        sources["page_copy"] = page_copy[:APP_RESEARCH_CAPS["page_copy"]]
     read_sources = {k: v for k, v in sources.items() if (v or "").strip()}
     source_failures = [k for k in sources if k not in read_sources]
     if not read_sources:

@@ -29502,6 +29502,65 @@ async function runBrandSetupChecks() {
     }
   );
 
+  await check(
+    "the paste door builds the draft from page copy with no links at all",
+    async (ctx) => {
+      // The no-website door (Dec 24 2026): a product with no page yet had
+      // no way in but the hand-filled card. The paste door stands in the
+      // research card under the action row, and its button sends the copy
+      // as the research payload's page_copy with the link fields empty —
+      // the draft it returns reveals the details card like a link run's.
+      const COPY =
+        "Threadly turns scattered voice notes into one tidy thread, built " +
+        "for founders whose ideas arrive while they walk or drive.";
+      const calls = [];
+      await withApi(
+        {
+          getActiveBrand: async () => {
+            throw new Error("no brand yet");
+          },
+          getAppProfiles: async () => ({ profiles: [researched] }),
+          researchAppProfile: async (payload) => {
+            calls.push(payload);
+            return researched;
+          },
+        },
+        async () => {
+          await mount(BrandSetup, {})(ctx);
+          await act(async () => {});
+          const door = ctx.container.querySelector('[data-testid="page-copy-door"]');
+          if (!door) throw new Error("the paste door is missing from the research card");
+          expectText(ctx, "No website yet? Paste your page copy", "the paste door lost its heading");
+          expectText(ctx, "Build my profile from this copy", "the paste door lost its build button label");
+          const box = ctx.container.querySelector('[data-testid="page-copy-input"]');
+          if (!box) throw new Error("the paste door has no copy box");
+          if (!box.placeholder.includes("Turn any product page into a scroll-stopping TikTok")) {
+            throw new Error("the copy box lost its example placeholder");
+          }
+          await typeInto(ctx, box, COPY, "no copy box to paste into");
+          await clickEl(
+            ctx,
+            ctx.container.querySelector('[data-testid="page-copy-build-button"]'),
+            "the paste door has no build button"
+          );
+          await act(async () => {});
+          if (calls.length !== 1) {
+            throw new Error(`the paste run sent ${calls.length} research calls, not one`);
+          }
+          if (calls[0].page_copy !== COPY) {
+            throw new Error(`the pasted copy did not ride the research payload: ${JSON.stringify(calls[0])}`);
+          }
+          if (calls[0].website_url || calls[0].appstore_url || calls[0].play_url) {
+            throw new Error("the paste-only run invented a link it was never given");
+          }
+          if (!ctx.container.querySelector('[data-testid="brand-manual-card"]')) {
+            throw new Error("the paste-built draft never revealed the details card");
+          }
+        }
+      );
+    }
+  );
+
   // The block badges (ADR 0260): the two block fields count their
   // complete blocks live on the label row — counted by the same parser
   // the save path runs — and warn the moment a block is missing a

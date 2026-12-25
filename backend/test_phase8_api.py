@@ -1547,3 +1547,109 @@ class TestResearchRecordsOnlyWhatItRead:
         profile, _ = self._research(api, monkeypatch, play=False)
         assert profile["brand_name"] == "ShiftLog"
         assert profile["status"] == "draft"
+
+
+class TestResearchFromPastedPageCopy:
+    """
+    The no-website door: pasted page copy is a research source of its own.
+
+    A product with no page yet — or a page that is not live — could not be
+    researched at all: every source was a URL to fetch. The paste enters
+    the same extraction under the page_copy label, skips the fetch, and the
+    draft it builds saves with the URL fields empty. A paste too short to
+    draft from is refused plainly, never thinned into a profile in silence.
+    """
+
+    PAGE_COPY = (
+        "Threadly turns scattered voice notes into one tidy thread. "
+        "Built for founders whose ideas arrive while they walk, drive, "
+        "or shower — speak for ten seconds and Threadly files the note, "
+        "tags it, and surfaces it when the project comes up again."
+    )
+
+    def _patch(self, api, monkeypatch):
+        seen = []
+        fetches = []
+
+        async def fake_fetch(url, max_chars):
+            fetches.append(url)
+            return "A page fetched from a link."
+
+        async def fake_analyze(sources, notes):
+            seen.append(dict(sources))
+            return {
+                "brand_name": "Threadly",
+                "brand_description": "Voice notes filed into tidy threads.",
+                "app_category": "Productivity",
+                "core_features": ["Ten-second voice notes"],
+                "usage_moments": ["Capturing an idea mid-walk"],
+                "target_audience": "software founders",
+                "tone_voice": "Plain",
+                "claims_approved": ["Files a note in one tap"],
+            }
+
+        monkeypatch.setattr(api, "_fetch_url_text", fake_fetch)
+        monkeypatch.setattr(api, "analyze_app_profile", fake_analyze)
+        return seen, fetches
+
+    def test_paste_alone_builds_a_draft_with_empty_urls(self, api, monkeypatch):
+        from models import AppProfileResearchRequest
+        seen, fetches = self._patch(api, monkeypatch)
+        profile = _run(api.research_app_profile(payload=AppProfileResearchRequest(
+            page_copy=self.PAGE_COPY,
+        ), user_id=ANON))
+        # Nothing was fetched: the paste is the source, whole and alone.
+        assert fetches == []
+        assert list(seen[0]) == ["page_copy"]
+        assert seen[0]["page_copy"] == self.PAGE_COPY
+        assert profile["brand_name"] == "Threadly"
+        assert profile["status"] == "draft"
+        assert not profile["website_url"]
+        assert not profile["appstore_url"]
+        assert not profile["play_url"]
+        recorded = profile["research_sources"]
+        if isinstance(recorded, str):
+            recorded = json.loads(recorded or "[]")
+        assert recorded == ["page_copy"]
+
+    def test_a_short_paste_is_refused_plainly(self, api, monkeypatch):
+        from models import AppProfileResearchRequest
+        seen, _ = self._patch(api, monkeypatch)
+        with pytest.raises(HTTPException) as err:
+            _run(api.research_app_profile(payload=AppProfileResearchRequest(
+                page_copy="Tiny app. Does stuff.",
+            ), user_id=ANON))
+        assert err.value.status_code == 400
+        assert "too short" in err.value.detail
+        # The extraction never ran on the refused paste.
+        assert seen == []
+
+    def test_paste_joins_links_as_one_more_source(self, api, monkeypatch):
+        from models import AppProfileResearchRequest
+        seen, fetches = self._patch(api, monkeypatch)
+        profile = _run(api.research_app_profile(payload=AppProfileResearchRequest(
+            website_url="https://threadly.example",
+            page_copy=self.PAGE_COPY,
+        ), user_id=ANON))
+        assert fetches == ["https://threadly.example"]
+        assert set(seen[0]) == {"website", "page_copy"}
+        assert seen[0]["page_copy"] == self.PAGE_COPY
+        recorded = profile["research_sources"]
+        if isinstance(recorded, str):
+            recorded = json.loads(recorded or "[]")
+        assert recorded == ["page_copy", "website"]
+
+    def test_a_blank_paste_is_no_source_at_all(self, api, monkeypatch):
+        from models import AppProfileResearchRequest
+        seen, _ = self._patch(api, monkeypatch)
+        with pytest.raises(HTTPException) as err:
+            _run(api.research_app_profile(payload=AppProfileResearchRequest(
+                page_copy="   ",
+            ), user_id=ANON))
+        # Whitespace is an absent paste, so the standing no-source refusal
+        # answers exactly as it did before the door existed.
+        assert err.value.status_code == 400
+        assert err.value.detail == (
+            "Provide your app's website, App Store URL, Google Play URL, or a combination."
+        )
+        assert seen == []

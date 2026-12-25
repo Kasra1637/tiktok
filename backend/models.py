@@ -81,17 +81,24 @@ class AppProfileResearchRequest(BaseModel):
     Research an app or software product from its public pages and generate a draft App Profile.
 
     A website URL, an App Store URL, a Google Play URL, or any combination
-    is accepted — at least one is required. The website often carries the
-    richest positioning (who the app is for), so leaving it out builds the
-    first draft without it. support_urls is capped server-side; skipped URLs
-    are reported, never silently dropped. notes are founder-supplied context
-    passed straight to the research prompt.
+    is accepted — at least one source is required. The website often carries
+    the richest positioning (who the app is for), so leaving it out builds
+    the first draft without it. support_urls is capped server-side; skipped
+    URLs are reported, never silently dropped. notes are founder-supplied
+    context passed straight to the research prompt.
+
+    page_copy is the no-website door: the founder pastes the words from
+    their own product page and the same extraction reads them as a source
+    labelled page_copy, alongside (or instead of) the fetched pages. A
+    non-blank paste under the server's length floor is refused outright —
+    a thin paste must never become a thin profile in silence.
     """
     website_url: Optional[str] = None
     appstore_url: Optional[str] = None
     play_url: Optional[str] = None
     support_urls: Optional[List[str]] = None
     notes: Optional[str] = ""
+    page_copy: Optional[str] = None
 
 
 class ApproveAppProfileRequest(BaseModel):

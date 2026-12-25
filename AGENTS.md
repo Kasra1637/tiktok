@@ -4851,3 +4851,15 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   untouched. The three smoke checks that pinned the
   sticky seat's absence are re-based to pin its
   natural-height form.
+- Dec 24 2026 (Kasra's order): the Profile page's research
+  card gains a no-website door. Under the link fields and
+  the action row, behind the card's hairline, "No website
+  yet? Paste your page copy" takes the words from the
+  founder's own page; POST /app-profiles/research accepts
+  page_copy as one more labelled source that skips the
+  fetch and, alone, builds the draft with the URL fields
+  empty. A non-blank paste under 200 characters is refused
+  plainly instead of drafting thin. Link research without
+  a paste is unchanged. Backend tests pin the source, the
+  guard and the join with links; a smoke check pins the
+  door's face and payload.
