@@ -41847,6 +41847,81 @@ async function runDemoCtaChecks() {
     }
   });
 
+  // The one back-to-top button (Kasra's order, Dec 24 2026): one
+  // shared component seated in both frames — AppShell for the app
+  // pages, the marketing footer for Landing and Features — hidden
+  // at the top of a page, standing once the scroll passes ~600px,
+  // gone again near the top, and one tap smooth-scrolls home. The
+  // seats are pinned at the source (mounting either frame means
+  // mounting its whole world); the behaviour is pinned on the
+  // component itself, driving jsdom's scroll depth by hand.
+  await check("the back-to-top button stands in both frames and answers the scroll", async (ctx) => {
+    for (const frame of ["components/AppShell.jsx", "components/Marketing.jsx"]) {
+      const src = fs.readFileSync(path.join(SRC, frame), "utf8");
+      if (!src.includes("<BackToTopButton />")) {
+        throw new Error(`${frame} does not seat the back-to-top button`);
+      }
+    }
+    const componentSrc = fs.readFileSync(
+      path.join(SRC, "components", "BackToTopButton.jsx"),
+      "utf8"
+    );
+    if (!/SHOW_AFTER_PX = 600/.test(componentSrc)) {
+      throw new Error("the button's scroll threshold is not the settled ~600px");
+    }
+    const { BackToTopButton } = load("components/BackToTopButton.jsx");
+    const win = ctx.container.ownerDocument.defaultView;
+    const scrolls = [];
+    const previousScrollTo = win.scrollTo;
+    win.scrollTo = (arg) => { scrolls.push(arg); };
+    const setScrollY = async (value) => {
+      Object.defineProperty(win, "scrollY", { value, configurable: true });
+      await act(async () => {
+        win.dispatchEvent(new win.Event("scroll"));
+      });
+    };
+    try {
+      await mount(BackToTopButton)(ctx);
+      const button = ctx.container.querySelector('[data-testid="back-to-top"]');
+      if (!button) throw new Error("the back-to-top button did not render");
+      if (button.getAttribute("aria-label") !== "Back to top") {
+        throw new Error("the button does not name itself for assistive tech");
+      }
+      if (!/fixed/.test(button.className) || !/bottom-4/.test(button.className) || !/right-4/.test(button.className)) {
+        throw new Error("the button does not stand fixed in the bottom right corner");
+      }
+      if (!/rounded-full/.test(button.className) || !/var\(--glow-indigo\)/.test(button.className)) {
+        throw new Error("the button lost the round branded seat or the logo tile's glow");
+      }
+      if (!/opacity-0/.test(button.className) || !/pointer-events-none/.test(button.className)) {
+        throw new Error("the button starts visible at the top of the page");
+      }
+      if (button.getAttribute("aria-hidden") !== "true") {
+        throw new Error("the hidden button is not hidden from assistive tech");
+      }
+      await setScrollY(700);
+      const shown = ctx.container.querySelector('[data-testid="back-to-top"]');
+      if (!/opacity-100/.test(shown.className) || /pointer-events-none/.test(shown.className)) {
+        throw new Error("the button did not stand after scrolling past ~600px");
+      }
+      if (shown.getAttribute("aria-hidden") !== "false") {
+        throw new Error("the standing button is still hidden from assistive tech");
+      }
+      await clickEl(ctx, shown, "no back-to-top button to tap");
+      if (scrolls.length !== 1 || scrolls[0].top !== 0 || scrolls[0].behavior !== "smooth") {
+        throw new Error(`the tap did not smooth-scroll to the top: ${JSON.stringify(scrolls)}`);
+      }
+      await setScrollY(0);
+      const hiddenAgain = ctx.container.querySelector('[data-testid="back-to-top"]');
+      if (!/opacity-0/.test(hiddenAgain.className)) {
+        throw new Error("the button did not fade out again near the top");
+      }
+    } finally {
+      win.scrollTo = previousScrollTo;
+      delete win.scrollY;
+    }
+  });
+
   // One verdict per render: the whole-video verdict only, no part ratings.
   await check(
     "History offers one whole-video verdict and no part ratings",

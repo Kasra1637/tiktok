@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { HelpCircle, Menu, Sparkles } from "lucide-react";
 import Sidebar, { MobileSidebar } from "./Sidebar";
+import { BackToTopButton } from "./BackToTopButton";
 import { ListenDock } from "./ListenDock";
 import { SaveSavedIndicator } from "./SaveSavedIndicator";
 import { useOnboarding } from "./onboarding/OnboardingProvider";
@@ -108,6 +109,10 @@ export function AppShell({ children }) {
           {children}
         </main>
         <ListenDock />
+        {/* The one back-to-top button (Kasra's order, Dec 24 2026):
+            seated in the frame so every app page carries it. It is
+            fixed at the bottom right, clear of the centred dock. */}
+        <BackToTopButton />
       </div>
 
     </div>

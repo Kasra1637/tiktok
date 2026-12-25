@@ -4876,3 +4876,16 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   titles now pin each line's own exact length or
   wording, since the approved lines no longer share
   one length.
+- Dec 24 2026 (Kasra's order, from his approved mock):
+  one back-to-top button for every page. A single
+  BackToTopButton component — round, the logo tile's
+  indigo gradient and glow, a white up arrow — stands
+  fixed at the bottom right, clear of the centred
+  ListenDock. It is hidden at the top of a page, fades
+  in after about 600px of scroll, fades out again near
+  the top, and one tap smooth-scrolls home; a page too
+  short to scroll that far never shows it. AppShell
+  seats it for every app page and the marketing footer
+  seats the same component for Landing and Features —
+  no per-page variants. One smoke check pins both
+  seats, the threshold and the tap.

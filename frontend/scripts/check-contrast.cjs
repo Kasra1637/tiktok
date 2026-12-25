@@ -187,6 +187,7 @@ const TEXT_WHITE_SEATS = {
   "pages/SignUp.jsx": "the logo tile glyph (seat b)",
   "components/ErrorBoundary.jsx": "the reload button's text on its #818CF8 fill (seat a)",
   "components/VoiceWayBar.jsx": "the guide control bar's filled Pause face text on the indigo fill (seat a, Dec 18 2026 — the approved mock's filled pause in the one control bar)",
+  "components/BackToTopButton.jsx": "the back-to-top button's ArrowUp glyph on the indigo gradient fill (seat b, Dec 24 2026 — the approved mock's white arrow on the branded round button)",
 };
 const SRC_DIR = path.join(__dirname, "..", "src");
 function walk(dir) {

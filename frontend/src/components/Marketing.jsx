@@ -7,6 +7,7 @@ import {
   AccountButton,
 } from "./auth/AuthControls";
 import { Sparkles, Zap, Film, Wand2 } from "lucide-react";
+import { BackToTopButton } from "./BackToTopButton";
 import { Button } from "./ui/button";
 
 /**
@@ -187,6 +188,13 @@ export function FinalCta({ testId, secondary = false }) {
  */
 export function MarketingFooter({ productLinks, tagline = true }) {
   return (
+    <>
+    {/* The one back-to-top button rides the footer (Kasra's order,
+        Dec 24 2026): the footer is the one piece of this frame both
+        public pages render, so the same button the app frame carries
+        stands on Landing and Features with no per-page seat. It is
+        fixed, so it adds nothing to the footer's layout. */}
+    <BackToTopButton />
     <footer className="relative z-10 border-t border-[color:var(--hairline)] bg-[hsl(228_14%_8%_/_0.6)] backdrop-blur-sm">
       <div className="mx-auto max-w-[1300px] px-5 py-12">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
@@ -241,5 +249,6 @@ export function MarketingFooter({ productLinks, tagline = true }) {
         </div>
       </div>
     </footer>
+    </>
   );
 }
