@@ -181,7 +181,6 @@ const TEXT_WHITE_SEATS = {
   "pages/CreateVideo.jsx": "the rail done badge's Check glyph on the indigo fill (seat b)",
   "pages/CreateChooser.jsx": "the bullet check chips' Check glyphs on the indigo fill (seat b)",
   "pages/Dashboard.jsx": "the step done badge's Check glyph on the indigo fill (seat b)",
-  "pages/FeaturesMockups.jsx": "the mock phone's Play glyph (seat b)",
   "pages/Landing.jsx": "the feature tiles' glyphs (seat b)",
   "pages/SignIn.jsx": "the logo tile glyph (seat b)",
   "pages/SignUp.jsx": "the logo tile glyph (seat b)",

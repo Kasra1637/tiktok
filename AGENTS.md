@@ -4907,6 +4907,11 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   .inset-panel boxes inside them (hairline rows, an
   indigo rail on the picked template); the shared
   .surface class itself is untouched everywhere else.
+- The approved Features refresh supersedes the fixed preview grid above
+  (ADR 0396). The public Features page uses the homepage's type and shared
+  wash, six workflow jump links, and responsive product screenshots from
+  sample data. Features owns row copy and navigation. FeaturePreview owns
+  image selection and descriptions.
 - Dec 24 2026 (Kasra's order): the Demo + CTA editor's
   section numbers are gone, and Base clip & look stands
   open always. The build-order chips (Dec 12 2026) come

@@ -19505,13 +19505,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     }
   });
 
-  // Features page: six alternating rows, code-built mockups, one header.
-  // Copy reuses the landing descriptions, so the claim pins above apply to
-  // Landing only — here the shape is pinned: one H1, six rows each with a
-  // heading and a mockup, the header carrying the homepage's own link list
-  // (Kasra's order, Dec 23 2026: the top links do not switch — same words,
-  // same order on both pages, the section links in their "/#…" home form
-  // here), and a single closing CTA with no nested interactives.
+  // The page shares the homepage header and adds a separate in-page workflow nav.
   await check("Features showcases six highlights with working nav", async (ctx) => {
     const Features = load("pages/Features.jsx").default;
     await mount(Features)(ctx);
@@ -19557,24 +19551,25 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     }
     const featuresSrc = fs.readFileSync(path.join(SRC, "pages/Features.jsx"), "utf8");
     if (featuresSrc.includes("ROWS.map((r) => ({ href:")) throw new Error("the Features header is fed by its rows again");
-    // The previews stand container-free at the page's own scale and
-    // height (Dec 24 2026, Kasra's order): no .surface shell in any row,
-    // every preview seated in the shared frame at the shared 2fr/3fr
-    // grid, and the one scale (zoom 1.3) with the one common height
-    // (468px) standing in index.css, where those numbers live.
-    if (!featuresSrc.includes("lg:grid-cols-[2fr_3fr]")) throw new Error("the features rows lost the shared 2fr/3fr grid");
-    for (const row of rows) {
-      if (row.querySelector(".surface")) throw new Error("a features preview still sits in a .surface container");
-      if (!row.querySelector(".features-preview-frame .features-preview-scale")) {
-        throw new Error("a features preview is not seated in the shared preview frame");
+    const jumps = [...ctx.container.querySelectorAll('nav[aria-label="Jump to a feature"] a')];
+    const expectedJumps = [
+      ["App Profile", "feature-profile"],
+      ["Templates", "feature-templates"],
+      ["Script", "feature-script"],
+      ["Hook + Story", "feature-render"],
+      ["Demo + CTA", "feature-demo"],
+      ["Outcomes", "feature-outcomes"],
+    ];
+    if (jumps.length !== expectedJumps.length) throw new Error("Features jump links must cover all six rows");
+    for (const [index, [label, target]] of expectedJumps.entries()) {
+      const link = jumps[index];
+      const row = rows[index];
+      if (link.textContent.trim() !== label || link.getAttribute("href") !== "#" + target || row.id !== target) {
+        throw new Error("Features jump link does not match its row: " + label);
       }
-    }
-    const cssSrc = fs.readFileSync(path.join(SRC, "index.css"), "utf8");
-    if (!/\.features-preview-frame\s*\{[^}]*height:\s*468px/.test(cssSrc)) {
-      throw new Error("the features previews lost their one common height");
-    }
-    if (!/\.features-preview-scale\s*\{[^}]*zoom:\s*1\.3/.test(cssSrc)) {
-      throw new Error("the features previews lost their one scale");
+      if (row.getAttribute("aria-labelledby") !== row.querySelector("h2").id) {
+        throw new Error("Features row is missing its accessible heading: " + label);
+      }
     }
     const landingSrc = fs.readFileSync(path.join(SRC, "pages/Landing.jsx"), "utf8");
     if (landingSrc.includes("const NAV_LINKS")) throw new Error("Landing grew a private header list again");
@@ -19582,47 +19577,43 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     if (ctx.container.querySelector("a button, button a")) throw new Error("features actions must not nest interactive elements");
   });
 
-  // The mocks' depicted content stands as the product shapes it
-  // (ADR 0260): the script mock's words wear the generated-text
-  // highlight (ADR 0258) in a hook + two-beat shape — never the retired
-  // frame; the render mock shows a filled presenter under both
-  // platforms' safe-zone guides with no text banner burned into the
-  // clip; the demo mock frames a browser window over a three-step
-  // sequence timeline. Their treatment is the page's own, though
-  // (Dec 24 2026, Kasra's order): no mock boxes its insides in an
-  // .inset-panel — the page's hairline rows carry them instead.
-  await check("Features mockups mirror the real script, render and demo", async (ctx) => {
+  await check("Features uses local responsive product captures", async (ctx) => {
     const Features = load("pages/Features.jsx").default;
     await mount(Features)(ctx);
-    const scriptRow = ctx.container.querySelector('[data-testid="features-row-script"]');
-    if (!scriptRow) throw new Error("no script feature row rendered");
-    const highlighted = scriptRow.querySelectorAll(".generated-highlight");
-    if (highlighted.length !== 3) {
-      throw new Error(`the script mock should highlight a hook and two beats, found ${highlighted.length}`);
+
+    const publicDir = path.resolve(SRC, "../public");
+    function checkAsset(url) {
+      if (!url?.startsWith("/feature-previews/") || !url.endsWith(".webp")) {
+        throw new Error("Feature capture must be a local WebP: " + url);
+      }
+      const bytes = fs.readFileSync(path.join(publicDir, url.slice(1)));
+      if (bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 12) !== "WEBP") {
+        throw new Error("Invalid WebP capture: " + url);
+      }
     }
-    if (scriptRow.querySelector(".spoken-line-frame")) {
-      throw new Error("the script mock resurrected the retired spoken-line frame");
-    }
-    const renderRow = ctx.container.querySelector('[data-testid="features-row-render"]');
-    if (!renderRow) throw new Error("no render feature row rendered");
-    if (!renderRow.querySelector('[data-testid="render-mock-safe-tiktok"]')) {
-      throw new Error("the render mock lost its TikTok safe-zone guide");
-    }
-    if (!renderRow.querySelector('[data-testid="render-mock-safe-instagram"]')) {
-      throw new Error("the render mock lost its Instagram safe-zone guide");
-    }
-    if (renderRow.textContent.includes("Your spoken hook")) {
-      throw new Error("the render mock still burns a text banner into the clip");
-    }
-    const demoRow = ctx.container.querySelector('[data-testid="features-row-demo"]');
-    if (!demoRow) throw new Error("no demo feature row rendered");
-    const timeline = demoRow.querySelector('[data-testid="demo-mock-timeline"]');
-    if (!timeline || !timeline.firstElementChild || timeline.firstElementChild.children.length !== 3) {
-      throw new Error("the demo mock's sequence timeline does not hold three steps");
-    }
-    for (const row of ctx.container.querySelectorAll('[data-testid^="features-row-"]')) {
-      if (row.querySelector(".inset-panel")) {
-        throw new Error("a features mock still boxes its insides in an inset panel");
+
+    const figures = [...ctx.container.querySelectorAll("figure[data-testid^=features-preview-]")];
+    const pairs = new Set(["features-preview-render", "features-preview-demo"]);
+    if (figures.length !== 6) throw new Error("Each feature must have one preview figure");
+    for (const figure of figures) {
+      if (!figure.querySelector("figcaption")?.textContent.trim()) throw new Error("A feature capture is missing its caption");
+      const pictures = [...figure.querySelectorAll("picture")];
+      if (pictures.length !== (pairs.has(figure.dataset.testid) ? 2 : 1)) {
+        throw new Error("Unexpected set of product captures in " + figure.dataset.testid);
+      }
+      for (const picture of pictures) {
+        const img = picture.querySelector("img");
+        checkAsset(img?.getAttribute("src"));
+        if (!img.alt.trim() || !(img.width > 0 && img.height > 0)) {
+          throw new Error("Feature images need an alternative description and intrinsic dimensions");
+        }
+        const mobile = picture.querySelector('source[media="(max-width: 700px)"]');
+        if (img.getAttribute("src") !== "/feature-previews/render-preview.webp") {
+          checkAsset(mobile?.getAttribute("srcset"));
+          if (!(Number(mobile.getAttribute("width")) > 0 && Number(mobile.getAttribute("height")) > 0)) {
+            throw new Error("A mobile capture is missing its dimensions");
+          }
+        }
       }
     }
   });
