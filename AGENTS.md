@@ -4907,3 +4907,16 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   .inset-panel boxes inside them (hairline rows, an
   indigo rail on the picked template); the shared
   .surface class itself is untouched everywhere else.
+- Dec 24 2026 (Kasra's order): the Demo + CTA editor's
+  section numbers are gone, and Base clip & look stands
+  open always. The build-order chips (Dec 12 2026) come
+  off all five section headers — the titles carry the
+  order — and the dead chip CSS goes with them; the
+  first card keeps its lead face, and the skeleton
+  mirror's head drops its chip box to match. Base clip
+  & look can no longer be collapsed: its header carries
+  no toggle and no chevron, the open state forces it
+  open whatever a saved state says, and the other four
+  groups keep their one-open accordion among themselves.
+  Smoke pins are re-based to the pinned-open base; no
+  check count moves.

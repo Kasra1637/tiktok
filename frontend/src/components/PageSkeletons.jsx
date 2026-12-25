@@ -387,14 +387,15 @@ export function AnalyticsLoading() {
   );
 }
 
-/** One editor section's head: the number chip and the group label,
- * in the section card's flush head row. The lead section stands
- * open, with the first of its body blocks under the head. */
+/** One editor section's head: the group label alone, in the
+ * section card's flush head row (the number chip that stood
+ * beside it came off the real headers, Dec 24 2026). The lead
+ * section stands open, with the first of its body blocks under
+ * the head — as the real Base clip & look now stands always. */
 function EditorSectionMirror({ lead = false }) {
   return (
     <div className="surface surface-flush space-y-0 rounded-2xl">
       <div className="row-pad flex items-center gap-2">
-        <Skeleton className="h-5 w-5 rounded-md" />
         <Skeleton className="h-4 w-36" />
         {!lead && <Skeleton className="ml-auto h-4 w-20" />}
       </div>

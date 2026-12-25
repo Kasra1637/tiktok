@@ -985,31 +985,11 @@ body {
     --demo-cta-frame-w: min(100%, 240px);
 }
 
-/* The editor cards' build-order numbers (Kasra's order,
-   Dec 12 2026): a small quiet chip at the header row's left —
-   1 Base clip & look, 2 Second clip, 3 Opening text, 4 Story
-   Text, 5 End Card — and the first card carries a touch more
-   weight: its chip wears the selection indigo fill and its
-   card the stronger hairline. Nothing else about the cards
-   changes. */
-.demo-cta-section-number {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.25rem;
-    height: 1.25rem;
-    flex-shrink: 0;
-    border: 1px solid var(--hairline);
-    border-radius: 0.375rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: hsl(var(--muted-foreground));
-}
-.demo-cta-section-number-lead {
-    border-color: var(--indigo-35);
-    background: var(--indigo-6);
-    color: hsl(var(--foreground));
-}
+/* The first editor card carries a touch more weight: the
+   stronger hairline (the lead face, Kasra's order, Dec 12
+   2026). The build-order number chips that stood at the
+   header rows' left the same day came off on his order,
+   Dec 24 2026, and their rules went with them. */
 .demo-cta-section-lead {
     border-color: var(--hairline-strong);
 }

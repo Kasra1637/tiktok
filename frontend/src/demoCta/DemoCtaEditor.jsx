@@ -112,14 +112,17 @@ import { TrimTimeline } from "./TrimTimeline";
 const SECTIONS_KEY = "hookforge.demoCta.openSections.v4";
 
 // Render order, which is also the order that decides which group wins when a
-// stored value somehow has more than one open (older versions allowed it).
+// stored value somehow has more than one of the four collapsible groups open
+// (older versions allowed it).
 // "second" owns the appended clip so Base clip & look stays about the base.
 const SECTION_ORDER = ["source", "second", "hook", "story", "cta"];
 
-/** The one-open shape: every key present, exactly one true (or none). */
-function singleOpen(openKey) {
+/** The open shape (Kasra's order, Dec 24 2026): Base clip & look
+ * stands open always, and at most one of the other four groups is
+ * open beside it. Every key present. */
+function baseAlwaysOpen(openKey) {
   return SECTION_ORDER.reduce((acc, key) => {
-    acc[key] = key === openKey;
+    acc[key] = key === "source" || key === openKey;
     return acc;
   }, {});
 }
@@ -189,6 +192,10 @@ function fontStack(id) {
  *
  * `open`/`onToggle` are lifted so the parent can persist which groups are open.
  *
+ * `pinned` stands for a section that never closes (Base clip &
+ * look, Kasra's order, Dec 24 2026): its header carries no
+ * toggle and no chevron, and the parent holds it open always.
+ *
  * `bare` stands for a section with no container — heading row
  * and body on the page itself. Base clip & look wore it for a
  * day (Kasra's order, Nov 28 2026) until he reversed the ruling
@@ -204,7 +211,7 @@ function fontStack(id) {
  * 2026). The prop stands for any future section that needs a
  * class of its own.
  */
-function EditorSection({ title, icon, open, onToggle, testId, bare = false, className, summary, headerControl, number, lead = false, children }) {
+function EditorSection({ title, icon, open, onToggle, testId, bare = false, className, summary, headerControl, pinned = false, lead = false, children }) {
   const panelId = useId();
   return (
     <SectionCard flush={!bare} bare={bare} className={["demo-cta-panel", bare ? "space-y-0" : "", lead ? "demo-cta-section-lead" : "", className].filter(Boolean).join(" ") || undefined} data-testid={testId}>
@@ -213,29 +220,33 @@ function EditorSection({ title, icon, open, onToggle, testId, bare = false, clas
           then — while the panel is closed — a short state summary,
           and the panel's own on/off switch where it has one. The
           summary stands outside the toggle button so the button's
-          text stays the title alone. The build-order number
-          (Kasra's order, Dec 12 2026) stands at the row's left,
-          outside the button for the same reason: the cards read
-          in their order — 1 Base clip & look, 2 Second clip,
-          3 Opening text, 4 Story Text, 5 End Card — and the
-          first card carries a touch more weight (the lead face
-          in index.css, its number filled). */}
+          text stays the title alone. A pinned panel wears no
+          toggle at all: the title stands plain, with no chevron,
+          because the panel never closes. The build-order numbers
+          that stood at the row's left (Kasra's order, Dec 12 2026)
+          came off on his order, Dec 24 2026 — the titles carry
+          the order on their own — and the first card still
+          carries a touch more weight (the lead face in
+          index.css). */}
       <div className="row-pad flex items-center gap-2">
-        {number ? (
-          <span aria-hidden="true" className={`demo-cta-section-number${lead ? " demo-cta-section-number-lead" : ""}`}>{number}</span>
-        ) : null}
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-expanded={open}
-          aria-controls={open ? panelId : undefined}
-          className="focus-ring flex min-w-0 items-center gap-2 text-left transition duration-150 hover:bg-[color:var(--indigo-6)]"
-        >
-          <GroupLabel as="h2" icon={icon}>{title}</GroupLabel>
-          <ChevronDown
-            className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 ${open ? "rotate-180" : ""}`}
-          />
-        </button>
+        {pinned ? (
+          <div className="flex min-w-0 items-center gap-2 text-left">
+            <GroupLabel as="h2" icon={icon}>{title}</GroupLabel>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={open}
+            aria-controls={open ? panelId : undefined}
+            className="focus-ring flex min-w-0 items-center gap-2 text-left transition duration-150 hover:bg-[color:var(--indigo-6)]"
+          >
+            <GroupLabel as="h2" icon={icon}>{title}</GroupLabel>
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+            />
+          </button>
+        )}
         <div className="ml-auto flex min-w-0 items-center gap-3">
           {!open && summary ? (
             <span className="min-w-0 truncate text-sm text-muted-foreground" data-testid="section-state-summary">{summary}</span>
@@ -787,14 +798,20 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
   // A programmatic scroll cannot be switched off by a Tailwind motion-reduce
   // variant, so the preference is read here and honoured in JS.
   const reduceMotion = useReducedMotionPreference();
-  // At most ONE group is open at a time. This panel describes one clip, and
-  // eleven groups open at once made the settings column taller than the video
-  // they were describing — the preview shrank to fit a wall of controls. One
-  // group also means one obvious next place to look.
+  // Base clip & look stands open always (Kasra's order, Dec 24
+  // 2026): it is the panel's input, and a collapsed input only hid
+  // the clip everything else describes. Among the other four
+  // groups at most ONE is open at a time — eleven groups open at
+  // once made the settings column taller than the video they were
+  // describing, and the preview shrank to fit a wall of controls.
   //
-  // Which group is still remembered across visits: this is a workspace, not a
-  // form, and re-opening Base clip & look over whatever someone was tuning is the
-  // same friction as before, just inverted.
+  // Which of the four is still remembered across visits: this is a
+  // workspace, not a form, and re-opening a different group over
+  // whatever someone was tuning is the same friction as before,
+  // just inverted. A stored value can never close Base clip &
+  // look: the read forces it open whatever the store carries, so
+  // a state saved before this ruling cannot resurrect a collapsed
+  // base group.
   const [openSections, setOpenSections] = useState(() => {
     const raw = (() => {
       try {
@@ -803,24 +820,29 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
         return null;
       }
     })();
-    if (!raw) return singleOpen("source");
+    if (!raw) return baseAlwaysOpen(null);
     try {
       const saved = JSON.parse(raw);
-      if (!saved || typeof saved !== "object") return singleOpen("source");
-      return singleOpen(SECTION_ORDER.find((k) => saved[k]) || "source");
+      if (!saved || typeof saved !== "object") return baseAlwaysOpen(null);
+      return baseAlwaysOpen(SECTION_ORDER.slice(1).find((k) => saved[k]) || null);
     } catch {
       // Private mode, quota, or malformed JSON. The default is a fine answer.
-      return singleOpen("source");
+      return baseAlwaysOpen(null);
     }
   });
   const [openDisclosure, setOpenDisclosure] = useState(null);
   const toggleDisclosure = (key) => setOpenDisclosure((current) => current === key ? null : key);
   const historyPanelId = useId();
   const toggleSection = useCallback((key) => {
+    // Base clip & look has no toggle: it stands open always (Dec 24
+    // 2026) and its header is not a button, so this guard only keeps
+    // the state honest if a caller ever asks.
+    if (key === "source") return;
     setOpenSections((prev) => {
-      // Clicking the open group closes it. Nothing open is a valid state, the
-      // same as Radix's `type="single"` + `collapsible`.
-      const next = singleOpen(prev[key] ? null : key);
+      // Clicking the open group closes it. None of the four open is
+      // a valid state, the same as Radix's `type="single"` +
+      // `collapsible`; Base clip & look stands open either way.
+      const next = baseAlwaysOpen(prev[key] ? null : key);
       try {
         window.localStorage.setItem(SECTIONS_KEY, JSON.stringify(next));
       } catch {
@@ -3032,7 +3054,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             other editor section (Kasra's order, Nov 29 2026,
             reversing the Nov 28 2026 bare ruling for this one
             section): all five section headers match. */}
-        <EditorSection title="Base clip & look" icon={Film} number={1} lead open={openSections.source} onToggle={() => toggleSection("source")} testId="demo-cta-source" summary={videoUrl ? `${{ cover: "Cover", contain: "Contain", fill: "Fill" }[videoFit] || "Cover"} · ${videoScale.toFixed(2)}x` : "No clip loaded"}>
+        <EditorSection title="Base clip & look" icon={Film} lead pinned open={openSections.source} testId="demo-cta-source" summary={videoUrl ? `${{ cover: "Cover", contain: "Contain", fill: "Fill" }[videoFit] || "Cover"} · ${videoScale.toFixed(2)}x` : "No clip loaded"}>
           {generation ? (
             <>
               <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -3195,7 +3217,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           </SectionCard>
         )}
         {videoUrl && appendItems.length > 0 && (
-        <EditorSection title="Second clip" icon={Smartphone} number={2} open={openSections.second} onToggle={() => toggleSection("second")} testId="demo-cta-second" summary={`${appendItems.length} ${appendItems.length === 1 ? "item" : "items"}`}>
+        <EditorSection title="Second clip" icon={Smartphone} open={openSections.second} onToggle={() => toggleSection("second")} testId="demo-cta-second" summary={`${appendItems.length} ${appendItems.length === 1 ? "item" : "items"}`}>
           {/* Both add buttons open the library pop-up — the one browse
               surface for the slot. The device inputs stay one tap away
               inside the pop-up, so uploading something new still starts
@@ -3544,7 +3566,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
         </EditorSection>
         )}
 
-        <EditorSection title="Opening text" icon={Type} number={3} open={openSections.hook} onToggle={() => toggleSection("hook")} testId="hook-controls" summary={hookEnabled ? `On · ${hookDuration.toFixed(1)}s` : "Off"} headerControl={(
+        <EditorSection title="Opening text" icon={Type} open={openSections.hook} onToggle={() => toggleSection("hook")} testId="hook-controls" summary={hookEnabled ? `On · ${hookDuration.toFixed(1)}s` : "Off"} headerControl={(
             <OnOffDropDown label="Show hook text" testId="hook-toggle" ariaLabel="Show hook text" value={hookEnabled} onChange={(next) => { setHookEnabled(next); if (next) startScopedPreview("hook", true); }} />
           )}>
           <div className="space-y-2">
@@ -3676,7 +3698,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
           </div>
         </EditorSection>
 
-        <EditorSection title="Story Text" icon={Type} number={4} open={openSections.story} onToggle={() => toggleSection("story")} testId="story-controls" summary={storyEnabled ? "On" : "Off"} headerControl={(
+        <EditorSection title="Story Text" icon={Type} open={openSections.story} onToggle={() => toggleSection("story")} testId="story-controls" summary={storyEnabled ? "On" : "Off"} headerControl={(
             <OnOffDropDown label="Show story text" testId="story-toggle" ariaLabel="Show story text" value={storyEnabled} onChange={(next) => { setStoryEnabled(next); if (next) startScopedPreview("story", true); }} />
           )}>
           <label className="block space-y-2">
@@ -3719,7 +3741,7 @@ export function DemoCtaEditor({ generation = null, sourceUrl = null, onSaved, dr
             in the middle of this column. The anchor is gone: any
             free height lands below this section, outside the
             section flow. */}
-        <EditorSection title="End Card" icon={Megaphone} number={5} open={openSections.cta} onToggle={() => toggleSection("cta")} testId="cta-controls" summary={ctaEnabled ? `On · ${ctaHeadline || "No text"} · ${ctaTimingMode === "full" ? "Full" : `${ctaDuration.toFixed(1)}s`}` : "Off"} headerControl={(
+        <EditorSection title="End Card" icon={Megaphone} open={openSections.cta} onToggle={() => toggleSection("cta")} testId="cta-controls" summary={ctaEnabled ? `On · ${ctaHeadline || "No text"} · ${ctaTimingMode === "full" ? "Full" : `${ctaDuration.toFixed(1)}s`}` : "Off"} headerControl={(
             <OnOffDropDown label="Show end card" testId="cta-toggle" ariaLabel="Show end card" value={ctaEnabled} onChange={(next) => { setCtaEnabled(next); if (next) startScopedPreview("cta", true); }} />
           )}>
           <div className="space-y-2">

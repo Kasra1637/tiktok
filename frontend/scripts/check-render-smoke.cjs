@@ -3888,8 +3888,9 @@ async function main() {
     }
 
     // Demo + CTA: the columns stand independent at a half
-    // each, and the cards are numbered in build order with
-    // the first carrying the lead face.
+    // each, and the first card carries the lead face. The
+    // build-order numbers the cards wore (Dec 12 2026) came
+    // off on Kasra's order, Dec 24 2026.
     if (!editor.includes("lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]") || !editor.includes("items-start")) {
       throw new Error("the Demo + CTA columns do not stand independent at a full half each (Dec 12 2026)");
     }
@@ -3897,12 +3898,15 @@ async function main() {
       throw new Error("the preview stage still grows with the row — the columns are independent now (Dec 12 2026)");
     }
     for (const n of [1, 2, 3, 4, 5]) {
-      if (!editor.includes(`number={${n}}`)) {
-        throw new Error(`the Demo + CTA card number ${n} is missing — the cards are numbered in build order (Dec 12 2026)`);
+      if (editor.includes(`number={${n}}`)) {
+        throw new Error(`the Demo + CTA card number ${n} is back — the section numbers came off on Kasra's order (Dec 24 2026)`);
       }
     }
-    if (!css.includes(".demo-cta-section-number") || !css.includes(".demo-cta-section-lead")) {
-      throw new Error("the Demo + CTA number chip or the first card's lead face is missing from index.css (Dec 12 2026)");
+    if (editor.includes("demo-cta-section-number") || css.includes(".demo-cta-section-number")) {
+      throw new Error("the Demo + CTA number chip is back — the section numbers came off on Kasra's order (Dec 24 2026)");
+    }
+    if (!css.includes(".demo-cta-section-lead")) {
+      throw new Error("the first Demo + CTA card's lead face is missing from index.css (Dec 12 2026)");
     }
 
     // The explanations (Dec 12 2026; the seats moved Dec 14
@@ -30671,13 +30675,22 @@ async function runDemoCtaChecks() {
         });
         return { container, root };
       };
-      // Which groups are expanded, read from the rendered aria-expanded state
-      // rather than from text: two groups can each contain "1.8s"-like content,
-      // but only one header can claim to be open.
+      // Which of the four collapsible groups are expanded, read from the
+      // rendered aria-expanded state rather than from text: two groups can
+      // each contain "1.8s"-like content, but only a collapsible group's
+      // header can claim to be open. Base clip & look has no toggle (it
+      // stands open always, Dec 24 2026), so it is read from its standing
+      // body instead.
       const openGroups = (container) =>
         [...container.querySelectorAll('button[aria-expanded]')]
           .filter((b) => b.getAttribute("aria-expanded") === "true")
           .map((b) => (b.textContent || "").trim());
+      const baseToggle = (container) =>
+        [...container.querySelectorAll('button[aria-expanded]')].find(
+          (b) => (b.textContent || "").trim() === "Base clip & look"
+        );
+      const baseStandsOpen = (container) =>
+        Boolean(container.querySelector('[data-testid="demo-cta-source"] .demo-cta-panel-body'));
       const clickGroup = async (container, label) => {
         const btn = [...container.querySelectorAll("button[aria-expanded]")].find(
           (b) => (b.textContent || "").trim() === label
@@ -30688,23 +30701,34 @@ async function runDemoCtaChecks() {
         });
       };
       try {
-        // First visit: exactly one group, Base clip & look — it is the input, and
-        // eleven open groups made the panel taller than the video it describes.
+        // First visit: Base clip & look stands open — it always does
+        // (Kasra's order, Dec 24 2026), and it carries no toggle to open
+        // or close it. None of the four collapsible groups is open.
         const first = await mountEditor();
+        if (baseToggle(first.container)) {
+          throw new Error("Base clip & look carries a toggle again — it stands open always (Dec 24 2026)");
+        }
+        if (!baseStandsOpen(first.container)) {
+          throw new Error("a first visit should stand Base clip & look open");
+        }
         const firstOpen = openGroups(first.container);
-        if (firstOpen.length !== 1 || firstOpen[0] !== "Base clip & look") {
+        if (firstOpen.length !== 0) {
           throw new Error(
-            `a first visit should open only Base clip & look (open: ${JSON.stringify(firstOpen)})`
+            `a first visit should open no collapsible group beside Base clip & look (open: ${JSON.stringify(firstOpen)})`
           );
         }
-        // Opening another closes the first. This is the whole point of the
-        // change: two expanded groups is the layout that pushed the video small.
+        // Opening another group leaves Base clip & look open beside
+        // it; among the four, still exactly one at a time — two of
+        // them expanded is the layout that pushed the video small.
         await clickGroup(first.container, "Opening text");
         const afterSwitch = openGroups(first.container);
         if (afterSwitch.length !== 1 || afterSwitch[0] !== "Opening text") {
           throw new Error(
-            `opening Opening text must leave exactly it open (open: ${JSON.stringify(afterSwitch)})`
+            `opening Opening text must leave exactly it open among the four (open: ${JSON.stringify(afterSwitch)})`
           );
+        }
+        if (!baseStandsOpen(first.container)) {
+          throw new Error("opening Opening text closed Base clip & look — it stands open always (Dec 24 2026)");
         }
         // And the content assertion: the duration reads once, right-aligned.
         const firstText = first.container.textContent;
@@ -30713,7 +30737,7 @@ async function runDemoCtaChecks() {
         }
         const saved = JSON.parse(dom.window.localStorage.getItem(key) || "{}");
         const savedOpen = Object.keys(saved).filter((k) => saved[k]);
-        if (savedOpen.length !== 1 || savedOpen[0] !== "hook") {
+        if (JSON.stringify(savedOpen) !== JSON.stringify(["source", "hook"])) {
           throw new Error(
             `switching groups was not written through (stored: ${JSON.stringify(saved)})`
           );
@@ -30728,13 +30752,37 @@ async function runDemoCtaChecks() {
               `is the friction that makes a tool feel like it forgot you (open: ${JSON.stringify(secondOpen)})`
           );
         }
-        // Clicking the open group closes it; none open is valid.
-        await clickGroup(second.container, "Opening text");
-        const closed = openGroups(second.container);
+        if (!baseStandsOpen(second.container)) {
+          throw new Error("the second visit closed Base clip & look — it stands open always (Dec 24 2026)");
+        }
+        // A state the old accordion saved, with Base clip & look
+        // closed, must not resurrect a closed base group: the read
+        // forces it open, and the saved group still stands beside it.
+        dom.window.localStorage.setItem(
+          key,
+          JSON.stringify({ source: false, second: false, hook: false, story: true, cta: false })
+        );
+        const third = await mountEditor();
+        if (!baseStandsOpen(third.container)) {
+          throw new Error("a saved state closed Base clip & look — the read forces it open (Dec 24 2026)");
+        }
+        const thirdOpen = openGroups(third.container);
+        if (thirdOpen.length !== 1 || thirdOpen[0] !== "Story Text") {
+          throw new Error(
+            `the saved group was not honoured beside the base (open: ${JSON.stringify(thirdOpen)})`
+          );
+        }
+        // Clicking the open group closes it; Base clip & look
+        // still stands.
+        await clickGroup(third.container, "Story Text");
+        const closed = openGroups(third.container);
         if (closed.length !== 0) {
           throw new Error(
             `clicking the open group should close it (still open: ${JSON.stringify(closed)})`
           );
+        }
+        if (!baseStandsOpen(third.container)) {
+          throw new Error("closing the last group closed Base clip & look — it stands open always (Dec 24 2026)");
         }
       } finally {
         dom.window.localStorage.removeItem(key);
@@ -30975,12 +31023,15 @@ async function runDemoCtaChecks() {
   );
 
   // The frame's Upload a clip button drives the file input by ref from OUTSIDE
-  // the collapsible Base clip & look group, so the input must survive that group
-  // closing. The regression: the input lived inside the collapsible content,
+  // the Base clip & look group, so the input must survive whatever the other
+  // groups do. The regression: the input lived inside the collapsible content,
   // so opening any other group unmounted it and the button clicked into a
-  // null ref — silently doing nothing, with no dialog and no error.
+  // null ref — silently doing nothing, with no dialog and no error. Base
+  // clip & look itself can no longer close (Kasra's order, Dec 24 2026), so
+  // the pin now stands on the strongest state the panel can reach: another
+  // group open beside it, the base still open, the input still mounted.
   await check(
-    "the frame upload still reaches its file input with Base clip & look closed",
+    "the frame upload still reaches its file input with another group open",
     async (ctx) => {
       const DemoCtaEditor = load("demoCta/DemoCtaEditor.jsx").DemoCtaEditor;
       dom.window.localStorage.removeItem("hookforge.demoCta.openSections.v4");
@@ -30996,9 +31047,12 @@ async function runDemoCtaChecks() {
             header.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
           });
           await act(async () => {});
+          if (!ctx.container.querySelector('[data-testid="demo-cta-source"] .demo-cta-panel-body')) {
+            throw new Error("opening Opening text closed Base clip & look — it stands open always (Dec 24 2026)");
+          }
           if (!ctx.container.querySelector('[data-testid="demo-cta-file-input"]')) {
             throw new Error(
-              "closing Base clip & look unmounted the file input, so the frame's " +
+              "opening another group unmounted the file input, so the frame's " +
                 "Upload a clip button clicks into a null ref and silently does nothing."
             );
           }
@@ -31642,10 +31696,8 @@ async function runDemoCtaChecks() {
     const clip = installLoadedClipStubs({ width: 1080, height: 1920 });
     try {
       await clip.loadClip(ctx);
-      const sourceToggle = ctx.container.querySelector('[data-testid="demo-cta-source"] button');
-      if (sourceToggle && sourceToggle.getAttribute("aria-expanded") !== "true") {
-        await clickEl(ctx, sourceToggle, "open Base clip & look");
-      }
+      // Base clip & look stands open always (Dec 24 2026), so the
+      // fit control inside it is reachable with no opening step.
       if (ctx.container.querySelector("select")) {
         throw new Error("the Demo + CTA editor still renders a native select");
       }
@@ -31811,16 +31863,20 @@ async function runDemoCtaChecks() {
       expectBox(exportBox, { dx: -1080, dy: -660, dw: 3240, dh: 3240 }, "exported second clip at its own crop");
 
       // And the base changing its fit never reaches the added clip.
-      const sourceToggle = ctx.container.querySelector('[data-testid="demo-cta-source"] button');
-      if (sourceToggle && sourceToggle.getAttribute("aria-expanded") !== "true") {
-        await clickEl(ctx, sourceToggle, "reopen the base group");
-      }
+      // Base clip & look stands open always (Dec 24 2026), so its
+      // fit control is reachable beside the open second group —
+      // no reopening step exists any more.
       await chooseOption(ctx, ctx.container.querySelector('[aria-label="Video fit"]'), "fill");
       await expectBoxSettled(paintBase, { dx: 0, dy: 0, dw: 1080, dh: 1920 }, "base at its own fill");
       await expectBoxSettled(paintAppend, { dx: -1080, dy: -660, dw: 3240, dh: 3240 }, "second clip unmoved by the base's fit");
 
       // Reset returns the added clip's block to Cover at 1x, offsets zero.
-      await clickEl(ctx, ctx.container.querySelector('[data-testid="demo-cta-second"] button'), "reopen the second clip group");
+      // The second group never closed (the base no longer closes
+      // it), so the reopen click fires only if it stands closed.
+      const secondToggle = ctx.container.querySelector('[data-testid="demo-cta-second"] button');
+      if (secondToggle && secondToggle.getAttribute("aria-expanded") !== "true") {
+        await clickEl(ctx, secondToggle, "reopen the second clip group");
+      }
       await clickEl(ctx, ctx.container.querySelector('[data-testid="append-crop-reset"]'), "reset the second clip's crop");
       await clip.flush();
       if (appendFit().getAttribute("data-value") !== "cover") throw new Error("reset did not return the second clip's fit to Cover");
@@ -31868,9 +31924,11 @@ async function runDemoCtaChecks() {
         await clickEl(ctx, toggle, label);
       }
     };
-    // Sections are single-open: opening one group unmounts the other's
-    // controls, and the disclosure's open state is DOM state that a
-    // remount loses. Every visit below re-opens what it drives.
+    // The four collapsible groups are single-open among themselves:
+    // opening one unmounts the others' controls, and the disclosure's
+    // open state is DOM state that a remount loses. Base clip & look
+    // is the exception — it stands open always (Dec 24 2026) and
+    // never unmounts. Every visit below re-opens what it drives.
     const openAppendFraming = async () => {
       await openSection('[data-testid="demo-cta-second"] button', "open the second clip group");
       if (!disclosure()) throw new Error("the Second clip group has no Fine-tune framing of its own");
@@ -31879,7 +31937,8 @@ async function runDemoCtaChecks() {
       }
     };
     const openBaseFraming = async () => {
-      await openSection('[data-testid="demo-cta-source"] button', "open the base group");
+      // No opening step: the base group stands open always
+      // (Dec 24 2026) and carries no toggle to click.
       const details = ctx.container.querySelector('[data-testid="fine-tune-framing"]');
       if (!details) throw new Error("the base group has no Fine-tune framing");
       if (!details.open) {
@@ -32064,8 +32123,9 @@ async function runDemoCtaChecks() {
     // ruling for this one section): Base clip & look carries the
     // same rounded container as Second clip and every other
     // editor section, so all five section headers match. The
-    // section's toggle mechanics and testid stand unchanged —
-    // only the card face returns. Inside it, the uploaded clip's
+    // section's testid stands unchanged — only the card face
+    // returns (the toggle itself came off later, Dec 24 2026,
+    // when the section was pinned open always). Inside it, the uploaded clip's
     // row still hugs its content (the Nov 28 2026 half of that
     // round stands): the clip's name stands at its natural width
     // with its Remove beside it and no filler element in the row.
@@ -32089,13 +32149,13 @@ async function runDemoCtaChecks() {
           throw new Error(`the second clip's add door lost its ${cls} container class`);
         }
       }
-      const toggle = ctx.container.querySelector('[data-testid="demo-cta-source"] button');
-      if (!toggle) throw new Error("the section lost its toggle");
-      if (toggle.getAttribute("aria-expanded") !== "true") {
-        await clickEl(ctx, toggle, "open Base clip & look");
-      }
-      if (toggle.getAttribute("aria-expanded") !== "true") {
-        throw new Error("the section's toggle no longer opens it");
+      // The section's header carries no toggle at all (Kasra's
+      // order, Dec 24 2026): the title stands plain, and the body
+      // — with the loaded clip's Remove — stands open under it.
+      const title = source.querySelector("h2");
+      if (!title) throw new Error("Base clip & look lost its title");
+      if (title.closest("button")) {
+        throw new Error("Base clip & look's header carries a toggle again — it stands open always (Dec 24 2026)");
       }
       const remove = ctx.container.querySelector('[data-testid="demo-cta-remove-source"]');
       if (!remove) throw new Error("the loaded base clip shows no Remove control");
@@ -32117,7 +32177,10 @@ async function runDemoCtaChecks() {
     // toggle keeps the title as its whole text, a state summary
     // while closed, one-line slider rows, and the look disclosures
     // in one select row. Base clip & look and End Card stand on the
-    // same body skeleton. The Second clip panel stands only while
+    // same body skeleton. Base clip & look is the one panel with
+    // no toggle: it stands open always (Kasra's order, Dec 24
+    // 2026), so its header is a plain title and it never wears a
+    // closed summary. The Second clip panel stands only while
     // a second clip is in use. Undo/Redo are icon buttons in the
     // toolbar's left group.
     const clip = installLoadedClipStubs({ width: 1080, height: 1920 });
@@ -32143,9 +32206,11 @@ async function runDemoCtaChecks() {
       if (!section("demo-cta-second-door")) throw new Error("the second clip's add door does not stand while unused");
       if (!ctx.container.querySelector(".demo-cta-column.demo-cta-panel")) throw new Error("the preview column does not carry the shared panel marker");
       // Closed panels read their state: each header toggle's text is
-      // the title alone, and a summary stands beside it.
+      // the title alone, and a summary stands beside it. Base clip
+      // & look cannot close, so it is not in the closing list; its
+      // pinned-open state is pinned right after.
       const closeAll = async () => {
-        for (const id of ["demo-cta-source", "hook-controls", "story-controls", "cta-controls"]) {
+        for (const id of ["hook-controls", "story-controls", "cta-controls"]) {
           const t = toggleOf(id);
           if (t && t.getAttribute("aria-expanded") === "true") await clickEl(ctx, t, `close ${id}`);
         }
@@ -32154,7 +32219,8 @@ async function runDemoCtaChecks() {
       const summaryOf = (id) => section(id)?.querySelector('[data-testid="section-state-summary"]')?.textContent || "";
       if (summaryOf("story-controls") !== "Off") throw new Error(`Story Text's closed summary reads ${JSON.stringify(summaryOf("story-controls"))}, not Off`);
       if (!/^On · .+ · .+$/.test(summaryOf("cta-controls")) && summaryOf("cta-controls") !== "Off") throw new Error(`End Card's closed summary is malformed: ${JSON.stringify(summaryOf("cta-controls"))}`);
-      if (!summaryOf("demo-cta-source").includes("·")) throw new Error(`Base clip's closed summary does not name its look: ${JSON.stringify(summaryOf("demo-cta-source"))}`);
+      if (summaryOf("demo-cta-source") !== "") throw new Error("Base clip & look wears a closed summary — it never closes (Dec 24 2026)");
+      if (section("demo-cta-source").querySelector("h2").closest("button")) throw new Error("Base clip & look's header carries a toggle again — it stands open always (Dec 24 2026)");
       if ((toggleOf("cta-controls")?.textContent || "").trim() !== "End Card") throw new Error("the End Card toggle's text is not its title alone");
       // The switches ride in the headers now.
       for (const id of ["hook-toggle", "story-toggle", "cta-toggle"]) {
@@ -32162,7 +32228,7 @@ async function runDemoCtaChecks() {
         if (!sw || !sw.closest(".demo-cta-panel") || sw.closest('[data-testid="section-state-summary"]')) throw new Error(`${id} does not ride in its panel header`);
       }
       // Base and End Card bodies share the skeleton classes exactly.
-      await clickEl(ctx, toggleOf("demo-cta-source"), "open Base clip & look");
+      // Base clip & look's body stands already — it is always open.
       const baseBody = section("demo-cta-source").querySelector(".demo-cta-panel-body");
       if (!baseBody) throw new Error("Base clip & look has no skeleton body");
       await clickEl(ctx, toggleOf("cta-controls"), "open End Card");
@@ -32221,10 +32287,8 @@ async function runDemoCtaChecks() {
     try {
       await clip.loadClip(ctx);
       const section = () => ctx.container.querySelector('[data-testid="demo-cta-source"]');
-      const toggle = ctx.container.querySelector('[data-testid="demo-cta-source"] button');
-      if (toggle && toggle.getAttribute("aria-expanded") !== "true") {
-        await clickEl(ctx, toggle, "open Base clip & look");
-      }
+      // Base clip & look stands open always (Dec 24 2026), so its
+      // contents are reachable with no opening step.
       if (!section()) throw new Error("Base clip & look is missing");
       // (a) No style pick, no frame pick, no look controls.
       if (ctx.container.querySelector('[data-testid^="view-mode-"]')) throw new Error("the base still offers a style picker");
@@ -32727,6 +32791,10 @@ async function runDemoCtaChecks() {
       await clip.flush();
     };
     const openSection = async (testId, why) => {
+      // Base clip & look stands open always (Kasra's order,
+      // Dec 24 2026): it has no toggle, and the first button in
+      // its body is a working control, not a header.
+      if (testId === "demo-cta-source") return;
       const toggle = ctx.container.querySelector(`[data-testid="${testId}"] button`);
       if (toggle && toggle.getAttribute("aria-expanded") !== "true") {
         await clickEl(ctx, toggle, why);
@@ -32910,6 +32978,10 @@ async function runDemoCtaChecks() {
       await clip.flush();
     };
     const openSection = async (testId, why) => {
+      // Base clip & look stands open always (Kasra's order,
+      // Dec 24 2026): it has no toggle, and the first button in
+      // its body is a working control, not a header.
+      if (testId === "demo-cta-source") return;
       const toggle = ctx.container.querySelector(`[data-testid="${testId}"] button`);
       if (toggle && toggle.getAttribute("aria-expanded") !== "true") {
         await clickEl(ctx, toggle, why);
@@ -35240,11 +35312,21 @@ async function runDemoCtaChecks() {
         Object.defineProperty(appendInput, "files", { configurable: true, value: [new dom.window.File(["phone"], "phone.mp4", { type: "video/mp4" })] });
         await act(async () => appendInput.dispatchEvent(new dom.window.Event("change", { bubbles: true })));
         await clip.flush();
-        const labels = ["Base clip & look", "Second clip", "Opening text", "Story Text", "End Card"];
+        // Base clip & look has no header button at all: it stands
+        // open always (Kasra's order, Dec 24 2026), so the states
+        // below are the four collapsible groups' states, each
+        // standing beside the open base.
+        const labels = ["Second clip", "Opening text", "Story Text", "End Card"];
         const headerButton = (label) =>
           [...ctx.container.querySelectorAll("button[aria-expanded]")].find(
             (b) => (b.textContent || "").trim() === label
           );
+        if (headerButton("Base clip & look")) {
+          throw new Error("Base clip & look carries a header toggle again — it stands open always (Dec 24 2026)");
+        }
+        if (!ctx.container.querySelector('[data-testid="demo-cta-source"] .demo-cta-panel-body')) {
+          throw new Error("Base clip & look does not stand open");
+        }
         const openLabels = () =>
           labels.filter((l) => headerButton(l)?.getAttribute("aria-expanded") === "true");
         const clickHeader = async (label) => {
@@ -35272,19 +35354,21 @@ async function runDemoCtaChecks() {
             box: measureBox(stageH),
           });
         };
-        // All five collapsed: close whichever group stands open.
+        // Every collapsible group closed: close whichever stands
+        // open. Base clip & look stands open through this state
+        // and every one below, as it always does now.
         for (const l of openLabels()) await clickHeader(l);
         if (openLabels().length !== 0) {
           throw new Error(
             `the collapsed state could not be reached (open: ${JSON.stringify(openLabels())})`
           );
         }
-        record("all five cards collapsed", 249);
-        // All five expanded: each card opened in turn — the
-        // accordion closes the rest, so these five states are
-        // every expanded state the panel can stand in. Each is
-        // fed a different stage height, the input the cards used
-        // to drive.
+        record("no collapsible group open", 249);
+        // Each collapsible card opened in turn — the accordion
+        // closes the rest, so these four states, each beside the
+        // always-open base, are every expanded state the panel can
+        // stand in. Each is fed a different stage height, the
+        // input the cards used to drive.
         for (const [i, label] of labels.entries()) {
           if (!openLabels().includes(label)) await clickHeader(label);
           const open = openLabels();
@@ -39037,13 +39121,11 @@ async function runDemoCtaChecks() {
         "open Opening text");
       await pickDropDownOption(ctx, "hook-toggle", "on", "turn hook text on");
       await clip.flush();
-      // Turning the hook on swapped the open group; reopen Base clip
-      // & look for the base controls this check drives next. The base
-      // itself needs no mode pick: it always stands in Real Video
-      // (ADR 0374).
-      await clickEl(ctx,
-        [...ctx.container.querySelectorAll("button[aria-expanded]")].find((b) => (b.textContent || "").trim() === "Base clip & look"),
-        "reopen Base clip & look");
+      // Turning the hook on opened Opening text beside Base clip
+      // & look, which stands open always (Dec 24 2026), so the
+      // base controls this check drives next are already standing.
+      // The base itself needs no mode pick: it always stands in
+      // Real Video (ADR 0374).
       await clip.flush();
       const click = async (selector) => {
         await clickEl(ctx, ctx.container.querySelector(selector), selector);
@@ -39155,9 +39237,8 @@ async function runDemoCtaChecks() {
       // The base has no presentation to keep (ADR 0374): beside a
       // hand-held upload it still exports both segments, and only the
       // added segment ever reaches the hand painter — the base paints
-      // full-frame. Base clip & look closed when Second clip opened
-      // (single-open accordion), so reopen it for the mute toggle.
-      await click('[data-testid="demo-cta-source"] button');
+      // full-frame. Base clip & look stands open always (Dec 24
+      // 2026), so the mute toggle stands beside the open Second clip.
       if (!ctx.container.querySelector('[data-testid="base-audio-mute"]')) throw new Error("base mute toggle missing from Base clip & look");
       if (ctx.container.querySelector('[data-testid="base-audio-mute"]').checked) throw new Error("base mute must default off");
       await click('[data-testid="base-audio-mute"]');
@@ -39174,7 +39255,13 @@ async function runDemoCtaChecks() {
       // this pins is unchanged — every hand paint is the added clip's
       // own scene, and the base's scene never reaches the painter.
       if (!handCalls.length || !handCalls.every((args) => args[4] === "bedroom")) throw new Error("the hand painter painted something besides the added clip's own scene");
-      await click('[data-testid="demo-cta-second"] button');
+      // The second group may still stand open from the picks above
+      // (Base clip & look no longer closes it, Dec 24 2026), so the
+      // header click fires only if it stands closed.
+      const secondToggle = ctx.container.querySelector('[data-testid="demo-cta-second"] button');
+      if (secondToggle && secondToggle.getAttribute("aria-expanded") !== "true") {
+        await click('[data-testid="demo-cta-second"] button');
+      }
       await pickDropDownOption(ctx, "append-mode", "realistic", "real-video the added clip");
       await act(async () => overlay.dispatchEvent(new dom.window.Event("error")));
       if (!ctx.container.querySelector('[data-testid="demo-cta-export"]').disabled) throw new Error("broken overlay still enabled export");
