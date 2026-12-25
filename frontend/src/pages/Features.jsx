@@ -23,21 +23,21 @@ const ROWS = [
     icon: LayoutTemplate,
     label: "Templates",
     title: "Find an opening that fits",
-    body: "Compare openings matched to your goal by fit score, with the reasons and the watch-outs shown. Choose one, then add a clear presenter photo for the made clip.",
+    body: "Compare openings by fit score and see how each one starts and develops. Then pick one and add a presenter photo.",
   },
   {
     id: "script",
     icon: FileText,
     label: "Script",
     title: "Make the script your own",
-    body: "Review the free script plan, edit and save the hook, story, and scene directions, then check the craft grade. Nothing is made until the words are yours.",
+    body: "Generate a hook, script, and scene directions from your app profile, angle, and goal. Review and edit the plan, check the craft grade, then approve it before rendering.",
   },
   {
     id: "render",
     icon: Clapperboard,
     label: "Hook + Story",
     title: "Start with a photo, not a shoot",
-    body: "The final step uses your approved plan and presenter photo to make one opening clip. It never includes your filmed demo, closing message, or on-screen words — those stay yours to add. Behind the presenter, choose a real place, or your own demo playing.",
+    body: "Create a short Quick Hook, or use your approved plan and presenter photo to render a hook-and-story clip. Choose a location or use your own screen recording as a backdrop. Add the separate demo footage, closing message and on-screen words in Demo + CTA.",
   },
   {
     id: "demo",
@@ -83,8 +83,7 @@ export default function Features() {
             <span className="text-gradient-headline">Everything between the idea and the clip.</span>
           </h1>
           <p className="text-base leading-relaxed text-muted-foreground">
-            Six highlights, each with what it does and what it looks like. Review
-            the message before you turn it into video.
+            Start with your product’s facts, shape the script, and see what worked after you post.
           </p>
         </section>
 
