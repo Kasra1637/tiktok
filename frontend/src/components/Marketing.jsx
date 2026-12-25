@@ -1,3 +1,4 @@
+import { useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AuthedOnly,
@@ -6,7 +7,7 @@ import {
   SignUpTrigger,
   AccountButton,
 } from "./auth/AuthControls";
-import { Sparkles, Zap, Film, Wand2 } from "lucide-react";
+import { Sparkles, Zap, Film, Wand2, Menu, X } from "lucide-react";
 import { BackToTopButton } from "./BackToTopButton";
 import { Button } from "./ui/button";
 
@@ -17,7 +18,7 @@ import { Button } from "./ui/button";
  * sticky header, the uppercase pill, the closing sign-up CTA and the
  * footer — four blocks drifting independently. One module owns them now;
  * pages pass content (nav links, footer links, CTA variant) as props and
- * keep their own sections. Stateless: props in, markup out.
+ * keep their own sections.
  *
  * Marketing shares the app weights (normal/semibold) and xs/sm/base, plus
  * the display ladder 2xl-6xl for editorial headings — pinned by the
@@ -63,13 +64,28 @@ export const MARKETING_NAV_LINKS = [
 ];
 
 /**
- * Sticky public header: logo home, one nav row, sign-in / account cluster.
+ * Sticky public header with one link list that opens from a button on mobile.
  * Each link is `{ to, label }` for a router link or `{ href, label }` for
  * an anchor. Both pages pass MARKETING_NAV_LINKS, so the row reads the
  * same on each; the Features page only rewrites the section hrefs to
  * their "/#…" home form.
  */
 export function MarketingHeader({ navLabel, links }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const navigationId = useId();
+  const menuToggle = useRef(null);
+
+  function closeMenu() {
+    setMenuOpen(false);
+  }
+
+  function handleNavKeyDown(event) {
+    if (!menuOpen || event.key !== "Escape") return;
+    event.preventDefault();
+    closeMenu();
+    menuToggle.current?.focus();
+  }
+
   return (
     <header className="sticky top-0 z-30 border-b border-[color:var(--hairline)] bg-[hsl(228_14%_7%_/_0.72)] backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-[1300px] items-center justify-between px-5">
@@ -81,12 +97,33 @@ export function MarketingHeader({ navLabel, links }) {
           <span className="font-display text-base font-semibold tracking-tight">HookForge</span>
         </Link>
 
-        <nav aria-label={navLabel} className="ml-auto hidden items-center gap-1 lg:flex">
+        <Button
+          ref={menuToggle}
+          type="button"
+          variant="secondary"
+          size="icon"
+          className="ml-auto shrink-0 text-muted-foreground hover:text-foreground lg:hidden"
+          aria-label="Navigation menu"
+          aria-expanded={menuOpen}
+          aria-controls={navigationId}
+          onClick={() => setMenuOpen((open) => !open)}
+          onKeyDown={handleNavKeyDown}
+        >
+          {menuOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+        </Button>
+
+        <nav
+          id={navigationId}
+          aria-label={navLabel}
+          onKeyDown={handleNavKeyDown}
+          className={`marketing-nav ml-auto items-center gap-1 lg:flex ${menuOpen ? "flex" : "hidden"}`}
+        >
           {links.map((l) =>
             l.to ? (
               <Link
                 key={l.to + l.label}
                 to={l.to}
+                onClick={closeMenu}
                 className="rounded-lg px-3 py-2 text-sm font-normal text-muted-foreground transition-colors hover:bg-[color:var(--indigo-6)] hover:text-foreground"
               >
                 {l.label}
@@ -95,6 +132,7 @@ export function MarketingHeader({ navLabel, links }) {
               <a
                 key={l.href}
                 href={l.href}
+                onClick={closeMenu}
                 className="rounded-lg px-3 py-2 text-sm font-normal text-muted-foreground transition-colors hover:bg-[color:var(--indigo-6)] hover:text-foreground"
               >
                 {l.label}

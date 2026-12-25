@@ -77,7 +77,7 @@ export default function Features() {
       <MarketingHeader navLabel="Features page" links={HOME_NAV_LINKS} />
 
       <main className="relative z-10" data-testid="features-page">
-        <section className="features-intro" data-testid="features-intro">
+        <section className="features-intro mx-auto max-w-[1300px]" data-testid="features-intro">
           <EyebrowPill className="mb-3">Features</EyebrowPill>
           <h1 className="font-display text-hero font-semibold leading-[1.12] tracking-tight sm:text-hero-wide sm:leading-[1.05]">
             <span className="text-gradient-headline">Everything between the idea and the clip.</span>
@@ -87,7 +87,7 @@ export default function Features() {
           </p>
         </section>
 
-        <div className="features-content">
+        <div className="features-content mx-auto max-w-[1300px]">
           <nav className="features-jump-links" aria-label="Jump to a feature">
             {ROWS.map(({ id, icon: Icon, label }) => (
               <a

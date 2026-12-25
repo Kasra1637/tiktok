@@ -395,13 +395,37 @@ body {
     }
 }
 
+/* The shared public nav becomes a disclosure below the desktop header breakpoint. */
+@media (width < 1024px) {
+    .marketing-nav {
+        position: absolute;
+        inset-inline: 1.25rem;
+        top: 100%;
+        margin-top: 0.5rem;
+        max-height: calc(100dvh - 5rem);
+        max-width: 20rem;
+        flex-direction: column;
+        align-items: stretch;
+        overflow-y: auto;
+        border: 1px solid var(--hairline);
+        border-radius: var(--radius);
+        background: hsl(var(--background));
+        padding: 0.5rem;
+        box-shadow: var(--shadow-xl);
+    }
+
+    .marketing-nav > a {
+        display: flex;
+        min-height: 2.75rem;
+        align-items: center;
+    }
+}
+
 /* ---------- Public Features layout ---------- */
 .features-page {
     --features-gutter: clamp(20px, 5.2vw, 76px);
 }
 .features-page .features-intro {
-    max-width: 1300px;
-    margin-inline: auto;
     padding: 68px var(--features-gutter) 34px;
     text-align: center;
 }
@@ -416,8 +440,6 @@ body {
     text-wrap: pretty;
 }
 .features-page .features-content {
-    max-width: 1300px;
-    margin-inline: auto;
     padding-inline: var(--features-gutter);
 }
 .features-jump-links {

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
   AuthedOnly,
@@ -421,6 +422,15 @@ function SectionHeading({ eyebrow, title, lede, id }) {
 }
 
 export default function Landing() {
+  useEffect(() => {
+    // On a full navigation from Features, the browser can look for the
+    // fragment before React has mounted the homepage sections.
+    const hash = window.location.hash;
+    if (MARKETING_NAV_LINKS.some((link) => link.href === hash)) {
+      document.getElementById(hash.slice(1))?.scrollIntoView();
+    }
+  }, []);
+
   return (
     <div className="relative min-h-screen hero-wash">
       <LandingBackdrop />
