@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { Button } from "../ui/button";
 import { api, getErrorMessage } from "../../lib/api";
@@ -19,24 +19,30 @@ export default function LineRewriteAction({
   projectId, line, role, hookLine = "", script = "", onAccept, disabled,
   testIdPrefix, buttonLabel, busyLabel, acceptLabel = "Use this line",
 }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const key = JSON.stringify([projectId, role, line, hookLine, script]);
+  const scopeRef = useRef({ key });
+  if (scopeRef.current.key !== key) scopeRef.current = { key };
+  const scope = scopeRef.current;
+  const [busyFor, setBusyFor] = useState(null);
+  const [error, setError] = useState(null);
   const [suggestion, setSuggestion] = useState(null);
-  const live = suggestion && suggestion.forLine === line ? suggestion.line : "";
+  const busy = busyFor === scope;
+  const live = suggestion?.scope === scope ? suggestion.line : "";
 
   const suggest = async () => {
-    setBusy(true);
-    setError("");
+    setBusyFor(scope);
+    setError(null);
     try {
       const out = await api.rewriteLine(projectId, { line, role, hook_line: hookLine, script });
+      if (scopeRef.current !== scope) return;
       if (!out || typeof out.line !== "string" || !out.line.trim()) {
         throw new Error("No clearer line came back. Try again, or edit the line yourself.");
       }
-      setSuggestion({ line: out.line, forLine: line });
+      setSuggestion({ line: out.line, scope });
     } catch (err) {
-      setError(getErrorMessage(err));
+      if (scopeRef.current === scope) setError({ scope, message: getErrorMessage(err) });
     } finally {
-      setBusy(false);
+      setBusyFor((current) => current === scope ? null : current);
     }
   };
 
@@ -56,7 +62,7 @@ export default function LineRewriteAction({
           {busy ? busyLabel : buttonLabel}
         </button>
       )}
-      {error && <p className="text-sm text-destructive-text" role="alert" data-testid={`${testIdPrefix}-error`}>{error}</p>}
+      {error?.scope === scope && <p className="text-sm text-destructive-text" role="alert" data-testid={`${testIdPrefix}-error`}>{error.message}</p>}
       {live && (
         <div className="inset-panel space-y-3" data-testid={`${testIdPrefix}-suggestion`}>
           {/* The suggested words wear the generated-text highlight

@@ -262,7 +262,8 @@ function revisionPrecondition(revision) {
 
 export const api = {
   // Brand profile / Content Remixer
-  getActiveBrand: () => client.get("/brand/active").then((r) => r.data),
+  getActiveBrand: (preferredProfileId) =>
+    client.get("/brand/active", { params: { preferred_profile_id: preferredProfileId || undefined } }).then((r) => r.data),
   getBrand: (id) => client.get(`/brand/${id}`).then((r) => r.data),
   createBrand: (payload) => client.post("/brand", payload).then((r) => r.data),
   updateBrand: (id, payload) => client.patch(`/brand/${id}`, payload).then((r) => r.data),
@@ -610,8 +611,10 @@ export const api = {
   getAssetUsage: (id) => client.get(`/assets/${id}/usage`).then((r) => r.data),
   attachAsset: (projectId, payload) =>
     client.post(`/studio/projects/${projectId}/assets`, payload).then((r) => r.data),
-  detachAsset: (projectId, assetId) =>
-    client.delete(`/studio/projects/${projectId}/assets/${assetId}`).then((r) => r.data),
+  detachAsset: (projectId, assetId, revision) =>
+    client.delete(`/studio/projects/${projectId}/assets/${assetId}`, {
+      params: revisionPrecondition(revision),
+    }).then((r) => r.data),
 
   // Native Product Demo + CTA export. The editor lives inside HookForge, so the
   // finished clip is posted as multipart from the same origin. FormData is

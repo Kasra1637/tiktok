@@ -2,6 +2,7 @@ import { Badge } from "./ui/badge";
 
 const STATUS = {
   submitted: ["Queued", "secondary"],
+  submission_unknown: ["Needs review", "destructive"],
   generating: ["Generating", "indigo"],
   completed: ["Completed", "indigo"],
   failed: ["Failed", "destructive"],

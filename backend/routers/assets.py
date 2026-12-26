@@ -37,6 +37,7 @@ import posters
 import storage_service
 import template_library
 from auth import get_current_user_id
+from edit_revisions import edit_transaction, read_edit_row, require_edit_revision
 from models import (
     AssetUploadCompleteRequest,
     AttachAssetRequest,
@@ -1025,6 +1026,8 @@ async def attach_asset_to_project(
     if not project:
         raise HTTPException(status_code=404, detail="Studio project not found")
 
+    require_edit_revision(project, payload.expected_revision)
+
     asset = await _cfg("_fetch_one")(
         "SELECT * FROM assets WHERE id = ? AND user_id = ?", (payload.asset_id, user_id)
     )
@@ -1111,35 +1114,47 @@ async def attach_asset_to_project(
             and a.get("asset_id") != asset["id"]
         )
     ]
-    if any(
-        isinstance(a, dict) and a.get("asset_id") == asset["id"]
-        for a in current
-    ):
-        return {"assets": current}
-    current.append(entry)
+    if not any(isinstance(a, dict) and a.get("asset_id") == asset["id"] for a in current):
+        current.append(entry)
+    return await _save_project_attachments(project, user_id, current, asset_id=asset["id"])
 
-    await _cfg("_execute")(
-        "UPDATE studio_projects SET assets = ?, updated_at = ? WHERE id = ? AND user_id = ?",
-        (json.dumps(current), now_iso(), project_id, user_id),
-    )
-    return {"assets": current}
+
+async def _save_project_attachments(project: dict, user_id: str, attachments: list, *, asset_id: str = "") -> dict:
+    project_id = project["id"]
+    async with edit_transaction(
+        _cfg("get_db"), "studio_projects", project_id, user_id, project["edit_revision"]
+    ) as conn:
+        if asset_id:
+            asset = await (await conn.execute(
+                "SELECT id FROM assets WHERE id = ? AND user_id = ? AND brand_profile_id = ?",
+                (asset_id, user_id, project["brand_profile_id"]),
+            )).fetchone()
+            if asset is None:
+                raise HTTPException(status_code=409, detail="This photo is no longer in the App Profile library.")
+        if attachments != (project.get("assets") or []):
+            await conn.execute(
+                "UPDATE studio_projects SET assets = ?, updated_at = ?, "
+                "status = CASE WHEN status = 'ready_for_generation' THEN 'draft' ELSE status END "
+                "WHERE id = ? AND user_id = ?",
+                (json.dumps(attachments), now_iso(), project_id, user_id),
+            )
+        saved = await read_edit_row(conn, "studio_projects", project_id, user_id)
+    return {**{key: saved[key] for key in ("edit_revision", "status", "updated_at")},
+            "assets": saved.get("assets") or []}
 
 
 @router.delete("/studio/projects/{project_id}/assets/{asset_id}")
 async def detach_asset_from_project(
-    project_id: str, asset_id: str, user_id: str = Depends(get_current_user_id)
+    project_id: str, asset_id: str, user_id: str = Depends(get_current_user_id), expected_revision: int | None = None
 ):
     project = await _cfg("_fetch_one")(
         "SELECT * FROM studio_projects WHERE id = ? AND user_id = ?", (project_id, user_id)
     )
     if not project:
         raise HTTPException(status_code=404, detail="Studio project not found")
+    require_edit_revision(project, expected_revision)
     current = project.get("assets") or []
     if not isinstance(current, list):
         current = []
     remaining = [a for a in current if a.get("asset_id") != asset_id]
-    await _cfg("_execute")(
-        "UPDATE studio_projects SET assets = ?, updated_at = ? WHERE id = ? AND user_id = ?",
-        (json.dumps(remaining), now_iso(), project_id, user_id),
-    )
-    return {"assets": remaining}
+    return await _save_project_attachments(project, user_id, remaining)

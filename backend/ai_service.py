@@ -2082,6 +2082,10 @@ def describe_provider_refusal(error_text: str) -> Optional[str]:
     )
 
 
+class VideoSubmissionUnconfirmed(RuntimeError):
+    """The provider may have accepted a paid request without returning an ID."""
+
+
 async def generate_video(
     prompt: str,
     reference_image_path: Path = None,
@@ -2396,30 +2400,26 @@ async def generate_video(
         for attempt in range(2):
             try:
                 resp = await client.post(f"{OPENROUTER_BASE}/videos", headers=_headers(), json=payload)
-            except httpx.TimeoutException as e:
+            except httpx.RequestError as e:
                 logger.error(
                     "Video generation timed out; the provider may already hold a paid job. "
                     "Not retrying (would double-bill); the idempotency layer will reconcile "
                     "to the same render intent. Error: %s", e,
                 )
-                raise RuntimeError(
-                    "The video provider timed out during submission. It may "
-                    "already be rendering and charging. Check History before "
-                    "retrying — retrying blindly can charge for a second render."
+                raise VideoSubmissionUnconfirmed(
+                    "The connection dropped or timed out during submission. The provider may already have queued the render."
                 ) from e
 
-            if resp.status_code in (502, 503) and attempt == 0:
+            if resp.status_code >= 500 or resp.status_code in (408, 409):
                 error_text = resp.text[:200]
                 logger.error(
                     "Video generation got HTTP %s on attempt 1; the provider may "
                     "already hold a paid job. Not retrying (would double-bill). "
                     "HTTP %s: %s", resp.status_code, resp.status_code, error_text,
                 )
-                raise RuntimeError(
-                    f"The video provider returned HTTP {resp.status_code} during "
-                    "submission. It may already be rendering and charging. "
-                    "Check History before retrying — retrying blindly can charge "
-                    "for a second render."
+                raise VideoSubmissionUnconfirmed(
+                    f"The video provider returned HTTP {resp.status_code} during submission. "
+                    "It may already have queued the render."
                 )
 
             if resp.status_code == 429 and attempt == 0:
@@ -2475,7 +2475,12 @@ async def generate_video(
                 )
             break
 
-        data = resp.json()
+        try:
+            data = resp.json()
+        except ValueError as error:
+            raise VideoSubmissionUnconfirmed("The video provider returned an unreadable submission response.") from error
+        if not isinstance(data, dict):
+            raise VideoSubmissionUnconfirmed("The video provider returned an unreadable submission response.")
         job_id = data.get("id") or data.get("generation_id") or ""
         logger.info(
             f"Video generation submitted: job_id={job_id}, status={data.get('status')}, "
@@ -2483,7 +2488,7 @@ async def generate_video(
         )
         if not job_id:
             logger.error(f"Video generation returned no job ID. Full response: {resp.text[:1000]}")
-            raise RuntimeError("Video generation returned no job ID.")
+            raise VideoSubmissionUnconfirmed("Video generation returned no job ID.")
         # Normalize: ensure 'id' key is always present
         data["id"] = job_id
         # Report what was ACTUALLY attached, so the caller never claims a

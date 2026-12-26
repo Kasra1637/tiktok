@@ -554,6 +554,9 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
     };
   }
 
+  const submissionReview = row.status === "submission_unknown" ? (
+    <p role="status" className="text-sm text-destructive-text">{row.error}</p>
+  ) : null;
   const retryRenderButton = row.status === "failed" && row.retryable && (
     <Button variant="accent" disabled={busy} busy={busy} onClick={() => act(() => api.retryGeneration(row.id))} className="min-w-[150px] flex-1">
       <RotateCcw className="h-4 w-4" /> {busy ? "Retrying render" : "Retry render"}
@@ -1218,8 +1221,11 @@ const GenerationRow = memo(function GenerationRow({ row, onChanged, onUpdated, d
                     : "Automatic checks are active — this render is still with the provider, and the finished video will appear here on its own when it lands."}
                 </p>
               )}
+              {submissionReview}
               {(retryRenderButton || recheckButton || retryStorageButton) && (
-                <div className="flex flex-wrap justify-center gap-2">{retryRenderButton}{recheckButton}{retryStorageButton}</div>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {retryRenderButton}{recheckButton}{retryStorageButton}
+                </div>
               )}
             </div>
           </div>

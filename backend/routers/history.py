@@ -628,6 +628,11 @@ async def poll_generation(
         await _stamp_backdrop_adjust(row, user_id)
         return await _with_verdicts(_public_generation_detail(row), user_id)
 
+    if row.get("status") == generation_planning.SUBMISSION_UNKNOWN or (
+        row.get("status") == "submitted" and row.get("created_at") and not row.get("openrouter_job_id")
+    ):
+        return await _with_verdicts(_public_generation_detail(row), user_id)
+
     job_id = row.get("openrouter_job_id")
     if not job_id:
         raise HTTPException(
@@ -1428,13 +1433,17 @@ async def set_generation_video_verdict(
 @router.post("/generations/{generation_id}/archive")
 async def archive_generation(generation_id: str, user_id: str = Depends(get_current_user_id)):
     row = await _fetch_one(
-        "SELECT id FROM generations WHERE id = ? AND user_id = ?", (generation_id, user_id)
+        "SELECT id, status, created_at, openrouter_job_id FROM generations WHERE id = ? AND user_id = ?", (generation_id, user_id)
     )
     if not row:
         raise HTTPException(status_code=404, detail="Generation not found")
+    if row.get("status") == generation_planning.SUBMISSION_UNKNOWN or (
+        row.get("status") == "submitted" and row.get("created_at") and not row.get("openrouter_job_id")
+    ):
+        raise HTTPException(status_code=409, detail=generation_planning.SUBMISSION_REVIEW_DETAIL)
     await _execute(
-        "UPDATE generations SET status = 'archived', updated_at = ? WHERE id = ?",
-        (now_iso(), generation_id),
+        "UPDATE generations SET status = 'archived', updated_at = ? WHERE id = ? AND user_id = ?",
+        (now_iso(), generation_id, user_id),
     )
     return await _with_verdicts(_public_generation_detail(
         await _fetch_one("SELECT * FROM generations WHERE id = ?", (generation_id,))
@@ -1608,6 +1617,11 @@ async def _delete_one_generation(generation_id: str, user_id: str) -> dict:
     )
     if not row:
         raise HTTPException(status_code=404, detail="Generation not found")
+
+    if row.get("status") == generation_planning.SUBMISSION_UNKNOWN or (
+        row.get("status") == "submitted" and row.get("created_at") and not row.get("openrouter_job_id")
+    ):
+        raise HTTPException(status_code=409, detail=generation_planning.SUBMISSION_REVIEW_DETAIL)
 
     await _execute("DELETE FROM video_assets WHERE job_id = ?", (generation_id,))
     # A deleted video's verdict must not keep steering generation: unlike

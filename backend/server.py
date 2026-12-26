@@ -78,6 +78,7 @@ from models import (
     now_iso, row_to_dict,
 )
 from auth import ensure_auth_configured, get_current_user_id, get_optional_user_id, hosted_environment
+from edit_revisions import commit_confirmed_edit, read_edit_row, require_edit_revision
 
 # Anonymous mode is local-dev-only: refuse to boot hosted without a Clerk
 # key, so production can never serve every request as user 'anonymous'.
@@ -2335,7 +2336,7 @@ async def _submit_generation(
          requested, seconds, segment_role, int(segment_index or 0), strategy_version,
          json.dumps(continuity) if continuity else None, trim_to_seconds,
          attempt, prompt, json.dumps([]), now, now, now, user_id,
-         claim_key or None, camera_setup,
+         claim_key or f"submit:{generation_id}", camera_setup,
          ((strategy or {}).get("scene") or {}).get("location") or "",
          ((strategy or {}).get("scene") or {}).get("wardrobe") or "",
          ((strategy or {}).get("final_beat") or "") or None,
@@ -2359,19 +2360,36 @@ async def _submit_generation(
          project.get("surface") or None,
          frozen_backdrop_offset,
          frozen_backdrop_end)
+    admitted = None
     try:
-        if backdrop_scope:
-            # Pair this write with the library DELETE guard. If the clip was
-            # removed while we prepared the render, no reservation or provider
-            # job is created. Once reserved, the library cannot delete it.
-            async with get_db() as conn:
-                await conn.execute("BEGIN IMMEDIATE")
-                if not await (await conn.execute(_ACTIVE_DEMO_BACKDROP_SQL, backdrop_scope)).fetchone():
+        async with get_db() as conn:
+            await conn.execute("BEGIN IMMEDIATE")
+            # Both checks and the durable reservation are under one write lock.
+            # A later click with a different key cannot replace an unresolved
+            # paid outcome for this draft.
+            cursor = await conn.execute(
+                """SELECT * FROM generations
+                   WHERE user_id = ? AND studio_project_id = ?
+                     AND (status = ? OR (status = 'submitted' AND COALESCE(openrouter_job_id, '') = ''))
+                   ORDER BY created_at DESC LIMIT 1""",
+                (user_id, project["id"], generation_planning.SUBMISSION_UNKNOWN),
+            )
+            pending = await cursor.fetchone()
+            if pending is not None:
+                admitted = row_to_dict(pending, [item[0] for item in cursor.description])
+            else:
+                if project.get("edit_revision") is not None:
+                    current = await read_edit_row(conn, "studio_projects", project["id"], user_id)
+                    require_edit_revision(current, project["edit_revision"])
+                if profile.get("edit_revision") is not None:
+                    current_profile = await read_edit_row(conn, "brand_profiles", profile["id"], user_id)
+                    require_edit_revision(current_profile, profile["edit_revision"])
+                # Backdrop selection and the library deletion guard share
+                # this reservation boundary.
+                if backdrop_scope and not await (await conn.execute(_ACTIVE_DEMO_BACKDROP_SQL, backdrop_scope)).fetchone():
                     raise HTTPException(status_code=409, detail=_DEMO_BACKDROP_UNAVAILABLE)
                 await conn.execute(insert_generation, generation_values)
-                await conn.commit()
-        else:
-            await _execute(insert_generation, generation_values)
+                await commit_confirmed_edit(conn)
     except Exception as exc:
         # The unique index refused this row, which means a concurrent request
         # with the same key won the race between our SELECT and this INSERT.
@@ -2393,6 +2411,11 @@ async def _submit_generation(
                 adopted["idempotent_replay"] = True
                 return adopted
         raise
+
+    if admitted is not None:
+        result = await _with_verdicts(_public_generation(admitted), user_id)
+        result["idempotent_replay"] = True
+        return result
 
     # Behavior: submitting IS moving forward. The render locks in everything
     # that produced it — the goal, the template, the plan and the script — so
@@ -2463,6 +2486,10 @@ async def _submit_generation(
             generation_id=generation_id,
             template_id=project.get("template_id"),
         )
+    except ai_service.VideoSubmissionUnconfirmed as exc:
+        logger.warning("Could not confirm submission %s (%s)", generation_id, exc)
+        return await _park_unconfirmed_submission(generation_id, user_id)
+
     except Exception as e:
         message = str(e)
         await _execute(
@@ -2483,17 +2510,19 @@ async def _submit_generation(
         # excerpt intact; the full text stays in generations.error above.
         raise HTTPException(status_code=502, detail=f"Video generation failed to submit: {message[:800]}")
 
-    job_id = submitted.get("id") or ""
-    # Fold in what the provider actually accepted, so the record reflects the
-    # real request rather than the intended one.
+    job_id = (submitted or {}).get("id") or ""
+    if not job_id:
+        return await _park_unconfirmed_submission(generation_id, user_id)
     reported = dict(continuity or {})
     reported.update(submitted.get("continuity") or {})
-    await _execute(
-        "UPDATE generations SET openrouter_job_id = ?, polling_url = ?, status = 'generating', "
-        "continuity = ?, updated_at = ? WHERE id = ?",
-        (job_id, submitted.get("polling_url") or "", json.dumps(reported), now_iso(),
-         generation_id),
-    )
+    async with get_db() as conn:
+        await conn.execute(
+            "UPDATE generations SET openrouter_job_id = ?, polling_url = ?, status = 'generating', "
+            "continuity = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+            (job_id, submitted.get("polling_url") or "", json.dumps(reported), now_iso(),
+             generation_id, user_id),
+        )
+        await commit_confirmed_edit(conn)
 
     # The frozen craft score (ADR 0117), scored now that the render is
     # under way and written onto the row it describes. The same inputs
@@ -5627,6 +5656,22 @@ _STRANDED_SWEEP_MIN_AGE_SECONDS = 30 * 60
 _STRANDED_SWEEP_MAX_ROWS = 10
 
 
+async def _park_unconfirmed_submission(generation_id: str, user_id: str) -> dict:
+    async with get_db() as conn:
+        await conn.execute(
+            "UPDATE generations SET status = ?, error = ?, retryable = 0, updated_at = ? "
+            "WHERE id = ? AND user_id = ? AND status = 'submitted' "
+            "AND COALESCE(openrouter_job_id, '') = ''",
+            (generation_planning.SUBMISSION_UNKNOWN, generation_planning.SUBMISSION_REVIEW_DETAIL,
+             now_iso(), generation_id, user_id),
+        )
+        await commit_confirmed_edit(conn)
+    row = await _fetch_one("SELECT * FROM generations WHERE id = ? AND user_id = ?", (generation_id, user_id))
+    if not row:
+        raise HTTPException(status_code=404, detail="Generation not found")
+    return await _with_verdicts(_public_generation(row), user_id)
+
+
 async def _sweep_stranded_generations(
     min_age_seconds: int = _STRANDED_SWEEP_MIN_AGE_SECONDS,
     limit: int = _STRANDED_SWEEP_MAX_ROWS,
@@ -5640,9 +5685,8 @@ async def _sweep_stranded_generations(
     `updated_at`: a poll bumps `updated_at` on every visit, so a row polled
     repeatedly would look fresh forever and never qualify again.
 
-    Only rows that actually reached the provider are considered. A row with no
-    `openrouter_job_id` was never submitted, so there is nothing to reconcile --
-    polling it would fail forever and burn a slot.
+    A submission without a recorded provider ID may already have been accepted.
+    Park it for review instead of sending another paid request.
     """
     # Queued persist jobs first (ADR 0120): a render whose provider job
     # finished and whose persist was recorded before the container died is
@@ -5673,26 +5717,10 @@ async def _sweep_stranded_generations(
 
     for row in rows:
         generation_id = row.get("id")
-        # A `submitted` row with no job id was never submitted to the
-        # provider — the container died between the insert and the call.
-        # Mark it failed/retryable here so idempotency's next attempt with
-        # the same intent key reconciles to a fresh provider call instead
-        # of keeping the zombie row.
         if not (row.get("openrouter_job_id") or "").strip():
             if row.get("status") == "submitted":
-                await _execute(
-                    "UPDATE generations SET status = 'failed', "
-                    "error = ?, retryable = 1, completed_at = ? WHERE id = ?",
-                    ("Stranded before provider submission (container died between "
-                     "row insert and provider call). This row never reached the "
-                     "provider and was never charged. Retrying this render is safe.",
-                     now_iso(), generation_id),
-                )
+                await _park_unconfirmed_submission(generation_id, row.get("user_id") or "anonymous")
                 fixed += 1
-                logger.info(
-                    "Stranded sweep: marked %s failed (submitted, no job id)",
-                    generation_id,
-                )
             continue
         # Skip anything a founder is already repairing by hand. _run_storage_repair
         # holds this set for the same reason; two passes over one clip is how a

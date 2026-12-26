@@ -335,6 +335,7 @@ export default function HookRenderPanel({
   // reads it there.
 
   const handleGenerate = async () => {
+    if (generation?.status === "submission_unknown") return;
     // A second render on a hook the founder has already seen asks
     // first, in the branded dialog (ADR 0212) — the click waits on
     // the promise the dialog settles, so the ask itself spends
@@ -369,10 +370,11 @@ export default function HookRenderPanel({
         // length that bills.
         duration_seconds: Number(project?.duration_seconds) || undefined,
         idempotency_key: intentKey.current,
+        expected_revision: project?.edit_revision,
       });
       intentKey.current = null;
       onGenerationChange?.(created);
-      schedulePoll(created.id);
+      if (created.status !== "submission_unknown") schedulePoll(created.id);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -418,6 +420,7 @@ export default function HookRenderPanel({
 
   const capability = models?.models?.find((m) => m.key === selectedModel);
   const inFlight = generation && (generation.status === "submitted" || generation.status === "generating");
+  const submissionNeedsReview = generation?.status === "submission_unknown";
   const pieceSeconds = readPieceSeconds(project, null);
   const tooLong = exceedsSinglePass(pieceSeconds, capability);
   const downloadUrl = generation ? durableMediaUrl(generation) : null;
@@ -574,7 +577,7 @@ export default function HookRenderPanel({
     <Button
       variant="accent"
       onClick={handleGenerate}
-      disabled={busy || Boolean(inFlight) || !models || Boolean(gate) || tooLong || !projectId}
+      disabled={busy || Boolean(inFlight) || submissionNeedsReview || !models || Boolean(gate) || tooLong || !projectId}
       busy={busy || Boolean(inFlight)}
       data-testid="hook-render-generate"
     >
@@ -638,7 +641,7 @@ export default function HookRenderPanel({
     />
   ) : null;
 
-  const historyLink = generation?.id && ["completed", "failed"].includes(generation.status) ? (
+  const historyLink = generation?.id && ["completed", "failed", "submission_unknown"].includes(generation.status) ? (
     <Button variant="secondary" size="sm" asChild data-testid="quick-hook-result-history">
       <Link to={`/history#generation-${encodeURIComponent(generation.id)}`}>View result in History</Link>
     </Button>
@@ -775,6 +778,13 @@ export default function HookRenderPanel({
               {saveRestartedBlock}
               {progressBlock}
               {failedBlock}
+              {submissionNeedsReview && (
+                <Alert variant="destructive">
+                  <AlertTriangle className="h-4 w-4" />
+                  <AlertTitle>Submission needs review</AlertTitle>
+                  <AlertDescription>{generation.error}</AlertDescription>
+                </Alert>
+              )}
               {historyLink}
             </>
           )}

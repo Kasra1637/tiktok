@@ -389,6 +389,11 @@ const OBJECTIVE_OUTCOMES = {
 const SUPPORTED_DURATIONS = [8, 10, 12, 15];
 
 const apiStub = {
+  getStudioProjectResume: async () => {
+    const err = new Error("Studio project not found");
+    err.response = { status: 404 };
+    throw err;
+  },
   recordFeedback: async () => ({}),
   getStudioVideoModels: async () => ({ default: "heygen-video-1", models: [CAPABILITY] }),
   getGenerations: async () => ({ generations: [SEGMENT] }),

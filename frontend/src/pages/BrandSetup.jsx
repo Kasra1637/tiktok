@@ -408,15 +408,9 @@ export default function BrandSetup() {
     const seq = (profileReadSeq.current += 1);
     setLoadError(null);
     setLoadingActive(true);
-    const rememberedId = readCurrentAppId();
-    const request = rememberedId
-      ? api.getAppProfile(rememberedId).then((profile) => profile.status === "archived" ? api.getActiveBrand() : profile)
-        .catch((error) => {
-          if ([403, 404].includes(error.response?.status)) return api.getActiveBrand();
-          throw error;
-        })
-      : api.getActiveBrand();
-    request.then((data) => {
+    api
+      .getActiveBrand(readCurrentAppId())
+      .then((data) => {
         if (profileReadSeq.current !== seq) return;
         applyProfile(data);
       })

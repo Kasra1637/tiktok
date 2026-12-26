@@ -56,6 +56,9 @@ import { recordSignal, recordBehavior, classifyScriptEdit } from "../lib/feedbac
 import { readyRefusalMessage } from "../lib/readyRefusal";
 import { rememberDraft } from "../lib/recentDraft";
 import { activeAppFrom, rememberCurrentAppId } from "../lib/currentApp";
+import WorkspaceRecoveryNotice from "../components/WorkspaceRecoveryNotice";
+import { useAccountOwner } from "../components/auth/AccountOwner";
+import { useWorkspaceRecovery } from "../hooks/useWorkspaceRecovery";
 import {
   partitionProfiles,
   profileLabel,
@@ -334,6 +337,7 @@ function PlanFlightWait({ startedAt }) {
 
 export default function CreateVideo() {
   const [params, setSearchParams] = useSearchParams();
+  const owner = useAccountOwner();
 
   // The server's updated_at for each project this wizard has adopted from a
   // server response, so a row that is already current is never re-read or
@@ -406,6 +410,10 @@ export default function CreateVideo() {
     template: params.get("template") || "",
   }, createWizardDraft);
   const { selectedProfileId, angleId, templateId, objective, tone, project, edits, picks } = draft;
+  const recovery = useWorkspaceRecovery({
+    owner, kind: "full-video", recordId: project?.id, revision: project?.edit_revision,
+    buffer: edits, confirmed: project || {},
+  });
   useEffect(() => {
     if (selectedProfileId) rememberCurrentAppId(selectedProfileId);
   }, [selectedProfileId]);
@@ -1336,8 +1344,7 @@ export default function CreateVideo() {
       // without a strategy (a strategy-stage failure retried from the
       // panel, or a draft from before the pass existed).
       const updated = await api.generatePlanAndStrategy(ready.id, {
-        objective,
-        tone,
+        objective, tone, expected_revision: ready.edit_revision,
       });
       await adoptPlan(updated);
     } catch (err) {
@@ -2447,9 +2454,9 @@ export default function CreateVideo() {
     const ready = project?.id ? project : await ensureProject();
     if (!ready?.id) return;
     try {
-      const result = await api.attachAsset(ready.id, { asset_id: asset.id });
+      const result = await api.attachAsset(ready.id, { asset_id: asset.id, expected_revision: ready.edit_revision });
       if (Array.isArray(result?.assets)) {
-        dispatchDraft({ type: "project-received", project: { ...ready, assets: result.assets } });
+        dispatchDraft({ type: "project-received", project: { ...ready, ...result, assets: result.assets } });
       }
       api.getStudioProject(ready.id).then(receiveProject).catch(() => {});
     } catch {
@@ -3591,7 +3598,7 @@ export default function CreateVideo() {
                   // Silent on failure: the pre-change project is still valid.
                   api.getStudioProject(project.id).then(receiveProject).catch(() => {});
                 }}
-                onProjectAssetsChanged={(assets) => dispatchDraft({ type: "project-received", project: { ...project, assets } })}
+                onProjectAssetsChanged={(assets, confirmed) => dispatchDraft({ type: "project-received", project: { ...project, ...confirmed, assets } })}
               />
             )}
           </div>
@@ -4404,6 +4411,15 @@ export default function CreateVideo() {
       <PageHeader
         icon={Clapperboard}
         title="Full Video"
+      />
+      <WorkspaceRecoveryNotice
+        recovery={recovery}
+        revision={project?.edit_revision}
+        onRestore={(text) => {
+          for (const [field, value] of Object.entries(text)) {
+            dispatchDraft({ type: "edit-field", field, value });
+          }
+        }}
       />
       {/* The step task, directly under the title: the pills below show state
           per step, and this names the one thing to do on the screen in view.

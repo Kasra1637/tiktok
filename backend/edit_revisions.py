@@ -43,11 +43,14 @@ async def commit_confirmed_edit(conn) -> None:
 
 
 @asynccontextmanager
-async def edit_transaction(get_db, table: str, record_id: str, user_id: str, expected: int):
+async def edit_transaction(get_db, table: str, record_id: str, user_id: str, expected: int, *, profile=None):
     """Check the revision under the same write lock as the caller's updates."""
     async with get_db() as conn:
         await conn.execute("BEGIN IMMEDIATE")
         current = await read_edit_row(conn, table, record_id, user_id)
         require_edit_revision(current, expected)
+        if profile and profile.get("edit_revision") is not None:
+            current_profile = await read_edit_row(conn, "brand_profiles", profile["id"], user_id)
+            require_edit_revision(current_profile, profile["edit_revision"])
         yield conn
         await commit_confirmed_edit(conn)

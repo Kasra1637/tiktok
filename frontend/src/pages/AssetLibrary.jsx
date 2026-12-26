@@ -624,6 +624,7 @@ export default function AssetLibrary({
   profileId,
   projectId,
   projectAssets,
+  projectRevision,
   onProjectChanged,
   onChanged,
   /**
@@ -992,12 +993,12 @@ export default function AssetLibrary({
       );
       if (embedded && projectId && created && created.kind === "character_reference" && !draftHasFace) {
         try {
-          const attachResult = await api.attachAsset(projectId, { asset_id: created.id });
+          const attachResult = await api.attachAsset(projectId, { asset_id: created.id, expected_revision: projectRevision });
           if (!inScope()) return;
           attachedNote = " It is attached to this draft.";
           onProjectChanged?.();
           if (Array.isArray(attachResult?.assets)) {
-            onProjectAssetsChanged?.(attachResult.assets);
+            onProjectAssetsChanged?.(attachResult.assets, attachResult);
           }
         } catch (attachErr) {
           if (!inScope()) return;
@@ -1051,7 +1052,7 @@ export default function AssetLibrary({
     setError(null);
     setNotice(null);
     try {
-      const result = await api.attachAsset(projectId, { asset_id: asset.id });
+      const result = await api.attachAsset(projectId, { asset_id: asset.id, expected_revision: projectRevision });
       if (!inScope()) return;
       // No announcement (ADR 0263): the row's own Attached state is
       // the confirmation, and it is already on screen — the old
@@ -1061,7 +1062,7 @@ export default function AssetLibrary({
       if (!inScope()) return;
       onProjectChanged?.();
       if (Array.isArray(result?.assets)) {
-        onProjectAssetsChanged?.(result.assets);
+        onProjectAssetsChanged?.(result.assets, result);
       }
       onChanged?.();
     } catch (err) {
@@ -1077,14 +1078,14 @@ export default function AssetLibrary({
     setError(null);
     setNotice(null);
     try {
-      const result = await api.detachAsset(projectId, asset.id);
+      const result = await api.detachAsset(projectId, asset.id, projectRevision);
       if (!inScope()) return;
       setNotice(`Removed "${asset.label || asset.name || asset.kind}" from this video.`);
       await currentLoad.current();
       if (!inScope()) return;
       onProjectChanged?.();
       if (Array.isArray(result?.assets)) {
-        onProjectAssetsChanged?.(result.assets);
+        onProjectAssetsChanged?.(result.assets, result);
       }
       onChanged?.();
     } catch (err) {

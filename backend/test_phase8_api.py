@@ -410,6 +410,36 @@ def test_profile_revision_blocks_simultaneous_edits_and_stale_approval(api):
     assert not other_owner.value.headers
 
 
+def test_research_proposal_does_not_apply_after_the_profile_changes(api, monkeypatch):
+    from models import BrandProfileCreateRequest, BrandProfileUpdateRequest, ExpectedEditRevision
+    from routers import brands
+
+    profile = _run(api.create_brand(
+        payload=BrandProfileCreateRequest(brand_name="Research revision"), user_id=ANON,
+    ))
+    profile_id = profile["id"]
+
+    async def sources_from_original_revision(_original):
+        await api.update_app_profile(
+            profile_id,
+            BrandProfileUpdateRequest(brand_description="Newer hand-written facts", expected_revision=profile["edit_revision"]),
+            ANON,
+        )
+        return {"website": "Old scraped copy"}, []
+
+    async def synthetic_research(*_args, **_kwargs):
+        return {"brand_description": "Proposal based on older facts"}
+
+    monkeypatch.setattr(brands, "_research_profile_sources", sources_from_original_revision)
+    monkeypatch.setattr(api, "analyze_app_profile", synthetic_research)
+    with pytest.raises(HTTPException) as stale:
+        _run(api.refresh_app_profile(profile_id, ANON, ExpectedEditRevision(expected_revision=profile["edit_revision"])))
+    assert stale.value.status_code == 409
+    current = _run(api.get_app_profile(profile_id, ANON))
+    assert current["brand_description"] == "Newer hand-written facts"
+    assert not current["pending_research"]
+
+
 class TestApproveAppProfile:
     def test_approve_commits_status_with_no_pending_proposal(self, api):
         # A freshly researched profile carries no pending_research: the status

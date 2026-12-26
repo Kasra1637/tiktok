@@ -20,7 +20,7 @@ export function useVerifiedRecentDraft() {
     api.getStudioProjectResume(projectId, controller.signal).then((row) => {
       if (controller.signal.aborted) return;
       if (row.id === projectId && (row.kind || "video") === "video" &&
-          row.surface !== "hook_cta" && row.status !== "archived") {
+          row.surface !== "hook_cta" && row.status !== "archived" && row.profile_status !== "archived") {
         setChecked({ ...scope, name: row.brand_name || "" });
       } else {
         forgetIfCurrent();

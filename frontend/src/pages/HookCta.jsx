@@ -841,6 +841,7 @@ export default function HookCta() {
       lineBefore = String(saved?.hook_line || "").trim();
       const hooked = await api.generateHookLine(id, {
         frame_seconds: Number(saved.duration_seconds) || undefined,
+        expected_revision: saved.edit_revision,
         ...(birthSelection ? { use_birth_selection: true } : {}),
       });
       if (!stillOpen()) return;
@@ -1667,7 +1668,7 @@ export default function HookCta() {
               onEnsureProject={async () => project}
               onProjectChanged={(updated) => dispatch({ type: "project-received", project: updated || project })}
               onRefreshProject={refreshProject}
-              onProjectAssetsChanged={(assets) => dispatch({ type: "project-received", project: { ...project, assets } })}
+              onProjectAssetsChanged={(assets, confirmed) => dispatch({ type: "project-received", project: { ...project, ...confirmed, assets } })}
             />
           )}
 

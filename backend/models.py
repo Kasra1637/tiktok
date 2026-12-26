@@ -566,7 +566,7 @@ class UpdateStudioProjectRequest(ExpectedEditRevision):
     strategy: Optional[dict] = None
 
 
-class GeneratePlanRequest(BaseModel):
+class GeneratePlanRequest(ExpectedEditRevision):
     """
     Optional overrides for a plan regeneration.
 
@@ -579,7 +579,7 @@ class GeneratePlanRequest(BaseModel):
     audience: Optional[str] = None
 
 
-class GeneratePlanAndStrategyRequest(BaseModel):
+class GeneratePlanAndStrategyRequest(ExpectedEditRevision):
     """
     Optional overrides for the one-pass plan + strategy generation.
 
@@ -660,7 +660,7 @@ class RefreshOutcomesRequest(BaseModel):
     moment: Optional[str] = None
 
 
-class GenerateStrategyRequest(BaseModel):
+class GenerateStrategyRequest(ExpectedEditRevision):
     """
     Optional overrides for the app-specific video strategy.
 
@@ -683,7 +683,7 @@ class GenerateStrategyRequest(BaseModel):
 # AssembleChainRequest follows below and is the same story.
 
 
-class StudioGenerationRequest(BaseModel):
+class StudioGenerationRequest(ExpectedEditRevision):
     """
     Render the generated piece: one hook and one middle, in one job.
 
@@ -746,7 +746,7 @@ class CreateHookCtaProjectRequest(BaseModel):
     frame_seconds: Optional[int] = None
 
 
-class GenerateHookLineRequest(BaseModel):
+class GenerateHookLineRequest(ExpectedEditRevision):
     """Write (or rewrite) the draft's one hook line (ADR 0244).
 
     frame_seconds: an optional change to the length pick, validated
@@ -817,7 +817,7 @@ class BulkDeleteGenerationsRequest(BaseModel):
     generation_ids: List[str] = []
 
 
-class AttachAssetRequest(BaseModel):
+class AttachAssetRequest(ExpectedEditRevision):
     """Attach an existing library asset to a studio project, with timing."""
     asset_id: str
     start: Optional[float] = None

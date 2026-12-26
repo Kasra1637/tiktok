@@ -1114,6 +1114,7 @@ export function PresenterPhotoControl({
             profileId={profileId}
             projectId={project.id}
             projectAssets={project.assets}
+            projectRevision={project.edit_revision}
             onProjectChanged={onProjectChanged}
             onChanged={onRefreshProject}
             onProjectAssetsChanged={onProjectAssetsChanged}

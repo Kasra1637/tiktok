@@ -1244,11 +1244,13 @@ async def list_brands(user_id: str = Depends(get_current_user_id)):
 
 
 @router.get("/brand/active")
-async def get_active_brand(user_id: str = Depends(get_current_user_id)):
+async def get_active_brand(user_id: str = Depends(get_current_user_id), preferred_profile_id: str = ""):
     _require_configured()
     row = await _cfg("_fetch_one")(
-        "SELECT * FROM brand_profiles WHERE user_id = ? ORDER BY updated_at DESC, created_at DESC LIMIT 1",
-        (user_id,)
+        "SELECT * FROM brand_profiles WHERE user_id = ? AND COALESCE(status, '') <> 'archived' "
+        "ORDER BY CASE WHEN id = ? THEN 0 WHEN status = 'approved' AND ? <> '' THEN 1 ELSE 2 END, "
+        "updated_at DESC, created_at DESC LIMIT 1",
+        (user_id, preferred_profile_id, preferred_profile_id),
     )
     if not row:
         raise HTTPException(status_code=404, detail="No brand profile found. Set one up first.")
@@ -1848,11 +1850,12 @@ async def _profile_deletion_inventory(conn, profile_id: str, user_id: str) -> di
         )
         rows[table] = [tuple(row) for row in await cursor.fetchall()]
 
-    running = await (await conn.execute(f"""SELECT id FROM generations
+    running = await (await conn.execute(f"""SELECT status FROM generations
         WHERE {_PROFILE_DELETE_SCOPE}
-          AND (status IN ('submitted', 'generating') OR EXISTS (
+          AND (status IN ('submitted', 'generating', 'submission_unknown') OR EXISTS (
               SELECT 1 FROM jobs j WHERE j.kind = 'persist_generation_clip'
                 AND j.dedupe_key = 'persist:' || generations.id AND j.status IN ('pending', 'claimed')))
+        ORDER BY CASE WHEN status = 'submission_unknown' THEN 0 ELSE 1 END
         LIMIT 1""", scope)).fetchone()
 
     # The snapshot binds actual row identities, not just their counts. Scope
@@ -1862,7 +1865,10 @@ async def _profile_deletion_inventory(conn, profile_id: str, user_id: str) -> di
         "profile_id": profile_id,
         "profile_name": (profile[1] or "").strip() or "Untitled app",
         "snapshot": snapshot,
-        "blocked_reason": _PROFILE_DELETE_RUNNING if running else None,
+        "blocked_reason": (
+            "This profile has a render whose provider submission needs review. Open History to see its details."
+            if running and running[0] == "submission_unknown" else _PROFILE_DELETE_RUNNING if running else None
+        ),
         "provider_voice_retained": bool(profile[2]),
         "drafts": len(rows["studio_projects"]),
         "generations": len(rows["generations"]),

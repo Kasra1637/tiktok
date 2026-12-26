@@ -32,6 +32,7 @@ import video_providers
 from ai_service import TEXT_MODEL
 from ai_spoken import SHORT_HOOK_SECONDS
 from auth import get_current_user_id
+from edit_revisions import edit_transaction, read_edit_row, require_edit_revision
 from models import (
     CreateHookCtaProjectRequest,
     GenerateHookLineRequest,
@@ -241,6 +242,7 @@ async def generate_hook_cta_hook(
     """
     require_ai_configured()
     row = await _hook_cta_project_row(project_id, user_id)
+    require_edit_revision(row, payload.expected_revision)
     profile = await _require_profile_for_studio(row.get("brand_profile_id"), user_id)
     _refuse_retired_project_assets(row.get("assets"))
 
@@ -382,36 +384,40 @@ async def generate_hook_cta_hook(
         # leak into the render's direction.
         "camera_setup": "handheld",
     }
-    await _execute(
-        "UPDATE studio_projects SET hook_line = ?, "
-        "duration_seconds = ?, location = ?, strategy = ?, "
-        "hook_alternates = ?, hook_birth_picks = ?, "
-        "script_version = script_version + 1, updated_at = ? "
-        "WHERE id = ? AND user_id = ?",
-        (
-            hook.get("hook_line") or "",
-            seconds, location or None,
-            json.dumps(strategy),
-            # A fresh generation replaces the runner-ups wholesale
-            # (Kasra's Nov 29 2026 order): the bake-off's top two
-            # gate-passing lines behind this hook, or none when
-            # fewer survived — never carried over from the last
-            # generation.
-            json.dumps(hook.get("hook_alternates") or []),
-            # The new line's birth selection (Dec 11 2026): the
-            # picks this generation actually consumed — the working
-            # copy's, so a birth-selection regeneration re-stamps
-            # the selection it wrote under, and a current-picks
-            # generation stamps the founder's standing picks.
-            # The stamp's shape is the resolved one (Dec 16
-            # 2026), resolved off the same working copy and
-            # profile the generation read.
-            json.dumps(ai_service.hook_birth_stamp(hook_project, profile)),
-            now_iso(), project_id, user_id,
-        ),
-    )
+    async with edit_transaction(
+        _cfg("get_db"), "studio_projects", project_id, user_id, row["edit_revision"], profile=profile
+    ) as conn:
+        await conn.execute(
+            "UPDATE studio_projects SET hook_line = ?, "
+            "duration_seconds = ?, location = ?, strategy = ?, "
+            "hook_alternates = ?, hook_birth_picks = ?, "
+            "script_version = script_version + 1, updated_at = ? "
+            "WHERE id = ? AND user_id = ?",
+            (
+                hook.get("hook_line") or "",
+                seconds, location or None,
+                json.dumps(strategy),
+                # A fresh generation replaces the runner-ups wholesale
+                # (Kasra's Nov 29 2026 order): the bake-off's top two
+                # gate-passing lines behind this hook, or none when
+                # fewer survived — never carried over from the last
+                # generation.
+                json.dumps(hook.get("hook_alternates") or []),
+                # The new line's birth selection (Dec 11 2026): the
+                # picks this generation actually consumed — the working
+                # copy's, so a birth-selection regeneration re-stamps
+                # the selection it wrote under, and a current-picks
+                # generation stamps the founder's standing picks.
+                # The stamp's shape is the resolved one (Dec 16
+                # 2026), resolved off the same working copy and
+                # profile the generation read.
+                json.dumps(ai_service.hook_birth_stamp(hook_project, profile)),
+                now_iso(), project_id, user_id,
+            ),
+        )
+        saved_row = await read_edit_row(conn, "studio_projects", project_id, user_id)
     payload = _public_project(
-        await _fetch_one("SELECT * FROM studio_projects WHERE id = ?", (project_id,)),
+        saved_row,
         brand_name=(profile.get("brand_name") or "").strip(),
     )
     # The hook's Craft score (Kasra's order, Nov 27 2026): the page
@@ -608,6 +614,7 @@ async def generate_hook_cta(
     """
     require_ai_configured()
     row = await _hook_cta_project_row(project_id, user_id)
+    require_edit_revision(row, payload.expected_revision)
     profile = await _require_profile_for_studio(row.get("brand_profile_id"), user_id)
     _refuse_retired_project_assets(row.get("assets"))
 
