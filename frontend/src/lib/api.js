@@ -256,16 +256,21 @@ function newUploadId() {
   });
 }
 
+function revisionPrecondition(revision) {
+  return Number.isSafeInteger(revision) && revision > 0 ? { expected_revision: revision } : {};
+}
+
 export const api = {
   // Brand profile / Content Remixer
-  getActiveBrand: () => client.get("/brand/active").then((r) => r.data),
+  getActiveBrand: (preferredProfileId) =>
+    client.get("/brand/active", { params: { preferred_profile_id: preferredProfileId || undefined } }).then((r) => r.data),
   getBrand: (id) => client.get(`/brand/${id}`).then((r) => r.data),
   createBrand: (payload) => client.post("/brand", payload).then((r) => r.data),
   updateBrand: (id, payload) => client.patch(`/brand/${id}`, payload).then((r) => r.data),
 
   // App Profiles (template-studio workflow: research -> review/approve -> refresh)
   researchAppProfile: (payload) => client.post("/app-profiles/research", payload, { timeout: AI_CALL_TIMEOUT }).then((r) => r.data),
-  getAppProfiles: () => client.get("/app-profiles").then((r) => r.data),
+  getAppProfiles: (signal) => client.get("/app-profiles", { signal }).then((r) => r.data),
   generateOpeningMessages: (profileId, previous) =>
     client.post("/demo-cta/opening-messages", { profile_id: profileId || null, previous }, { timeout: AI_CALL_TIMEOUT }).then((r) => r.data),
   getAppProfile: (id) => client.get(`/app-profiles/${id}`).then((r) => r.data),
@@ -289,12 +294,23 @@ export const api = {
   uploadProfileVoiceReference: (id, formData) =>
     client.post(`/app-profiles/${id}/voice-reference`, formData, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
   deleteProfileVoiceReference: (id) => client.delete(`/app-profiles/${id}/voice-reference`).then((r) => r.data),
-  deleteAppProfile: (id) => client.delete(`/app-profiles/${id}`).then((r) => r.data),
-  updateAppProfile: (id, payload) => client.patch(`/app-profiles/${id}`, payload).then((r) => r.data),
-  approveAppProfile: (id, applyPending = true) =>
-    client.post(`/app-profiles/${id}/approve`, { apply_pending: applyPending }, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
-  refreshAppProfile: (id) => client.post(`/app-profiles/${id}/refresh`, null, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
-  regenerateEverything: (id) => client.post(`/app-profiles/${id}/regenerate-everything`, null, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
+  getProfileDeletionImpact: (id, signal) =>
+    client.get(`/app-profiles/${id}/deletion-impact`, { signal }).then((r) => r.data),
+  deleteAppProfile: (id, expectedSnapshot) =>
+    client.delete(`/app-profiles/${id}`, {
+      params: { expected_snapshot: expectedSnapshot },
+    }).then((r) => r.data),
+  updateAppProfile: (id, payload, revision) =>
+    client.patch(`/app-profiles/${id}`, { ...payload, ...revisionPrecondition(revision) }).then((r) => r.data),
+  approveAppProfile: (id, applyPending = true, revision) =>
+    client.post(`/app-profiles/${id}/approve`, {
+      apply_pending: applyPending,
+      ...revisionPrecondition(revision),
+    }, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
+  refreshAppProfile: (id, revision) =>
+    client.post(`/app-profiles/${id}/refresh`, revisionPrecondition(revision), { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
+  regenerateEverything: (id, revision) =>
+    client.post(`/app-profiles/${id}/regenerate-everything`, revisionPrecondition(revision), { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
 
   // Content angles (per App Profile). The camera setup only shapes how
   // the returned angles are DISPLAYED: for a fixed camera the server
@@ -423,9 +439,12 @@ export const api = {
 
   // Studio projects (guided creation)
   getStudioProjects: (params = {}) => client.get("/studio/projects", { params }).then((r) => r.data),
-  getStudioProject: (id) => client.get(`/studio/projects/${id}`).then((r) => r.data),
+  getStudioProject: (id, signal) => client.get(`/studio/projects/${id}`, { signal }).then((r) => r.data),
+  getStudioProjectResume: (id, signal) =>
+    client.get(`/studio/projects/${id}/resume`, { signal }).then((r) => r.data),
   createStudioProject: (payload) => client.post("/studio/projects", payload).then((r) => r.data),
-  updateStudioProject: (id, payload) => client.patch(`/studio/projects/${id}`, payload).then((r) => r.data),
+  updateStudioProject: (id, payload, revision) =>
+    client.patch(`/studio/projects/${id}`, { ...payload, ...revisionPrecondition(revision) }).then((r) => r.data),
 
   // Hook + CTA drafts (ADR 0244): a video project carrying the
   // hook_cta surface marker, created through the page's own endpoint
@@ -461,7 +480,8 @@ export const api = {
   // the endpoint saves nothing, and accepting goes through the normal
   // project edit, exactly like accepting a clearer line.
   suggestCoverText: (id, payload) => client.post(`/studio/projects/${id}/cover-text-suggestion`, payload, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
-  markProjectReady: (id) => client.post(`/studio/projects/${id}/ready`).then((r) => r.data),
+  markProjectReady: (id, revision) =>
+    client.post(`/studio/projects/${id}/ready`, revisionPrecondition(revision)).then((r) => r.data),
   // `duration_seconds` is not sent from here. The length is computed — a template
   // declares a `default_duration` and the project seeds from it — and the plan
   // step clamps the beats it writes to whatever the project already holds.
@@ -483,7 +503,7 @@ export const api = {
   generateVideo: (projectId, payload = {}) =>
     client.post(`/studio/projects/${projectId}/generate`, payload).then((r) => r.data),
   getGenerations: (params = {}) => client.get("/generations", { params }).then((r) => r.data),
-  getGeneration: (id) => client.get(`/generations/${id}`).then((r) => r.data),
+  getGeneration: (id, signal) => client.get(`/generations/${encodeURIComponent(id)}`, { signal }).then((r) => r.data),
   pollGeneration: (id) => client.post(`/generations/${id}/poll`, null, { timeout: SAVE_POLL_TIMEOUT }).then((r) => r.data),
   regeneratePostKit: (id) =>
     client.post(`/generations/${id}/post-kit/regenerate`, null, { timeout: AI_CALL_TIMEOUT }).then((r) => r.data),
@@ -591,8 +611,10 @@ export const api = {
   getAssetUsage: (id) => client.get(`/assets/${id}/usage`).then((r) => r.data),
   attachAsset: (projectId, payload) =>
     client.post(`/studio/projects/${projectId}/assets`, payload).then((r) => r.data),
-  detachAsset: (projectId, assetId) =>
-    client.delete(`/studio/projects/${projectId}/assets/${assetId}`).then((r) => r.data),
+  detachAsset: (projectId, assetId, revision) =>
+    client.delete(`/studio/projects/${projectId}/assets/${assetId}`, {
+      params: revisionPrecondition(revision),
+    }).then((r) => r.data),
 
   // Native Product Demo + CTA export. The editor lives inside HookForge, so the
   // finished clip is posted as multipart from the same origin. FormData is

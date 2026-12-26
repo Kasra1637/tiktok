@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "../components/ui/button";
@@ -28,7 +28,7 @@ import { sentenceCase } from "../lib/copyCase";
 import { ProfileCard, ProfileField, InfoChipList, CardGrid, StatementCard, SectionGroup } from "../components/profileUi";
 import { api, getErrorMessage } from "../lib/api";
 import { BUSY_ETA_SECONDS } from "../lib/busyEta";
-import { rememberCurrentAppId } from "../lib/currentApp";
+import { forgetCurrentAppId, readCurrentAppId, rememberCurrentAppId } from "../lib/currentApp";
 import {
   Briefcase, AlertTriangle, ArrowLeft,
   Lightbulb, Trash2, RefreshCw, ClipboardCheck,
@@ -98,51 +98,26 @@ function list(value) {
    wrapping chips so lists use their horizontal room instead of stretching
    one phrase per row down a tall strip of empty space. */
 
-/**
- * Join a list the way a sentence does: "a", "a and b", "a, b and c".
- *
- * Written out rather than assembled with inline conditionals because the
- * punctuation has to stay correct at every count — including none. Spreading
- * ternaries through JSX produced "removes the profile and everything built on
- * it: every uploaded photo", which reads as though photos were the only thing
- * lost.
- */
-function formatList(items) {
-  if (items.length === 0) return "";
-  if (items.length === 1) return items[0];
-  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
-}
-
-/* Every collapsible bar on this page. The accordion keeps at most one of
-   these open; persisted state stores the open id (or null). */
+/* Every collapsible bar on this page. The accordion keeps at most one open. */
 const GROUP_IDS = ["essentials", "problems", "messaging", "context"];
 
-/**
- * Everything a delete of this profile takes with it, named from the data the
- * page has already loaded rather than described in the abstract.
- *
- * The counts are the point. "Deletes your profile and its data" gives a founder
- * no way to tell a profile they forgot about from one that made six videos, and
- * the videos are the part they cannot get back.
- */
-function destroyedBy(drafts, angles) {
-  const items = [];
-  const videos = drafts.length;
-  if (videos > 0) {
-    items.push(`${videos} video draft${videos === 1 ? "" : "s"}`);
-  }
-  if (angles.length > 0) {
-    items.push(`${angles.length} content angle${angles.length === 1 ? "" : "s"}`);
-  }
-  items.push("all uploads (photos, screenshots and recordings)", "all finished videos and exports in History");
-  return items;
-}
+const ASSET_LABELS = {
+  character_reference: "Presenter photos",
+  composition_reference: "Composition references",
+  screen_recording: "Screen recordings",
+  screenshot: "Screenshots",
+  voice_sample: "Voice samples",
+  voice_reference: "Voice references",
+};
 
 export default function AppProfileDetail() {
   const { profileId } = useParams();
+  return <ProfileDetail key={profileId} profileId={profileId} />;
+}
+
+function ProfileDetail({ profileId }) {
   const navigate = useNavigate();
   const [profile, setProfile] = useState(null);
-  const [angles, setAngles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [regeneratingEverything, setRegeneratingEverything] = useState(false);
   // Re-research into a pending proposal (approval owed) and research-into-
@@ -154,11 +129,19 @@ export default function AppProfileDetail() {
   const [researchingNew, setResearchingNew] = useState(false);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
-  const [drafts, setDrafts] = useState([]);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [typedName, setTypedName] = useState("");
   const [deleteError, setDeleteError] = useState(null);
   const [deletingProfile, setDeletingProfile] = useState(false);
+  const [impact, setImpact] = useState(null);
+  const [impactError, setImpactError] = useState(null);
+  const [impactAttempt, setImpactAttempt] = useState(0);
+  const submittingDelete = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   // Accordion-exclusive groups (per group, never per card, so row heights
   // stay equal): at most one bar open, Essentials open by default. The open
   // bar's id (or null) persists per profile so a reading position survives
@@ -188,30 +171,14 @@ export default function AppProfileDetail() {
     }
   }, [profileId]);
 
-  // Angles and drafts feed the delete dialog's destruction counts: a silent
-  // empty list would understate what delete removes, so their failure is
-  // tracked and the dialog warns instead of stating counts it never loaded.
-  const [countsError, setCountsError] = useState(null);
-  // Background refreshes (the delete dialog's counts retry) must not flip
-  // the page to its skeleton: the dialog lives above the page, and unmounting
-  // it mid-retry would strand the founder's typed confirmation.
-  const load = useCallback(async (opts = {}) => {
+  const load = useCallback(async () => {
     setError(null);
-    if (!opts.background) setLoading(true);
-    let countsErr = null;
+    setLoading(true);
     try {
-      const [p, a, d] = await Promise.all([
-        api.getAppProfile(profileId),
-        api.getContentAngles(profileId).catch((err) => { countsErr = getErrorMessage(err); return { angles: [] }; }),
-        // A profile is reusable for as many videos as you want, so the page
-        // shows the drafts already built on it. Scoped by brand_profile_id, and
-        // the backend filters on the caller's user_id too.
-        api.getStudioProjects({ brand_profile_id: profileId }).catch((err) => { countsErr = getErrorMessage(err); return { projects: [] }; }),
-      ]);
-      setProfile(p);
-      setAngles(a.angles || []);
-      setDrafts(d.projects || []);
-      setCountsError(countsErr);
+      const loaded = await api.getAppProfile(profileId);
+      if (!mounted.current) return;
+      setProfile(loaded);
+      if (loaded.status !== "archived") rememberCurrentAppId(loaded.id);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -220,9 +187,35 @@ export default function AppProfileDetail() {
   }, [profileId]);
 
   useEffect(() => {
-    setLoading(true);
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!confirmOpen) return undefined;
+    const controller = new AbortController();
+    const loadImpact = async () => {
+      try {
+        const summary = await api.getProfileDeletionImpact(profileId, controller.signal);
+        if (controller.signal.aborted) return;
+        if (summary.profile_id !== profileId || !summary.snapshot) {
+          setImpactError("Could not confirm which App Profile would be deleted.");
+          return;
+        }
+        setImpact(summary);
+      } catch (err) {
+        if (!controller.signal.aborted) setImpactError(getErrorMessage(err));
+      }
+    };
+    loadImpact();
+    return () => controller.abort();
+  }, [confirmOpen, impactAttempt, profileId]);
+
+  const refreshImpact = () => {
+    setImpact(null);
+    setImpactError(null);
+    setTypedName("");
+    setImpactAttempt((attempt) => attempt + 1);
+  };
 
   const handleRegenerateEverything = async () => {
     setRegeneratingEverything(true);
@@ -232,13 +225,8 @@ export default function AppProfileDetail() {
     // result, so this toast must never outlive the call.
     const toastId = toast.loading("Refreshing research and angles…");
     try {
-      const updated = await api.regenerateEverything(profileId);
+      const updated = await api.regenerateEverything(profileId, profile?.edit_revision);
       setProfile(updated);
-      // Reload angles after regeneration
-      let anglesErr = null;
-      const a = await api.getContentAngles(profileId).catch((err) => { anglesErr = getErrorMessage(err); return { angles: [] }; });
-      setAngles(a.angles || []);
-      setCountsError(anglesErr);
       const src = Array.isArray(updated?.research_sources) ? updated.research_sources : [];
       const readSrc = src.filter((s) => s && s.ok).length;
       // Angles are regenerated too but managed in Create Video now, so the
@@ -266,7 +254,7 @@ export default function AppProfileDetail() {
     setError(null);
     const toastId = toast.loading("Re-reading your app pages…");
     try {
-      const saved = await api.refreshAppProfile(profileId);
+      const saved = await api.refreshAppProfile(profileId, profile?.edit_revision);
       setProfile(saved);
       setNotice("Re-research complete — review the proposal below, then approve to apply it.");
     } catch (err) {
@@ -284,12 +272,8 @@ export default function AppProfileDetail() {
     setApproving(true);
     setError(null);
     try {
-      const saved = await api.approveAppProfile(profileId, true);
+      const saved = await api.approveAppProfile(profileId, true, profile?.edit_revision);
       setProfile(saved);
-      let anglesErr = null;
-      const a = await api.getContentAngles(profileId).catch((err) => { anglesErr = getErrorMessage(err); return { angles: [] }; });
-      setAngles(a.angles || []);
-      setCountsError(anglesErr);
       setNotice("Proposal applied — profile and angles are current.");
     } catch (err) {
       setError(getErrorMessage(err));
@@ -318,6 +302,10 @@ export default function AppProfileDetail() {
         ...(appstoreUrl ? { appstore_url: appstoreUrl } : {}),
         ...(playUrl ? { play_url: playUrl } : {}),
       });
+      if (!mounted.current) {
+        toast.dismiss(toastId);
+        return;
+      }
       if (created?.id) rememberCurrentAppId(created.id);
       toast.success("New research draft ready — review it, then approve it.", { id: toastId });
       navigate("/brand");
@@ -335,21 +323,25 @@ export default function AppProfileDetail() {
   // confirm button permanently enabled. The app name is deliberately absent
   // from the page masthead; this is the one place it still has to appear, since
   // the founder types it to confirm they are deleting that app and not another.
-  const deletableName = profile?.brand_name?.trim() || "Untitled app";
-  const canDelete = typedName.trim() === deletableName && !deletingProfile;
+  const deletableName = impact?.profile_name || profile?.brand_name?.trim() || "Untitled app";
+  const canDelete = impact?.profile_id === profileId && !impact.blocked_reason &&
+    typedName.trim() === deletableName && !deletingProfile;
 
   const openConfirm = () => {
-    setTypedName("");
+    refreshImpact();
     setDeleteError(null);
     setConfirmOpen(true);
   };
 
   const handleDeleteProfile = async () => {
-    if (!canDelete) return;
+    if (!canDelete || submittingDelete.current) return;
+    submittingDelete.current = true;
     setDeletingProfile(true);
     setDeleteError(null);
     try {
-      const res = await api.deleteAppProfile(profileId);
+      const res = await api.deleteAppProfile(impact.profile_id, impact.snapshot);
+      if (!mounted.current) return;
+      if (readCurrentAppId() === profileId) forgetCurrentAppId();
       // There is no profile list page any more, so the App Profile list is the only
       // landing. The toast is mounted globally, so it survives the navigation.
       const removed = res?.generations_removed || 0;
@@ -363,8 +355,13 @@ export default function AppProfileDetail() {
       // Deliberately not the page-level setError: that renders at the top of
       // the page, behind this dialog, so a 409 would look like the button
       // simply stopped working.
-      setDeleteError(getErrorMessage(err));
-      setDeletingProfile(false);
+      if (mounted.current) {
+        setDeleteError(getErrorMessage(err));
+        if ([409, 428].includes(err.response?.status)) refreshImpact();
+      }
+    } finally {
+      submittingDelete.current = false;
+      if (mounted.current) setDeletingProfile(false);
     }
   };
 
@@ -862,6 +859,7 @@ return (
       <Dialog
         open={confirmOpen}
         onOpenChange={(open) => {
+          if (submittingDelete.current) return;
           setConfirmOpen(open);
           if (!open) {
             setTypedName("");
@@ -873,17 +871,35 @@ return (
           <DialogHeader>
             <DialogTitle>Delete {deletableName}?</DialogTitle>
             <DialogDescription>
-              This cannot be undone. It removes {deletableName} and
-              everything built on it:{" "}
-              {formatList(destroyedBy(drafts, angles))}. Dated performance records
-              and the provider call log are kept.
+              This permanently removes the profile and the items listed below from your workspace.
+              Dated performance records and the provider call log are kept.
             </DialogDescription>
-            {countsError && (
-              <p className="mt-2 text-sm text-destructive-text" data-testid="delete-counts-warning">
-                Could not load the full list ({countsError}) — delete still
-                removes everything built on this app.{" "}
-                <button type="button" className="underline" onClick={() => load({ background: true })} data-testid="delete-counts-retry">
-                  Try again
+            {impact ? (
+              <>
+                <ul className="space-y-1 text-sm" data-testid="delete-profile-impact">
+                  <li>Video drafts: {impact.drafts}</li>
+                  <li>History items (renders and exports): {impact.generations}</li>
+                  <li>Content angles: {impact.angles}</li>
+                  {Object.entries(impact.assets || {}).map(([kind, count]) => (
+                    <li key={kind}>{ASSET_LABELS[kind] || kind.replaceAll("_", " ")}: {count}</li>
+                  ))}
+                  {Object.keys(impact.assets || {}).length === 0 && <li>Library uploads: 0</li>}
+                </ul>
+                <p className="text-sm text-muted-foreground">
+                  Cloud media cleanup has to finish before the profile is removed.
+                  {impact.provider_voice_retained && " The voice provider may retain the cloned voice. This action removes its sample from your library."}
+                </p>
+              </>
+            ) : !impactError && (
+              <p role="status" className="text-sm" data-testid="delete-impact-pending">
+                Checking what will be deleted…
+              </p>
+            )}
+            {(impactError || impact?.blocked_reason) && (
+              <p role="alert" className="mt-2 text-sm text-destructive-text" data-testid="delete-counts-warning">
+                {impactError || impact.blocked_reason}{" "}
+                <button type="button" className="underline" onClick={refreshImpact} data-testid="delete-counts-retry">
+                  Refresh list
                 </button>
               </p>
             )}

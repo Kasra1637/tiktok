@@ -1,8 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useAuth } from "@clerk/clerk-react";
 import { setAuthTokenProvider } from "../../lib/api";
 import { forgetCurrentAppId } from "../../lib/currentApp";
 import { forgetDraft } from "../../lib/recentDraft";
+import { clearWorkspaceRecovery } from "../../lib/workspaceRecovery";
 import { AccountOwner } from "./AccountOwner";
 
 /**
@@ -40,6 +41,12 @@ export function AuthTokenBridge({ children }) {
   }, [isSignedIn]);
 
   const owner = isSignedIn ? userId || null : null;
+  const previousOwner = useRef(owner);
+  useEffect(() => {
+    if (previousOwner.current !== owner) clearWorkspaceRecovery(previousOwner.current);
+    previousOwner.current = owner;
+  }, [owner]);
+
   return <AccountOwner.Provider value={owner}><div key={owner ?? "signed-out"}>{children}</div></AccountOwner.Provider>;
 }
 

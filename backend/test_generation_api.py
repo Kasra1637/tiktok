@@ -465,12 +465,85 @@ class TestIdempotency:
         assert first["id"] != second["id"]
         assert len(calls) == 2
 
+    def test_reused_key_cannot_return_a_different_drafts_result(self, api, monkeypatch):
+        calls = _mock_submit(api, monkeypatch)
+        first, _, _ = _ready_project(api, "First draft for this intent")
+        second, _, _ = _ready_project(api, "Another draft for this account")
+        self._submit(api, "one-draft-only", project_id=first["id"])
+        with pytest.raises(HTTPException) as conflict:
+            self._submit(api, "one-draft-only", project_id=second["id"])
+        assert conflict.value.status_code == 409
+        assert len(calls) == 1
+
     def test_a_replay_is_flagged_so_the_ui_can_tell(self, api, monkeypatch):
         _mock_submit(api, monkeypatch)
         project, _, _ = _ready_project(api, "Idem Flagged")
         self._submit(api, "key-flag", project_id=project["id"])
         replay = self._submit(api, "key-flag", project_id=project["id"])
         assert replay.get("idempotent_replay") is True
+
+
+class TestUnconfirmedPaidSubmission:
+    @pytest.mark.parametrize("crashed", [False, True])
+    def test_a_paid_submit_with_no_confirmed_id_is_never_sent_again(self, api, monkeypatch, crashed):
+        import ai_service
+        from models import StudioGenerationRequest
+
+        project, _, _ = _ready_project(api, "Unconfirmed submission")
+        project_id = project["id"]
+        calls = []
+
+        async def accepted_then_lost(**_kwargs):
+            calls.append(project_id)
+            if crashed:
+                raise asyncio.CancelledError()
+            raise ai_service.VideoSubmissionUnconfirmed("Provider response was lost")
+
+        monkeypatch.setattr(api, "generate_video", accepted_then_lost)
+        if crashed:
+            with pytest.raises(asyncio.CancelledError):
+                _run(api.submit_project_generation(
+                    project_id, StudioGenerationRequest(idempotency_key="before-restart"), ANON,
+                ))
+            found = _run(api._fetch_one(
+                "SELECT status, id FROM generations WHERE user_id = ? AND studio_project_id = ?",
+                (ANON, project_id),
+            ))
+            assert found["status"] == "submitted"
+            _run(api._sweep_stranded_generations(min_age_seconds=0))
+            first = _run(api.get_generation(found["id"], ANON))
+        else:
+            first = _run(api.submit_project_generation(
+                project_id, StudioGenerationRequest(idempotency_key="first"), ANON,
+            ))
+        assert first["status"] == "submission_unknown"
+        assert not first["retryable"]
+
+        second = _run(api.submit_project_generation(
+            project_id, StudioGenerationRequest(idempotency_key="a-different-client-intent"), ANON,
+        ))
+        assert first["id"] == second["id"]
+        assert calls == [project_id]
+        assert _run(api.poll_generation(first["id"], ANON))["status"] == "submission_unknown"
+        for operation in (api.retry_generation, api.archive_generation, api.delete_generation):
+            with pytest.raises(HTTPException) as error:
+                _run(operation(first["id"], ANON))
+            assert error.value.status_code == 409
+        assert calls == [project_id]
+
+    def test_stale_review_cannot_reach_provider_admission(self, api, monkeypatch):
+        from models import StudioGenerationRequest
+
+        calls = _mock_submit(api, monkeypatch)
+        project, _, _ = _ready_project(api, "Stale review")
+        row = _run(api._fetch_one("SELECT * FROM studio_projects WHERE id = ?", (project["id"],)))
+        _run(api._execute("UPDATE studio_projects SET cover_text = ? WHERE id = ?", ("New cover", project["id"])))
+        with pytest.raises(HTTPException) as error:
+            _run(api.submit_project_generation(
+                project["id"], StudioGenerationRequest(expected_revision=row["edit_revision"]), ANON,
+            ))
+        assert error.value.status_code == 409
+        assert calls == []
 
 
 class TestGenerationGates:

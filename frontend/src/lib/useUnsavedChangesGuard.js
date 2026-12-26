@@ -3,9 +3,8 @@ import { useEffect, useRef } from "react";
 /**
  * Ask before the tab closes or reloads while `dirty` is true (ADR 0390).
  *
- * In-app navigation is handled by each page's own unmount flush, because the
- * request survives the page leaving. A tab close or reload is the one exit
- * that cannot be flushed through, so the browser asks instead. The listener
+ * A tab close or reload cannot wait for an asynchronous save, so the
+ * browser asks before discarding the open editor. The listener
  * is attached once and reads the latest value through a ref, so typing does
  * not re-subscribe it.
  */

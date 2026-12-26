@@ -23,7 +23,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 
 ANON = "anonymous"
 
-MP4_BYTES = bytes(range(256)) * 8
+from test_export_fixtures import sample_export
 
 
 @pytest.fixture(scope="module")
@@ -58,7 +58,9 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-def _upload(name="hookforge-demo-cta.mp4", data=MP4_BYTES):
+def _upload(name="hookforge-demo-cta.mp4", data=None):
+    if data is None:
+        data = sample_export()
     from starlette.datastructures import UploadFile
 
     return UploadFile(filename=name, file=io.BytesIO(data))

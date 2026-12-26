@@ -233,6 +233,49 @@ class TestTursoBootPull:
         assert api._ACTIVE_BACKEND == "unavailable"
 
 
+def test_workspace_ack_waits_for_sync_and_survives_replica_replacement(tmp_path):
+    import sqlite3
+
+    from db import _LibsqlAsyncWrapper
+    from edit_revisions import commit_confirmed_edit
+    from fastapi import HTTPException
+
+    primary_path = tmp_path / "primary.db"
+    local = sqlite3.connect(tmp_path / "local.db")
+    with sqlite3.connect(primary_path) as primary:
+        primary.execute("CREATE TABLE edits (revision INTEGER NOT NULL)")
+        primary.execute("INSERT INTO edits VALUES (1)")
+        primary.commit()
+        primary.backup(local)
+
+    class FakeReplica:
+        sync_fails = True
+
+        def commit(self):
+            local.commit()
+
+        def sync(self):
+            if self.sync_fails:
+                raise OSError("simulated remote outage")
+            with sqlite3.connect(primary_path) as primary:
+                local.backup(primary)
+
+    replica = FakeReplica()
+    wrapper = _LibsqlAsyncWrapper(replica)
+    local.execute("UPDATE edits SET revision = 2")
+    with pytest.raises(HTTPException) as error:
+        _run(commit_confirmed_edit(wrapper))
+    assert error.value.status_code == 503
+    with sqlite3.connect(primary_path) as replacement:
+        assert replacement.execute("SELECT revision FROM edits").fetchone() == (1,)
+
+    replica.sync_fails = False
+    _run(commit_confirmed_edit(wrapper))
+    local.close()
+    with sqlite3.connect(primary_path) as replacement:
+        assert replacement.execute("SELECT revision FROM edits").fetchone() == (2,)
+
+
 class TestBackendDisclosure:
     """
     _log_database_backend reports the ACTUAL backend get_db established, not

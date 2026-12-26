@@ -382,7 +382,7 @@ export function HookContinuityPanel({ project, onProjectChange, onActionChange, 
       // No length is sent: the template declares one and the project already
       // carries it. Sending our own number would let a stale saved value
       // override the template the founder actually picked.
-      const updated = await api.generateStrategy(projectId, {});
+      const updated = await api.generateStrategy(projectId, { expected_revision: project?.edit_revision });
       onProjectChange?.(updated);
       // A completed build is the regen receipt's last exit (ADR 0198):
       // the strategy the receipt said to rebuild now exists, so the
@@ -447,7 +447,7 @@ export function HookContinuityPanel({ project, onProjectChange, onActionChange, 
       // The normal plan-save path: the words land as a plan edit (the plan
       // version bumps), and only then does the rebuild run — once, against
       // the words the founder just accepted.
-      const updated = await api.updateStudioProject(projectId, payload);
+      const updated = await api.updateStudioProject(projectId, payload, project?.edit_revision);
       onProjectChange?.(updated);
       setSuggestion(null);
       await runRebuild({ skipConfirm: true });

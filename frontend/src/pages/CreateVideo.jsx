@@ -14,7 +14,7 @@ import CoverTextEditor from "../components/studio/CoverTextEditor";
 import ScriptRewrite from "../components/studio/ScriptRewrite";
 import AngleRegenConfirmDialog from "../components/studio/AngleRegenConfirmDialog";
 import PlanRegenConfirmDialog from "../components/studio/PlanRegenConfirmDialog";
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createWizardDraft, wizardDraftReducer } from "./wizardDraft";
 import { useWizardTemplates } from "../hooks/useWizardTemplates";
 import { useWizardAngleStep } from "../hooks/useWizardAngleStep";
@@ -47,7 +47,8 @@ import { CraftCheckCard } from "../components/CraftCheckCard";
 import { DemoCtaGenerationEditor } from "./DemoCtaStudio";
 import { api, getErrorMessage } from "../lib/api";
 import { signalSaved } from "../lib/saveSignal";
-import { useUnsavedChangesGuard } from "../lib/useUnsavedChangesGuard";
+import { useWorkspaceNavigation } from "../hooks/useWorkspaceNavigation";
+import WorkspaceLeaveDialog from "../components/WorkspaceLeaveDialog";
 import { templateComparison } from "../lib/templateComparison";
 import { BUSY_ETA_SECONDS, formatBusyElapsed } from "../lib/busyEta";
 import { directionDrifted } from "../lib/strategyStaleness";
@@ -55,6 +56,10 @@ import { hookPicksMatchStamp } from "../lib/hookBirthPicks";
 import { recordSignal, recordBehavior, classifyScriptEdit } from "../lib/feedback";
 import { readyRefusalMessage } from "../lib/readyRefusal";
 import { rememberDraft } from "../lib/recentDraft";
+import { activeAppFrom, rememberCurrentAppId } from "../lib/currentApp";
+import WorkspaceRecoveryNotice from "../components/WorkspaceRecoveryNotice";
+import { useAccountOwner } from "../components/auth/AccountOwner";
+import { useWorkspaceRecovery } from "../hooks/useWorkspaceRecovery";
 import {
   partitionProfiles,
   profileLabel,
@@ -341,6 +346,7 @@ function PlanFlightWait({ startedAt }) {
 
 export default function CreateVideo() {
   const [params, setSearchParams] = useSearchParams();
+  const owner = useAccountOwner();
 
   // The server's updated_at for each project this wizard has adopted from a
   // server response, so a row that is already current is never re-read or
@@ -408,15 +414,38 @@ export default function CreateVideo() {
   const [approveErrors, setApproveErrors] = useState({});
   const [facets, setFacets] = useState(null);
   const [templates, setTemplates] = useState([]);
-  const [draft, dispatchDraft] = useReducer(wizardDraftReducer, {
+  const [draft, setDraft] = useState(() => createWizardDraft({
     profile: params.get("profile") || "",
     angle: params.get("angle") || "",
     template: params.get("template") || "",
-  }, createWizardDraft);
-  const { selectedProfileId, angleId, templateId, objective, tone, project, edits, picks } = draft;
-  const receiveProject = useCallback((fresh) => {
-    dispatchDraft({ type: "project-received", project: fresh });
+  }));
+  const liveDraftRef = useRef(draft);
+  const dispatchDraft = useCallback((action) => {
+    liveDraftRef.current = wizardDraftReducer(liveDraftRef.current, action);
+    setDraft(liveDraftRef.current);
   }, []);
+  const { selectedProfileId, angleId, templateId, objective, tone, project, edits, picks } = draft;
+  const routeKey = JSON.stringify([params.get("project"), params.get("profile"), selectedProfileId]);
+  const sessionRef = useRef({ routeKey, projectId: project?.id });
+  if (sessionRef.current.routeKey !== routeKey ||
+    (sessionRef.current.projectId && sessionRef.current.projectId !== project?.id)) {
+    sessionRef.current = { routeKey, projectId: project?.id };
+  } else {
+    sessionRef.current.projectId = project?.id;
+  }
+
+  const recovery = useWorkspaceRecovery({
+    owner, kind: "full-video", recordId: project?.id, revision: project?.edit_revision,
+    buffer: edits, confirmed: project || {},
+  });
+  useEffect(() => {
+    if (selectedProfileId) rememberCurrentAppId(selectedProfileId);
+  }, [selectedProfileId]);
+  const receiveProject = useCallback((fresh) => {
+    const current = liveDraftRef.current.project;
+    if (!current || !fresh?.id || current.id !== fresh.id || fresh.edit_revision < current.edit_revision) return;
+    dispatchDraft({ type: "project-received", project: fresh });
+  }, [dispatchDraft]);
   // The newest finished render for this project, and whether the lookup has
   // answered at all. The finishing step opens on this row and its pill ticks
   // from it, so it is resolved at the page level rather than inside the
@@ -780,7 +809,7 @@ export default function CreateVideo() {
         }
         const preselected = profileParam;
         const named = approved.find((p) => p.id === preselected) || null;
-        const chosen = named || approved[0] || null;
+        const chosen = named || activeAppFrom(approved);
         if (chosen) {
           // A profile the link names stands as named; the
           // fallback's first approved profile is the flow
@@ -923,7 +952,7 @@ export default function CreateVideo() {
     if (templateId || templateChosenByHand.current) return;
     if (visibleRecommendations.length === 0) return;
     dispatchDraft({ type: "template-selected", id: visibleRecommendations[0].template.id });
-  }, [visibleRecommendations, recommendationsVisible, templateId]);
+  }, [visibleRecommendations, recommendationsVisible, templateId, dispatchDraft]);
 
   // Implicit behavior: what was shown but not picked. Adoption and
   // abandonment are recorded server-side — the plan, strategy and submit
@@ -999,6 +1028,7 @@ export default function CreateVideo() {
   };
 
   const selectProfile = async (id) => {
+    if (!await flushReviewEdits()) return;
     // A pick through here — the founder's tap, or the Voice
     // way's apply, which lands through this same handler — is
     // a real answer: the standing profile is no longer a
@@ -1051,7 +1081,7 @@ export default function CreateVideo() {
     setApprovingProfileId(profile.id);
     setApproveErrors((prev) => ({ ...prev, [profile.id]: null }));
     try {
-      const approved = await api.approveAppProfile(profile.id);
+      const approved = await api.approveAppProfile(profile.id, true, profile.edit_revision);
       setProfiles((list) =>
         list.map((p) => (p.id === approved.id ? { ...p, ...approved } : p))
       );
@@ -1064,6 +1094,7 @@ export default function CreateVideo() {
   };
 
   const createProject = async (overrides = {}) => {
+    const session = sessionRef.current;
     setBusy(true);
     setError(null);
     try {
@@ -1084,7 +1115,7 @@ export default function CreateVideo() {
             objective,
             tone,
             ...overrides,
-          })
+          }, project.edit_revision)
         : await api.createStudioProject({
             brand_profile_id: profileId,
             content_angle_id: angleId || "",
@@ -1092,9 +1123,11 @@ export default function CreateVideo() {
             objective,
             tone,
           });
+      if (sessionRef.current !== session) return null;
       dispatchDraft({ type: "project-received", project: created });
       return created;
     } catch (err) {
+      if (sessionRef.current !== session) return null;
       if (isTemplateGoneError(err)) {
         // The pick names a row the server no longer has: drop it so every
         // gate, pill and sync reads the same "no template" state the library
@@ -1127,6 +1160,7 @@ export default function CreateVideo() {
    * nothing. Returns the project, or null when it cannot be created.
    */
   const ensureProject = useCallback(async () => {
+    const session = sessionRef.current;
     // The resolved row, never the raw string: an id the lists cannot confirm
     // (a stale ?template= link, a draft adopted from a deleted row) must not
     // reach the server — see effectiveTemplateId and the smoke check that pins
@@ -1160,7 +1194,8 @@ export default function CreateVideo() {
           template_id: resolvedTemplateId || "",
           objective,
           tone,
-        });
+        }, project.edit_revision);
+        if (sessionRef.current !== session) return null;
         dispatchDraft({ type: "project-received", project: updated });
         return updated;
       }
@@ -1171,9 +1206,11 @@ export default function CreateVideo() {
         objective,
         tone,
       });
+      if (sessionRef.current !== session) return null;
       dispatchDraft({ type: "project-received", project: created });
       return created;
     } catch (err) {
+      if (sessionRef.current !== session) return null;
       // A failure here is not fatal: the plan step still creates the draft and
       // surfaces the error properly. Swallowing it here would just show an
       // empty render step with no explanation. A vanished template stays
@@ -1188,7 +1225,7 @@ export default function CreateVideo() {
       setError(getErrorMessage(err));
       return null;
     }
-  }, [profileId, templateId, template, angleId, objective, tone, project]);
+  }, [profileId, templateId, template, angleId, objective, tone, project, dispatchDraft]);
 
   // Wire up the eager creation the ensureProject docstring promises: as soon
   // as a profile and template are both chosen, the draft is created (or kept
@@ -1239,6 +1276,7 @@ export default function CreateVideo() {
   }, [project?.id, project?.brand_name, draftAppName, step]);
 
   const handleGeneratePlan = async () => {
+    const session = sessionRef.current;
     if (!angle || !objective) {
       setError("Choose an audience angle and a video goal before generating the plan.");
       setPlanFailed(true);
@@ -1277,6 +1315,7 @@ export default function CreateVideo() {
     // the tail stands once, here — defined before the flight so
     // the catch can take it too.
     const adoptPlan = async (updated) => {
+      if (sessionRef.current !== session) return;
       // A freshly generated plan is exactly the text the founder is about to
       // read on Review, so the project is marked ready as part of generating
       // it. There is no manual mark-ready control anywhere: a click that could
@@ -1293,7 +1332,7 @@ export default function CreateVideo() {
       let settled = updated;
       let readyError = null;
       try {
-        settled = await api.markProjectReady(updated.id);
+        settled = await api.markProjectReady(updated.id, updated.edit_revision);
       } catch (err) {
         // The plan landed and is readable, so this is not a failure of the step.
         // The render button below names the real reason (a photograph
@@ -1306,6 +1345,7 @@ export default function CreateVideo() {
       // already current and cannot resolve an older row over it. Taken from
       // `settled`, not `updated`: marking ready is itself a write, so its row is
       // the fresher of the two.
+      if (sessionRef.current !== session) return;
       if (settled?.id) {
         syncedProjectsRef.current[settled.id] = settled.updated_at || "";
       }
@@ -1342,11 +1382,11 @@ export default function CreateVideo() {
       // without a strategy (a strategy-stage failure retried from the
       // panel, or a draft from before the pass existed).
       const updated = await api.generatePlanAndStrategy(ready.id, {
-        objective,
-        tone,
+        objective, tone, expected_revision: ready.edit_revision,
       });
       await adoptPlan(updated);
     } catch (err) {
+      if (sessionRef.current !== session) return;
       if (isTemplateGoneError(err)) {
         // The row vanished between picking and saving: same resolution as a
         // gone id at pick time — drop the pick, name the gap, no retry. The
@@ -1378,6 +1418,7 @@ export default function CreateVideo() {
         } catch {
           /* the re-read failed too; the original error stands */
         }
+        if (sessionRef.current !== session) return;
         if (landed) {
           await adoptPlan(landed);
         } else {
@@ -1462,13 +1503,14 @@ export default function CreateVideo() {
 
   const [autosaving, setAutosaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState("");
-  const handleSaveEdits = async ({ silent = false } = {}) => {
-    if (!project) return;
+  const writeEdits = async ({ silent = false } = {}) => {
+    const { project, edits } = liveDraftRef.current;
+    if (!project) return false;
+    const session = sessionRef.current;
     // Snapshot what this flight is saving: keystrokes that land while the
     // two writes are in the air are newer than this object and must survive
     // the adoption below (see wizardDraft plan-accepted).
     if (silent) {
-      if (autosaving) return;
       setAutosaving(true);
     } else {
       setBusy(true);
@@ -1483,10 +1525,11 @@ export default function CreateVideo() {
       const editSignal = Object.prototype.hasOwnProperty.call(savedEdits, "script")
         ? classifyScriptEdit(project.script, savedEdits.script)
         : "";
-      const updated = await api.updateStudioProject(project.id, savedEdits);
+      const updated = await api.updateStudioProject(project.id, savedEdits, project.edit_revision);
+      if (sessionRef.current !== session) return false;
       if (editSignal) {
         recordSignal("script_edited", editSignal, {
-          brand_profile_id: profileId,
+          brand_profile_id: project.brand_profile_id,
           studio_project_id: project.id,
           template_id: project.template_id,
         });
@@ -1516,21 +1559,25 @@ export default function CreateVideo() {
       let settled = updated;
       let readyError = null;
       try {
-        settled = await api.markProjectReady(updated.id);
+        settled = await api.markProjectReady(updated.id, updated.edit_revision);
       } catch (err) {
         settled = updated;
         readyError = err;
       }
+      if (sessionRef.current !== session) return false;
       if (settled?.id) {
         syncedProjectsRef.current[settled.id] = settled.updated_at || "";
       }
       setError(readyRefusalMessage(updated, readyError));
       dispatchDraft({ type: "plan-accepted", project: settled, savedEdits });
       if (silent) { setSaveStatus(""); signalSaved(); }
+      return true;
     } catch (err) {
+      if (sessionRef.current !== session) return false;
       const message = getErrorMessage(err);
       setError(message);
       if (silent) setSaveStatus(`Could not autosave: ${message}`);
+      return false;
     } finally {
       if (silent) {
         setAutosaving(false);
@@ -1539,6 +1586,17 @@ export default function CreateVideo() {
         setSaveStatus("");
       }
     }
+  };
+  const pendingEditSave = useRef(null);
+  const handleSaveEdits = (options) => {
+    const pending = pendingEditSave.current;
+    const session = sessionRef.current;
+    if (pending?.session === session) return pending.promise;
+    const promise = writeEdits(options).finally(() => {
+      if (pendingEditSave.current?.promise === promise) pendingEditSave.current = null;
+    });
+    pendingEditSave.current = { session, promise };
+    return promise;
   };
   const saveEditsRef = useRef(null);
   saveEditsRef.current = (options) => handleSaveEdits(options);
@@ -1563,7 +1621,25 @@ export default function CreateVideo() {
   // timer above is cleared on unmount, so the write it would have made is made
   // here instead. A save already in the air covers its own snapshot; a plan
   // flight owns the words and must not be raced.
-  useUnsavedChangesGuard(hasEdits);
+  const flushReviewEdits = async () => {
+    const session = sessionRef.current;
+    if (planInFlightRef.current) return false;
+    while (sessionRef.current === session && Object.keys(liveDraftRef.current.edits).length) {
+      if (!await saveEditsRef.current({ silent: true })) return false;
+    }
+    return sessionRef.current === session;
+  };
+  const navigation = useWorkspaceNavigation({
+    dirty: hasEdits,
+    isDirty: () => Object.keys(liveDraftRef.current.edits).length > 0,
+    queryKeys: ["project", "profile"],
+    flush: flushReviewEdits,
+    discard: () => {
+      recovery.discardCurrent();
+      dispatchDraft({ type: "discard-edits" });
+      setSaveStatus("");
+    },
+  });
   const flushOnLeave = useRef(null);
   flushOnLeave.current = () => {
     if (!Object.keys(edits).length || !project?.id || busy || planInFlightRef.current) return;
@@ -1855,7 +1931,7 @@ export default function CreateVideo() {
     if (!objective && project?.objective) {
       dispatchDraft({ type: "goal-selected", value: project.objective });
     }
-  }, [step, objective, project?.objective]);
+  }, [step, objective, project?.objective, dispatchDraft]);
   // Single-flight latch for plan generation, owned by handleGeneratePlan.
   // `busy` state cannot do this job: two taps in the same tick both read the
   // still-false state, so both would start a model call. A ref flips
@@ -1924,7 +2000,7 @@ export default function CreateVideo() {
     return () => {
       cancelled = true;
     };
-  }, [step, project?.id, project?.updated_at, project?.script_version, project?.status, busy]);
+  }, [step, project?.id, project?.updated_at, project?.script_version, project?.status, busy, dispatchDraft]);
 
   /* Progress state, derived rather than tracked. A founder can reach any step
      from any other, so nothing here can be a counter that advances — the pills
@@ -2452,9 +2528,9 @@ export default function CreateVideo() {
     const ready = project?.id ? project : await ensureProject();
     if (!ready?.id) return;
     try {
-      const result = await api.attachAsset(ready.id, { asset_id: asset.id });
+      const result = await api.attachAsset(ready.id, { asset_id: asset.id, expected_revision: ready.edit_revision });
       if (Array.isArray(result?.assets)) {
-        dispatchDraft({ type: "project-received", project: { ...ready, assets: result.assets } });
+        dispatchDraft({ type: "project-received", project: { ...ready, ...result, assets: result.assets } });
       }
       api.getStudioProject(ready.id).then(receiveProject).catch(() => {});
     } catch {
@@ -3586,18 +3662,19 @@ export default function CreateVideo() {
                 the panel owns the markup and the anchor id. */}
             {templateId && (
               <PresenterPhotoControl
+                key={project?.id || profileId}
                 project={project}
                 profileId={profileId}
                 busy={busy}
                 flat
                 onEnsureProject={ensureProject}
-                onProjectChanged={(fresh) => dispatchDraft({ type: "project-received", project: fresh || project })}
+                onProjectChanged={(fresh) => receiveProject(fresh || project)}
                 onRefreshProject={() => {
                   // Re-read the project's attached assets so the picker updates.
                   // Silent on failure: the pre-change project is still valid.
                   api.getStudioProject(project.id).then(receiveProject).catch(() => {});
                 }}
-                onProjectAssetsChanged={(assets) => dispatchDraft({ type: "project-received", project: { ...project, assets } })}
+                onProjectAssetsChanged={(assets, confirmed) => receiveProject({ ...project, ...confirmed, assets })}
               />
             )}
           </div>
@@ -4277,6 +4354,7 @@ export default function CreateVideo() {
                 {!project?.script_version ? null : (
                   <>
                     <HookContinuityPanel
+                      key={project.id}
                       project={project}
                       onProjectChange={receiveProject}
                       onActionChange={registerStrategyBarAction}
@@ -4288,6 +4366,7 @@ export default function CreateVideo() {
                         steers now. */}
                     <div id="review-submit" className="scroll-mt-4 mt-4">
                       <GenerationPanel
+                        key={project.id}
                         project={project}
                         onReviewNote={openSuggestedEdit}
                         onRenderActionChange={registerRenderBarAction}
@@ -4426,6 +4505,7 @@ export default function CreateVideo() {
             <Skeleton className="h-24 rounded-2xl" />
           </div>
         </div>
+        <WorkspaceLeaveDialog navigation={navigation} />
       </PageFrame>
     );
   }
@@ -4439,6 +4519,15 @@ export default function CreateVideo() {
       <PageHeader
         icon={Clapperboard}
         title="Full Video"
+      />
+      <WorkspaceRecoveryNotice
+        recovery={recovery}
+        revision={project?.edit_revision}
+        onRestore={(text) => {
+          for (const [field, value] of Object.entries(text)) {
+            dispatchDraft({ type: "edit-field", field, value });
+          }
+        }}
       />
       {/* The step task, directly under the title: the pills below show state
           per step, and this names the one thing to do on the screen in view.
@@ -4971,6 +5060,7 @@ export default function CreateVideo() {
         </div>
       </div>
       )}
+      <WorkspaceLeaveDialog navigation={navigation} />
     </PageFrame>
   );
 }

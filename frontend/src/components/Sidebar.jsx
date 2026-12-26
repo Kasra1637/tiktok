@@ -16,7 +16,8 @@ import {
   HelpCircle,
   CornerDownRight,
 } from "lucide-react";
-import { draftHref, readRecentDraft, subscribeRecentDraft } from "../lib/recentDraft";
+import { draftHref } from "../lib/recentDraft";
+import { useVerifiedRecentDraft } from "../hooks/useVerifiedRecentDraft";
 
 /**
  * Sidebar navigation model.
@@ -291,8 +292,7 @@ function NavItem({ item, active, onNavigate, testId }) {
  * the text lines up with the labels above it without a magic indent.
  */
 function DraftShortcut({ testIdPrefix }) {
-  const [draft, setDraft] = useState(() => readRecentDraft());
-  useEffect(() => subscribeRecentDraft(setDraft), []);
+  const draft = useVerifiedRecentDraft();
   const href = draftHref(draft);
   if (!href) return null;
   return (

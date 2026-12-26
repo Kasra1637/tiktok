@@ -45,9 +45,11 @@ TINY_PNG = bytes.fromhex(
     "0000001149444154789c633821278715310c2d090090bf4101b29f3e2200000000"
     "49454e44ae426082")
 
-# Same placeholder the demo-cta unit tests upload: valid by extension and
-# non-empty, which is what the endpoint validates.
-MP4_BYTES = bytes(range(256)) * 8
+# The demo-cta export endpoints now validate the upload natively, so the
+# journey uploads the same real synthetic clip the demo-cta unit tests use.
+from test_export_fixtures import sample_export
+
+MP4_BYTES = sample_export()
 
 CANNED_ANGLES = [
     {

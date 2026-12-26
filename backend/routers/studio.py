@@ -49,8 +49,10 @@ from ai_service import (
     check_spoken_story,
 )
 from auth import get_current_user_id
+from edit_revisions import edit_transaction, read_edit_row, require_edit_revision
 from models import (
     CreateStudioProjectRequest,
+    ExpectedEditRevision,
     UpdateStudioProjectRequest,
     GeneratePlanRequest,
     GeneratePlanAndStrategyRequest,
@@ -1260,19 +1262,11 @@ async def _backfill_two_section_projects(rows: list) -> None:
         repairs = _two_section_repairs(row)
         if not repairs:
             continue
-        await _execute(
-            "UPDATE studio_projects SET duration_seconds = ?, hook_seconds = ?,"
-            " updated_at = ? WHERE id = ? AND user_id = ?",
-            (
-                int(repairs.get("duration_seconds", row.get("duration_seconds")) or 0),
-                int(repairs.get("hook_seconds", row.get("hook_seconds")) or 0),
-                now_iso(),
-                row.get("id"),
-                row.get("user_id"),
-            ),
-        )
-        # Keep the caller's row consistent with what was just written.
-        row.update(repairs)
+        await _apply_legacy_project_repair(row, {
+            "duration_seconds": int(repairs.get("duration_seconds", row.get("duration_seconds")) or 0),
+            "hook_seconds": int(repairs.get("hook_seconds", row.get("hook_seconds")) or 0),
+        })
+
 
 async def _collapse_presenter_photos(rows: list) -> None:
     """
@@ -1308,11 +1302,30 @@ async def _collapse_presenter_photos(rows: list) -> None:
             a for i, a in enumerate(assets)
             if i == keep or i not in face_indexes
         ]
-        row["assets"] = healed
-        await _execute(
-            "UPDATE studio_projects SET assets = ?, updated_at = ? WHERE id = ? AND user_id = ?",
-            (json.dumps(healed), now_iso(), row.get("id"), row.get("user_id")),
+        await _apply_legacy_project_repair(row, {"assets": json.dumps(healed)})
+
+
+async def _apply_legacy_project_repair(row: dict, changes: dict) -> None:
+    user_id = row["user_id"]
+    try:
+        async with edit_transaction(
+            _cfg("get_db"), "studio_projects", row["id"], user_id, row["edit_revision"]
+        ) as conn:
+            columns = ", ".join(f"{field} = ?" for field in changes)
+            await conn.execute(
+                f"UPDATE studio_projects SET {columns}, updated_at = ? WHERE id = ? AND user_id = ?",
+                (*changes.values(), now_iso(), row["id"], user_id),
+            )
+            current = await read_edit_row(conn, "studio_projects", row["id"], user_id)
+    except HTTPException as error:
+        if error.status_code != 409:
+            raise
+        current = await _fetch_one(
+            "SELECT * FROM studio_projects WHERE id = ? AND user_id = ?", (row["id"], user_id),
         )
+    if current:
+        row.update(current)
+
 
 @router.post("/studio/projects", status_code=201)
 async def create_studio_project(
@@ -1480,6 +1493,22 @@ async def _model_quality_report(row: dict, payload: dict, user_id: str):
     return report, evaluated
 
 
+@router.get("/studio/projects/{project_id}/resume")
+async def get_studio_project_resume(project_id: str, user_id: str = Depends(get_current_user_id)):
+    """Resolve a remembered draft without repair or model evaluation."""
+    row = await _fetch_one(
+        """SELECT p.id, p.kind, p.surface, p.status, p.brand_profile_id,
+                  b.brand_name, b.status AS profile_status
+           FROM studio_projects p JOIN brand_profiles b
+             ON b.id = p.brand_profile_id AND b.user_id = p.user_id
+           WHERE p.id = ? AND p.user_id = ?""",
+        (project_id, user_id),
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Studio project not found")
+    return row
+
+
 @router.get("/studio/projects/{project_id}")
 async def get_studio_project(project_id: str, user_id: str = Depends(get_current_user_id)):
     row = await _fetch_one(
@@ -1533,7 +1562,8 @@ async def update_studio_project(
     if not row:
         raise HTTPException(status_code=404, detail="Studio project not found")
 
-    updates = payload.model_dump(exclude_unset=True)
+    require_edit_revision(row, payload.expected_revision)
+    updates = payload.model_dump(exclude_unset=True, exclude={"expected_revision"})
     if not updates:
         return _public_project(row)
     updates = {k: v for k, v in updates.items() if k in STUDIO_EDITABLE_FIELDS}
@@ -1939,7 +1969,9 @@ async def update_studio_project(
             value = str(value).strip()
         set_clauses.append(f"{key} = ?")
         values.append(value)
-        if key in _CONTENT_KEYS:
+        if key in _CONTENT_KEYS or (
+            (row.get("script") or "").strip() and key in {"template_id", "content_angle_id", "objective"}
+        ):
             new_norm = (
                 "" if value is None
                 else (value if isinstance(value, str) else json.dumps(value, sort_keys=True))
@@ -2097,58 +2129,61 @@ async def update_studio_project(
     set_clauses.append("updated_at = ?")
     values.append(now_iso())
     values.extend([project_id, user_id])
-    await _execute(
-        f"UPDATE studio_projects SET {', '.join(set_clauses)} "
-        "WHERE id = ? AND user_id = ?",
-        tuple(values),
-    )
-    if wearer_changed:
-        # The re-deal (Kasra's order, Dec 8 2026): the wearer
-        # setting changed in this save, so the wardrobe pick made
-        # under the old setting is cleared in the same save — an
-        # outfit chosen for the other wearer can never reach
-        # filming. The pick stands in two seats: the direction
-        # pair the generation and the submit rebind read (the
-        # wardrobe seat of the uncrossed pair), and the outfit
-        # frozen into a stored strategy's scene. Both empty
-        # here. The pair is stored back with its wardrobe seat
-        # emptied and its place seat exactly as the uncross
-        # leaves it — the clearing invents no place and moves
-        # none — and the scene's wardrobe empties with its place
-        # and every other word untouched. No version stamp turns
-        # on the clearing: a pick change is not a content edit,
-        # exactly as the voice pick beside it behaves.
-        fresh = await _fetch_one(
-            "SELECT * FROM studio_projects WHERE id = ?", (project_id,))
-        _place, _outfit, _crossed = scene_consistency.uncross_direction_pair(
-            fresh.get("location"), fresh.get("visual_direction"))
-        _strategy = fresh.get("strategy")
-        if isinstance(_strategy, str):
-            try:
-                _strategy = json.loads(_strategy)
-            except (json.JSONDecodeError, TypeError):
-                _strategy = None
-        _scene = _strategy.get("scene") if isinstance(_strategy, dict) else None
-        _frozen = ""
-        if isinstance(_scene, dict):
-            _frozen = str(_scene.get("wardrobe") or "").strip()
-        if _outfit or _frozen:
-            _clauses, _vals = [], []
-            if _outfit:
-                _clauses.append("location = ?")
-                _vals.append(_place)
-                _clauses.append("visual_direction = ?")
-                _vals.append("")
-            if _frozen:
-                _scene["wardrobe"] = ""
-                _clauses.append("strategy = ?")
-                _vals.append(json.dumps(_strategy))
-            _vals.extend([project_id, user_id])
-            await _execute(
-                f"UPDATE studio_projects SET {', '.join(_clauses)} "
-                "WHERE id = ? AND user_id = ?",
-                tuple(_vals),
-            )
+    async with edit_transaction(
+        _cfg("get_db"), "studio_projects", project_id, user_id, row["edit_revision"]
+    ) as conn:
+        await conn.execute(
+            f"UPDATE studio_projects SET {', '.join(set_clauses)} "
+            "WHERE id = ? AND user_id = ?",
+            tuple(values),
+        )
+        if wearer_changed:
+            # The re-deal (Kasra's order, Dec 8 2026): the wearer
+            # setting changed in this save, so the wardrobe pick made
+            # under the old setting is cleared in the same save — an
+            # outfit chosen for the other wearer can never reach
+            # filming. The pick stands in two seats: the direction
+            # pair the generation and the submit rebind read (the
+            # wardrobe seat of the uncrossed pair), and the outfit
+            # frozen into a stored strategy's scene. Both empty
+            # here. The pair is stored back with its wardrobe seat
+            # emptied and its place seat exactly as the uncross
+            # leaves it — the clearing invents no place and moves
+            # none — and the scene's wardrobe empties with its place
+            # and every other word untouched. No version stamp turns
+            # on the clearing: a pick change is not a content edit,
+            # exactly as the voice pick beside it behaves.
+            fresh = await read_edit_row(conn, "studio_projects", project_id, user_id)
+            _place, _outfit, _crossed = scene_consistency.uncross_direction_pair(
+                fresh.get("location"), fresh.get("visual_direction"))
+            _strategy = fresh.get("strategy")
+            if isinstance(_strategy, str):
+                try:
+                    _strategy = json.loads(_strategy)
+                except (json.JSONDecodeError, TypeError):
+                    _strategy = None
+            _scene = _strategy.get("scene") if isinstance(_strategy, dict) else None
+            _frozen = ""
+            if isinstance(_scene, dict):
+                _frozen = str(_scene.get("wardrobe") or "").strip()
+            if _outfit or _frozen:
+                _clauses, _vals = [], []
+                if _outfit:
+                    _clauses.append("location = ?")
+                    _vals.append(_place)
+                    _clauses.append("visual_direction = ?")
+                    _vals.append("")
+                if _frozen:
+                    _scene["wardrobe"] = ""
+                    _clauses.append("strategy = ?")
+                    _vals.append(json.dumps(_strategy))
+                _vals.extend([project_id, user_id])
+                await conn.execute(
+                    f"UPDATE studio_projects SET {', '.join(_clauses)} "
+                    "WHERE id = ? AND user_id = ?",
+                    tuple(_vals),
+                )
+        saved_row = await read_edit_row(conn, "studio_projects", project_id, user_id)
     # Behavior: switching away from a template or goal that never rendered
     # drops it without proceeding, so the orphan is abandoned. Something that
     # already rendered was moved forward with — its adoption is recorded at
@@ -2190,9 +2225,7 @@ async def update_studio_project(
                 brand_profile_id=row.get("brand_profile_id") or "",
                 studio_project_id=project_id,
                 detail=f"objective={_old_objective};kind={_old_kind}")
-    result = _public_project(
-        await _fetch_one("SELECT * FROM studio_projects WHERE id = ?", (project_id,))
-    )
+    result = _public_project(saved_row)
     if location_change is not None:
         # What the Location rewrite did, for the panel that asked for it: the
         # labels of the fields rewritten to match, and any spoken field that
@@ -2688,6 +2721,7 @@ async def generate_plan(
     if not row:
         raise HTTPException(status_code=404, detail="Studio project not found")
 
+    require_edit_revision(row, payload.expected_revision)
     profile = await _require_profile_for_studio(row.get("brand_profile_id"), user_id)
 
     if not row.get("template_id"):
@@ -2862,41 +2896,45 @@ async def generate_plan(
     # `overlays` joins them: burned-in captions are gone, so a fresh plan
     # always clears the column (legacy rows may still carry text, which nothing
     # renders anymore).
-    await _execute(
-        """UPDATE studio_projects SET
-             hook_line = ?, script = ?, beat_timeline = ?, location = ?, visual_direction = ?,
-             demo_brief = ?, overlays = ?, voice_direction = ?, sound_direction = ?,
-             cover_text = ?,
-             objective = ?,
-             duration_seconds = ?, tone = ?, script_version = script_version + 1,
-             plan_trimmed_chars = ?, angle_scene_note = ?,
-             hook_birth_picks = ?,
-             status = 'draft', updated_at = ?
-           WHERE id = ? AND user_id = ?""",
-        (plan["hook_line"], plan["script"], json.dumps(plan["beat_timeline"]),
-         plan.get("location") or "", plan["visual_direction"], plan["demo_brief"], json.dumps([]),
-         plan["voice_direction"], plan["sound_direction"],
-         # The plan's drafted cover (ADR 0145). A pass that returned no
-         # cover keeps the founder's existing one rather than wiping
-         # words they may have already approved or edited.
-         plan.get("cover_text") or (row.get("cover_text") or ""),
-         objective, duration, tone or None,
-         trimmed_chars, look["note"] or None,
-         # The plan-born hook line's birth selection (Dec 11 2026):
-         # the steering picks this plan consumed — the Opening
-         # Tools as they stood when the plan was generated, and
-         # (Dec 16 2026) the shape the plan resolved from them,
-         # the angle and the template, resolved here off the
-         # same inputs the generator read — stamped in the same
-         # write, so the Review step can raise its freshness
-         # Generate button when the founder changes the tools
-         # after the line was born.
-         json.dumps(ai_service.hook_birth_stamp(
-             row, profile, angle=angle,
-             question_format=ai_service._plan_requests_question_format(
-                 template, template))),
-         now, project_id, user_id),
-    )
+    async with edit_transaction(
+        _cfg("get_db"), "studio_projects", project_id, user_id, row["edit_revision"], profile=profile
+    ) as conn:
+        await conn.execute(
+            """UPDATE studio_projects SET
+                 hook_line = ?, script = ?, beat_timeline = ?, location = ?, visual_direction = ?,
+                 demo_brief = ?, overlays = ?, voice_direction = ?, sound_direction = ?,
+                 cover_text = ?,
+                 objective = ?,
+                 duration_seconds = ?, tone = ?, script_version = script_version + 1,
+                 plan_trimmed_chars = ?, angle_scene_note = ?,
+                 hook_birth_picks = ?,
+                 status = 'draft', updated_at = ?
+               WHERE id = ? AND user_id = ?""",
+            (plan["hook_line"], plan["script"], json.dumps(plan["beat_timeline"]),
+             plan.get("location") or "", plan["visual_direction"], plan["demo_brief"], json.dumps([]),
+             plan["voice_direction"], plan["sound_direction"],
+             # The plan's drafted cover (ADR 0145). A pass that returned no
+             # cover keeps the founder's existing one rather than wiping
+             # words they may have already approved or edited.
+             plan.get("cover_text") or (row.get("cover_text") or ""),
+             objective, duration, tone or None,
+             trimmed_chars, look["note"] or None,
+             # The plan-born hook line's birth selection (Dec 11 2026):
+             # the steering picks this plan consumed — the Opening
+             # Tools as they stood when the plan was generated, and
+             # (Dec 16 2026) the shape the plan resolved from them,
+             # the angle and the template, resolved here off the
+             # same inputs the generator read — stamped in the same
+             # write, so the Review step can raise its freshness
+             # Generate button when the founder changes the tools
+             # after the line was born.
+             json.dumps(ai_service.hook_birth_stamp(
+                 row, profile, angle=angle,
+                 question_format=ai_service._plan_requests_question_format(
+                     template, template))),
+             now, project_id, user_id),
+        )
+        saved_row = await read_edit_row(conn, "studio_projects", project_id, user_id)
     # Behavior, both directions. Writing this plan means moving forward with
     # the goal and template behind it, so both are adopted. Overwriting a
     # script that never rendered means dropping it without proceeding, so the
@@ -2935,8 +2973,7 @@ async def generate_plan(
     logger.info(
         f"Generated plan for project {project_id} (script v{int(row.get('script_version') or 0) + 1})"
     )
-    fresh = await _fetch_one(
-        "SELECT * FROM studio_projects WHERE id = ?", (project_id,))
+    fresh = saved_row
     payload = _public_project(
         fresh,
         brand_name=(profile.get("brand_name") or "").strip(),
@@ -2959,7 +2996,9 @@ async def generate_plan(
     return payload
 
 @router.post("/studio/projects/{project_id}/ready")
-async def mark_project_ready(project_id: str, user_id: str = Depends(get_current_user_id)):
+async def mark_project_ready(
+    project_id: str, user_id: str = Depends(get_current_user_id), payload: ExpectedEditRevision | None = None
+):
     """
     Mark a reviewed project ready for video generation.
 
@@ -2973,6 +3012,7 @@ async def mark_project_ready(project_id: str, user_id: str = Depends(get_current
     )
     if not row:
         raise HTTPException(status_code=404, detail="Studio project not found")
+    require_edit_revision(row, payload.expected_revision if payload else None)
     if not (row.get("script") or "").strip():
         raise HTTPException(
             status_code=400, detail="Generate or write a script before marking this ready."
@@ -3034,15 +3074,16 @@ async def mark_project_ready(project_id: str, user_id: str = Depends(get_current
 
     profile = await _require_profile_for_studio(row.get("brand_profile_id"), user_id)
 
-    await _execute(
-        "UPDATE studio_projects SET status = 'ready_for_generation', "
-        "updated_at = ? WHERE id = ? AND user_id = ?",
-        (now_iso(), project_id, user_id),
-    )
-    return _public_project(
-        await _fetch_one("SELECT * FROM studio_projects WHERE id = ?", (project_id,)),
-        brand_name=(profile.get("brand_name") or "").strip(),
-    )
+    async with edit_transaction(
+        _cfg("get_db"), "studio_projects", project_id, user_id, row["edit_revision"]
+    ) as conn:
+        await conn.execute(
+            "UPDATE studio_projects SET status = 'ready_for_generation', "
+            "updated_at = ? WHERE id = ? AND user_id = ?",
+            (now_iso(), project_id, user_id),
+        )
+        saved_row = await read_edit_row(conn, "studio_projects", project_id, user_id)
+    return _public_project(saved_row, brand_name=(profile.get("brand_name") or "").strip())
 
 @router.post("/studio/projects/{project_id}/generate", status_code=202)
 async def submit_project_generation(
@@ -3060,6 +3101,7 @@ async def submit_project_generation(
     """
     require_ai_configured()
     project, profile, template = await _require_renderable_project(project_id, user_id)
+    require_edit_revision(project, payload.expected_revision)
 
     # An unrecognised model key is refused rather than quietly rendered on the
     # default. See _assert_model_usable for why resolve()'s fallback reason is
@@ -3131,6 +3173,7 @@ async def generate_project_strategy(
     if not row:
         raise HTTPException(status_code=404, detail="Studio project not found")
 
+    require_edit_revision(row, payload.expected_revision)
     profile = await _require_profile_for_studio(row.get("brand_profile_id"), user_id)
 
     # Face-only product: retired uploads attached before the rule must be
@@ -3404,15 +3447,19 @@ async def generate_project_strategy(
     # Inside the JSON rather than a column, like the angle stamp — the
     # record it describes is the record that carries it.
     strategy["direction_snapshot"] = _direction_snapshot(row)
-    await _execute(
-        """UPDATE studio_projects SET strategy = ?, strategy_version = ?,
-             strategy_script_version = ?,
-             hook_seconds = ?,
-             updated_at = ?
-           WHERE id = ? AND user_id = ?""",
-        (json.dumps(strategy), version, script_version_at_build, hook_seconds,
-         now, project_id, user_id),
-    )
+    async with edit_transaction(
+        _cfg("get_db"), "studio_projects", project_id, user_id, row["edit_revision"], profile=profile
+    ) as conn:
+        await conn.execute(
+            """UPDATE studio_projects SET strategy = ?, strategy_version = ?,
+                 strategy_script_version = ?,
+                 hook_seconds = ?,
+                 updated_at = ?
+               WHERE id = ? AND user_id = ?""",
+            (json.dumps(strategy), version, script_version_at_build, hook_seconds,
+             now, project_id, user_id),
+        )
+        saved_row = await read_edit_row(conn, "studio_projects", project_id, user_id)
     # Behavior: building the strategy moves forward with the goal behind it,
     # so the goal is adopted. Replacing a strategy that never rendered drops
     # it without proceeding, so the orphaned plan is abandoned.
@@ -3441,9 +3488,7 @@ async def generate_project_strategy(
         f"{hook_seconds}s, middle {total_duration - hook_seconds}s, "
         f"{len(strategy.get('segments') or [])} section(s)"
     )
-    payload = _public_project(
-        await _fetch_one("SELECT * FROM studio_projects WHERE id = ?", (project_id,))
-    )
+    payload = _public_project(saved_row)
     # The one-pass plan+strategy flow returns this response, so Review's
     # verdict evidence (ADR 0127) rides it the same way it rides the plan.
     payload.update(_verdict_summary_payload(verdict_feedback))
@@ -3694,6 +3739,7 @@ async def generate_plan_and_strategy(
                 duration_seconds=payload.duration_seconds,
                 tone=payload.tone,
                 audience=payload.audience,
+                expected_revision=payload.expected_revision,
             ),
             user_id,
         )
@@ -3705,6 +3751,7 @@ async def generate_plan_and_strategy(
                     duration_seconds=payload.duration_seconds,
                     tone=payload.tone,
                     hook_seconds=payload.hook_seconds,
+                    expected_revision=plan_payload.get("edit_revision"),
                 ),
                 user_id,
             )

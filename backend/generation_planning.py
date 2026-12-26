@@ -3043,6 +3043,13 @@ def _assemble_single_pass_prompt(
     return "\n\n".join(sections)
 
 
+SUBMISSION_UNKNOWN = "submission_unknown"
+SUBMISSION_REVIEW_DETAIL = (
+    "The provider did not confirm whether it accepted this render. "
+    "Check this result in History. A new render for this draft is paused while it needs review."
+)
+
+
 def is_recoverable_error(message: str) -> bool:
     """
     Whether retrying the same request could plausibly succeed.

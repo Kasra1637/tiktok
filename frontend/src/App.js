@@ -1,6 +1,6 @@
 import "./App.css";
 import { Suspense, lazy, useEffect } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { createBrowserRouter, RouterProvider, Routes, Route, Navigate } from "react-router-dom";
 import { Toaster } from "./components/ui/sonner";
 import AppShell from "./components/AppShell";
 import PageTransition from "./components/PageTransition";
@@ -77,6 +77,102 @@ function LazyPage({ fallback, children }) {
   return <Suspense fallback={fallback}>{children}</Suspense>;
 }
 
+function RoutedApp() {
+  return (
+    <ErrorBoundary>
+      <div className="noise-overlay" />
+      <OnboardingProvider>
+        <Routes>
+          {/* Public pages — render immediately, no auth gate */}
+          <Route path="/" element={<Landing />} />
+          <Route path="/features" element={<Features />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/terms" element={<Terms />} />
+          <Route path="/sign-in/*" element={<SignIn />} />
+          <Route path="/sign-up/*" element={<SignUp />} />
+
+          {/* Authenticated app pages */}
+          <Route path="/*" element={
+            <ProtectedRoute>
+              <AppShell>
+                <PageTransition>
+                  <Routes>
+                    {/* Primary workflow: profiles -> studio */}
+                    {/* The App Profiles list is gone: the editor was where
+                        you went to do the work anyway. This redirect keeps
+                        the public footer, the Dashboard, the studio's
+                        "Review and approve", and the profile detail back
+                        link all landing somewhere real instead of a 404. */}
+                    <Route path="/app-profiles" element={<Navigate to="/brand" replace />} />
+                    <Route path="/app-profiles/:profileId" element={<LazyPage fallback={<ProfileDetailLoading />}><AppProfileDetail /></LazyPage>} />
+                    <Route path="/app-profiles/:profileId/assets" element={<LazyPage fallback={<AssetsLoading />}><AssetLibrary /></LazyPage>} />
+                    <Route path="/assets" element={<LazyPage fallback={<AssetsLoading />}><AssetLibrary /></LazyPage>} />
+                    {/* The Dashboard is back as a routing home (ADR 0208):
+                        one state-aware next action, the six destinations
+                        as visual cards, and the newest renders as
+                        pictures. It is deliberately not the dashboard
+                        that was removed — that one restated what
+                        Generation History already shows (totals and
+                        failed generations with a Retry button) and then
+                        linked out to pages already in the sidebar; this
+                        one carries no stats and no retries, only
+                        orientation. Authenticated "/" lands here. The
+                        public "/" for signed-out visitors is the landing
+                        page, declared above and unaffected. */}
+                    <Route path="/dashboard" element={<LazyPage fallback={<DashboardLoading />}><Dashboard /></LazyPage>} />
+                    <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                    {/* Results and what the app learned from them. The page
+                        this route used to serve reported what a render cost
+                        this operator, and the product stopped metering that,
+                        so the route was retired. It is back with a different
+                        question: what the founder's own logged results say.
+                        That data was already collected and already fed the
+                        next strategy — it simply had nowhere to be read. */}
+                    <Route path="/analytics" element={<LazyPage fallback={<AnalyticsLoading />}><Analytics /></LazyPage>} />
+                    {/* The template library is gone: templates are picked
+                        per App Profile inside the Create Video wizard, so
+                        there is nowhere standalone left to land. Redirects
+                        rather than dead routes, so bookmarks land where
+                        the work is. */}
+                    <Route path="/templates" element={<Navigate to="/create" replace />} />
+                    <Route path="/templates/:templateId" element={<Navigate to="/create" replace />} />
+                    {/* The chooser the sidebar's Create entry opens
+                        (Dec 12 2026): two cards, Quick Hook and Full
+                        Video, routing onward to /hook-cta and /create.
+                        The wizard keeps /create itself, so every
+                        existing deep link into it stands. */}
+                    <Route path="/choose" element={<LazyPage fallback={<ChooserLoading />}><CreateChooser /></LazyPage>} />
+                    <Route path="/create" element={<LazyPage fallback={<CreateLoading />}><CreateVideo /></LazyPage>} />
+                    <Route path="/hook-cta" element={<LazyPage fallback={<HookCtaLoading />}><HookCta /></LazyPage>} />
+                    {/* Native Product Demo + CTA editor. The picker lives at
+                        /demo-cta and the editor at /demo-cta/:generationId,
+                        so a finished render is the input and the export is
+                        saved beside it in History. */}
+                    <Route path="/demo-cta" element={editorElement} />
+                    <Route path="/demo-cta/:generationId" element={editorElement} />
+                    <Route path="/brand" element={<LazyPage fallback={<BrandLoading />}><BrandSetup /></LazyPage>} />
+                    {/* Generation History is the history view. */}
+                    <Route path="/history" element={<LazyPage fallback={<HistoryLoading />}><GenerationHistory /></LazyPage>} />
+                    {/* An address that names nothing inside the app says so,
+                        instead of rendering the shell with an empty stage
+                        (ADR 0392). */}
+                    <Route path="*" element={<NotFound />} />
+                  </Routes>
+                </PageTransition>
+              </AppShell>
+            </ProtectedRoute>
+          } />
+        </Routes>
+      </OnboardingProvider>
+      <Toaster />
+    </ErrorBoundary>
+  );
+}
+
+// One root data route provides navigation blocking to authenticated editors;
+// the existing route map and lazy page boundaries remain inside it.
+const router = createBrowserRouter([{ path: "/*", element: <RoutedApp /> }]);
+
 function App() {
   // Real-user timing, once per tab: LCP/INP/CLS via PerformanceObserver,
   // logged in dev and exposed on window for manual profiling. No backend
@@ -91,93 +187,7 @@ function App() {
     // instead of a blank page.
     <ErrorBoundary>
       <AuthProvider>
-        <BrowserRouter>
-          <div className="noise-overlay" />
-          <OnboardingProvider>
-            <Routes>
-              {/* Public pages — render immediately, no auth gate */}
-              <Route path="/" element={<Landing />} />
-              <Route path="/features" element={<Features />} />
-              <Route path="/privacy" element={<Privacy />} />
-              <Route path="/terms" element={<Terms />} />
-              <Route path="/sign-in/*" element={<SignIn />} />
-              <Route path="/sign-up/*" element={<SignUp />} />
-
-              {/* Authenticated app pages */}
-              <Route path="/*" element={
-                <ProtectedRoute>
-                  <AppShell>
-                    <PageTransition>
-                      <Routes>
-                        {/* Primary workflow: profiles -> studio */}
-                        {/* The App Profiles list is gone: the editor was where
-                            you went to do the work anyway. This redirect keeps
-                            the public footer, the Dashboard, the studio's
-                            "Review and approve", and the profile detail back
-                            link all landing somewhere real instead of a 404. */}
-                        <Route path="/app-profiles" element={<Navigate to="/brand" replace />} />
-                        <Route path="/app-profiles/:profileId" element={<LazyPage fallback={<ProfileDetailLoading />}><AppProfileDetail /></LazyPage>} />
-                        <Route path="/app-profiles/:profileId/assets" element={<LazyPage fallback={<AssetsLoading />}><AssetLibrary /></LazyPage>} />
-                        <Route path="/assets" element={<LazyPage fallback={<AssetsLoading />}><AssetLibrary /></LazyPage>} />
-                        {/* The Dashboard is back as a routing home (ADR 0208):
-                            one state-aware next action, the six destinations
-                            as visual cards, and the newest renders as
-                            pictures. It is deliberately not the dashboard
-                            that was removed — that one restated what
-                            Generation History already shows (totals and
-                            failed generations with a Retry button) and then
-                            linked out to pages already in the sidebar; this
-                            one carries no stats and no retries, only
-                            orientation. Authenticated "/" lands here. The
-                            public "/" for signed-out visitors is the landing
-                            page, declared above and unaffected. */}
-                        <Route path="/dashboard" element={<LazyPage fallback={<DashboardLoading />}><Dashboard /></LazyPage>} />
-                        <Route path="/" element={<Navigate to="/dashboard" replace />} />
-                        {/* Results and what the app learned from them. The page
-                            this route used to serve reported what a render cost
-                            this operator, and the product stopped metering that,
-                            so the route was retired. It is back with a different
-                            question: what the founder's own logged results say.
-                            That data was already collected and already fed the
-                            next strategy — it simply had nowhere to be read. */}
-                        <Route path="/analytics" element={<LazyPage fallback={<AnalyticsLoading />}><Analytics /></LazyPage>} />
-                        {/* The template library is gone: templates are picked
-                            per App Profile inside the Create Video wizard, so
-                            there is nowhere standalone left to land. Redirects
-                            rather than dead routes, so bookmarks land where
-                            the work is. */}
-                        <Route path="/templates" element={<Navigate to="/create" replace />} />
-                        <Route path="/templates/:templateId" element={<Navigate to="/create" replace />} />
-                        {/* The chooser the sidebar's Create entry opens
-                            (Dec 12 2026): two cards, Quick Hook and Full
-                            Video, routing onward to /hook-cta and /create.
-                            The wizard keeps /create itself, so every
-                            existing deep link into it stands. */}
-                        <Route path="/choose" element={<LazyPage fallback={<ChooserLoading />}><CreateChooser /></LazyPage>} />
-                        <Route path="/create" element={<LazyPage fallback={<CreateLoading />}><CreateVideo /></LazyPage>} />
-                        <Route path="/hook-cta" element={<LazyPage fallback={<HookCtaLoading />}><HookCta /></LazyPage>} />
-                        {/* Native Product Demo + CTA editor. The picker lives at
-                            /demo-cta and the editor at /demo-cta/:generationId,
-                            so a finished render is the input and the export is
-                            saved beside it in History. */}
-                        <Route path="/demo-cta" element={editorElement} />
-                        <Route path="/demo-cta/:generationId" element={editorElement} />
-                        <Route path="/brand" element={<LazyPage fallback={<BrandLoading />}><BrandSetup /></LazyPage>} />
-                        {/* Generation History is the history view. */}
-                        <Route path="/history" element={<LazyPage fallback={<HistoryLoading />}><GenerationHistory /></LazyPage>} />
-                        {/* An address that names nothing inside the app says so,
-                            instead of rendering the shell with an empty stage
-                            (ADR 0392). */}
-                        <Route path="*" element={<NotFound />} />
-                      </Routes>
-                    </PageTransition>
-                  </AppShell>
-                </ProtectedRoute>
-              } />
-            </Routes>
-          </OnboardingProvider>
-          <Toaster />
-        </BrowserRouter>
+        <RouterProvider router={router} />
       </AuthProvider>
     </ErrorBoundary>
   );

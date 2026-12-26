@@ -230,6 +230,11 @@ class _LibsqlAsyncWrapper:
             except Exception as e:
                 logger.warning(f"Turso sync failed (writes are safe in local replica): {e}")
 
+    async def commit_confirmed(self):
+        """Editing must wait for a successful remote sync before acknowledging."""
+        self._conn.commit()
+        self._conn.sync()
+
     async def close(self):
         pass  # handled by get_db's finally block
 
@@ -354,20 +359,26 @@ async def _log_model_call(operation, modality, model, call, user_id, **refs):
     nothing about what the call cost is recorded.
     """
     started = time.perf_counter()
+
+    async def record(status, error=""):
+        try:
+            await _record_model_request(
+                operation, modality, model, status,
+                int((time.perf_counter() - started) * 1000), user_id, error=error, **refs,
+            )
+        except Exception:
+            # A separate accounting write must not hide a paid submit's
+            # accepted job ID or its uncertain outcome.
+            if operation != "video_submit":
+                raise
+            logger.exception("Could not record the paid video submission outcome")
+
     try:
         result = await call()
     except Exception as exc:
-        await _record_model_request(
-            operation, modality, model, "failed",
-            int((time.perf_counter() - started) * 1000), user_id,
-            error=str(exc), **refs,
-        )
+        await record("failed", str(exc))
         raise
-    await _record_model_request(
-        operation, modality, model, "completed",
-        int((time.perf_counter() - started) * 1000), user_id,
-        **refs,
-    )
+    await record("completed")
     return result
 
 

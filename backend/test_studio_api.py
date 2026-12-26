@@ -614,6 +614,38 @@ class TestPlanGating:
         assert "safety_summary" not in result
 
 
+def test_exact_resume_lookup_reaches_a_draft_outside_the_recent_list(api, monkeypatch):
+    from routers import studio
+
+    profile = _approved_profile(api, "Exact resume")
+    old_id = str(uuid.uuid4())
+    now = "2001-01-01T00:00:00+00:00"
+    newer = "2026-01-01T00:00:00+00:00"
+    def row(project_id, updated_at):
+        return project_id, profile["id"], ANON, updated_at
+
+    async def seed():
+        async with api.get_db() as conn:
+            for values in [row(old_id, now), *(row(str(uuid.uuid4()), newer) for _ in range(52))]:
+                await conn.execute(
+                    "INSERT INTO studio_projects (id, brand_profile_id, user_id, updated_at) VALUES (?, ?, ?, ?)",
+                    values,
+                )
+            await conn.commit()
+
+    _run(seed())
+    async def should_not_run(*_args, **_kwargs):
+        raise AssertionError("Resume verification must not evaluate a draft")
+
+    monkeypatch.setattr(studio, "_model_quality_report", should_not_run)
+    recent = _run(api.list_studio_projects(brand_profile_id=profile["id"], user_id=ANON))["projects"]
+    assert old_id not in {project["id"] for project in recent}
+    assert _run(studio.get_studio_project_resume(old_id, ANON))["brand_name"] == "Exact resume"
+    with pytest.raises(HTTPException) as inaccessible:
+        _run(studio.get_studio_project_resume(old_id, "other-user"))
+    assert inaccessible.value.status_code == 404
+
+
 class TestProjectEdits:
     """
     Edits are validated server writes: a content change bumps script_version
@@ -631,6 +663,29 @@ class TestProjectEdits:
             user_id=ANON,
         ))
         assert edited["script_version"] == 1
+
+    def test_edit_revision_protects_a_draft_independently_of_the_plan_version(self, api):
+        from models import ExpectedEditRevision, UpdateStudioProjectRequest
+
+        profile = _approved_profile(api, "Two editor tabs")
+        project = _a_project(api, profile, _a_template(api))
+        project_id = project["id"]
+        current = _run(api._fetch_one("SELECT * FROM studio_projects WHERE id = ?", (project_id,)))
+        revision = current["edit_revision"]
+        saved = _run(api.update_studio_project(
+            project_id, UpdateStudioProjectRequest(backdrop_mode="demo", expected_revision=revision), user_id=ANON,
+        ))
+        assert saved["edit_revision"] > revision
+        assert saved["script_version"] == current["script_version"]
+        with pytest.raises(HTTPException) as stale_write:
+            _run(api.update_studio_project(project_id, UpdateStudioProjectRequest(script="Stale edit", expected_revision=revision), ANON))
+        assert stale_write.value.status_code == 409
+        with pytest.raises(HTTPException) as stale_approval:
+            _run(api.mark_project_ready(project_id, ANON, ExpectedEditRevision(expected_revision=revision)))
+        assert stale_approval.value.status_code == 409
+        assert _run(api._fetch_one(
+            "SELECT edit_revision FROM studio_projects WHERE id = ?", (project_id,),
+        ))["edit_revision"] == saved["edit_revision"]
 
     def test_unchanged_resend_does_not_bump_script_version(self, api):
         """The wizard's background draft sync resends tone/objective/template

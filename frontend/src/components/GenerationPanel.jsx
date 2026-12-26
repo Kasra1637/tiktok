@@ -870,7 +870,7 @@ export function GenerationPanel({ project, onGenerationChange, onProjectChange, 
     setBackdropPickBusy(true);
     setError(null);
     try {
-      const settled = await api.updateStudioProject(projectId, { backdrop_mode: value });
+      const settled = await api.updateStudioProject(projectId, { backdrop_mode: value }, project?.edit_revision);
       if (settled) onProjectChange?.(settled);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -921,6 +921,8 @@ export function GenerationPanel({ project, onGenerationChange, onProjectChange, 
   };
 
 const handleGenerate = async () => {
+    if (generation?.status === "submission_unknown") return;
+    let revision = project?.edit_revision;
     // The saved-but-un-readied plan (readyOnGenerate above): this click
     // is its way back. Marking ready re-checks every requirement on the
     // server and refuses with named reasons; a refusal surfaces here as
@@ -934,8 +936,11 @@ const handleGenerate = async () => {
       setError(null);
       setNotice(null);
       try {
-        const settled = await api.markProjectReady(projectId);
-        if (settled) onProjectChange?.(settled);
+        const settled = await api.markProjectReady(projectId, project?.edit_revision);
+        if (settled) {
+          revision = settled.edit_revision;
+          onProjectChange?.(settled);
+        }
       } catch (err) {
         setError(getErrorMessage(err));
         setBusy(false);
@@ -1008,6 +1013,7 @@ const handleGenerate = async () => {
           ? { backdrop_end_seconds: backdropEnd }
           : {}),
         idempotency_key: intentKey.current,
+        expected_revision: revision,
       });
       // The intent is spent. A later deliberate re-roll mints its own key, so
       // this only ever suppresses a genuine duplicate of THIS render.
@@ -1022,7 +1028,7 @@ const handleGenerate = async () => {
           brand_profile_id: created.brand_profile_id,
         });
       }
-      schedulePoll(created.id);
+      if (created.status !== "submission_unknown") schedulePoll(created.id);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -1099,6 +1105,7 @@ const handleGenerate = async () => {
   // — the fixed prompt opens on the presenter already framed, so the
   // pinned photo is the opening frame the model animates from.
   const inFlight = generation && (generation.status === "submitted" || generation.status === "generating");
+  const submissionNeedsReview = generation?.status === "submission_unknown";
   // The saving phase's own honesty (ADR 0179, extending 0171): a
   // failing poll speaks through the stall notice below, but a save
   // that simply runs LONG said nothing — the founder watched "Saving
@@ -1194,7 +1201,7 @@ const handleGenerate = async () => {
   // never re-registers a stale closure, and unmounting clears the slot.
   const generateReady =
     !rebuildRequired && !strategyMissing && !planSaveRequired &&
-    !busy && !inFlight && Boolean(models) && !hasUnsavedEdits &&
+    !busy && !inFlight && !submissionNeedsReview && Boolean(models) && !hasUnsavedEdits &&
     (ready || readyOnGenerate) &&
     !blocked && !tooLong && Boolean(projectId) &&
     strategyReady && !noPhoto && !noAngle;
@@ -1580,7 +1587,7 @@ const handleGenerate = async () => {
           onCheckAgain={checkSaveAgain}
         />
       ) : (
-        !rebuildRequired && !strategyMissing && !planSaveRequired &&
+        !submissionNeedsReview && !rebuildRequired && !strategyMissing && !planSaveRequired &&
         !(generation?.status === "failed" && generation?.retryable) && (
           <Button
             variant="accent"
@@ -1831,6 +1838,19 @@ const handleGenerate = async () => {
                   panel's generation like a poll's would. */}
               <PostedLinkSection generation={generation} onUpdated={handlePostedUpdated} />
             </>
+          )}
+
+          {submissionNeedsReview && (
+            <Alert variant="destructive">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertTitle>Submission needs review</AlertTitle>
+              <AlertDescription>{generation.error}</AlertDescription>
+            </Alert>
+          )}
+          {generation.id && ["completed", "failed", "submission_unknown"].includes(generation.status) && (
+            <Button variant="secondary" size="sm" asChild data-testid="full-video-result-history">
+              <Link to={`/history#generation-${encodeURIComponent(generation.id)}`}>View result in History</Link>
+            </Button>
           )}
 
           {generation.status === "failed" && (

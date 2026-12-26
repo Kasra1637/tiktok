@@ -1,9 +1,12 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, Clapperboard, Play, Zap } from "lucide-react";
 import PageFrame from "../components/PageFrame";
 import PageHeader from "../components/PageHeader";
 import { IconTile } from "../components/IconTile";
 import { Button } from "../components/ui/button";
+import { api } from "../lib/api";
+import { activeAppFrom } from "../lib/currentApp";
 
 /**
  * The Create chooser (Kasra's order, Dec 12 2026, approved from a mock).
@@ -109,6 +112,16 @@ function ChoiceCard({ choice, index }) {
 }
 
 export default function CreateChooser() {
+  const [profile, setProfile] = useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    api.getAppProfiles(controller.signal).then((data) => {
+      if (!controller.signal.aborted) setProfile(activeAppFrom(data.profiles || []));
+    }).catch(() => {
+      // The creation routes can still resolve the profile and show a retry.
+    });
+    return () => controller.abort();
+  }, []);
   return (
     <PageFrame className="space-y-7">
       <PageHeader
@@ -117,6 +130,15 @@ export default function CreateChooser() {
         description="Choose how you want to make your video."
         data-testid="create-chooser-header"
       />
+      {profile && (
+        <p className="text-sm text-muted-foreground" data-testid="chooser-active-profile">
+          Working app:{" "}
+          <Link className="font-semibold underline" to={`/app-profiles/${profile.id}`}>
+            {profile.brand_name || "Untitled app"}
+          </Link>
+          {" · "}{profile.status === "approved" ? "Approved" : "Approval needed"}
+        </p>
+      )}
       {/* One row of two equal cards from the first breakpoint that can
           hold them; the grid stretches both to the row's height and each
           card's button rides its bottom (mt-auto above), so the two

@@ -9,6 +9,8 @@ export function createWizardDraft({ profile = "", angle = "", template = "" } = 
 
 export function wizardDraftReducer(state, action) {
   switch (action.type) {
+    case "discard-edits":
+      return { ...state, edits: {}, picks: {}, tone: state.project?.tone || "" };
     case "profile-selected":
       return createWizardDraft({ profile: action.id });
     case "profile-loaded":

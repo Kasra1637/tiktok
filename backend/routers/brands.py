@@ -17,6 +17,8 @@ caller imports keep working.
 """
 
 import asyncio
+from collections import Counter
+from hashlib import sha256
 import json
 import logging
 import os
@@ -54,11 +56,13 @@ from template_recommendations import (
     check_template_relevance as _check_template_relevance,
 )
 from auth import get_current_user_id, hosted_environment
+from edit_revisions import commit_confirmed_edit, edit_transaction, read_edit_row, require_edit_revision
 from models import (
     APP_PROFILE_EDITABLE_FIELDS,
     APP_PROFILE_LIST_FIELDS,
     AppProfileResearchRequest,
     ApproveAppProfileRequest,
+    ExpectedEditRevision,
     BrandProfileCreateRequest,
     BrandProfileUpdateRequest,
     CreateContentAngleRequest,
@@ -1086,24 +1090,38 @@ async def _auto_generate_content_angles(profile: dict, user_id: str) -> None:
         logger.warning(f"Auto content angle generation returned no angles for profile {profile.get('id')}")
         return
 
-    await _cfg("_execute")("DELETE FROM content_angles WHERE brand_profile_id = ?", (profile.get("id"),))
+    try:
+        await _replace_profile_angles(profile, user_id, angles)
+    except HTTPException as error:
+        # The profile edit was already confirmed. Angle generation is derived
+        # work and must not turn an accepted approval into an apparent failure.
+        logger.warning("Could not apply derived angles for %s (%s)", profile.get("id"), error.status_code)
+
+
+async def _replace_profile_angles(profile: dict, user_id: str, angles: list) -> None:
+    profile_id = profile["id"]
     now = now_iso()
-    for rank, angle in enumerate(angles):
-        angle_id = str(uuid.uuid4())
-        await _cfg("_execute")(
-            """INSERT INTO content_angles
-               (id, brand_profile_id, kind, label, target_audience, user_problem,
-                 hook_promise, app_feature, desired_emotion, viewer_outcome,
-                 claims_to_respect, rank, created_at, user_id, origin)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'generated')""",
-            (angle_id, profile.get("id"), angle["kind"], angle["label"],
-             angle["target_audience"], angle["user_problem"], angle["hook_promise"],
-             angle["app_feature"], angle["desired_emotion"],
-             angle.get("viewer_outcome") or "",
-             json.dumps(angle["claims_to_respect"]), rank, now, user_id),
+    async with edit_transaction(
+        _cfg("get_db"), "brand_profiles", profile_id, user_id, profile["edit_revision"]
+    ) as conn:
+        await conn.execute(
+            "DELETE FROM content_angles WHERE brand_profile_id = ? AND user_id = ? "
+            "AND COALESCE(origin, 'generated') <> 'manual'",
+            (profile_id, user_id),
         )
-    await _record_offered_angles(profile.get("id"), user_id, angles)
-    logger.info(f"Auto-generated %d content angle(s) for profile {profile.get('id')}", len(angles))
+        for rank, angle in enumerate(angles):
+            await conn.execute(
+                """INSERT INTO content_angles
+                   (id, brand_profile_id, kind, label, target_audience, user_problem,
+                     hook_promise, app_feature, desired_emotion, viewer_outcome,
+                     claims_to_respect, rank, created_at, user_id, origin)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'generated')""",
+                (str(uuid.uuid4()), profile_id, angle["kind"], angle["label"],
+                 angle["target_audience"], angle["user_problem"], angle["hook_promise"],
+                 angle["app_feature"], angle["desired_emotion"], angle.get("viewer_outcome") or "",
+                 json.dumps(angle["claims_to_respect"]), rank, now, user_id),
+            )
+    await _record_offered_angles(profile_id, user_id, angles)
 
 
 # Per-source page-text caps for multi-URL research. Store listings are dense
@@ -1226,11 +1244,13 @@ async def list_brands(user_id: str = Depends(get_current_user_id)):
 
 
 @router.get("/brand/active")
-async def get_active_brand(user_id: str = Depends(get_current_user_id)):
+async def get_active_brand(user_id: str = Depends(get_current_user_id), preferred_profile_id: str = ""):
     _require_configured()
     row = await _cfg("_fetch_one")(
-        "SELECT * FROM brand_profiles WHERE user_id = ? ORDER BY updated_at DESC, created_at DESC LIMIT 1",
-        (user_id,)
+        "SELECT * FROM brand_profiles WHERE user_id = ? AND COALESCE(status, '') <> 'archived' "
+        "ORDER BY CASE WHEN id = ? THEN 0 WHEN status = 'approved' AND ? <> '' THEN 1 ELSE 2 END, "
+        "updated_at DESC, created_at DESC LIMIT 1",
+        (user_id, preferred_profile_id, preferred_profile_id),
     )
     if not row:
         raise HTTPException(status_code=404, detail="No brand profile found. Set one up first.")
@@ -1465,7 +1485,7 @@ async def list_app_profiles(user_id: str = Depends(get_current_user_id)):
     _require_configured()
     rows = await _cfg("_fetch_all")(
         "SELECT id, brand_name, website_url, appstore_url, play_url, niche, "
-        "app_category, status, version, approved_at, updated_at, created_at, "
+        "app_category, status, version, edit_revision, approved_at, updated_at, created_at, "
         # The character's voice id rides the trimmed projection (Dec 21
         # 2026): the creation flow's whose-voice pick shows only when a
         # saved voice stands on the character, and the list is the one
@@ -1531,6 +1551,7 @@ async def update_app_profile(
     if not existing:
         raise HTTPException(status_code=404, detail="App Profile not found")
 
+    require_edit_revision(existing, payload.expected_revision)
     updates = {k: v for k, v in payload.model_dump(exclude_unset=True).items()
                if k in APP_PROFILE_EDITABLE_FIELDS}
     if not updates:
@@ -1546,14 +1567,15 @@ async def update_app_profile(
     set_clauses, values = _brand_update_parts(updates)
     set_clauses.append("updated_at = ?")
     values.append(now_iso())
-    values.append(profile_id)
-    await _cfg("_execute")(
-        f"UPDATE brand_profiles SET {', '.join(set_clauses)} WHERE id = ? AND user_id = ?",
-        tuple(values) + (user_id,),
-    )
-    return await _cfg("_fetch_one")(
-        "SELECT * FROM brand_profiles WHERE id = ? AND user_id = ?", (profile_id, user_id)
-    )
+    async with edit_transaction(
+        _cfg("get_db"), "brand_profiles", profile_id, user_id, existing["edit_revision"]
+    ) as conn:
+        await conn.execute(
+            f"UPDATE brand_profiles SET {', '.join(set_clauses)} WHERE id = ? AND user_id = ?",
+            (*values, profile_id, user_id),
+        )
+        saved = await read_edit_row(conn, "brand_profiles", profile_id, user_id)
+    return saved
 
 
 @router.post("/app-profiles/{profile_id}/approve")
@@ -1576,6 +1598,8 @@ async def approve_app_profile(
     if not existing:
         raise HTTPException(status_code=404, detail="App Profile not found")
 
+    payload = ApproveAppProfileRequest.model_validate(payload)
+    require_edit_revision(existing, payload.expected_revision)
     pending = existing.get("pending_research")
     if isinstance(pending, str):
         try:
@@ -1595,57 +1619,35 @@ async def approve_app_profile(
             ),
         )
 
-    now = now_iso()
-    if pending and isinstance(pending, dict) and payload.apply_pending is not False:
-        apply = {}
-        for key in APP_PROFILE_EDITABLE_FIELDS:
-            if key in pending and pending[key] not in (None, "", []):
-                apply[key] = pending[key]
-        if apply:
-            set_clauses, values = _brand_update_parts(apply)
-            set_clauses.append("pending_research = NULL")
-            set_clauses.append("version = ?")
-            values.append((existing.get("version") or 1) + 1)
-            set_clauses.append("status = 'approved'")
-            set_clauses.append("approved_at = ?")
-            values.append(now)
-            set_clauses.append("updated_at = ?")
-            values.append(now)
-            values.append(profile_id)
-            await _cfg("_execute")(
-                f"UPDATE brand_profiles SET {', '.join(set_clauses)} WHERE id = ? AND user_id = ?",
-                tuple(values) + (user_id,),
-            )
-            logger.info(f"Approved App Profile {profile_id} (version {(existing.get('version') or 1) + 1})")
-            approved_profile = await _cfg("_fetch_one")(
-                "SELECT * FROM brand_profiles WHERE id = ? AND user_id = ?", (profile_id, user_id)
-            )
-            approved_profile = await _record_platform_kind(approved_profile, user_id)
-            await _auto_generate_content_angles(approved_profile, user_id)
-            return approved_profile
+    apply = {}
+    if isinstance(pending, dict) and payload.apply_pending is not False:
+        apply = {key: pending[key] for key in APP_PROFILE_EDITABLE_FIELDS
+                 if key in pending and pending[key] not in (None, "", [])}
+    set_clauses, values = _brand_update_parts(apply)
+    if apply:
+        set_clauses.extend(["pending_research = NULL", "version = ?"])
+        values.append((existing.get("version") or 1) + 1)
 
-    # No pending proposal (or the founder skipped applying it): approving the
-    # draft as it stands is itself a legal UPDATE, so the status flip commits
-    # even when nothing else changed. Without this, approving a freshly
-    # researched or hand-created profile — both of which have no
-    # pending_research — silently does nothing, the profile stays a draft,
-    # and data appears to vanish on the next login.
-    await _cfg("_execute")(
-        "UPDATE brand_profiles SET status = 'approved', approved_at = ?, updated_at = ? "
-        "WHERE id = ? AND user_id = ?",
-        (now, now, profile_id, user_id),
-    )
-    logger.info(f"Approved App Profile {profile_id} (draft as-is, version {existing.get('version') or 1})")
-    approved_profile = await _cfg("_fetch_one")(
-        "SELECT * FROM brand_profiles WHERE id = ? AND user_id = ?", (profile_id, user_id)
-    )
-    approved_profile = await _record_platform_kind(approved_profile, user_id)
+    now = now_iso()
+    set_clauses.extend(["status = 'approved'", "approved_at = ?", "updated_at = ?", "platform_kind = ?"])
+    values.extend([now, now, profile_platform.derive_platform_kind({**existing, **apply})])
+    async with edit_transaction(
+        _cfg("get_db"), "brand_profiles", profile_id, user_id, existing["edit_revision"]
+    ) as conn:
+        await conn.execute(
+            f"UPDATE brand_profiles SET {', '.join(set_clauses)} WHERE id = ? AND user_id = ?",
+            (*values, profile_id, user_id),
+        )
+        approved_profile = await read_edit_row(conn, "brand_profiles", profile_id, user_id)
+    logger.info("Approved App Profile %s (version %s)", profile_id, approved_profile.get("version"))
     await _auto_generate_content_angles(approved_profile, user_id)
     return approved_profile
 
 
 @router.post("/app-profiles/{profile_id}/regenerate-everything", status_code=201)
-async def regenerate_everything(profile_id: str, user_id: str = Depends(get_current_user_id)):
+async def regenerate_everything(
+    profile_id: str, user_id: str = Depends(get_current_user_id), payload: ExpectedEditRevision | None = None
+):
     """
     Regenerate everything for an App Profile: re-research, re-approve, regenerate angles.
 
@@ -1663,6 +1665,8 @@ async def regenerate_everything(profile_id: str, user_id: str = Depends(get_curr
     )
     if not existing:
         raise HTTPException(status_code=404, detail="App Profile not found")
+
+    require_edit_revision(existing, payload.expected_revision if payload else None)
 
     # Step 1: Re-research from the same sources a refresh would read.
     sources, report = await _research_profile_sources(existing)
@@ -1683,33 +1687,20 @@ async def regenerate_everything(profile_id: str, user_id: str = Depends(get_curr
     # Step 2: Apply the research the way approve applies a pending proposal.
     apply = {k: v for k, v in proposal.items() if k in APP_PROFILE_EDITABLE_FIELDS and v not in (None, "", [])}
     now = now_iso()
+    clauses, values = _brand_update_parts(apply)
     if apply:
-        set_clauses, values = _brand_update_parts(apply)
-        set_clauses.append("pending_research = NULL")
-        set_clauses.append("version = ?")
-        values.append((existing.get("version") or 1) + 1)
-        set_clauses.append("status = 'approved'")
-        set_clauses.append("approved_at = ?")
-        values.append(now)
-        set_clauses.append("updated_at = ?")
-        values.append(now)
-        values.append(profile_id)
-        await _cfg("_execute")(
-            f"UPDATE brand_profiles SET {', '.join(set_clauses)} WHERE id = ? AND user_id = ?",
-            tuple(values) + (user_id,),
+        clauses.extend(["pending_research = NULL", "status = 'approved'"])
+    clauses.extend(["version = ?", "approved_at = ?", "updated_at = ?", "platform_kind = ?"])
+    values.extend([(existing.get("version") or 1) + 1, now, now,
+                   profile_platform.derive_platform_kind({**existing, **apply})])
+    async with edit_transaction(
+        _cfg("get_db"), "brand_profiles", profile_id, user_id, existing["edit_revision"]
+    ) as conn:
+        await conn.execute(
+            f"UPDATE brand_profiles SET {', '.join(clauses)} WHERE id = ? AND user_id = ?",
+            (*values, profile_id, user_id),
         )
-    else:
-        # Still bump version and refresh timestamps even if no fields changed
-        await _cfg("_execute")(
-            "UPDATE brand_profiles SET version = ?, approved_at = ?, updated_at = ? WHERE id = ? AND user_id = ?",
-            ((existing.get("version") or 1) + 1, now, now, profile_id, user_id),
-        )
-
-    # Step 3: Auto-generate content angles from the updated profile
-    updated_profile = await _cfg("_fetch_one")(
-        "SELECT * FROM brand_profiles WHERE id = ? AND user_id = ?", (profile_id, user_id)
-    )
-    updated_profile = await _record_platform_kind(updated_profile, user_id)
+        updated_profile = await read_edit_row(conn, "brand_profiles", profile_id, user_id)
     await _auto_generate_content_angles(updated_profile, user_id)
 
     logger.info(f"Regenerated everything for App Profile {profile_id}")
@@ -1718,7 +1709,9 @@ async def regenerate_everything(profile_id: str, user_id: str = Depends(get_curr
 
 
 @router.post("/app-profiles/{profile_id}/refresh")
-async def refresh_app_profile(profile_id: str, user_id: str = Depends(get_current_user_id)):
+async def refresh_app_profile(
+    profile_id: str, user_id: str = Depends(get_current_user_id), payload: ExpectedEditRevision | None = None
+):
     """Re-research an App Profile from its stored URLs without touching live fields.
 
     The fresh analysis is stored as pending_research for founder review — the
@@ -1731,6 +1724,8 @@ async def refresh_app_profile(profile_id: str, user_id: str = Depends(get_curren
     )
     if not existing:
         raise HTTPException(status_code=404, detail="App Profile not found")
+
+    require_edit_revision(existing, payload.expected_revision if payload else None)
 
     sources, report = await _research_profile_sources(existing)
 
@@ -1746,15 +1741,16 @@ async def refresh_app_profile(profile_id: str, user_id: str = Depends(get_curren
         raise HTTPException(status_code=502, detail=f"AI app research failed. Please try again. ({str(e)[:150]})")
 
     now = now_iso()
-    await _cfg("_execute")(
-        "UPDATE brand_profiles SET pending_research = ?, last_research_at = ?, updated_at = ? "
-        "WHERE id = ? AND user_id = ?",
-        (json.dumps(proposal), now, now, profile_id, user_id),
-    )
-    logger.info(f"Refreshed app profile {profile_id} into pending review")
-    refreshed = await _cfg("_fetch_one")(
-        "SELECT * FROM brand_profiles WHERE id = ? AND user_id = ?", (profile_id, user_id)
-    )
+    async with edit_transaction(
+        _cfg("get_db"), "brand_profiles", profile_id, user_id, existing["edit_revision"]
+    ) as conn:
+        await conn.execute(
+            "UPDATE brand_profiles SET pending_research = ?, last_research_at = ?, updated_at = ? "
+            "WHERE id = ? AND user_id = ?",
+            (json.dumps(proposal), now, now, profile_id, user_id),
+        )
+        refreshed = await read_edit_row(conn, "brand_profiles", profile_id, user_id)
+    logger.info("Refreshed App Profile %s into pending review", profile_id)
     refreshed["research_sources"] = report
     return refreshed
 
@@ -1814,6 +1810,7 @@ def _delete_profile_cloud_media(user_id: str, asset_ids: set[str], gen_ids: set[
     failures = 0
     for kind, remove, ids in (
         ("asset", storage_service.delete_asset, asset_ids),
+        ("asset_poster", storage_service.delete_asset_poster, asset_ids),
         ("video", storage_service.delete_video, gen_ids),
         ("poster", storage_service.delete_poster, gen_ids),
     ):
@@ -1827,31 +1824,96 @@ def _delete_profile_cloud_media(user_id: str, asset_ids: set[str], gen_ids: set[
     return failures
 
 
+_PROFILE_DELETE_SCOPE = "brand_profile_id = ? AND user_id = ?"
+_PROFILE_DELETE_TABLES = {
+    "content_angles": "id",
+    "studio_projects": "id",
+    "generations": "id",
+    "assets": "id, kind, file_path, preview_path",
+    "feedback_events": "id",
+    "asset_events": "id",
+}
+_PROFILE_DELETE_RUNNING = "This profile has a generation still running. Wait for it to finish, then delete."
+_PROFILE_DELETE_CHANGED = "This profile's contents changed. Review the updated list before deleting."
+
+
+async def _profile_deletion_inventory(conn, profile_id: str, user_id: str) -> dict:
+    scope = (profile_id, user_id)
+    profile = await (await conn.execute(
+        "SELECT id, brand_name, voice_id FROM brand_profiles WHERE id = ? AND user_id = ?", scope
+    )).fetchone()
+    if profile is None:
+        raise HTTPException(status_code=404, detail="App Profile not found")
+
+    rows = {}
+    for table, columns in _PROFILE_DELETE_TABLES.items():
+        cursor = await conn.execute(
+            f"SELECT {columns} FROM {table} WHERE {_PROFILE_DELETE_SCOPE} ORDER BY id", scope
+        )
+        rows[table] = [tuple(row) for row in await cursor.fetchall()]
+
+    running = await (await conn.execute(f"""SELECT status FROM generations
+        WHERE {_PROFILE_DELETE_SCOPE}
+          AND (status IN ('submitted', 'generating', 'submission_unknown') OR EXISTS (
+              SELECT 1 FROM jobs j WHERE j.kind = 'persist_generation_clip'
+                AND j.dedupe_key = 'persist:' || generations.id AND j.status IN ('pending', 'claimed')))
+        ORDER BY CASE WHEN status = 'submission_unknown' THEN 0 ELSE 1 END
+        LIMIT 1""", scope)).fetchone()
+
+    # The snapshot binds actual row identities, not just their counts. Scope
+    # and the profile name also bind the user's typed confirmation.
+    snapshot = sha256(json.dumps([user_id, tuple(profile), rows], separators=(",", ":")).encode()).hexdigest()
+    return {
+        "profile_id": profile_id,
+        "profile_name": (profile[1] or "").strip() or "Untitled app",
+        "snapshot": snapshot,
+        "blocked_reason": (
+            "This profile has a render whose provider submission needs review. Open History to see its details."
+            if running and running[0] == "submission_unknown" else _PROFILE_DELETE_RUNNING if running else None
+        ),
+        "provider_voice_retained": bool(profile[2]),
+        "drafts": len(rows["studio_projects"]),
+        "generations": len(rows["generations"]),
+        "angles": len(rows["content_angles"]),
+        "assets": dict(Counter(row[1] for row in rows["assets"])),
+        "asset_rows": rows["assets"],
+        "generation_ids": {row[0] for row in rows["generations"]},
+    }
+
+
+@router.get("/app-profiles/{profile_id}/deletion-impact")
+async def get_app_profile_deletion_impact(profile_id: str, user_id: str = Depends(get_current_user_id)):
+    """Return one consistent, owner-scoped inventory for confirmation."""
+    _require_configured()
+    async with _cfg("get_db")() as conn:
+        await conn.execute("BEGIN")
+        inventory = await _profile_deletion_inventory(conn, profile_id, user_id)
+    return {key: value for key, value in inventory.items() if key not in ("asset_rows", "generation_ids")}
+
+
+def _verify_profile_deletion(inventory: dict, expected_snapshot: Optional[str]) -> None:
+    if inventory["blocked_reason"]:
+        raise HTTPException(status_code=409, detail=inventory["blocked_reason"])
+    if expected_snapshot is None:
+        raise HTTPException(status_code=428, detail="Load and review the deletion summary first.")
+    if inventory["snapshot"] != expected_snapshot:
+        raise HTTPException(status_code=409, detail=_PROFILE_DELETE_CHANGED)
+
+
 @router.delete("/app-profiles/{profile_id}")
-async def delete_app_profile(profile_id: str, user_id: str = Depends(get_current_user_id)):
-    """Delete the profile and its owned media, keeping the inventory on a cloud failure."""
+async def delete_app_profile(profile_id: str, user_id: str = Depends(get_current_user_id),
+                             expected_snapshot: Optional[str] = None):
+    """Delete the confirmed profile inventory, retaining it if cloud cleanup fails."""
     _require_configured()
     scope = (profile_id, user_id)
-    profile_sql = "SELECT id FROM brand_profiles WHERE id = ? AND user_id = ?"
-    assets_sql = "SELECT id FROM assets WHERE brand_profile_id = ? AND user_id = ?"
-    generations_sql = "SELECT id FROM generations WHERE brand_profile_id = ? AND user_id = ?"
-    in_flight_sql = """SELECT g.id FROM generations g
-        WHERE g.brand_profile_id = ? AND g.user_id = ?
-          AND (g.status IN ('submitted', 'generating') OR EXISTS (
-              SELECT 1 FROM jobs j WHERE j.kind = 'persist_generation_clip'
-                AND j.dedupe_key = 'persist:' || g.id AND j.status IN ('pending', 'claimed')))
-        LIMIT 1"""
-    running_detail = "This profile has a generation still running. Wait for it to finish, then delete."
+    async with _cfg("get_db")() as conn:
+        await conn.execute("BEGIN")
+        inventory = await _profile_deletion_inventory(conn, *scope)
+        _verify_profile_deletion(inventory, expected_snapshot)
 
-    if not await _cfg("_fetch_one")(profile_sql, scope):
-        raise HTTPException(status_code=404, detail="App Profile not found")
-    if await _cfg("_fetch_one")(in_flight_sql, scope):
-        raise HTTPException(status_code=409, detail=running_detail)
-
-    asset_rows = await _cfg("_fetch_all")(
-        "SELECT id, file_path, preview_path FROM assets WHERE brand_profile_id = ? AND user_id = ?", scope)
-    asset_ids = {r["id"] for r in asset_rows}
-    gen_ids = {r["id"] for r in await _cfg("_fetch_all")(generations_sql, scope)}
+    asset_rows = inventory["asset_rows"]
+    asset_ids = {row[0] for row in asset_rows}
+    gen_ids = inventory["generation_ids"]
     if asset_ids or gen_ids:
         if storage_service.is_configured():
             failures = await asyncio.to_thread(_delete_profile_cloud_media, user_id, asset_ids, gen_ids)
@@ -1868,37 +1930,33 @@ async def delete_app_profile(profile_id: str, user_id: str = Depends(get_current
                        "Wait a moment, then try deleting this profile again.",
             )
 
-    # Don't hold a DB lock during object storage I/O. Recheck the inventory in
-    # the write transaction so media added during cleanup isn't orphaned.
+    # The database still owns the inventory until its entire confirmed scope
+    # can be removed. Cloud I/O runs without holding the write transaction.
     async with _cfg("get_db")() as conn:
         await conn.execute("BEGIN IMMEDIATE")
-        if not await (await conn.execute(profile_sql, scope)).fetchone():
-            raise HTTPException(status_code=404, detail="App Profile not found")
-        if await (await conn.execute(in_flight_sql, scope)).fetchone():
-            raise HTTPException(status_code=409, detail=running_detail)
-        for sql, cleaned in ((assets_sql, asset_ids), (generations_sql, gen_ids)):
-            current = {row[0] for row in await (await conn.execute(sql, scope)).fetchall()}
-            if current - cleaned:
-                raise HTTPException(
-                    status_code=409,
-                    detail="Media was added while deleting this profile. Try deleting this profile again.",
-                )
+        current = await _profile_deletion_inventory(conn, *scope)
+        try:
+            _verify_profile_deletion(current, expected_snapshot)
+        except HTTPException as exc:
+            if asset_ids or gen_ids:
+                exc.detail += " Cleanup may have removed some of the previously confirmed media files."
+            raise
         for table, key in (("video_assets", "job_id"), ("video_verdicts", "generation_id")):
             await conn.execute(
-                f"DELETE FROM {table} WHERE user_id = ? AND {key} IN ({generations_sql})",
+                f"DELETE FROM {table} WHERE user_id = ? AND {key} IN "
+                f"(SELECT id FROM generations WHERE {_PROFILE_DELETE_SCOPE})",
                 (user_id, *scope),
             )
-        # Keep the separate provider-call log and dated performance records.
-        for table in ("content_angles", "studio_projects", "generations", "assets",
-                      "feedback_events", "asset_events"):
-            await conn.execute(f"DELETE FROM {table} WHERE brand_profile_id = ? AND user_id = ?", scope)
+        # Dated performance records and the provider-call log are retained.
+        for table in _PROFILE_DELETE_TABLES:
+            await conn.execute(f"DELETE FROM {table} WHERE {_PROFILE_DELETE_SCOPE}", scope)
         await conn.execute("DELETE FROM brand_profiles WHERE id = ? AND user_id = ?", scope)
-        await conn.commit()
+        await commit_confirmed_edit(conn)
 
     # Remove local caches only after cloud deletion and the database commit.
     asset_root = pipeline.ASSETS_DIR.resolve()
-    for asset in asset_rows:
-        for location in (asset.get("file_path"), asset.get("preview_path")):
+    for asset_id, _, file_path, preview_path in asset_rows:
+        for location in (file_path, preview_path):
             if not location:
                 continue
             try:
@@ -1906,7 +1964,7 @@ async def delete_app_profile(profile_id: str, user_id: str = Depends(get_current
                 if asset_root in path.resolve().parents:
                     path.unlink(missing_ok=True)
             except OSError:
-                logger.warning("Could not remove local cache for asset %s", asset["id"], exc_info=True)
+                logger.warning("Could not remove local cache for asset %s", asset_id, exc_info=True)
     for gen_id in gen_ids:
         for file in (pipeline.VIDEOS_DIR / f"{gen_id}.mp4", posters.poster_path(gen_id)):
             try:
@@ -1958,23 +2016,9 @@ async def generate_profile_content_angles(profile_id: str, payload: Optional[Gen
         logger.error(f"Content angle generation failed for profile {profile_id}: {e}")
         raise HTTPException(status_code=502, detail=f"AI content angle generation failed. Please try again. ({str(e)[:150]})")
 
-    await _cfg("_execute")("DELETE FROM content_angles WHERE brand_profile_id = ?", (profile_id,))
-    now = now_iso()
-    for rank, angle in enumerate(angles):
-        angle_id = str(uuid.uuid4())
-        await _cfg("_execute")(
-            """INSERT INTO content_angles
-               (id, brand_profile_id, kind, label, target_audience, user_problem,
-                 hook_promise, app_feature, desired_emotion, viewer_outcome,
-                 claims_to_respect, rank, created_at, user_id, origin)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'generated')""",
-            (angle_id, profile_id, angle["kind"], angle["label"],
-             angle["target_audience"], angle["user_problem"], angle["hook_promise"],
-             angle["app_feature"], angle["desired_emotion"],
-             angle.get("viewer_outcome") or "",
-             json.dumps(angle["claims_to_respect"]), rank, now, user_id),
-        )
-    await _record_offered_angles(profile_id, user_id, angles)
+    if not angles:
+        raise HTTPException(status_code=502, detail="Research returned no usable angles. Your existing angles are still available.")
+    await _replace_profile_angles(profile, user_id, angles)
     # Re-read, never echo the model rows: the wizard adopts this response
     # into the same state the list endpoint feeds, so it must carry the
     # serialized shape (goal suggestions, evidence, origin) or the goal
