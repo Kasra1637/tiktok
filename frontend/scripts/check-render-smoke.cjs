@@ -19629,27 +19629,36 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     }
 
     const figures = [...ctx.container.querySelectorAll("figure[data-testid^=features-preview-]")];
-    const pairs = new Set(["features-preview-render", "features-preview-demo"]);
+    const updatedCaptures = new Map([
+      ["features-preview-render", "hook-story"],
+      ["features-preview-demo", "demo-cta"],
+    ]);
     if (figures.length !== 6) throw new Error("Each feature must have one preview figure");
     for (const figure of figures) {
-      if (!figure.querySelector("figcaption")?.textContent.trim()) throw new Error("A feature capture is missing its caption");
+      if (figure.querySelector("figcaption")) throw new Error("Feature images should use their own text alternatives");
       const pictures = [...figure.querySelectorAll("picture")];
-      if (pictures.length !== (pairs.has(figure.dataset.testid) ? 2 : 1)) {
-        throw new Error("Unexpected set of product captures in " + figure.dataset.testid);
+      if (pictures.length !== 1) throw new Error("Expected one product capture in " + figure.dataset.testid);
+      const picture = pictures[0];
+      const img = picture.querySelector("img");
+      const desktopUrl = img?.getAttribute("src");
+      checkAsset(desktopUrl);
+      if (!img.alt.trim() || !(img.width > 0 && img.height > 0)) {
+        throw new Error("Feature images need an alternative description and intrinsic dimensions");
       }
-      for (const picture of pictures) {
-        const img = picture.querySelector("img");
-        checkAsset(img?.getAttribute("src"));
-        if (!img.alt.trim() || !(img.width > 0 && img.height > 0)) {
-          throw new Error("Feature images need an alternative description and intrinsic dimensions");
-        }
-        const mobile = picture.querySelector('source[media="(max-width: 700px)"]');
-        if (img.getAttribute("src") !== "/feature-previews/render-preview.webp") {
-          checkAsset(mobile?.getAttribute("srcset"));
-          if (!(Number(mobile.getAttribute("width")) > 0 && Number(mobile.getAttribute("height")) > 0)) {
-            throw new Error("A mobile capture is missing its dimensions");
-          }
-        }
+
+      const mobile = picture.querySelector('source[media="(max-width: 700px)"]');
+      const mobileUrl = mobile?.getAttribute("srcset");
+      checkAsset(mobileUrl);
+      if (!(Number(mobile.getAttribute("width")) > 0 && Number(mobile.getAttribute("height")) > 0)) {
+        throw new Error("A mobile capture is missing its dimensions");
+      }
+
+      const updatedCapture = updatedCaptures.get(figure.dataset.testid);
+      if (updatedCapture && (
+        desktopUrl !== `/feature-previews/${updatedCapture}.webp` ||
+        mobileUrl !== `/feature-previews/${updatedCapture}-mobile.webp`
+      )) {
+        throw new Error("Missing the full desktop and mobile captures in " + figure.dataset.testid);
       }
     }
   });
