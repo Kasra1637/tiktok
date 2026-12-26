@@ -302,6 +302,10 @@ function ProfileDetail({ profileId }) {
         ...(appstoreUrl ? { appstore_url: appstoreUrl } : {}),
         ...(playUrl ? { play_url: playUrl } : {}),
       });
+      if (!mounted.current) {
+        toast.dismiss(toastId);
+        return;
+      }
       if (created?.id) rememberCurrentAppId(created.id);
       toast.success("New research draft ready — review it, then approve it.", { id: toastId });
       navigate("/brand");

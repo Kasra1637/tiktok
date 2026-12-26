@@ -237,12 +237,12 @@ function profileToForm(data) {
    fields — so a form row reads like a detail row. Hint stays 12/18 muted.
    `listen` puts a speaker on the label row for the field's current text;
    `badge` puts a live count chip beside the label on the same row. */
-function Field({ label, hint, listen, badge, children }) {
+function Field({ label, htmlFor, hint, listen, badge, children }) {
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-2">
-          <GroupLabel as="label">{label}</GroupLabel>
+          <GroupLabel as="label" htmlFor={htmlFor}>{label}</GroupLabel>
           {badge}
         </span>
         {listen && (
@@ -297,6 +297,10 @@ export default function BrandSetup() {
   pageCopyRef.current = pageCopy;
   const [researching, setResearching] = useState(false);
   const [analyzeError, setAnalyzeError] = useState(null);
+  const [sourceError, setSourceError] = useState(null);
+  const [nameError, setNameError] = useState(null);
+  const researchFlight = useRef(null);
+  useEffect(() => () => { researchFlight.current = null; }, []);
 
   const [brand, setBrand] = useState(null);
   const [profiles, setProfiles] = useState([]);
@@ -404,6 +408,7 @@ export default function BrandSetup() {
   const applyProfile = useCallback((data) => {
     brandRef.current = data;
     setBrand(data);
+    setNameError(null);
     setForm(profileToForm(data));
     setWebsiteUrl(data.website_url || "");
     setAppstoreUrl(data.appstore_url || "");
@@ -423,12 +428,17 @@ export default function BrandSetup() {
   // A missing picker is a missing way to switch apps, so its failure names
   // itself with its own retry rather than collapsing to no options.
   const [profilesError, setProfilesError] = useState(null);
+  const profilesReadSeq = useRef(0);
   const refreshProfilesList = useCallback(() => {
+    const seq = ++profilesReadSeq.current;
     setProfilesError(null);
     api
       .getAppProfiles()
-      .then((data) => setProfiles(data.profiles || []))
+      .then((data) => {
+        if (profilesReadSeq.current === seq) setProfiles(data.profiles || []);
+      })
       .catch((err) => {
+        if (profilesReadSeq.current !== seq) return;
         setProfiles([]);
         setProfilesError(getErrorMessage(err));
       });
@@ -488,6 +498,8 @@ export default function BrandSetup() {
     setSupportUrls("");
     setNotes("");
     setAnalyzeError(null);
+    setSourceError(null);
+    setNameError(null);
     setLoadingActive(false);
   }, []);
 
@@ -541,6 +553,7 @@ export default function BrandSetup() {
    * ordinary re-research is exactly the surprise this page must not hand over.
    */
   const runResearch = async (options = {}) => {
+    if (researchFlight.current) return;
     // The Research menu's item hands this its click event; only the paste
     // door's plain options object carries a pageCopyText.
     const pasteText = typeof options?.pageCopyText === "string" ? options.pageCopyText.trim() : "";
@@ -551,13 +564,20 @@ export default function BrandSetup() {
     const forking = Boolean(brand?.id) || (addingApp && profiles.length > 0);
     const hasUrls = Boolean(websiteUrl.trim() || appstoreUrl.trim() || playUrl.trim());
     if (!hasUrls && !pasteText) {
-      toast.error("Enter your app's website, App Store URL, Google Play URL, or a combination.");
+      setSourceError({ field: "url", message: "Enter a website, App Store URL, or Google Play URL to research." });
+      websiteField.current?.focus();
       return;
     }
     const session = profileReadSeq.current;
     const origin = brandRef.current?.id;
     const inputs = JSON.stringify(liveRef.current);
     const pasted = pageCopyRef.current;
+    const flight = {};
+    researchFlight.current = flight;
+    const isCurrent = () => researchFlight.current === flight &&
+      profileReadSeq.current === session && brandRef.current?.id === origin &&
+      JSON.stringify(liveRef.current) === inputs && pageCopyRef.current === pasted;
+    setSourceError(null);
     setResearching(true);
     setAnalyzeError(null);
     const toastId = toast.loading(
@@ -572,10 +592,12 @@ export default function BrandSetup() {
         notes: notes.trim() || undefined,
         page_copy: pasteText || undefined,
       });
+      if (researchFlight.current !== flight) {
+        toast.dismiss(toastId);
+        return;
+      }
       refreshProfilesList();
-      if (profileReadSeq.current !== session || brandRef.current?.id !== origin ||
-        JSON.stringify(liveRef.current) !== inputs || pageCopyRef.current !== pasted ||
-        (origin && inputs !== lastSavedRef.current)) {
+      if (!isCurrent() || (origin && inputs !== lastSavedRef.current)) {
         toast.success("Research saved as a separate draft. Open it in the app picker to review.", { id: toastId });
         return;
       }
@@ -595,10 +617,17 @@ export default function BrandSetup() {
         manualCardRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
       });
     } catch (err) {
-      setAnalyzeError(getErrorMessage(err));
-      toast.error(getErrorMessage(err), { id: toastId });
+      if (isCurrent()) {
+        setAnalyzeError(getErrorMessage(err));
+        toast.error(getErrorMessage(err), { id: toastId });
+      } else {
+        toast.dismiss(toastId);
+      }
     } finally {
-      setResearching(false);
+      if (researchFlight.current === flight) {
+        researchFlight.current = null;
+        setResearching(false);
+      }
     }
   };
 
@@ -610,16 +639,25 @@ export default function BrandSetup() {
   // The paste door's own run: the box must hold copy before it can build
   // anything — an empty box clicked with URLs filled would otherwise run
   // the link research the founder did not ask this button for.
+  const websiteField = useRef(null);
+  const copyField = useRef(null);
+  const nameField = useRef(null);
+  useEffect(() => {
+    if (nameError && openGroup === "basics") nameField.current?.focus();
+  }, [nameError, openGroup]);
+
   const handlePasteCopy = async () => {
     const text = pageCopy.trim();
     if (!text) {
-      toast.error("Paste your page copy into the box first.");
+      setSourceError({ field: "copy", message: "Paste your page copy before building a draft." });
+      copyField.current?.focus();
       return;
     }
     await runResearch({ pageCopyText: text });
   };
 
   const handleFieldChange = (key) => (e) => {
+    if (key === "brand_name") setNameError(null);
     setForm((prev) => ({ ...prev, [key]: e.target.value }));
   };
 
@@ -789,7 +827,8 @@ export default function BrandSetup() {
       // The name lives in Basics — open it so the empty field is visible
       // rather than the error pointing at a closed section.
       toggleGroup("basics", true);
-      toast.error("Please enter a brand name before saving.");
+      setNameError("Enter an app name before saving.");
+      nameField.current?.focus();
       return;
     }
     if (profileTransition.current) return;
@@ -909,9 +948,8 @@ export default function BrandSetup() {
           <div className="flex flex-wrap items-center gap-2">
             {/* The door to a second app, standing beside the picker a
                 founder switches apps with. It stands at every profile
-                count: the picker hides at one profile, which is exactly
-                the state of a founder adding their second app, so a door
-                gated like the picker would hide when it is needed. */}
+                count: the picker hides when the only profile is already open,
+                but stays available from an empty editor so a saved draft can be opened. */}
             <Button
               variant="secondary"
               size="sm"
@@ -921,11 +959,12 @@ export default function BrandSetup() {
               <Plus className="h-3.5 w-3.5" />
               Add an app
             </Button>
-            {profiles.length > 1 && (
+            {(profiles.length > 1 || (!brand?.id && profiles.length === 1)) && (
               <AppPicker
                 profiles={profiles}
                 value={brand?.id}
                 onChange={handleSelectProfile}
+                placeholder="Choose an App Profile"
                 showStatus
                 testId="app-profile-picker"
                 align="end"
@@ -1003,25 +1042,34 @@ export default function BrandSetup() {
             )}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <Input
+                ref={websiteField}
                 value={websiteUrl}
-                onChange={(e) => setWebsiteUrl(e.target.value)}
+                aria-label="Website or product URL"
+                aria-invalid={sourceError?.field === "url" || undefined}
+                aria-describedby={sourceError?.field === "url" ? "app-research-url-error" : undefined}
+                onChange={(e) => { setWebsiteUrl(e.target.value); setSourceError(null); }}
                 placeholder="Website or product URL (carries your positioning)"
                 className="sm:col-span-2"
                 data-testid="website-url-input"
               />
               <Input
                 value={appstoreUrl}
-                onChange={(e) => setAppstoreUrl(e.target.value)}
+                aria-label="Apple App Store URL"
+                onChange={(e) => { setAppstoreUrl(e.target.value); setSourceError(null); }}
                 placeholder="Apple App Store URL (optional)"
                 data-testid="appstore-url-input"
               />
               <Input
                 value={playUrl}
-                onChange={(e) => setPlayUrl(e.target.value)}
+                aria-label="Google Play URL"
+                onChange={(e) => { setPlayUrl(e.target.value); setSourceError(null); }}
                 placeholder="Google Play URL (optional)"
                 data-testid="play-url-input"
               />
             </div>
+            {sourceError?.field === "url" && (
+              <p id="app-research-url-error" role="alert" className="text-sm text-destructive-text">{sourceError.message}</p>
+            )}
             <Disclosure
               summary="More context (optional)"
               detailsClassName="group rounded-lg border border-[color:var(--hairline)] px-3 py-2"
@@ -1030,12 +1078,14 @@ export default function BrandSetup() {
               <div className="flex min-w-0 flex-col gap-2 pt-2">
                 <Input
                   value={supportUrls}
+                  aria-label="Supporting URLs"
                   onChange={(e) => setSupportUrls(e.target.value)}
                   placeholder="Supporting URLs, comma-separated (optional, e.g. /features or docs)"
                   data-testid="support-urls-input"
                 />
                 <Textarea
                   value={notes}
+                  aria-label="Founder notes"
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Founder notes: positioning, pricing, constraints (optional)"
                   className="min-h-[60px]"
@@ -1178,12 +1228,19 @@ export default function BrandSetup() {
                 Copy the words from your page — headline, what it does, who it is for — and paste them here. The same extraction builds your draft from the copy.
               </p>
               <Textarea
+                ref={copyField}
                 value={pageCopy}
-                onChange={(e) => setPageCopy(e.target.value)}
+                aria-label="Page copy"
+                aria-invalid={sourceError?.field === "copy" || undefined}
+                aria-describedby={sourceError?.field === "copy" ? "app-research-copy-error" : undefined}
+                onChange={(e) => { setPageCopy(e.target.value); setSourceError(null); }}
                 placeholder="Turn any product page into a scroll-stopping TikTok in minutes — hook, presenter, demo, and call to action included…"
                 className="min-h-[120px]"
                 data-testid="page-copy-input"
               />
+              {sourceError?.field === "copy" && (
+                <p id="app-research-copy-error" role="alert" className="text-sm text-destructive-text">{sourceError.message}</p>
+              )}
               <div>
                 <Button
                   type="button"
@@ -1296,13 +1353,20 @@ export default function BrandSetup() {
               {/* ── Basics ── */}
               <SectionGroup id="basics" label="Basics" icon={Package} summary={basicsSummary} open={openGroup === "basics"} onToggle={toggleGroup} listen={listenBasics}>
               <div className="space-y-2">
-                <Field label="App name">
+                <Field label="App name" htmlFor="app-profile-name">
                   <Input
+                    id="app-profile-name"
+                    ref={nameField}
                     value={form.brand_name}
+                    aria-invalid={Boolean(nameError) || undefined}
+                    aria-describedby={nameError ? "app-profile-name-error" : undefined}
                     onChange={handleFieldChange("brand_name")}
                     placeholder="For example: Voxel — Voice Journaling App"
                     data-testid="brand-name-field"
                   />
+                  {nameError && (
+                    <p id="app-profile-name-error" role="alert" className="text-sm text-destructive-text">{nameError}</p>
+                  )}
                 </Field>
 
                 <Field label="Description">
