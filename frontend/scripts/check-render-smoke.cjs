@@ -389,6 +389,11 @@ const OBJECTIVE_OUTCOMES = {
 const SUPPORTED_DURATIONS = [8, 10, 12, 15];
 
 const apiStub = {
+  getStudioProjectResume: async () => {
+    const err = new Error("Studio project not found");
+    err.response = { status: 404 };
+    throw err;
+  },
   recordFeedback: async () => ({}),
   getStudioVideoModels: async () => ({ default: "heygen-video-1", models: [CAPABILITY] }),
   getGenerations: async () => ({ generations: [SEGMENT] }),
@@ -810,7 +815,8 @@ function load(relPath) {
           if (global.__SMOKE_NAVIGATIONS) global.__SMOKE_NAVIGATIONS.push(...args);
           global.__SMOKE_ROUTE_CHANGE?.(args[0]);
         },
-        useSearchParams: () => [searchParams(), () => {}],
+        useSearchParams: () => [searchParams(), (...args) => global.__SMOKE_SET_PARAMS?.(...args)],
+        useBlocker: () => ({ state: "unblocked" }),
         // The embedded AssetLibrary on the Assets step reads the route, so a
         // deep link that lands there needs these to exist. Overridable for a
         // page that renders off a route param: AppProfileDetail is driven
@@ -20178,50 +20184,54 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
         null,
         React.createElement(Sidebar)
       );
-    try {
-      forgetDraft();
-      await act(async () => {
-        ctx.root.render(renderDrawer());
-      });
-      await act(async () => {});
-      if (ctx.container.querySelector('[data-testid="mobile-continue-draft"]')) {
-        throw new Error("a draft shortcut appeared with nothing remembered");
-      }
-      // Written through the same call Create Video makes, so the live update is
-      // exercised too: the shell must react without a reload when the wizard
-      // records the draft it opened.
-      await act(async () => {
-        rememberDraft({ projectId: "proj-42", appName: "Vocolens", step: "review" });
-      });
-      await act(async () => {});
-      const link = ctx.container.querySelector('[data-testid="mobile-continue-draft"]');
-      if (!link) {
-        throw new Error("the remembered draft has no way back into it");
-      }
-      if (link.getAttribute("href") !== "/create?project=proj-42&step=review") {
-        throw new Error(
-          `the draft shortcut points at ${link.getAttribute("href")} instead of the draft`
-        );
-      }
-      if (!link.textContent.includes("Vocolens")) {
-        throw new Error("the draft shortcut does not name the app it belongs to");
-      }
-      // The rail has no room for the line's words and a glyph alone would be
-      // a mystery, so the line never renders there.
-      await act(async () => {
-        ctx.root.render(renderRail());
-      });
-      await act(async () => {});
-      if (ctx.container.querySelector('[data-testid="continue-draft"]')) {
-        throw new Error("the icon rail still renders the draft shortcut");
-      }
-    } finally {
-      // The rail is still mounted here, so the cleanup is a real state update
-      // and belongs inside act like any other.
-      await act(async () => {
+    await withApi({
+      getStudioProjectResume: async (id) => ({ id, kind: "video", status: "draft", brand_name: "Vocolens" }),
+    }, async () => {
+      try {
         forgetDraft();
-      });
-    }
+        await act(async () => {
+          ctx.root.render(renderDrawer());
+        });
+        await act(async () => {});
+        if (ctx.container.querySelector('[data-testid="mobile-continue-draft"]')) {
+          throw new Error("a draft shortcut appeared with nothing remembered");
+        }
+        // Written through the same call Create Video makes, so the live update is
+        // exercised too: the shell must react without a reload when the wizard
+        // records the draft it opened.
+        await act(async () => {
+          rememberDraft({ projectId: "proj-42", appName: "Vocolens", step: "review" });
+        });
+        await act(async () => {});
+        const link = ctx.container.querySelector('[data-testid="mobile-continue-draft"]');
+        if (!link) {
+          throw new Error("the remembered draft has no way back into it");
+        }
+        if (link.getAttribute("href") !== "/create?project=proj-42&step=review") {
+          throw new Error(
+            `the draft shortcut points at ${link.getAttribute("href")} instead of the draft`
+          );
+        }
+        if (!link.textContent.includes("Vocolens")) {
+          throw new Error("the draft shortcut does not name the app it belongs to");
+        }
+        // The rail has no room for the line's words and a glyph alone would be
+        // a mystery, so the line never renders there.
+        await act(async () => {
+          ctx.root.render(renderRail());
+        });
+        await act(async () => {});
+        if (ctx.container.querySelector('[data-testid="continue-draft"]')) {
+          throw new Error("the icon rail still renders the draft shortcut");
+        }
+      } finally {
+        // The rail is still mounted here, so the cleanup is a real state update
+        // and belongs inside act like any other.
+        await act(async () => {
+          forgetDraft();
+        });
+      }
+    });
   });
 
   console.log("");
@@ -21677,9 +21687,34 @@ async function runDashboardChecks() {
         rememberDraft({ projectId: "proj-42", appName: "Vocolens", step: "review" });
       });
       await mountDashboard(ctx, {
+        getStudioProjectResume: async (id) => ({ id, kind: "video", status: "draft", brand_name: "Vocolens" }),
         getGenerationHistory: async () => ({ generations: [{ id: "g1", status: "generating" }] }),
       });
       expectHero(ctx, "Continue your draft for Vocolens", "/create?project=proj-42&step=review");
+    } finally {
+      forgetDraft();
+    }
+  });
+
+  await check("the Dashboard discards an unavailable recent draft after checking its exact ID", async (ctx) => {
+    const { rememberDraft, readRecentDraft, forgetDraft } = load("lib/recentDraft.js");
+    let checked;
+    try {
+      await act(async () => {
+        rememberDraft({ projectId: "unavailable", appName: "Old name", step: "review" });
+      });
+      await mountDashboard(ctx, {
+        getStudioProjectResume: async (id) => {
+          checked = id;
+          const gone = new Error("Draft unavailable");
+          gone.response = { status: 404 };
+          throw gone;
+        },
+      });
+      if (checked !== "unavailable" || readRecentDraft()) throw new Error("Dashboard kept a stale draft pointer");
+      if (ctx.container.querySelector('a[href^="/create?project=unavailable"]')) {
+        throw new Error("Dashboard exposed a resume link for an unavailable draft");
+      }
     } finally {
       forgetDraft();
     }
@@ -21923,6 +21958,125 @@ async function runHookCtaChecks() {
     }
   }
   const saveStatus = (ctx) => ctx.container.querySelector('[data-testid="hook-cta-autosave-status"]');
+
+  async function openHookRoute(ctx, id) {
+    global.__SMOKE_PARAMS = `project=${id}`;
+    await mount(load("pages/HookCta.jsx").default, {})(ctx);
+  }
+
+  const hookLineInput = (ctx) => ctx.container.querySelector("#review-hook_line");
+  const routeDraft = (id) => hookRow({ id, hook_line: `Spoken line for ${id}`, script_version: 1 });
+
+  await check("Quick Hook route switching ignores obsolete project successes and errors", async (ctx) => {
+    const pending = new Map();
+    let creates = 0;
+    await inHookCta(ctx, {
+      getStudioProject: (id, signal) => new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject, signal });
+      }),
+      createHookCtaProject: async () => { creates += 1; },
+    }, "project=route-a", async () => {
+      await openHookRoute(ctx, "route-b");
+      await openHookRoute(ctx, "route-c");
+      if (!pending.get("route-a")?.signal.aborted || !pending.get("route-b")?.signal.aborted) {
+        throw new Error("superseded project reads stayed active");
+      }
+      await act(async () => { pending.get("route-c").resolve(routeDraft("route-c")); });
+      await act(async () => {
+        pending.get("route-a").resolve(routeDraft("route-a"));
+        pending.get("route-b").reject(new Error("Obsolete project failure"));
+      });
+      if (hookLineInput(ctx)?.value !== routeDraft("route-c").hook_line ||
+        ctx.text().includes("Obsolete project failure") ||
+        ctx.container.querySelector('[data-testid="hook-cta-loading"]') || creates) {
+        throw new Error("obsolete reads changed the visible project, failure state, or loading state");
+      }
+      await openHookRoute(ctx, "route-b");
+      await act(async () => { pending.get("route-b").resolve(routeDraft("route-b")); });
+      if (hookLineInput(ctx)?.value !== routeDraft("route-b").hook_line) {
+        throw new Error("returning to a previous route did not open its draft");
+      }
+    });
+  });
+
+  await check("Quick Hook route switching flushes dirty picks before reading the next draft", async (ctx) => {
+    const order = [];
+    let finishSave;
+    await inHookCta(ctx, {
+      getStudioProject: async (id) => {
+        order.push(`read:${id}`);
+        return routeDraft(id);
+      },
+      updateStudioProject: (id, edits) => new Promise((resolve) => {
+        order.push(`save:${id}:${edits.hook_line}`);
+        finishSave = () => resolve({ ...routeDraft(id), ...edits });
+      }),
+    }, "project=route-a", async () => {
+      await typeInto(ctx, hookLineInput(ctx), "My unsaved line");
+      await openHookRoute(ctx, "route-b");
+      if (order.join(",") !== "read:route-a,save:route-a:My unsaved line") {
+        throw new Error(`next read raced the first draft's unsaved edit: ${order}`);
+      }
+      await act(async () => { finishSave(); });
+      if (hookLineInput(ctx)?.value !== routeDraft("route-b").hook_line) {
+        throw new Error("the requested project did not open after the flush");
+      }
+    });
+  });
+
+  await check("Quick Hook route switching stays on a dirty draft after a failed save", async (ctx) => {
+    const reads = [];
+    let replacement;
+    global.__SMOKE_SET_PARAMS = (fn, options) => {
+      global.__SMOKE_PARAMS = fn(searchParams()).toString();
+      replacement = options?.replace;
+    };
+    try {
+      await inHookCta(ctx, {
+        getStudioProject: async (id) => {
+          reads.push(id);
+          return routeDraft(id);
+        },
+        updateStudioProject: async () => { throw new Error("Network offline"); },
+      }, "project=route-a", async () => {
+        await typeInto(ctx, hookLineInput(ctx), "My preserved line");
+        await openHookRoute(ctx, "route-b");
+        if (!replacement || global.__SMOKE_PARAMS !== "project=route-a" ||
+          hookLineInput(ctx)?.value !== "My preserved line" || reads.join(",") !== "route-a" ||
+          !ctx.text().includes("Your changes are still open")) {
+          throw new Error("a failed save abandoned the dirty draft or read the new route");
+        }
+      });
+    } finally {
+      delete global.__SMOKE_SET_PARAMS;
+    }
+  });
+
+  await check("Quick Hook route switching distinguishes missing drafts from retryable loads", async (ctx) => {
+    let creates = 0;
+    let temporary = true;
+    await inHookCta(ctx, {
+      createHookCtaProject: async () => { creates += 1; },
+      getStudioProject: async (id) => {
+        if (id === "gone" || temporary) {
+          const err = new Error("Read failed");
+          err.response = { status: id === "gone" ? 404 : 503 };
+          throw err;
+        }
+        return routeDraft(id);
+      },
+    }, "project=gone", async () => {
+      if (ctx.container.querySelector('[data-testid="hook-cta-load-failed"] a')?.getAttribute("href") !== "/hook-cta") {
+        throw new Error("unavailable project did not offer an explicit new-draft action");
+      }
+      await openHookRoute(ctx, "temporary");
+      temporary = false;
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-cta-load-failed"] button'));
+      if (hookLineInput(ctx)?.value !== routeDraft("temporary").hook_line || creates) {
+        throw new Error("retry did not open the exact requested draft without creating a replacement");
+      }
+    });
+  });
 
   await check("an unknown address inside the app renders the not-found page (ADR 0392)", async (ctx) => {
     const src = fs.readFileSync(path.join(SRC, "App.js"), "utf8");
@@ -28660,8 +28814,19 @@ async function runDeleteDialogChecks() {
     status: "approved",
   };
 
+  const IMPACT = {
+    profile_id: PROFILE.id,
+    profile_name: PROFILE.brand_name,
+    snapshot: "confirmed-inventory",
+    drafts: 1,
+    angles: 1,
+    generations: 2,
+    assets: { screen_recording: 1 },
+  };
+
   const stubProfileApi = (extra = {}) => ({
     getAppProfile: async () => PROFILE,
+    getProfileDeletionImpact: async () => IMPACT,
     getContentAngles: async () => ({ angles: [{ id: "a1", label: "Confession" }] }),
     generateContentAngles: async () => ({ angles: [{ id: "a1", label: "Confession" }] }),
     getStudioProjects: async () => ({ projects: [{ id: "s1", name: "Draft one" }] }),
@@ -28721,8 +28886,8 @@ async function runDeleteDialogChecks() {
     let called = null;
     await withApi(
       stubProfileApi({
-        deleteAppProfile: async (id) => {
-          called = id;
+        deleteAppProfile: async (id, snapshot) => {
+          called = [id, snapshot];
           return { deleted: true, id, generations_removed: 3 };
         },
       }),
@@ -28733,7 +28898,7 @@ async function runDeleteDialogChecks() {
         await typeInto(ctx, dialog.querySelector('[data-testid="delete-confirm-input"]'), PROFILE.brand_name);
         await clickEl(ctx, confirmBtn(dialog), "no enabled confirm button");
         await act(async () => {});
-        if (called !== PROFILE.id) {
+        if (called?.[0] !== PROFILE.id || called?.[1] !== IMPACT.snapshot) {
           throw new Error(`deleteAppProfile was called with ${JSON.stringify(called)}`);
         }
         // The profile list page is gone, so the App Profile page is the only landing.
@@ -28809,6 +28974,7 @@ async function runDeleteDialogChecks() {
     await withApi(
       stubProfileApi({
         getAppProfile: async () => ({ ...PROFILE, brand_name: "" }),
+        getProfileDeletionImpact: async () => ({ ...IMPACT, profile_name: "Untitled app" }),
         deleteAppProfile: async () => ({ deleted: true }),
       }),
       async () => {
@@ -28825,52 +28991,69 @@ async function runDeleteDialogChecks() {
     );
   });
 
-  // One check per count rather than a loop inside one check: re-rendering the same
-  // root with the same component does not remount it, so a looped check would
-  // carry the previous case's state into the next and read a stale dialog.
-  const uploaded = "all uploads (photos, screenshots and recordings)";
-  const finished = "all finished videos and exports in History";
-  const copyCases = [
-    { drafts: 0, angles: 0, want: `${uploaded} and ${finished}` },
-    { drafts: 1, angles: 0, want: `1 video draft, ${uploaded} and ${finished}` },
-    {
-      drafts: 3,
-      angles: 2,
-      want: `3 video drafts, 2 content angles, ${uploaded} and ${finished}`,
-    },
-  ];
-
-  for (const c of copyCases) {
-    // The counts are the point: a founder cannot tell a profile they forgot
-    // about from one that made six videos, and the videos are the finished
-    // work they cannot get back. Punctuation has to hold at zero too — an
-    // earlier version spread
-    // ternaries through the JSX and read "everything built on it: every
-    // uploaded photo" for a profile with three drafts on it.
-    await check(
-      `the delete warning names what is lost (${c.drafts} drafts, ${c.angles} angles)`,
-      async (ctx) => {
-        await withApi(
-          stubProfileApi({
-            getStudioProjects: async () => ({
-              projects: Array.from({ length: c.drafts }, (_, i) => ({ id: `s${i}` })),
-            }),
-            getContentAngles: async () => ({
-              angles: Array.from({ length: c.angles }, (_, i) => ({ id: `a${i}` })),
-            }),
-          }),
-          async () => {
-            await mountProfileDetail()(ctx);
-            const dialog = await openDialog(ctx);
-            const text = (dialog.textContent || "").replace(/\s+/g, " ");
-            if (!text.includes(c.want)) {
-              throw new Error(`expected ${JSON.stringify(c.want)} in: ${text.slice(0, 240)}`);
-            }
-           }
-        );
-      }
-    );
+  for (const count of [0, 1, 50, 51, 503]) {
+    await check(`the deletion impact displays all ${count} profile drafts`, async (ctx) => {
+      await withApi(stubProfileApi({
+        getProfileDeletionImpact: async () => ({ ...IMPACT, drafts: count }),
+      }), async () => {
+        await mountProfileDetail()(ctx);
+        const dialog = await openDialog(ctx);
+        const summary = dialog.querySelector('[data-testid="delete-profile-impact"]');
+        if (!summary?.textContent.includes(`Video drafts: ${count}`)) {
+          throw new Error(`the deletion dialog did not show the server count of ${count}`);
+        }
+      });
+    });
   }
+
+  await check("profile deletion stays disarmed on a failed impact read and cancel changes nothing", async (ctx) => {
+    let deletes = 0;
+    let reads = 0;
+    await withApi(stubProfileApi({
+      getProfileDeletionImpact: async () => {
+        if (++reads === 1) throw new Error("Inventory unavailable");
+        return IMPACT;
+      },
+      deleteAppProfile: async () => { deletes += 1; },
+    }), async () => {
+      await mountProfileDetail()(ctx);
+      const dialog = await openDialog(ctx);
+      await typeInto(ctx, dialog.querySelector('[data-testid="delete-confirm-input"]'), PROFILE.brand_name);
+      if (!confirmBtn(dialog).disabled) throw new Error("a failed impact read armed deletion");
+      await clickEl(ctx, dialog.querySelector('[data-testid="delete-counts-retry"]'));
+      if (!confirmBtn(dialog).disabled) throw new Error("the refreshed inventory reused stale consent");
+      await clickEl(ctx, [...dialog.querySelectorAll("button")].find((button) => button.textContent === "Cancel"));
+      if (deletes !== 0) throw new Error("cancel attempted a mutation");
+    });
+  });
+
+  await check("a changed deletion snapshot requires the owner to reconfirm", async (ctx) => {
+    let reads = 0;
+    let request;
+    await withApi(stubProfileApi({
+      getProfileDeletionImpact: async () => {
+        reads += 1;
+        return { ...IMPACT, snapshot: `version-${reads}`, drafts: reads === 1 ? 50 : 51 };
+      },
+      deleteAppProfile: async (id, snapshot) => {
+        request = [id, snapshot];
+        const conflict = new Error("The inventory changed");
+        conflict.response = { status: 409, data: { detail: "The inventory changed" } };
+        throw conflict;
+      },
+    }), async () => {
+      await mountProfileDetail()(ctx);
+      const dialog = await openDialog(ctx);
+      await typeInto(ctx, dialog.querySelector('[data-testid="delete-confirm-input"]'), PROFILE.brand_name);
+      await clickEl(ctx, confirmBtn(dialog));
+      if (request?.[0] !== PROFILE.id || request?.[1] !== "version-1") {
+        throw new Error("delete did not submit the reviewed snapshot");
+      }
+      if (!confirmBtn(dialog).disabled || !dialog.textContent.includes("Video drafts: 51")) {
+        throw new Error("a changed inventory did not disarm and refresh confirmation");
+      }
+    });
+  });
 
   // Angles moved out of the profile page into the Create Video wizard: the
   // profile is facts, results and audiences, and the Audience &
@@ -28977,11 +29160,11 @@ async function runDeleteDialogChecks() {
   });
 
   await check("the delete dialog warns when its counts are unknown", async (ctx) => {
-    let failAngles = true;
+    let failImpact = true;
     await withApi(stubProfileApi({
-      getContentAngles: async () => {
-        if (failAngles) throw new Error("Angles unavailable");
-        return { angles: [{ id: "a1", label: "Confession" }] };
+      getProfileDeletionImpact: async () => {
+        if (failImpact) throw new Error("Deletion impact unavailable");
+        return IMPACT;
       },
     }), async () => {
       await mountProfileDetail()(ctx);
@@ -28989,7 +29172,7 @@ async function runDeleteDialogChecks() {
       if (!dialog.querySelector('[data-testid="delete-counts-warning"]')) {
         throw new Error("the dialog states counts it never loaded");
       }
-      failAngles = false;
+      failImpact = false;
       await clickEl(ctx, dialog.querySelector('[data-testid="delete-counts-retry"]'), "no retry control on the counts warning");
       await act(async () => {});
       await act(async () => {});
@@ -34163,7 +34346,7 @@ async function runDemoCtaChecks() {
         }
         throw new Error("Zoom export callback verified");
       };
-      global.fetch = async () => ({ ok: true, blob: async () => new Blob() });
+      global.fetch = async () => ({ ok: true, blob: async () => new Blob(["synthetic video"]) });
       try {
         await click(ctx.container.querySelector('[data-testid="demo-cta-export"]'));
         if (JSON.stringify(rendered) !== JSON.stringify([1, 1.5, 0.75, 0.75])) {
@@ -40833,6 +41016,50 @@ async function runDemoCtaChecks() {
     const card = ctx.container.querySelector("#generation-deep-1");
     if (!card || !card.querySelector('[data-testid="history-detail-panel"]')) {
       throw new Error("the deep-linked render has no attached record on arrival");
+    }
+  });
+
+  await check("an older linked generation is fetched by ID and stays visible through filters", async (ctx) => {
+    const History = load("pages/GenerationHistory.jsx").default;
+    const target = { ...COMPLETED, id: "old-linked", segment_role: "render", hook_line: "Old exact result" };
+    const recent = Array.from({ length: 200 }, (_, index) => ({
+      ...COMPLETED, id: `recent-${index}`, segment_role: "demo_cta", hook_line: "Other item",
+    }));
+    let requested;
+    global.__SMOKE_HASH = "#generation-old-linked";
+    global.__SMOKE_PARAMS = "kind=demo_cta&q=filters-out-the-target";
+    try {
+      await withApi({
+        getGenerationHistory: async () => ({ generations: recent }),
+        getGeneration: async (id) => { requested = id; return target; },
+      }, async () => mount(History)(ctx));
+      if (requested !== target.id || !ctx.container.querySelector("#generation-old-linked")) {
+        throw new Error("History did not resolve the exact older result through its filters");
+      }
+    } finally {
+      global.__SMOKE_HASH = "";
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
+  await check("an unavailable linked generation does not borrow a different History record", async (ctx) => {
+    const History = load("pages/GenerationHistory.jsx").default;
+    global.__SMOKE_HASH = "#generation-deleted";
+    try {
+      await withApi({
+        getGenerationHistory: async () => ({ generations: [{ ...COMPLETED, id: "recent-existing" }] }),
+        getGeneration: async () => {
+          const missing = new Error("Missing");
+          missing.response = { status: 404 };
+          throw missing;
+        },
+      }, async () => mount(History)(ctx));
+      if (!ctx.container.querySelector('[data-testid="history-linked-result-error"]') ||
+          ctx.container.querySelector("#generation-deleted")) {
+        throw new Error("History did not distinguish an unavailable exact result");
+      }
+    } finally {
+      global.__SMOKE_HASH = "";
     }
   });
 

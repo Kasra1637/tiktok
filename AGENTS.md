@@ -4996,3 +4996,14 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   is-1 to is-3 and the retired fourth beat's tracks
   (hs-step-4, hs-check-4, hs-badge-4) leave index.css;
   the artwork's look, clock and every other word stand.
+- Dec 26 2026: the media workflow reliability stack
+  (PR #33, with PR #32's Phase 1 inside it) lands on
+  main with three small repairs found by the full
+  checks: server.py takes back the
+  _write_durable_upload_cache helper its rewrite
+  dropped while three routers still resolve it;
+  the e2e journey uploads the real synthetic clip
+  from test_export_fixtures now that the export
+  endpoints validate natively; and the stored-locks
+  smoke stub hands the new export preflight a
+  non-empty clip blob.
