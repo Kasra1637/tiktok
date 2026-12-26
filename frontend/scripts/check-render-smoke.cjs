@@ -810,7 +810,7 @@ function load(relPath) {
           if (global.__SMOKE_NAVIGATIONS) global.__SMOKE_NAVIGATIONS.push(...args);
           global.__SMOKE_ROUTE_CHANGE?.(args[0]);
         },
-        useSearchParams: () => [searchParams(), () => {}],
+        useSearchParams: () => [searchParams(), (...args) => global.__SMOKE_SET_PARAMS?.(...args)],
         // The embedded AssetLibrary on the Assets step reads the route, so a
         // deep link that lands there needs these to exist. Overridable for a
         // page that renders off a route param: AppProfileDetail is driven
@@ -21882,6 +21882,125 @@ async function runHookCtaChecks() {
     }
   }
   const saveStatus = (ctx) => ctx.container.querySelector('[data-testid="hook-cta-autosave-status"]');
+
+  async function openHookRoute(ctx, id) {
+    global.__SMOKE_PARAMS = `project=${id}`;
+    await mount(load("pages/HookCta.jsx").default, {})(ctx);
+  }
+
+  const hookLineInput = (ctx) => ctx.container.querySelector("#review-hook_line");
+  const routeDraft = (id) => hookRow({ id, hook_line: `Spoken line for ${id}`, script_version: 1 });
+
+  await check("Quick Hook route switching ignores obsolete project successes and errors", async (ctx) => {
+    const pending = new Map();
+    let creates = 0;
+    await inHookCta(ctx, {
+      getStudioProject: (id, signal) => new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject, signal });
+      }),
+      createHookCtaProject: async () => { creates += 1; },
+    }, "project=route-a", async () => {
+      await openHookRoute(ctx, "route-b");
+      await openHookRoute(ctx, "route-c");
+      if (!pending.get("route-a")?.signal.aborted || !pending.get("route-b")?.signal.aborted) {
+        throw new Error("superseded project reads stayed active");
+      }
+      await act(async () => { pending.get("route-c").resolve(routeDraft("route-c")); });
+      await act(async () => {
+        pending.get("route-a").resolve(routeDraft("route-a"));
+        pending.get("route-b").reject(new Error("Obsolete project failure"));
+      });
+      if (hookLineInput(ctx)?.value !== routeDraft("route-c").hook_line ||
+        ctx.text().includes("Obsolete project failure") ||
+        ctx.container.querySelector('[data-testid="hook-cta-loading"]') || creates) {
+        throw new Error("obsolete reads changed the visible project, failure state, or loading state");
+      }
+      await openHookRoute(ctx, "route-b");
+      await act(async () => { pending.get("route-b").resolve(routeDraft("route-b")); });
+      if (hookLineInput(ctx)?.value !== routeDraft("route-b").hook_line) {
+        throw new Error("returning to a previous route did not open its draft");
+      }
+    });
+  });
+
+  await check("Quick Hook route switching flushes dirty picks before reading the next draft", async (ctx) => {
+    const order = [];
+    let finishSave;
+    await inHookCta(ctx, {
+      getStudioProject: async (id) => {
+        order.push(`read:${id}`);
+        return routeDraft(id);
+      },
+      updateStudioProject: (id, edits) => new Promise((resolve) => {
+        order.push(`save:${id}:${edits.hook_line}`);
+        finishSave = () => resolve({ ...routeDraft(id), ...edits });
+      }),
+    }, "project=route-a", async () => {
+      await typeInto(ctx, hookLineInput(ctx), "My unsaved line");
+      await openHookRoute(ctx, "route-b");
+      if (order.join(",") !== "read:route-a,save:route-a:My unsaved line") {
+        throw new Error(`next read raced the first draft's unsaved edit: ${order}`);
+      }
+      await act(async () => { finishSave(); });
+      if (hookLineInput(ctx)?.value !== routeDraft("route-b").hook_line) {
+        throw new Error("the requested project did not open after the flush");
+      }
+    });
+  });
+
+  await check("Quick Hook route switching stays on a dirty draft after a failed save", async (ctx) => {
+    const reads = [];
+    let replacement;
+    global.__SMOKE_SET_PARAMS = (fn, options) => {
+      global.__SMOKE_PARAMS = fn(searchParams()).toString();
+      replacement = options?.replace;
+    };
+    try {
+      await inHookCta(ctx, {
+        getStudioProject: async (id) => {
+          reads.push(id);
+          return routeDraft(id);
+        },
+        updateStudioProject: async () => { throw new Error("Network offline"); },
+      }, "project=route-a", async () => {
+        await typeInto(ctx, hookLineInput(ctx), "My preserved line");
+        await openHookRoute(ctx, "route-b");
+        if (!replacement || global.__SMOKE_PARAMS !== "project=route-a" ||
+          hookLineInput(ctx)?.value !== "My preserved line" || reads.join(",") !== "route-a" ||
+          !ctx.text().includes("Your changes are still open")) {
+          throw new Error("a failed save abandoned the dirty draft or read the new route");
+        }
+      });
+    } finally {
+      delete global.__SMOKE_SET_PARAMS;
+    }
+  });
+
+  await check("Quick Hook route switching distinguishes missing drafts from retryable loads", async (ctx) => {
+    let creates = 0;
+    let temporary = true;
+    await inHookCta(ctx, {
+      createHookCtaProject: async () => { creates += 1; },
+      getStudioProject: async (id) => {
+        if (id === "gone" || temporary) {
+          const err = new Error("Read failed");
+          err.response = { status: id === "gone" ? 404 : 503 };
+          throw err;
+        }
+        return routeDraft(id);
+      },
+    }, "project=gone", async () => {
+      if (ctx.container.querySelector('[data-testid="hook-cta-load-failed"] a')?.getAttribute("href") !== "/hook-cta") {
+        throw new Error("unavailable project did not offer an explicit new-draft action");
+      }
+      await openHookRoute(ctx, "temporary");
+      temporary = false;
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="hook-cta-load-failed"] button'));
+      if (hookLineInput(ctx)?.value !== routeDraft("temporary").hook_line || creates) {
+        throw new Error("retry did not open the exact requested draft without creating a replacement");
+      }
+    });
+  });
 
   await check("an unknown address inside the app renders the not-found page (ADR 0392)", async (ctx) => {
     const src = fs.readFileSync(path.join(SRC, "App.js"), "utf8");

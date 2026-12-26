@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
@@ -153,12 +153,20 @@ function HookFlightWait({ startedAt }) {
 }
 
 export default function HookCta() {
-  const [params] = useSearchParams();
-  const requestedProjectId = params.get("project") || "";
+  const [params, setParams] = useSearchParams();
+  const requestedProjectId = params.get("project")?.trim() || "";
+  const updateParams = useRef(setParams);
+  updateParams.current = setParams;
+  const acceptedRoute = useRef("");
+  const restoringRoute = useRef(null);
+  const requestedProfile = useRef("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const loadPage = () => setLoadAttempt((attempt) => attempt + 1);
 
   const [profiles, setProfiles] = useState([]);
   const [loadState, setLoadState] = useState("loading");
   const [loadError, setLoadError] = useState(null);
+  const [projectUnavailable, setProjectUnavailable] = useState(false);
   const [error, setError] = useState(null);
   const [drafts, setDrafts] = useState([]);
   // Whether the drafts read for the current app has settled. The tour
@@ -190,6 +198,9 @@ export default function HookCta() {
   const dispatch = useCallback((action) => {
     if (action.type === "profile-selected" || action.type === "draft-opened") {
       scopeRef.current += 1;
+      hookFlight.current = null;
+      setHookBusy(false);
+      setHookFlightStartedAt(null);
       setHookError(null);
       setSaveStatus("");
     }
@@ -229,40 +240,6 @@ export default function HookCta() {
     signalSaved();
     return true;
   }, [dispatch]);
-
-  const loadPage = useCallback(async () => {
-    setLoadState("loading");
-    setLoadError(null);
-    try {
-      // The deep link's project read does not depend on the profile
-      // list — it names its project outright — so the two reads fire
-      // together instead of the project queueing behind the list
-      // (Nov 30 2026). The guard catch keeps a project failure from
-      // surfacing as an unhandled rejection when the list read is
-      // the one that fails first; the await below still reports a
-      // project failure exactly as the sequential load did.
-      const openedPromise = requestedProjectId ? api.getStudioProject(requestedProjectId) : null;
-      if (openedPromise) openedPromise.catch(() => {});
-      const data = await api.getAppProfiles();
-      const list = data.profiles || [];
-      setProfiles(list);
-      if (openedPromise) {
-        const opened = await openedPromise;
-        adoptOpenedDraft(opened);
-      } else {
-        const { approved } = partitionProfiles(list);
-        if (approved[0]) dispatch({ type: "profile-loaded", id: approved[0].id });
-      }
-      setLoadState("ready");
-    } catch (err) {
-      setLoadError(getErrorMessage(err));
-      setLoadState("failed");
-    }
-  }, [requestedProjectId, adoptOpenedDraft, dispatch]);
-
-  useEffect(() => {
-    loadPage();
-  }, [loadPage]);
 
   // The picked app's Hook + CTA drafts, newest first (the list
   // endpoint's own order). Refetched when the app changes and when a
@@ -335,7 +312,7 @@ export default function HookCta() {
   // them mints its one canvas, and the next visit reuses that row.
   const creatingKeyRef = useRef("");
   useEffect(() => {
-    if (!profileId || project) return undefined;
+    if (loadState !== "ready" || requestedProjectId || !profileId || project) return undefined;
     if (!draftsSettled || draftsFor !== profileId || drafts.some(isUntouchedHookCtaDraft)) {
       return undefined;
     }
@@ -362,7 +339,7 @@ export default function HookCta() {
       // than sit on a key whose draft it never adopted.
       if (creatingKeyRef.current === key) creatingKeyRef.current = "";
     };
-  }, [profileId, project, draftsSettled, draftsFor, drafts, dispatch]);
+  }, [loadState, requestedProjectId, profileId, project, draftsSettled, draftsFor, drafts, dispatch]);
 
   // Autosave: save ~1s after the last pick change, through the same
   // validated PATCH every draft edit rides. Silent saves never block
@@ -426,7 +403,7 @@ export default function HookCta() {
   }, [autosaveProjectId, autosaving, edits, hasEdits, hookBusy, savePicks]);
 
   const profileSwitch = useRef(false);
-  const flushPicks = async (scope) => {
+  const flushPicks = useCallback(async (scope) => {
     while (scopeRef.current === scope) {
       const pending = saveFlight.current;
       if (pending) {
@@ -436,7 +413,86 @@ export default function HookCta() {
         await savePicks(scope, draftRef.current);
       } else break;
     }
-  };
+  }, [savePicks]);
+
+  // AuthTokenBridge remounts this workspace when the account changes. The
+  // controller belongs to a single route read within that account, even when
+  // navigating back to the same ID before an earlier response arrives.
+  useLayoutEffect(() => {
+    if (restoringRoute.current === requestedProjectId) {
+      restoringRoute.current = null;
+      return undefined;
+    }
+    restoringRoute.current = null;
+    const controller = new AbortController();
+    const active = () => !controller.signal.aborted;
+    const scope = scopeRef.current;
+    const targetProfile = requestedProfile.current;
+    requestedProfile.current = "";
+    setLoadState("loading");
+    setLoadError(null);
+    setProjectUnavailable(false);
+    setError(null);
+
+    const loadRoute = async () => {
+      try {
+        // A route change can arrive while the debounce or a prior PATCH is
+        // pending. Drain both that snapshot and any edits made after it.
+        await flushPicks(scope);
+      } catch (err) {
+        if (!active() || scopeRef.current !== scope) return;
+        setError(`Could not switch drafts. Your changes are still open. ${getErrorMessage(err)}`);
+        setLoadState("ready");
+        if (acceptedRoute.current !== requestedProjectId) {
+          const previous = acceptedRoute.current;
+          restoringRoute.current = previous;
+          updateParams.current((query) => {
+            const next = new URLSearchParams(query);
+            if (previous) next.set("project", previous);
+            else next.delete("project");
+            return next;
+          }, { replace: true });
+        }
+        return;
+      }
+      if (!active() || scopeRef.current !== scope) return;
+      try {
+        const [data, opened] = await Promise.all([
+          api.getAppProfiles(controller.signal),
+          requestedProjectId ? api.getStudioProject(requestedProjectId, controller.signal) : null,
+        ]);
+        if (!active() || scopeRef.current !== scope) return;
+        const list = data.profiles || [];
+        const { approved } = partitionProfiles(list);
+        setProfiles(list);
+        if (requestedProjectId) {
+          if (opened?.id !== requestedProjectId || !isHookCtaProject(opened)) {
+            setProjectUnavailable(true);
+            setLoadError("This Quick Hook draft is no longer available. It may have been deleted or belong to another workflow.");
+            setLoadState("failed");
+            return;
+          }
+          adoptOpenedDraft(opened);
+        } else {
+          const selected = approved.find((item) => item.id === targetProfile) || approved[0];
+          dispatch({ type: "profile-selected", id: selected?.id || "" });
+        }
+        acceptedRoute.current = requestedProjectId;
+        setLoadState("ready");
+      } catch (err) {
+        if (!active() || scopeRef.current !== scope) return;
+        const unavailable = Boolean(requestedProjectId && [403, 404].includes(err.response?.status));
+        setProjectUnavailable(unavailable);
+        setLoadError(unavailable
+          ? "This Quick Hook draft is no longer available. It may have been deleted or you may have lost access."
+          : getErrorMessage(err));
+        setLoadState("failed");
+      }
+    };
+    loadRoute();
+    return () => controller.abort();
+  }, [requestedProjectId, loadAttempt, adoptOpenedDraft, dispatch, flushPicks]);
+
   const selectProfile = async (id) => {
     if (!id || id === profileId || profileSwitch.current) return;
     profileSwitch.current = true;
@@ -445,7 +501,16 @@ export default function HookCta() {
       await flushPicks(scope);
       if (scopeRef.current !== scope) return;
       setError(null);
-      dispatch({ type: "profile-selected", id });
+      if (requestedProjectId) {
+        requestedProfile.current = id;
+        setParams((query) => {
+          const next = new URLSearchParams(query);
+          next.delete("project");
+          return next;
+        });
+      } else {
+        dispatch({ type: "profile-selected", id });
+      }
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -820,9 +885,11 @@ export default function HookCta() {
         setHookError(getErrorMessage(err));
       }
     } finally {
-      hookFlight.current = null;
-      setHookBusy(false);
-      setHookFlightStartedAt(null);
+      if (stillOpen()) {
+        hookFlight.current = null;
+        setHookBusy(false);
+        setHookFlightStartedAt(null);
+      }
     }
   };
 
@@ -1023,9 +1090,13 @@ export default function HookCta() {
           <p role="alert" className="text-sm text-destructive-text">
             {loadError || "Quick Hook could not load."}
           </p>
-          <Button variant="secondary" onClick={loadPage}>
-            Try again
-          </Button>
+          {projectUnavailable ? (
+            <Button variant="secondary" asChild>
+              <Link to="/hook-cta">Start a new Quick Hook</Link>
+            </Button>
+          ) : (
+            <Button variant="secondary" onClick={loadPage}>Try again</Button>
+          )}
         </div>
       )}
 

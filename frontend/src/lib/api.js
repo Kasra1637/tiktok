@@ -265,7 +265,7 @@ export const api = {
 
   // App Profiles (template-studio workflow: research -> review/approve -> refresh)
   researchAppProfile: (payload) => client.post("/app-profiles/research", payload, { timeout: AI_CALL_TIMEOUT }).then((r) => r.data),
-  getAppProfiles: () => client.get("/app-profiles").then((r) => r.data),
+  getAppProfiles: (signal) => client.get("/app-profiles", { signal }).then((r) => r.data),
   generateOpeningMessages: (profileId, previous) =>
     client.post("/demo-cta/opening-messages", { profile_id: profileId || null, previous }, { timeout: AI_CALL_TIMEOUT }).then((r) => r.data),
   getAppProfile: (id) => client.get(`/app-profiles/${id}`).then((r) => r.data),
@@ -428,7 +428,7 @@ export const api = {
 
   // Studio projects (guided creation)
   getStudioProjects: (params = {}) => client.get("/studio/projects", { params }).then((r) => r.data),
-  getStudioProject: (id) => client.get(`/studio/projects/${id}`).then((r) => r.data),
+  getStudioProject: (id, signal) => client.get(`/studio/projects/${id}`, { signal }).then((r) => r.data),
   createStudioProject: (payload) => client.post("/studio/projects", payload).then((r) => r.data),
   updateStudioProject: (id, payload) => client.patch(`/studio/projects/${id}`, payload).then((r) => r.data),
 
