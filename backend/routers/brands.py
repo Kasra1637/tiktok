@@ -1598,6 +1598,7 @@ async def approve_app_profile(
     if not existing:
         raise HTTPException(status_code=404, detail="App Profile not found")
 
+    payload = ApproveAppProfileRequest.model_validate(payload)
     require_edit_revision(existing, payload.expected_revision)
     pending = existing.get("pending_research")
     if isinstance(pending, str):

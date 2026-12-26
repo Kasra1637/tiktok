@@ -2282,6 +2282,8 @@ async def _submit_generation(
             (user_id, claim_key),
         )
         if already:
+            if already.get("studio_project_id") != project["id"]:
+                raise HTTPException(status_code=409, detail="This render request belongs to another draft.")
             logger.info(
                 "Idempotent repeat of generation %s (key %s): no second render",
                 already.get("id"), claim_key,
@@ -2402,6 +2404,8 @@ async def _submit_generation(
                 (user_id, claim_key),
             )
             if winner:
+                if winner.get("studio_project_id") != project["id"]:
+                    raise HTTPException(status_code=409, detail="This render request belongs to another draft.") from exc
                 logger.info(
                     "Concurrent idempotent request lost the race for key %s: "
                     "returning generation %s, no second render",

@@ -1668,7 +1668,10 @@ export default function HookCta() {
               onEnsureProject={async () => project}
               onProjectChanged={(updated) => dispatch({ type: "project-received", project: updated || project })}
               onRefreshProject={refreshProject}
-              onProjectAssetsChanged={(assets, confirmed) => dispatch({ type: "project-received", project: { ...project, ...confirmed, assets } })}
+              onProjectAssetsChanged={(assets, confirmed) => {
+                if (draftRef.current.project?.id !== project.id) return;
+                dispatch({ type: "project-received", project: { ...project, ...confirmed, assets } });
+              }}
             />
           )}
 

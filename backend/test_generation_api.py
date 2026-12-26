@@ -465,6 +465,16 @@ class TestIdempotency:
         assert first["id"] != second["id"]
         assert len(calls) == 2
 
+    def test_reused_key_cannot_return_a_different_drafts_result(self, api, monkeypatch):
+        calls = _mock_submit(api, monkeypatch)
+        first, _, _ = _ready_project(api, "First draft for this intent")
+        second, _, _ = _ready_project(api, "Another draft for this account")
+        self._submit(api, "one-draft-only", project_id=first["id"])
+        with pytest.raises(HTTPException) as conflict:
+            self._submit(api, "one-draft-only", project_id=second["id"])
+        assert conflict.value.status_code == 409
+        assert len(calls) == 1
+
     def test_a_replay_is_flagged_so_the_ui_can_tell(self, api, monkeypatch):
         _mock_submit(api, monkeypatch)
         project, _, _ = _ready_project(api, "Idem Flagged")

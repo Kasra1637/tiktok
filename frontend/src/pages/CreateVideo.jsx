@@ -410,6 +410,17 @@ export default function CreateVideo() {
     template: params.get("template") || "",
   }, createWizardDraft);
   const { selectedProfileId, angleId, templateId, objective, tone, project, edits, picks } = draft;
+  const liveDraftRef = useRef(draft);
+  liveDraftRef.current = draft;
+  const routeKey = JSON.stringify([params.get("project"), params.get("profile"), selectedProfileId]);
+  const sessionRef = useRef({ routeKey, projectId: project?.id });
+  if (sessionRef.current.routeKey !== routeKey ||
+    (sessionRef.current.projectId && sessionRef.current.projectId !== project?.id)) {
+    sessionRef.current = { routeKey, projectId: project?.id };
+  } else {
+    sessionRef.current.projectId = project?.id;
+  }
+
   const recovery = useWorkspaceRecovery({
     owner, kind: "full-video", recordId: project?.id, revision: project?.edit_revision,
     buffer: edits, confirmed: project || {},
@@ -418,6 +429,8 @@ export default function CreateVideo() {
     if (selectedProfileId) rememberCurrentAppId(selectedProfileId);
   }, [selectedProfileId]);
   const receiveProject = useCallback((fresh) => {
+    const current = liveDraftRef.current.project;
+    if (!fresh || current?.id !== fresh.id || fresh.edit_revision < current.edit_revision) return;
     dispatchDraft({ type: "project-received", project: fresh });
   }, []);
   // The newest finished render for this project, and whether the lookup has
@@ -1002,6 +1015,16 @@ export default function CreateVideo() {
   };
 
   const selectProfile = async (id) => {
+    const current = liveDraftRef.current;
+    if (current.project && Object.keys(current.edits).length) {
+      if (!await saveEditsRef.current?.({ silent: true })) return;
+      const latest = liveDraftRef.current;
+      if (latest.project?.id !== current.project.id) return;
+      if (Object.entries(latest.edits).some(([field, value]) => current.edits[field] !== value)) {
+        setError("New edits are still open. Save them before choosing a different App Profile.");
+        return;
+      }
+    }
     // A pick through here — the founder's tap, or the Voice
     // way's apply, which lands through this same handler — is
     // a real answer: the standing profile is no longer a
@@ -1066,6 +1089,7 @@ export default function CreateVideo() {
   };
 
   const createProject = async (overrides = {}) => {
+    const session = sessionRef.current;
     setBusy(true);
     setError(null);
     try {
@@ -1094,9 +1118,11 @@ export default function CreateVideo() {
             objective,
             tone,
           });
+      if (sessionRef.current !== session) return null;
       dispatchDraft({ type: "project-received", project: created });
       return created;
     } catch (err) {
+      if (sessionRef.current !== session) return null;
       if (isTemplateGoneError(err)) {
         // The pick names a row the server no longer has: drop it so every
         // gate, pill and sync reads the same "no template" state the library
@@ -1129,6 +1155,7 @@ export default function CreateVideo() {
    * nothing. Returns the project, or null when it cannot be created.
    */
   const ensureProject = useCallback(async () => {
+    const session = sessionRef.current;
     // The resolved row, never the raw string: an id the lists cannot confirm
     // (a stale ?template= link, a draft adopted from a deleted row) must not
     // reach the server — see effectiveTemplateId and the smoke check that pins
@@ -1163,6 +1190,7 @@ export default function CreateVideo() {
           objective,
           tone,
         }, project.edit_revision);
+        if (sessionRef.current !== session) return null;
         dispatchDraft({ type: "project-received", project: updated });
         return updated;
       }
@@ -1173,9 +1201,11 @@ export default function CreateVideo() {
         objective,
         tone,
       });
+      if (sessionRef.current !== session) return null;
       dispatchDraft({ type: "project-received", project: created });
       return created;
     } catch (err) {
+      if (sessionRef.current !== session) return null;
       // A failure here is not fatal: the plan step still creates the draft and
       // surfaces the error properly. Swallowing it here would just show an
       // empty render step with no explanation. A vanished template stays
@@ -1241,6 +1271,7 @@ export default function CreateVideo() {
   }, [project?.id, project?.brand_name, draftAppName, step]);
 
   const handleGeneratePlan = async () => {
+    const session = sessionRef.current;
     if (!angle || !objective) {
       setError("Choose an audience angle and a video goal before generating the plan.");
       setPlanFailed(true);
@@ -1279,6 +1310,7 @@ export default function CreateVideo() {
     // the tail stands once, here — defined before the flight so
     // the catch can take it too.
     const adoptPlan = async (updated) => {
+      if (sessionRef.current !== session) return;
       // A freshly generated plan is exactly the text the founder is about to
       // read on Review, so the project is marked ready as part of generating
       // it. There is no manual mark-ready control anywhere: a click that could
@@ -1308,6 +1340,7 @@ export default function CreateVideo() {
       // already current and cannot resolve an older row over it. Taken from
       // `settled`, not `updated`: marking ready is itself a write, so its row is
       // the fresher of the two.
+      if (sessionRef.current !== session) return;
       if (settled?.id) {
         syncedProjectsRef.current[settled.id] = settled.updated_at || "";
       }
@@ -1348,6 +1381,7 @@ export default function CreateVideo() {
       });
       await adoptPlan(updated);
     } catch (err) {
+      if (sessionRef.current !== session) return;
       if (isTemplateGoneError(err)) {
         // The row vanished between picking and saving: same resolution as a
         // gone id at pick time — drop the pick, name the gap, no retry. The
@@ -1379,6 +1413,7 @@ export default function CreateVideo() {
         } catch {
           /* the re-read failed too; the original error stands */
         }
+        if (sessionRef.current !== session) return;
         if (landed) {
           await adoptPlan(landed);
         } else {
@@ -1463,13 +1498,13 @@ export default function CreateVideo() {
 
   const [autosaving, setAutosaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState("");
-  const handleSaveEdits = async ({ silent = false } = {}) => {
-    if (!project) return;
+  const writeEdits = async ({ silent = false } = {}) => {
+    if (!project) return false;
+    const session = sessionRef.current;
     // Snapshot what this flight is saving: keystrokes that land while the
     // two writes are in the air are newer than this object and must survive
     // the adoption below (see wizardDraft plan-accepted).
     if (silent) {
-      if (autosaving) return;
       setAutosaving(true);
     } else {
       setBusy(true);
@@ -1485,6 +1520,7 @@ export default function CreateVideo() {
         ? classifyScriptEdit(project.script, savedEdits.script)
         : "";
       const updated = await api.updateStudioProject(project.id, savedEdits, project.edit_revision);
+      if (sessionRef.current !== session) return false;
       if (editSignal) {
         recordSignal("script_edited", editSignal, {
           brand_profile_id: profileId,
@@ -1522,16 +1558,20 @@ export default function CreateVideo() {
         settled = updated;
         readyError = err;
       }
+      if (sessionRef.current !== session) return false;
       if (settled?.id) {
         syncedProjectsRef.current[settled.id] = settled.updated_at || "";
       }
       setError(readyRefusalMessage(updated, readyError));
       dispatchDraft({ type: "plan-accepted", project: settled, savedEdits });
       if (silent) { setSaveStatus(""); signalSaved(); }
+      return true;
     } catch (err) {
+      if (sessionRef.current !== session) return false;
       const message = getErrorMessage(err);
       setError(message);
       if (silent) setSaveStatus(`Could not autosave: ${message}`);
+      return false;
     } finally {
       if (silent) {
         setAutosaving(false);
@@ -1540,6 +1580,17 @@ export default function CreateVideo() {
         setSaveStatus("");
       }
     }
+  };
+  const pendingEditSave = useRef(null);
+  const handleSaveEdits = (options) => {
+    const pending = pendingEditSave.current;
+    const session = sessionRef.current;
+    if (pending?.session === session) return pending.promise;
+    const promise = writeEdits(options).finally(() => {
+      if (pendingEditSave.current?.promise === promise) pendingEditSave.current = null;
+    });
+    pendingEditSave.current = { session, promise };
+    return promise;
   };
   const saveEditsRef = useRef(null);
   saveEditsRef.current = (options) => handleSaveEdits(options);
@@ -3587,18 +3638,19 @@ export default function CreateVideo() {
                 the panel owns the markup and the anchor id. */}
             {templateId && (
               <PresenterPhotoControl
+                key={project?.id || profileId}
                 project={project}
                 profileId={profileId}
                 busy={busy}
                 flat
                 onEnsureProject={ensureProject}
-                onProjectChanged={(fresh) => dispatchDraft({ type: "project-received", project: fresh || project })}
+                onProjectChanged={(fresh) => receiveProject(fresh || project)}
                 onRefreshProject={() => {
                   // Re-read the project's attached assets so the picker updates.
                   // Silent on failure: the pre-change project is still valid.
                   api.getStudioProject(project.id).then(receiveProject).catch(() => {});
                 }}
-                onProjectAssetsChanged={(assets, confirmed) => dispatchDraft({ type: "project-received", project: { ...project, ...confirmed, assets } })}
+                onProjectAssetsChanged={(assets, confirmed) => receiveProject({ ...project, ...confirmed, assets })}
               />
             )}
           </div>
@@ -4249,6 +4301,7 @@ export default function CreateVideo() {
                 {!project?.script_version ? null : (
                   <>
                     <HookContinuityPanel
+                      key={project.id}
                       project={project}
                       onProjectChange={receiveProject}
                       onActionChange={registerStrategyBarAction}
@@ -4260,6 +4313,7 @@ export default function CreateVideo() {
                         steers now. */}
                     <div id="review-submit" className="scroll-mt-4 mt-4">
                       <GenerationPanel
+                        key={project.id}
                         project={project}
                         onReviewNote={openSuggestedEdit}
                         onRenderActionChange={registerRenderBarAction}
