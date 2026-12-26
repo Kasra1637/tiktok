@@ -22,7 +22,9 @@ import { StatusBadge } from "../components/StatusBadge";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import { api, mediaUrl } from "../lib/api";
-import { draftHref, readRecentDraft } from "../lib/recentDraft";
+import { draftHref } from "../lib/recentDraft";
+import { activeAppFrom } from "../lib/currentApp";
+import { useVerifiedRecentDraft } from "../hooks/useVerifiedRecentDraft";
 import { CREATE_ACTION, pickDashboardAction } from "../lib/dashboardNextAction";
 
 /**
@@ -227,11 +229,12 @@ function FirstVideoChecklist({ hasApprovedProfile, hasCompletedRender, hasDemoEx
 }
 
 export default function Dashboard() {
-  const [draft] = useState(() => readRecentDraft());
+  const draft = useVerifiedRecentDraft();
   const [state, setState] = useState({
     loading: true,
     failed: false,
     profilesCount: 0,
+    activeProfile: null,
     approvedProfilesCount: 0,
     generations: [],
     generationState: null,
@@ -249,6 +252,7 @@ export default function Dashboard() {
           loading: false,
           failed: profilesRes.status === "rejected" || historyRes.status === "rejected",
           profilesCount: loadedProfiles.length,
+          activeProfile: activeAppFrom(loadedProfiles),
           approvedProfilesCount: loadedProfiles.filter((p) => p.status === "approved").length,
           generationState: historyRes.status === "fulfilled" ? historyRes.value.dashboard : null,
           generations:
@@ -286,6 +290,15 @@ export default function Dashboard() {
       />
 
       {state.loading ? <HeroLoading /> : <NextActionHero action={action} />}
+      {state.activeProfile && (
+        <p className="text-sm text-muted-foreground" data-testid="dashboard-active-profile">
+          Working app:{" "}
+          <Link className="font-semibold underline" to={`/app-profiles/${state.activeProfile.id}`}>
+            {state.activeProfile.brand_name || "Untitled app"}
+          </Link>
+          {" · "}{state.activeProfile.status === "approved" ? "Approved" : "Approval needed"}
+        </p>
+      )}
 
       {!state.loading && !state.failed && (
         <FirstVideoChecklist

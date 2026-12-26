@@ -55,6 +55,7 @@ import { hookPicksMatchStamp } from "../lib/hookBirthPicks";
 import { recordSignal, recordBehavior, classifyScriptEdit } from "../lib/feedback";
 import { readyRefusalMessage } from "../lib/readyRefusal";
 import { rememberDraft } from "../lib/recentDraft";
+import { activeAppFrom, rememberCurrentAppId } from "../lib/currentApp";
 import {
   partitionProfiles,
   profileLabel,
@@ -405,6 +406,9 @@ export default function CreateVideo() {
     template: params.get("template") || "",
   }, createWizardDraft);
   const { selectedProfileId, angleId, templateId, objective, tone, project, edits, picks } = draft;
+  useEffect(() => {
+    if (selectedProfileId) rememberCurrentAppId(selectedProfileId);
+  }, [selectedProfileId]);
   const receiveProject = useCallback((fresh) => {
     dispatchDraft({ type: "project-received", project: fresh });
   }, []);
@@ -771,7 +775,7 @@ export default function CreateVideo() {
         }
         const preselected = profileParam;
         const named = approved.find((p) => p.id === preselected) || null;
-        const chosen = named || approved[0] || null;
+        const chosen = named || activeAppFrom(approved);
         if (chosen) {
           // A profile the link names stands as named; the
           // fallback's first approved profile is the flow

@@ -1482,6 +1482,22 @@ async def _model_quality_report(row: dict, payload: dict, user_id: str):
     return report, evaluated
 
 
+@router.get("/studio/projects/{project_id}/resume")
+async def get_studio_project_resume(project_id: str, user_id: str = Depends(get_current_user_id)):
+    """Resolve a remembered draft without repair or model evaluation."""
+    row = await _fetch_one(
+        """SELECT p.id, p.kind, p.surface, p.status, p.brand_profile_id,
+                  b.brand_name, b.status AS profile_status
+           FROM studio_projects p JOIN brand_profiles b
+             ON b.id = p.brand_profile_id AND b.user_id = p.user_id
+           WHERE p.id = ? AND p.user_id = ?""",
+        (project_id, user_id),
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Studio project not found")
+    return row
+
+
 @router.get("/studio/projects/{project_id}")
 async def get_studio_project(project_id: str, user_id: str = Depends(get_current_user_id)):
     row = await _fetch_one(

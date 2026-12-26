@@ -1833,6 +1833,12 @@ const handleGenerate = async () => {
             </>
           )}
 
+          {generation.id && ["completed", "failed"].includes(generation.status) && (
+            <Button variant="secondary" size="sm" asChild data-testid="full-video-result-history">
+              <Link to={`/history#generation-${encodeURIComponent(generation.id)}`}>View result in History</Link>
+            </Button>
+          )}
+
           {generation.status === "failed" && (
             <div className="space-y-2">
               <p className="text-sm text-destructive-text break-words whitespace-pre-wrap">{generation.error}</p>

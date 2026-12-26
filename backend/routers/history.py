@@ -302,8 +302,8 @@ async def get_generation(generation_id: str, user_id: str = Depends(get_current_
         """SELECT g.*, p.demo_brief, p.cover_text, p.hook_line, p.script, p.hook_seconds,
                   p.duration_seconds, b.brand_name
              FROM generations g
-             LEFT JOIN studio_projects p ON p.id = g.studio_project_id
-             LEFT JOIN brand_profiles b ON b.id = g.brand_profile_id
+             LEFT JOIN studio_projects p ON p.id = g.studio_project_id AND p.user_id = g.user_id
+             LEFT JOIN brand_profiles b ON b.id = g.brand_profile_id AND b.user_id = g.user_id
             WHERE g.id = ? AND g.user_id = ?""",
         (generation_id, user_id),
     )

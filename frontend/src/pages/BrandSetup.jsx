@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
-import { rememberCurrentAppId } from "../lib/currentApp";
+import { readCurrentAppId, rememberCurrentAppId } from "../lib/currentApp";
 import { useTourEligibility } from "../components/onboarding/OnboardingProvider";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -23,6 +23,9 @@ import { AppPicker } from "../components/AppPicker";
 import { Disclosure } from "../components/Disclosure";
 import { Skeleton } from "../components/ui/skeleton";
 import PageFrame from "../components/PageFrame";
+import WorkspaceRecoveryNotice from "../components/WorkspaceRecoveryNotice";
+import { useAccountOwner } from "../components/auth/AccountOwner";
+import { useWorkspaceRecovery } from "../hooks/useWorkspaceRecovery";
 import { api, getErrorMessage } from "../lib/api";
 import { signalSaved } from "../lib/saveSignal";
 import { useUnsavedChangesGuard } from "../lib/useUnsavedChangesGuard";
@@ -279,6 +282,7 @@ function groupForSaveError(message) {
 
 export default function BrandSetup() {
   const navigate = useNavigate();
+  const owner = useAccountOwner();
   const [searchParams] = useSearchParams();
   const addParam = searchParams.get("add") === "1";
 
@@ -288,6 +292,8 @@ export default function BrandSetup() {
   const [supportUrls, setSupportUrls] = useState("");
   const [notes, setNotes] = useState("");
   const [pageCopy, setPageCopy] = useState("");
+  const pageCopyRef = useRef(pageCopy);
+  pageCopyRef.current = pageCopy;
   const [researching, setResearching] = useState(false);
   const [analyzeError, setAnalyzeError] = useState(null);
 
@@ -402,9 +408,15 @@ export default function BrandSetup() {
     const seq = (profileReadSeq.current += 1);
     setLoadError(null);
     setLoadingActive(true);
-    api
-      .getActiveBrand()
-      .then((data) => {
+    const rememberedId = readCurrentAppId();
+    const request = rememberedId
+      ? api.getAppProfile(rememberedId).then((profile) => profile.status === "archived" ? api.getActiveBrand() : profile)
+        .catch((error) => {
+          if ([403, 404].includes(error.response?.status)) return api.getActiveBrand();
+          throw error;
+        })
+      : api.getActiveBrand();
+    request.then((data) => {
         if (profileReadSeq.current !== seq) return;
         applyProfile(data);
       })
@@ -510,6 +522,10 @@ export default function BrandSetup() {
       toast.error("Enter your app's website, App Store URL, Google Play URL, or a combination.");
       return;
     }
+    const session = profileReadSeq.current;
+    const origin = brandRef.current?.id;
+    const inputs = JSON.stringify(liveRef.current);
+    const pasted = pageCopyRef.current;
     setResearching(true);
     setAnalyzeError(null);
     const toastId = toast.loading(
@@ -524,8 +540,14 @@ export default function BrandSetup() {
         notes: notes.trim() || undefined,
         page_copy: pasteText || undefined,
       });
-      applyProfile(data);
       refreshProfilesList();
+      if (profileReadSeq.current !== session || brandRef.current?.id !== origin ||
+        JSON.stringify(liveRef.current) !== inputs || pageCopyRef.current !== pasted ||
+        (origin && inputs !== lastSavedRef.current)) {
+        toast.success("Research saved as a separate draft. Open it in the app picker to review.", { id: toastId });
+        return;
+      }
+      applyProfile(data);
       toast.success(
         forking
           ? pasteText && !hasUrls
@@ -610,6 +632,10 @@ export default function BrandSetup() {
   const profileTransition = useRef(false);
   const saveProfileRef = useRef(null);
   const formSignature = JSON.stringify(liveRef.current);
+  const recovery = useWorkspaceRecovery({
+    owner, kind: "profile", recordId: brandId, revision: brand?.edit_revision,
+    buffer: form, confirmed: brand ? profileToForm(brand) : EMPTY_FORM,
+  });
 
   const saveProfile = () => {
     if (saveFlight.current) return saveFlight.current;
@@ -763,16 +789,28 @@ export default function BrandSetup() {
   };
 
   const handleRefresh = async () => {
-    if (!brand?.id) return;
+    if (!brand?.id || profileTransition.current) return;
+    profileTransition.current = true;
     setRefreshing(true);
     const toastId = toast.loading("Re-reading your app pages…");
     try {
-      const saved = await api.refreshAppProfile(brand.id);
-      applyProfile(saved);
+      await flushProfile();
+      const current = brandRef.current;
+      const signature = JSON.stringify(liveRef.current);
+      const saved = await api.refreshAppProfile(current.id, current.edit_revision);
+      if (brandRef.current?.id === current.id) {
+        if (JSON.stringify(liveRef.current) === signature) applyProfile(saved);
+        else {
+          brandRef.current = saved;
+          setBrand(saved);
+          lastSavedRef.current = signature;
+        }
+      }
       toast.success("Re-research complete — review the proposal, then approve to apply it.", { id: toastId });
     } catch (err) {
       toast.error(getErrorMessage(err), { id: toastId });
     } finally {
+      profileTransition.current = false;
       setRefreshing(false);
     }
   };
@@ -1202,6 +1240,11 @@ export default function BrandSetup() {
           </div>
         ) : (
           <>
+            <WorkspaceRecoveryNotice
+              recovery={recovery}
+              revision={brand.edit_revision}
+              onRestore={(text) => setForm((current) => ({ ...current, ...text }))}
+            />
             <div className="space-y-7">
               {/* ── Basics ── */}
               <SectionGroup id="basics" label="Basics" icon={Package} summary={basicsSummary} open={openGroup === "basics"} onToggle={toggleGroup}>

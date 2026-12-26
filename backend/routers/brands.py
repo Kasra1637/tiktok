@@ -62,6 +62,7 @@ from models import (
     APP_PROFILE_LIST_FIELDS,
     AppProfileResearchRequest,
     ApproveAppProfileRequest,
+    ExpectedEditRevision,
     BrandProfileCreateRequest,
     BrandProfileUpdateRequest,
     CreateContentAngleRequest,
@@ -1089,24 +1090,38 @@ async def _auto_generate_content_angles(profile: dict, user_id: str) -> None:
         logger.warning(f"Auto content angle generation returned no angles for profile {profile.get('id')}")
         return
 
-    await _cfg("_execute")("DELETE FROM content_angles WHERE brand_profile_id = ?", (profile.get("id"),))
+    try:
+        await _replace_profile_angles(profile, user_id, angles)
+    except HTTPException as error:
+        # The profile edit was already confirmed. Angle generation is derived
+        # work and must not turn an accepted approval into an apparent failure.
+        logger.warning("Could not apply derived angles for %s (%s)", profile.get("id"), error.status_code)
+
+
+async def _replace_profile_angles(profile: dict, user_id: str, angles: list) -> None:
+    profile_id = profile["id"]
     now = now_iso()
-    for rank, angle in enumerate(angles):
-        angle_id = str(uuid.uuid4())
-        await _cfg("_execute")(
-            """INSERT INTO content_angles
-               (id, brand_profile_id, kind, label, target_audience, user_problem,
-                 hook_promise, app_feature, desired_emotion, viewer_outcome,
-                 claims_to_respect, rank, created_at, user_id, origin)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'generated')""",
-            (angle_id, profile.get("id"), angle["kind"], angle["label"],
-             angle["target_audience"], angle["user_problem"], angle["hook_promise"],
-             angle["app_feature"], angle["desired_emotion"],
-             angle.get("viewer_outcome") or "",
-             json.dumps(angle["claims_to_respect"]), rank, now, user_id),
+    async with edit_transaction(
+        _cfg("get_db"), "brand_profiles", profile_id, user_id, profile["edit_revision"]
+    ) as conn:
+        await conn.execute(
+            "DELETE FROM content_angles WHERE brand_profile_id = ? AND user_id = ? "
+            "AND COALESCE(origin, 'generated') <> 'manual'",
+            (profile_id, user_id),
         )
-    await _record_offered_angles(profile.get("id"), user_id, angles)
-    logger.info(f"Auto-generated %d content angle(s) for profile {profile.get('id')}", len(angles))
+        for rank, angle in enumerate(angles):
+            await conn.execute(
+                """INSERT INTO content_angles
+                   (id, brand_profile_id, kind, label, target_audience, user_problem,
+                     hook_promise, app_feature, desired_emotion, viewer_outcome,
+                     claims_to_respect, rank, created_at, user_id, origin)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'generated')""",
+                (str(uuid.uuid4()), profile_id, angle["kind"], angle["label"],
+                 angle["target_audience"], angle["user_problem"], angle["hook_promise"],
+                 angle["app_feature"], angle["desired_emotion"], angle.get("viewer_outcome") or "",
+                 json.dumps(angle["claims_to_respect"]), rank, now, user_id),
+            )
+    await _record_offered_angles(profile_id, user_id, angles)
 
 
 # Per-source page-text caps for multi-URL research. Store listings are dense
@@ -1627,7 +1642,9 @@ async def approve_app_profile(
 
 
 @router.post("/app-profiles/{profile_id}/regenerate-everything", status_code=201)
-async def regenerate_everything(profile_id: str, user_id: str = Depends(get_current_user_id)):
+async def regenerate_everything(
+    profile_id: str, user_id: str = Depends(get_current_user_id), payload: ExpectedEditRevision | None = None
+):
     """
     Regenerate everything for an App Profile: re-research, re-approve, regenerate angles.
 
@@ -1645,6 +1662,8 @@ async def regenerate_everything(profile_id: str, user_id: str = Depends(get_curr
     )
     if not existing:
         raise HTTPException(status_code=404, detail="App Profile not found")
+
+    require_edit_revision(existing, payload.expected_revision if payload else None)
 
     # Step 1: Re-research from the same sources a refresh would read.
     sources, report = await _research_profile_sources(existing)
@@ -1665,33 +1684,20 @@ async def regenerate_everything(profile_id: str, user_id: str = Depends(get_curr
     # Step 2: Apply the research the way approve applies a pending proposal.
     apply = {k: v for k, v in proposal.items() if k in APP_PROFILE_EDITABLE_FIELDS and v not in (None, "", [])}
     now = now_iso()
+    clauses, values = _brand_update_parts(apply)
     if apply:
-        set_clauses, values = _brand_update_parts(apply)
-        set_clauses.append("pending_research = NULL")
-        set_clauses.append("version = ?")
-        values.append((existing.get("version") or 1) + 1)
-        set_clauses.append("status = 'approved'")
-        set_clauses.append("approved_at = ?")
-        values.append(now)
-        set_clauses.append("updated_at = ?")
-        values.append(now)
-        values.append(profile_id)
-        await _cfg("_execute")(
-            f"UPDATE brand_profiles SET {', '.join(set_clauses)} WHERE id = ? AND user_id = ?",
-            tuple(values) + (user_id,),
+        clauses.extend(["pending_research = NULL", "status = 'approved'"])
+    clauses.extend(["version = ?", "approved_at = ?", "updated_at = ?", "platform_kind = ?"])
+    values.extend([(existing.get("version") or 1) + 1, now, now,
+                   profile_platform.derive_platform_kind({**existing, **apply})])
+    async with edit_transaction(
+        _cfg("get_db"), "brand_profiles", profile_id, user_id, existing["edit_revision"]
+    ) as conn:
+        await conn.execute(
+            f"UPDATE brand_profiles SET {', '.join(clauses)} WHERE id = ? AND user_id = ?",
+            (*values, profile_id, user_id),
         )
-    else:
-        # Still bump version and refresh timestamps even if no fields changed
-        await _cfg("_execute")(
-            "UPDATE brand_profiles SET version = ?, approved_at = ?, updated_at = ? WHERE id = ? AND user_id = ?",
-            ((existing.get("version") or 1) + 1, now, now, profile_id, user_id),
-        )
-
-    # Step 3: Auto-generate content angles from the updated profile
-    updated_profile = await _cfg("_fetch_one")(
-        "SELECT * FROM brand_profiles WHERE id = ? AND user_id = ?", (profile_id, user_id)
-    )
-    updated_profile = await _record_platform_kind(updated_profile, user_id)
+        updated_profile = await read_edit_row(conn, "brand_profiles", profile_id, user_id)
     await _auto_generate_content_angles(updated_profile, user_id)
 
     logger.info(f"Regenerated everything for App Profile {profile_id}")
@@ -1700,7 +1706,9 @@ async def regenerate_everything(profile_id: str, user_id: str = Depends(get_curr
 
 
 @router.post("/app-profiles/{profile_id}/refresh")
-async def refresh_app_profile(profile_id: str, user_id: str = Depends(get_current_user_id)):
+async def refresh_app_profile(
+    profile_id: str, user_id: str = Depends(get_current_user_id), payload: ExpectedEditRevision | None = None
+):
     """Re-research an App Profile from its stored URLs without touching live fields.
 
     The fresh analysis is stored as pending_research for founder review — the
@@ -1713,6 +1721,8 @@ async def refresh_app_profile(profile_id: str, user_id: str = Depends(get_curren
     )
     if not existing:
         raise HTTPException(status_code=404, detail="App Profile not found")
+
+    require_edit_revision(existing, payload.expected_revision if payload else None)
 
     sources, report = await _research_profile_sources(existing)
 
@@ -1728,15 +1738,16 @@ async def refresh_app_profile(profile_id: str, user_id: str = Depends(get_curren
         raise HTTPException(status_code=502, detail=f"AI app research failed. Please try again. ({str(e)[:150]})")
 
     now = now_iso()
-    await _cfg("_execute")(
-        "UPDATE brand_profiles SET pending_research = ?, last_research_at = ?, updated_at = ? "
-        "WHERE id = ? AND user_id = ?",
-        (json.dumps(proposal), now, now, profile_id, user_id),
-    )
-    logger.info(f"Refreshed app profile {profile_id} into pending review")
-    refreshed = await _cfg("_fetch_one")(
-        "SELECT * FROM brand_profiles WHERE id = ? AND user_id = ?", (profile_id, user_id)
-    )
+    async with edit_transaction(
+        _cfg("get_db"), "brand_profiles", profile_id, user_id, existing["edit_revision"]
+    ) as conn:
+        await conn.execute(
+            "UPDATE brand_profiles SET pending_research = ?, last_research_at = ?, updated_at = ? "
+            "WHERE id = ? AND user_id = ?",
+            (json.dumps(proposal), now, now, profile_id, user_id),
+        )
+        refreshed = await read_edit_row(conn, "brand_profiles", profile_id, user_id)
+    logger.info("Refreshed App Profile %s into pending review", profile_id)
     refreshed["research_sources"] = report
     return refreshed
 
@@ -1997,23 +2008,9 @@ async def generate_profile_content_angles(profile_id: str, payload: Optional[Gen
         logger.error(f"Content angle generation failed for profile {profile_id}: {e}")
         raise HTTPException(status_code=502, detail=f"AI content angle generation failed. Please try again. ({str(e)[:150]})")
 
-    await _cfg("_execute")("DELETE FROM content_angles WHERE brand_profile_id = ?", (profile_id,))
-    now = now_iso()
-    for rank, angle in enumerate(angles):
-        angle_id = str(uuid.uuid4())
-        await _cfg("_execute")(
-            """INSERT INTO content_angles
-               (id, brand_profile_id, kind, label, target_audience, user_problem,
-                 hook_promise, app_feature, desired_emotion, viewer_outcome,
-                 claims_to_respect, rank, created_at, user_id, origin)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'generated')""",
-            (angle_id, profile_id, angle["kind"], angle["label"],
-             angle["target_audience"], angle["user_problem"], angle["hook_promise"],
-             angle["app_feature"], angle["desired_emotion"],
-             angle.get("viewer_outcome") or "",
-             json.dumps(angle["claims_to_respect"]), rank, now, user_id),
-        )
-    await _record_offered_angles(profile_id, user_id, angles)
+    if not angles:
+        raise HTTPException(status_code=502, detail="Research returned no usable angles. Your existing angles are still available.")
+    await _replace_profile_angles(profile, user_id, angles)
     # Re-read, never echo the model rows: the wizard adopts this response
     # into the same state the list endpoint feeds, so it must carry the
     # serialized shape (goal suggestions, evidence, origin) or the goal

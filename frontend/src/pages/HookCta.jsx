@@ -20,6 +20,9 @@ import { Skeleton } from "../components/ui/skeleton";
 import { DirectionSelect, MomentSelect, momentNamedPlace, profileMomentOptions, qualifyLocationLabel } from "../components/studio/ReviewPanels";
 import { PresenterPhotoControl } from "../components/studio/SelectionPanels";
 import HookLineEditor from "../components/studio/HookLineEditor";
+import WorkspaceRecoveryNotice from "../components/WorkspaceRecoveryNotice";
+import { useAccountOwner } from "../components/auth/AccountOwner";
+import { useWorkspaceRecovery } from "../hooks/useWorkspaceRecovery";
 import HookRenderPanel from "../components/studio/HookRenderPanel";
 import VoiceModeControl from "../components/studio/VoiceModeControl";
 import WardrobeWearerControl from "../components/studio/WardrobeWearerControl";
@@ -32,6 +35,7 @@ import { useWizardDirections } from "./useWizardDirections";
 import { useTourEligibility } from "../components/onboarding/OnboardingProvider";
 import { api, getErrorMessage } from "../lib/api";
 import { BUSY_ETA_SECONDS, formatBusyElapsed } from "../lib/busyEta";
+import { activeAppFrom, rememberCurrentAppId } from "../lib/currentApp";
 import { signalSaved } from "../lib/saveSignal";
 import { useUnsavedChangesGuard } from "../lib/useUnsavedChangesGuard";
 import {
@@ -154,6 +158,7 @@ function HookFlightWait({ startedAt }) {
 
 export default function HookCta() {
   const [params, setParams] = useSearchParams();
+  const owner = useAccountOwner();
   const requestedProjectId = params.get("project")?.trim() || "";
   const updateParams = useRef(setParams);
   updateParams.current = setParams;
@@ -226,6 +231,13 @@ export default function HookCta() {
     scopeRef.current += 1;
   }, []);
   const { profileId, project, edits, picks } = draft;
+  useEffect(() => {
+    if (profileId) rememberCurrentAppId(profileId);
+  }, [profileId]);
+  const recovery = useWorkspaceRecovery({
+    owner, kind: "quick-hook", recordId: project?.id, revision: project?.edit_revision,
+    buffer: edits, confirmed: project || {},
+  });
 
   const adoptOpenedDraft = useCallback((opened) => {
     if (!isHookCtaProject(opened)) {
@@ -474,7 +486,7 @@ export default function HookCta() {
           }
           adoptOpenedDraft(opened);
         } else {
-          const selected = approved.find((item) => item.id === targetProfile) || approved[0];
+          const selected = approved.find((item) => item.id === targetProfile) || activeAppFrom(approved);
           dispatch({ type: "profile-selected", id: selected?.id || "" });
         }
         acceptedRoute.current = requestedProjectId;
@@ -1115,6 +1127,13 @@ export default function HookCta() {
 
       {loadState === "ready" && approved.length > 0 && (
         <>
+          <WorkspaceRecoveryNotice
+            recovery={recovery}
+            revision={project?.edit_revision}
+            onRestore={(text) => {
+              for (const [field, value] of Object.entries(text)) editField(field, value);
+            }}
+          />
           <SectionCard bare title="Choose an app" icon={Briefcase} data-testid="hook-cta-setup-card">
             {/* Nov 27 2026 (Kasra's order): this section stands
                 bare — no card around it. One small control inside

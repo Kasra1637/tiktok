@@ -31,6 +31,14 @@ export function readCurrentAppId() {
   }
 }
 
+export function activeAppFrom(profiles) {
+  const savedId = readCurrentAppId();
+  return profiles.find((profile) => profile.id === savedId && profile.status !== "archived")
+    || profiles.find((profile) => profile.status === "approved")
+    || profiles.find((profile) => profile.status !== "archived")
+    || null;
+}
+
 export function rememberCurrentAppId(id) {
   try {
     if (typeof localStorage === "undefined" || !isSaneId(id)) return;

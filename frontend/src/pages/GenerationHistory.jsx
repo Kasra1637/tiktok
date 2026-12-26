@@ -1400,29 +1400,51 @@ export default function GenerationHistory() {
   }, [location.hash]);
 
   const loadRequest = useRef(null);
+  const [linkedError, setLinkedError] = useState(null);
 
   const load = useCallback(async () => {
-    const request = {};
+    loadRequest.current?.abort();
+    const request = new AbortController();
     loadRequest.current = request;
     setLoading(true);
     setError(null);
+    setLinkedError(null);
+
+    let recent = [];
     try {
       const data = await api.getGenerationHistory({
         brand_profile_id: profileFilter || undefined,
         status: statusFilter || undefined,
         limit,
       });
-      if (request === loadRequest.current) setRows(data.generations || []);
+      recent = data.generations || [];
     } catch (err) {
-      if (request === loadRequest.current) setError(historyActionError(err, "load History"));
-    } finally {
-      if (request === loadRequest.current) setLoading(false);
+      if (!request.signal.aborted) setError(historyActionError(err, "load History"));
     }
-  }, [profileFilter, statusFilter, limit]);
+    if (request.signal.aborted) return;
+
+    if (hashId && !recent.some((row) => row.id === hashId)) {
+      try {
+        const target = await api.getGeneration(hashId, request.signal);
+        if (request.signal.aborted) return;
+        if (target?.id === hashId) recent = [target, ...recent];
+        else setLinkedError("This linked result is unavailable.");
+      } catch (err) {
+        if (request.signal.aborted) return;
+        setLinkedError([403, 404].includes(err.response?.status)
+          ? "This linked result is unavailable. It may have been deleted or you may have lost access."
+          : historyActionError(err, "open the linked result"));
+      }
+    }
+    if (!request.signal.aborted) {
+      setRows(recent);
+      setLoading(false);
+    }
+  }, [hashId, profileFilter, statusFilter, limit]);
 
   useEffect(() => {
     load();
-    return () => { loadRequest.current = null; };
+    return () => loadRequest.current?.abort();
   }, [load]);
 
   // Awaiting rows poll themselves through one hook; the page owns nothing
@@ -1459,12 +1481,12 @@ export default function GenerationHistory() {
   // export when its segment_role says so, and a plain render otherwise.
   const visible = (() => {
     const byKind = kindFilter
-      ? rows.filter((r) => (r.segment_role === "demo_cta" ? "demo_cta" : "render") === kindFilter)
+      ? rows.filter((r) => r.id === hashId || (r.segment_role === "demo_cta" ? "demo_cta" : "render") === kindFilter)
       : rows;
     const q = query.trim().toLowerCase();
     if (!q) return byKind;
     return byKind.filter((r) =>
-      [r.hook_line, r.model, r.audience, r.demo_brief].some((v) =>
+      r.id === hashId || [r.hook_line, r.model, r.audience, r.demo_brief].some((v) =>
         String(v || "").toLowerCase().includes(q)
       )
     );
@@ -1720,6 +1742,16 @@ export default function GenerationHistory() {
             <Button variant="secondary" size="sm" onClick={load} data-testid="history-retry">
               Try again
             </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {linkedError && (
+        <Alert variant="destructive" data-testid="history-linked-result-error">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription className="flex flex-wrap items-center gap-2">
+            <span>{linkedError}</span>
+            <Button variant="secondary" size="sm" onClick={load}>Try again</Button>
           </AlertDescription>
         </Alert>
       )}

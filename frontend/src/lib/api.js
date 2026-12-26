@@ -306,8 +306,10 @@ export const api = {
       apply_pending: applyPending,
       ...revisionPrecondition(revision),
     }, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
-  refreshAppProfile: (id) => client.post(`/app-profiles/${id}/refresh`, null, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
-  regenerateEverything: (id) => client.post(`/app-profiles/${id}/regenerate-everything`, null, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
+  refreshAppProfile: (id, revision) =>
+    client.post(`/app-profiles/${id}/refresh`, revisionPrecondition(revision), { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
+  regenerateEverything: (id, revision) =>
+    client.post(`/app-profiles/${id}/regenerate-everything`, revisionPrecondition(revision), { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
 
   // Content angles (per App Profile). The camera setup only shapes how
   // the returned angles are DISPLAYED: for a fixed camera the server
@@ -437,6 +439,8 @@ export const api = {
   // Studio projects (guided creation)
   getStudioProjects: (params = {}) => client.get("/studio/projects", { params }).then((r) => r.data),
   getStudioProject: (id, signal) => client.get(`/studio/projects/${id}`, { signal }).then((r) => r.data),
+  getStudioProjectResume: (id, signal) =>
+    client.get(`/studio/projects/${id}/resume`, { signal }).then((r) => r.data),
   createStudioProject: (payload) => client.post("/studio/projects", payload).then((r) => r.data),
   updateStudioProject: (id, payload, revision) =>
     client.patch(`/studio/projects/${id}`, { ...payload, ...revisionPrecondition(revision) }).then((r) => r.data),
@@ -498,7 +502,7 @@ export const api = {
   generateVideo: (projectId, payload = {}) =>
     client.post(`/studio/projects/${projectId}/generate`, payload).then((r) => r.data),
   getGenerations: (params = {}) => client.get("/generations", { params }).then((r) => r.data),
-  getGeneration: (id) => client.get(`/generations/${id}`).then((r) => r.data),
+  getGeneration: (id, signal) => client.get(`/generations/${encodeURIComponent(id)}`, { signal }).then((r) => r.data),
   pollGeneration: (id) => client.post(`/generations/${id}/poll`, null, { timeout: SAVE_POLL_TIMEOUT }).then((r) => r.data),
   regeneratePostKit: (id) =>
     client.post(`/generations/${id}/post-kit/regenerate`, null, { timeout: AI_CALL_TIMEOUT }).then((r) => r.data),

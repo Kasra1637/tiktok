@@ -28,7 +28,7 @@ import { sentenceCase } from "../lib/copyCase";
 import { ProfileCard, ProfileField, InfoChipList, CardGrid, StatementCard, SectionGroup } from "../components/profileUi";
 import { api, getErrorMessage } from "../lib/api";
 import { BUSY_ETA_SECONDS } from "../lib/busyEta";
-import { rememberCurrentAppId } from "../lib/currentApp";
+import { forgetCurrentAppId, readCurrentAppId, rememberCurrentAppId } from "../lib/currentApp";
 import {
   Briefcase, AlertTriangle, ArrowLeft,
   Lightbulb, Trash2, RefreshCw, ClipboardCheck,
@@ -175,7 +175,10 @@ function ProfileDetail({ profileId }) {
     setError(null);
     setLoading(true);
     try {
-      setProfile(await api.getAppProfile(profileId));
+      const loaded = await api.getAppProfile(profileId);
+      if (!mounted.current) return;
+      setProfile(loaded);
+      if (loaded.status !== "archived") rememberCurrentAppId(loaded.id);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -222,7 +225,7 @@ function ProfileDetail({ profileId }) {
     // result, so this toast must never outlive the call.
     const toastId = toast.loading("Refreshing research and angles…");
     try {
-      const updated = await api.regenerateEverything(profileId);
+      const updated = await api.regenerateEverything(profileId, profile?.edit_revision);
       setProfile(updated);
       const src = Array.isArray(updated?.research_sources) ? updated.research_sources : [];
       const readSrc = src.filter((s) => s && s.ok).length;
@@ -251,7 +254,7 @@ function ProfileDetail({ profileId }) {
     setError(null);
     const toastId = toast.loading("Re-reading your app pages…");
     try {
-      const saved = await api.refreshAppProfile(profileId);
+      const saved = await api.refreshAppProfile(profileId, profile?.edit_revision);
       setProfile(saved);
       setNotice("Re-research complete — review the proposal below, then approve to apply it.");
     } catch (err) {
@@ -334,6 +337,7 @@ function ProfileDetail({ profileId }) {
     try {
       const res = await api.deleteAppProfile(impact.profile_id, impact.snapshot);
       if (!mounted.current) return;
+      if (readCurrentAppId() === profileId) forgetCurrentAppId();
       // There is no profile list page any more, so the App Profile list is the only
       // landing. The toast is mounted globally, so it survives the navigation.
       const removed = res?.generations_removed || 0;

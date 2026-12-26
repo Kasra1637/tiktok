@@ -20137,50 +20137,54 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
         null,
         React.createElement(Sidebar)
       );
-    try {
-      forgetDraft();
-      await act(async () => {
-        ctx.root.render(renderDrawer());
-      });
-      await act(async () => {});
-      if (ctx.container.querySelector('[data-testid="mobile-continue-draft"]')) {
-        throw new Error("a draft shortcut appeared with nothing remembered");
-      }
-      // Written through the same call Create Video makes, so the live update is
-      // exercised too: the shell must react without a reload when the wizard
-      // records the draft it opened.
-      await act(async () => {
-        rememberDraft({ projectId: "proj-42", appName: "Vocolens", step: "review" });
-      });
-      await act(async () => {});
-      const link = ctx.container.querySelector('[data-testid="mobile-continue-draft"]');
-      if (!link) {
-        throw new Error("the remembered draft has no way back into it");
-      }
-      if (link.getAttribute("href") !== "/create?project=proj-42&step=review") {
-        throw new Error(
-          `the draft shortcut points at ${link.getAttribute("href")} instead of the draft`
-        );
-      }
-      if (!link.textContent.includes("Vocolens")) {
-        throw new Error("the draft shortcut does not name the app it belongs to");
-      }
-      // The rail has no room for the line's words and a glyph alone would be
-      // a mystery, so the line never renders there.
-      await act(async () => {
-        ctx.root.render(renderRail());
-      });
-      await act(async () => {});
-      if (ctx.container.querySelector('[data-testid="continue-draft"]')) {
-        throw new Error("the icon rail still renders the draft shortcut");
-      }
-    } finally {
-      // The rail is still mounted here, so the cleanup is a real state update
-      // and belongs inside act like any other.
-      await act(async () => {
+    await withApi({
+      getStudioProjectResume: async (id) => ({ id, kind: "video", status: "draft", brand_name: "Vocolens" }),
+    }, async () => {
+      try {
         forgetDraft();
-      });
-    }
+        await act(async () => {
+          ctx.root.render(renderDrawer());
+        });
+        await act(async () => {});
+        if (ctx.container.querySelector('[data-testid="mobile-continue-draft"]')) {
+          throw new Error("a draft shortcut appeared with nothing remembered");
+        }
+        // Written through the same call Create Video makes, so the live update is
+        // exercised too: the shell must react without a reload when the wizard
+        // records the draft it opened.
+        await act(async () => {
+          rememberDraft({ projectId: "proj-42", appName: "Vocolens", step: "review" });
+        });
+        await act(async () => {});
+        const link = ctx.container.querySelector('[data-testid="mobile-continue-draft"]');
+        if (!link) {
+          throw new Error("the remembered draft has no way back into it");
+        }
+        if (link.getAttribute("href") !== "/create?project=proj-42&step=review") {
+          throw new Error(
+            `the draft shortcut points at ${link.getAttribute("href")} instead of the draft`
+          );
+        }
+        if (!link.textContent.includes("Vocolens")) {
+          throw new Error("the draft shortcut does not name the app it belongs to");
+        }
+        // The rail has no room for the line's words and a glyph alone would be
+        // a mystery, so the line never renders there.
+        await act(async () => {
+          ctx.root.render(renderRail());
+        });
+        await act(async () => {});
+        if (ctx.container.querySelector('[data-testid="continue-draft"]')) {
+          throw new Error("the icon rail still renders the draft shortcut");
+        }
+      } finally {
+        // The rail is still mounted here, so the cleanup is a real state update
+        // and belongs inside act like any other.
+        await act(async () => {
+          forgetDraft();
+        });
+      }
+    });
   });
 
   console.log("");
@@ -21636,9 +21640,34 @@ async function runDashboardChecks() {
         rememberDraft({ projectId: "proj-42", appName: "Vocolens", step: "review" });
       });
       await mountDashboard(ctx, {
+        getStudioProjectResume: async (id) => ({ id, kind: "video", status: "draft", brand_name: "Vocolens" }),
         getGenerationHistory: async () => ({ generations: [{ id: "g1", status: "generating" }] }),
       });
       expectHero(ctx, "Continue your draft for Vocolens", "/create?project=proj-42&step=review");
+    } finally {
+      forgetDraft();
+    }
+  });
+
+  await check("the Dashboard discards an unavailable recent draft after checking its exact ID", async (ctx) => {
+    const { rememberDraft, readRecentDraft, forgetDraft } = load("lib/recentDraft.js");
+    let checked;
+    try {
+      await act(async () => {
+        rememberDraft({ projectId: "unavailable", appName: "Old name", step: "review" });
+      });
+      await mountDashboard(ctx, {
+        getStudioProjectResume: async (id) => {
+          checked = id;
+          const gone = new Error("Draft unavailable");
+          gone.response = { status: 404 };
+          throw gone;
+        },
+      });
+      if (checked !== "unavailable" || readRecentDraft()) throw new Error("Dashboard kept a stale draft pointer");
+      if (ctx.container.querySelector('a[href^="/create?project=unavailable"]')) {
+        throw new Error("Dashboard exposed a resume link for an unavailable draft");
+      }
     } finally {
       forgetDraft();
     }
@@ -40940,6 +40969,50 @@ async function runDemoCtaChecks() {
     const card = ctx.container.querySelector("#generation-deep-1");
     if (!card || !card.querySelector('[data-testid="history-detail-panel"]')) {
       throw new Error("the deep-linked render has no attached record on arrival");
+    }
+  });
+
+  await check("an older linked generation is fetched by ID and stays visible through filters", async (ctx) => {
+    const History = load("pages/GenerationHistory.jsx").default;
+    const target = { ...COMPLETED, id: "old-linked", segment_role: "render", hook_line: "Old exact result" };
+    const recent = Array.from({ length: 200 }, (_, index) => ({
+      ...COMPLETED, id: `recent-${index}`, segment_role: "demo_cta", hook_line: "Other item",
+    }));
+    let requested;
+    global.__SMOKE_HASH = "#generation-old-linked";
+    global.__SMOKE_PARAMS = "kind=demo_cta&q=filters-out-the-target";
+    try {
+      await withApi({
+        getGenerationHistory: async () => ({ generations: recent }),
+        getGeneration: async (id) => { requested = id; return target; },
+      }, async () => mount(History)(ctx));
+      if (requested !== target.id || !ctx.container.querySelector("#generation-old-linked")) {
+        throw new Error("History did not resolve the exact older result through its filters");
+      }
+    } finally {
+      global.__SMOKE_HASH = "";
+      global.__SMOKE_PARAMS = "";
+    }
+  });
+
+  await check("an unavailable linked generation does not borrow a different History record", async (ctx) => {
+    const History = load("pages/GenerationHistory.jsx").default;
+    global.__SMOKE_HASH = "#generation-deleted";
+    try {
+      await withApi({
+        getGenerationHistory: async () => ({ generations: [{ ...COMPLETED, id: "recent-existing" }] }),
+        getGeneration: async () => {
+          const missing = new Error("Missing");
+          missing.response = { status: 404 };
+          throw missing;
+        },
+      }, async () => mount(History)(ctx));
+      if (!ctx.container.querySelector('[data-testid="history-linked-result-error"]') ||
+          ctx.container.querySelector("#generation-deleted")) {
+        throw new Error("History did not distinguish an unavailable exact result");
+      }
+    } finally {
+      global.__SMOKE_HASH = "";
     }
   });
 

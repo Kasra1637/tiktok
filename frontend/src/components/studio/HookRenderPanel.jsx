@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { AlertTriangle, Check, Clapperboard, Clock, Download, Info, Monitor, Play, RotateCcw } from "lucide-react";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
@@ -637,6 +638,12 @@ export default function HookRenderPanel({
     />
   ) : null;
 
+  const historyLink = generation?.id && ["completed", "failed"].includes(generation.status) ? (
+    <Button variant="secondary" size="sm" asChild data-testid="quick-hook-result-history">
+      <Link to={`/history#generation-${encodeURIComponent(generation.id)}`}>View result in History</Link>
+    </Button>
+  ) : null;
+
   const failedBlock = generation?.status === "failed" ? (
     <Alert variant="destructive">
       <AlertTriangle className="h-4 w-4" />
@@ -740,6 +747,7 @@ export default function HookRenderPanel({
               >
                 {generateButton}
                 {downloadButton}
+                {historyLink}
                 {chipsBlock}
               </div>
               {tooLongLine}
@@ -767,6 +775,7 @@ export default function HookRenderPanel({
               {saveRestartedBlock}
               {progressBlock}
               {failedBlock}
+              {historyLink}
             </>
           )}
         </div>
