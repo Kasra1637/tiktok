@@ -180,7 +180,7 @@ const FLOW_STEPS = [
  * blinking caret, while "Research my app" rests dimmed below;
  * once the typing completes the button wakes and is clicked, to
  * get the profile info. Page two: the app's video creation
- * steps — App Profile, Audience & template, Review & submit,
+ * steps — Audience & template, Review & submit,
  * Demo + CTA, their exact names in CreateVideo — check off in
  * turn, each check drawing itself in, and "Generate the video"
  * appears only there and is clicked there. The pages slide
@@ -217,7 +217,7 @@ function HeroStory() {
     <div
       className="hero-story"
       role="img"
-      aria-label="How it works in one motion: type your app or website link, click Research my app to get your profile, step through App Profile, Audience and template, Review and submit, and Demo and CTA, click Generate the video, and the finished video appears right there on the steps page and plays."
+      aria-label="How it works in one motion: type your app or website link, click Research my app to get your profile, step through Audience and template, Review and submit, and Demo and CTA, click Generate the video, and the finished video appears right there on the steps page and plays."
     >
       <PhoneMockup className="hero-story-phone" screenClassName="hero-story-screen" ariaHidden>
           <div className="hero-story-page1">
@@ -238,17 +238,13 @@ function HeroStory() {
             <div className="hero-story-steps">
               <div className="hero-story-step is-1">
                 <span className="hero-story-step-badge"><Check className="h-3 w-3" /></span>
-                <span>App Profile</span>
+                <span>Audience &amp; template</span>
               </div>
               <div className="hero-story-step is-2">
                 <span className="hero-story-step-badge"><Check className="h-3 w-3" /></span>
-                <span>Audience &amp; template</span>
-              </div>
-              <div className="hero-story-step is-3">
-                <span className="hero-story-step-badge"><Check className="h-3 w-3" /></span>
                 <span>Review &amp; submit</span>
               </div>
-              <div className="hero-story-step is-4">
+              <div className="hero-story-step is-3">
                 <span className="hero-story-step-badge"><Check className="h-3 w-3" /></span>
                 <span>Demo + CTA</span>
               </div>

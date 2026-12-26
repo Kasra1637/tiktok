@@ -2771,10 +2771,6 @@ h1,
     0%, 55% { opacity: 0; transform: translateX(-4px); }
     58%, 100% { opacity: 1; transform: translateX(0); }
 }
-@keyframes hs-step-4 {
-    0%, 59% { opacity: 0; transform: translateX(-4px); }
-    62%, 100% { opacity: 1; transform: translateX(0); }
-}
 /* Each step's check draws itself in just after its row lands
    (ADR 0175): the badge's check rides a dash track from drawn-
    off to drawn. The base style carries no dash, so reduced
@@ -2790,10 +2786,6 @@ h1,
 @keyframes hs-check-3 {
     0%, 55% { stroke-dasharray: 24; stroke-dashoffset: 24; }
     61%, 100% { stroke-dasharray: 24; stroke-dashoffset: 0; }
-}
-@keyframes hs-check-4 {
-    0%, 59% { stroke-dasharray: 24; stroke-dashoffset: 24; }
-    65%, 100% { stroke-dasharray: 24; stroke-dashoffset: 0; }
 }
 /* After its click the generate button settles to a quieter
    presence while the video it made plays above it (ADR 0176):
@@ -2868,11 +2860,6 @@ h1,
     59% { transform: scale(1.14); }
     62%, 100% { transform: scale(1); }
 }
-@keyframes hs-badge-4 {
-    0%, 59% { transform: scale(0.75); }
-    63% { transform: scale(1.14); }
-    66%, 100% { transform: scale(1); }
-}
 @keyframes hs-play-halo {
     0%, 82% { transform: scale(0.85); opacity: 0; }
     87% { transform: scale(1.12); opacity: 0.7; }
@@ -2912,9 +2899,6 @@ h1,
     .hero-story-step.is-3 { animation: hs-step-3 13s linear infinite; }
 }
 @media (prefers-reduced-motion: no-preference) {
-    .hero-story-step.is-4 { animation: hs-step-4 13s linear infinite; }
-}
-@media (prefers-reduced-motion: no-preference) {
     .hero-story-step.is-1 .hero-story-step-badge svg path { animation: hs-check-1 13s linear infinite; }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -2922,9 +2906,6 @@ h1,
 }
 @media (prefers-reduced-motion: no-preference) {
     .hero-story-step.is-3 .hero-story-step-badge svg path { animation: hs-check-3 13s linear infinite; }
-}
-@media (prefers-reduced-motion: no-preference) {
-    .hero-story-step.is-4 .hero-story-step-badge svg path { animation: hs-check-4 13s linear infinite; }
 }
 @media (prefers-reduced-motion: no-preference) {
     .hero-story-generate { animation: hs-generate 13s linear infinite; }
@@ -2951,7 +2932,6 @@ h1,
     .hero-story-step.is-1 .hero-story-step-badge { animation: hs-badge-1 13s linear infinite; }
     .hero-story-step.is-2 .hero-story-step-badge { animation: hs-badge-2 13s linear infinite; }
     .hero-story-step.is-3 .hero-story-step-badge { animation: hs-badge-3 13s linear infinite; }
-    .hero-story-step.is-4 .hero-story-step-badge { animation: hs-badge-4 13s linear infinite; }
     .hero-story-play::before { animation: hs-play-halo 13s linear infinite; }
 }
 
