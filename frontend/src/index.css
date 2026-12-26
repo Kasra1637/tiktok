@@ -502,17 +502,19 @@ body {
     gap: 12px;
 }
 /* The preview frame wears the homepage How-it-works step container's
-   treatment (.how-step): the same hairline border, 1rem radius, fill and
-   shadow, so the Features previews and the steps read as one system
-   (Kasra, Dec 25 2026). Treatment only — each capture keeps its own
-   shape and proportions; the frame seats on the picture so it hugs the
-   capture exactly, with no bands above or below short captures, and no
-   step padding or hover lift comes across. */
+   fill, 1rem radius and shadow (.how-step), with the app's gradient
+   hairline ring (.border-gradient) for its border — the lit top-left
+   edge that fades along the sides, the same ring the "With the studio"
+   card and the closing CTA card wear — so the Features previews and
+   the marketing cards read as one system (Kasra, Dec 25 2026).
+   Treatment only — each capture keeps its own shape and proportions;
+   the frame seats on the picture so it hugs the capture exactly, with
+   no bands above or below short captures, and no step padding or
+   hover lift comes across. */
 .features-media picture {
     display: block;
     min-width: 0;
     width: 100%;
-    border: 1px solid var(--hairline);
     border-radius: 1rem;
     background-color: hsl(228 14% 10% / 0.72);
     box-shadow: var(--shadow-md), inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
