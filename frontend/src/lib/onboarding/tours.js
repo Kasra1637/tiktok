@@ -72,20 +72,20 @@ export const TOURS = {
     ],
   },
 
-  // Targets CreateVideo — the four-step studio at /create. The tour walks
+  // Targets CreateVideo — the three-step studio at /create. The tour walks
   // the whole journey the page now carries: profile (approved right on the
   // step when it starts as a draft), angle/goal/template, the required
   // presenter photo, the one pass that writes the plan and builds the
   // strategy that films it, the advisory Craft check, the paid render whose
   // result lands back in the same panel, and the Demo + CTA finishing step
   // that opens on that render. State-dependent steps are optional so a
-  // first-run founder (profile step, nothing picked yet) simply skips them.
+  // first-run founder (first step, nothing picked yet) simply skips them.
   create: {
     id: "create",
     label: "Create Video tour",
     steps: [
       {
-        target: '[data-testid="studio-progress-segment-profile"]',
+        target: '[data-testid="app-profile-picker"]',
         title: "Start with an approved App Profile",
         body:
           "Every script uses your approved product facts. You can review and approve a draft right on this step.",

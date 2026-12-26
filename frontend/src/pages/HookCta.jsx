@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   Briefcase,
+  Check,
   Clock,
   Compass,
   Film,
@@ -14,7 +15,6 @@ import PageFrame from "../components/PageFrame";
 import PageHeader from "../components/PageHeader";
 import SectionCard, { GroupLabel, SectionRevealBody, useUnlockReveal } from "../components/SectionCard";
 import EmptyState from "../components/EmptyState";
-import { AppPicker } from "../components/AppPicker";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import { DirectionSelect, MomentSelect, momentNamedPlace, profileMomentOptions, qualifyLocationLabel } from "../components/studio/ReviewPanels";
@@ -1149,31 +1149,49 @@ export default function HookCta() {
               <p className="text-sm text-muted-foreground" data-subtitle="">
                 Pick an approved app to start a fresh hook.
               </p>
-              {/* The pick stands alone in its row now (Nov 27 2026,
-                  Kasra's order, superseding ADR 0359's shared row):
-                  the autosave's saved signal is the one green check
+              {/* The pick wears the studio's tile element now (Dec 24
+                  2026, Kasra's order): the same tiles the Full Video
+                  step's head carries, one switch design on both pages,
+                  in place of the drop-down pill that stood here alone
+                  in its row (Nov 27 2026). Picking a tile is the pick
+                  the drop-down made — selectProfile, unchanged. The
+                  autosave's saved signal is still the one green check
                   in the top chrome, and no save words stand on the
                   page. A failed autosave still names itself here —
                   a failure is not a status whisper, and a silent one
                   would read as saved work that never landed. */}
-              <div className="flex flex-wrap items-center gap-3">
-                <AppPicker
-                  profiles={approved}
-                  value={profileId}
-                  onChange={selectProfile}
-                  placeholder="Choose an app"
-                  testId="hook-cta-app-picker"
-                />
-                {saveStatus && (
-                  <p
-                    role="alert"
-                    data-testid="hook-cta-autosave-status"
-                    className="text-sm text-destructive-text"
+              <div className="grid max-w-[760px] grid-cols-1 gap-2 md:grid-cols-2" data-testid="hook-cta-app-picker">
+                {approved.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    aria-pressed={profileId === p.id}
+                    onClick={() => selectProfile(p.id)}
+                    className={`card-pickable row-pad w-full rounded-xl border text-left ${
+                      profileId === p.id
+                        ? "border-[color:var(--indigo-35)] bg-[color:var(--indigo-6)]"
+                        : "border-[color:var(--hairline)]"
+                    }`}
                   >
-                    {saveStatus}
-                  </p>
-                )}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-sm font-semibold">{p.brand_name}</span>
+                      {profileId === p.id && <Check className="h-4 w-4 text-[color:var(--brand-indigo)]" />}
+                    </div>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {p.app_category || p.niche || "Category not set"}
+                    </p>
+                  </button>
+                ))}
               </div>
+              {saveStatus && (
+                <p
+                  role="alert"
+                  data-testid="hook-cta-autosave-status"
+                  className="text-sm text-destructive-text"
+                >
+                  {saveStatus}
+                </p>
+              )}
               {unapproved.length > 0 && (
                 <div className="inset-panel" data-testid="hook-cta-unapproved-panel">
                   <div className="flex items-start gap-2">

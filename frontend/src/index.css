@@ -501,16 +501,28 @@ body {
     min-height: 294px;
     gap: 12px;
 }
+/* The preview frame wears the homepage How-it-works step container's
+   treatment (.how-step): the same hairline border, 1rem radius, fill and
+   shadow, so the Features previews and the steps read as one system
+   (Kasra, Dec 25 2026). Treatment only — each capture keeps its own
+   shape and proportions; the frame seats on the picture so it hugs the
+   capture exactly, with no bands above or below short captures, and no
+   step padding or hover lift comes across. */
 .features-media picture {
     display: block;
     min-width: 0;
     width: 100%;
+    border: 1px solid var(--hairline);
+    border-radius: 1rem;
+    background-color: hsl(228 14% 10% / 0.72);
+    box-shadow: var(--shadow-md), inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
+    overflow: hidden;
 }
 .features-media img {
     display: block;
     width: 100%;
     height: auto;
-    border-radius: var(--radius);
+    border-radius: 1rem;
 }
 .features-page [data-testid="features-final-cta"] {
     max-width: 1300px;
