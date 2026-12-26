@@ -18903,8 +18903,8 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     const stepsBox = page2.querySelector(".hero-story-steps");
     if (!stepsBox) throw new Error("the video creation steps never appear on page two");
     const steps = [...stepsBox.querySelectorAll(".hero-story-step")];
-    if (steps.length !== 4) throw new Error("page two does not carry the four video creation steps");
-    for (const label of ["App Profile", "Audience & template", "Review & submit", "Demo + CTA"]) {
+    if (steps.length !== 3) throw new Error("page two does not carry the three video creation steps");
+    for (const label of ["Audience & template", "Review & submit", "Demo + CTA"]) {
       if (!steps.some((step) => step.textContent.includes(label))) {
         throw new Error(`page two is missing its "${label}" step`);
       }
@@ -19223,7 +19223,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     if (css.includes(".hero-flow")) {
       throw new Error("the dead .hero-flow rules are still in index.css");
     }
-    for (const kf of ["hs-page1", "hs-page2", "hs-field", "hs-typing", "hs-caret", "hs-research", "hs-research-ripple", "hs-steps", "hs-step-1", "hs-step-2", "hs-step-3", "hs-step-4", "hs-check-1", "hs-check-2", "hs-check-3", "hs-check-4", "hs-generate", "hs-ripple", "hs-stage", "hs-presenter", "hs-play", "hs-progress"]) {
+    for (const kf of ["hs-page1", "hs-page2", "hs-field", "hs-typing", "hs-caret", "hs-research", "hs-research-ripple", "hs-steps", "hs-step-1", "hs-step-2", "hs-step-3", "hs-check-1", "hs-check-2", "hs-check-3", "hs-generate", "hs-ripple", "hs-stage", "hs-presenter", "hs-play", "hs-progress"]) {
       if (!css.includes(`@keyframes ${kf}`)) {
         throw new Error(`the story is missing its ${kf} keyframes`);
       }
@@ -19236,7 +19236,7 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     // it) and the video's own word tracks (ADR 0178 — the hook
     // reveals and the closing beat; the slot is presenter-only
     // now, so no track animates words inside the video).
-    for (const retired of ["hs-video", "hs-endcard", "hs-hook-long", "hs-hook-short", "hs-closing"]) {
+    for (const retired of ["hs-video", "hs-endcard", "hs-hook-long", "hs-hook-short", "hs-closing", "hs-step-4", "hs-check-4", "hs-badge-4"]) {
       if (css.includes(`@keyframes ${retired}`)) {
         throw new Error(`the retired ${retired} track is still in index.css — nothing follows the video on page two`);
       }

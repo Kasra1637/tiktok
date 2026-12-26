@@ -4979,3 +4979,20 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   proportions, and no step padding or hover lift comes
   across. The image radius rises to 1rem to sit inside
   the frame's corners.
+- Dec 25 2026 (Kasra's order): the Features preview
+  frames' solid hairline border comes off and the app's
+  gradient hairline ring (.border-gradient) goes on in
+  its place — the lit top-left edge that fades along
+  the sides, the same ring the "With the studio" card
+  and the closing CTA card wear. The ring seats as a
+  class on the picture element in FeaturePreview.jsx;
+  the fill, 1rem radius and shadow from the step-frame
+  round stay exactly as they were.
+- Dec 25 2026 (Kasra's order): the landing hero story
+  artwork names the three real Full Video steps —
+  Audience & template, Review & submit, Demo + CTA —
+  and drops App Profile, which the profile merge
+  folded into the first step. The step rows renumber
+  is-1 to is-3 and the retired fourth beat's tracks
+  (hs-step-4, hs-check-4, hs-badge-4) leave index.css;
+  the artwork's look, clock and every other word stand.

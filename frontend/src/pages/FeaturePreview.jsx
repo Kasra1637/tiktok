@@ -42,7 +42,7 @@ export default function FeaturePreview({ id }) {
   return (
     <figure className="features-figure" data-testid={"features-preview-" + id}>
       <div className="features-media">
-        <picture>
+        <picture className="border-gradient">
           <source
             media="(max-width: 700px)"
             srcSet={previewPath(mobile.name)}
