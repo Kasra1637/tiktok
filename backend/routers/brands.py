@@ -1810,6 +1810,7 @@ def _delete_profile_cloud_media(user_id: str, asset_ids: set[str], gen_ids: set[
     failures = 0
     for kind, remove, ids in (
         ("asset", storage_service.delete_asset, asset_ids),
+        ("asset_poster", storage_service.delete_asset_poster, asset_ids),
         ("video", storage_service.delete_video, gen_ids),
         ("poster", storage_service.delete_poster, gen_ids),
     ):
@@ -1954,7 +1955,7 @@ async def delete_app_profile(profile_id: str, user_id: str = Depends(get_current
 
     # Remove local caches only after cloud deletion and the database commit.
     asset_root = pipeline.ASSETS_DIR.resolve()
-    for _, _, file_path, preview_path in asset_rows:
+    for asset_id, _, file_path, preview_path in asset_rows:
         for location in (file_path, preview_path):
             if not location:
                 continue
@@ -1963,7 +1964,7 @@ async def delete_app_profile(profile_id: str, user_id: str = Depends(get_current
                 if asset_root in path.resolve().parents:
                     path.unlink(missing_ok=True)
             except OSError:
-                logger.warning("Could not remove local cache for asset %s", asset["id"], exc_info=True)
+                logger.warning("Could not remove local cache for asset %s", asset_id, exc_info=True)
     for gen_id in gen_ids:
         for file in (pipeline.VIDEOS_DIR / f"{gen_id}.mp4", posters.poster_path(gen_id)):
             try:

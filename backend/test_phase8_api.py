@@ -260,7 +260,9 @@ class TestDeleteAppProfile:
             " VALUES (?, 'generate', 'video', 'mock-model', ?, ?, ?)", (render, profile_id, ANON, now_iso())))
         residue["requests"].append(render)
 
-        expected = {("asset", asset_id) for asset_id in assets} | {
+        expected = {
+            (kind, asset_id) for kind in ("asset", "asset_poster") for asset_id in assets
+        } | {
             (kind, generation_id) for kind in ("video", "poster") for generation_id in (render, export)
         }
         remaining = set(expected)
@@ -281,7 +283,7 @@ class TestDeleteAppProfile:
             return remove
 
         monkeypatch.setattr(api.storage_service, "is_configured", lambda: True)
-        for kind in ("asset", "video", "poster"):
+        for kind in ("asset", "asset_poster", "video", "poster"):
             monkeypatch.setattr(api.storage_service, f"delete_{kind}", mock_delete(kind))
 
         with pytest.raises(HTTPException) as err:
@@ -312,6 +314,33 @@ class TestDeleteAppProfile:
         assert _run(api._fetch_one("SELECT id FROM model_requests WHERE id = ?", (render,)))
         for generation_id, owner in [(unrelated, ANON), (foreign, OTHER_USER)]:
             assert _run(api.get_generation(generation_id, owner))["id"] == generation_id
+
+    def test_cache_removal_error_does_not_undo_confirmed_deletion(self, api, monkeypatch, residue, caplog):
+        from pathlib import Path
+
+        profile_id = _profile(api, "Local cache cleanup")["id"]
+        residue["profiles"].append(profile_id)
+        asset_id = str(uuid.uuid4())
+        cached_file = api._asset_dir(profile_id) / f"{asset_id}.jpg"
+        cached_file.write_bytes(b"synthetic cached file")
+        _run(api._execute(
+            "INSERT INTO assets (id, brand_profile_id, user_id, kind, file_path, status)"
+            " VALUES (?, ?, ?, 'character_reference', ?, 'active')",
+            (asset_id, profile_id, ANON, str(cached_file)),
+        ))
+        unlink = Path.unlink
+
+        def unavailable(path, *args, **kwargs):
+            if path == cached_file:
+                raise OSError("synthetic cache error")
+            return unlink(path, *args, **kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "unlink", unavailable)
+            assert self._confirm_delete(api, profile_id)["deleted"] is True
+        assert _run(api._fetch_one("SELECT id FROM assets WHERE id = ?", (asset_id,))) is None
+        assert f"Could not remove local cache for asset {asset_id}" in caplog.text
+        cached_file.unlink()
 
     def test_new_media_during_cloud_cleanup_remains_in_the_inventory(self, api, monkeypatch, residue):
         profile_id = _profile(api, "Media added during deletion")["id"]
