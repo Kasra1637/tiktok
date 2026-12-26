@@ -1722,6 +1722,14 @@ async def _migration_0030_edit_revisions(conn):
     await conn.commit()
 
 
+async def _migration_0031_export_media(conn):
+    """Keep inspected export properties with the durable History row."""
+    cursor = await conn.execute("PRAGMA table_info(generations)")
+    if "export_media" not in {row[1] for row in await cursor.fetchall()}:
+        await conn.execute("ALTER TABLE generations ADD COLUMN export_media TEXT")
+    await conn.commit()
+
+
 MIGRATION_STEPS = (
     (2, "jobs queue for post-render persistence", _migration_0002_jobs),
     (3, "whole-video verdicts with frozen bundles", _migration_0003_video_verdicts),
@@ -1752,6 +1760,7 @@ MIGRATION_STEPS = (
     (28, "character voice clone", _migration_0028_character_voice_clone),
     (29, "character voice reference", _migration_0029_character_voice_reference),
     (30, "edit revisions", _migration_0030_edit_revisions),
+    (31, "validated export metadata", _migration_0031_export_media),
 )
 
 

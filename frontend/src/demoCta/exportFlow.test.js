@@ -1,7 +1,7 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { api } from "../lib/api";
-import { probeRecordingPlays, useExportFlow } from "./exportFlow";
+import { probeRecordingPlays, readExportClip, useExportFlow } from "./exportFlow";
 import { AudioSampleSink, Input } from "mediabunny";
 import { __resetPendingSavesForTests, getPendingBlob, listPendingSaves } from "./saveOutbox";
 
@@ -227,4 +227,30 @@ test("a successful save records nothing", async () => {
   expect(probe.hook().exportErrors).toEqual([]);
   expect(warned).not.toHaveBeenCalled();
   await probe.unmount();
+});
+
+describe("export source preflight", () => {
+  const originalFetch = global.fetch;
+
+  afterEach(() => { global.fetch = originalFetch; });
+
+  test("keeps the source bytes and shares the abort signal", async () => {
+    const signal = new AbortController().signal;
+    const content = new Blob(["synthetic video"]);
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, blob: async () => content });
+    await expect(readExportClip("blob:source", signal, "source clip")).resolves.toBe(content);
+    expect(global.fetch).toHaveBeenCalledWith("blob:source", { signal });
+  });
+
+  test.each([
+    ["missing", () => ({ ok: false })],
+    ["empty", () => ({ ok: true, blob: async () => new Blob([]) })],
+    ["offline", () => { throw new TypeError("Network error"); }],
+  ])("offers relinking when an added clip is %s", async (_, response) => {
+    global.fetch = jest.fn(response);
+    const signal = new AbortController().signal;
+    await expect(readExportClip("blob:added", signal, "added clip")).rejects.toThrow(
+      "The added clip could not be read. Reopen it from History or reattach the file",
+    );
+  });
 });

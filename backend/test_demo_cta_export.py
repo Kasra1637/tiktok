@@ -10,7 +10,10 @@ owner of the parent can file one.
 """
 import asyncio
 import importlib
+import hashlib
 import io
+import json
+import subprocess
 import os
 import sys
 import tempfile
@@ -26,7 +29,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 ANON = "anonymous"
 OTHER = "someone-else"
 
-MP4_BYTES = bytes(range(256)) * 8
+from test_export_fixtures import sample_export
 
 
 @pytest.fixture(scope="module")
@@ -104,7 +107,7 @@ def _completed_generation(api, user_id=ANON):
     profile, project = _ready_project(api)
     gen_id = str(uuid.uuid4())
     api.pipeline.VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
-    (api.pipeline.VIDEOS_DIR / f"{gen_id}.mp4").write_bytes(MP4_BYTES)
+    (api.pipeline.VIDEOS_DIR / f"{gen_id}.mp4").write_bytes(sample_export())
     _run(api._execute(
         """INSERT INTO generations
            (id, studio_project_id, brand_profile_id, status, segment_role,
@@ -119,7 +122,9 @@ VALUES (?, ?, ?, 'completed', 'primary', 0, 10, 10, 1, 1, 0, 1,
     return profile, project, gen_id
 
 
-def _upload(name="hookforge-demo-cta.mp4", data=MP4_BYTES):
+def _upload(name="hookforge-demo-cta.mp4", data=None):
+    if data is None:
+        data = sample_export()
     from starlette.datastructures import UploadFile
     return UploadFile(filename=name, file=io.BytesIO(data))
 
@@ -161,8 +166,8 @@ def test_export_requests_keep_the_original_account_during_a_session_switch(api):
     async def exercise():
         before = await api._fetch_one("SELECT COUNT(*) AS n FROM generations")
         upload_id = str(uuid.uuid4())
-        files = {"file": ("demo.mp4", MP4_BYTES, "video/mp4")}
-        chunk = {"chunk": ("part.bin", MP4_BYTES, "application/octet-stream")}
+        files = {"file": ("demo.mp4", sample_export(), "video/mp4")}
+        chunk = {"chunk": ("part.bin", sample_export(), "application/octet-stream")}
         parts = f"/api/demo-cta-uploads/{upload_id}/parts"
         complete = f"/api/demo-cta-uploads/{upload_id}/complete"
         owner = {"X-Export-Owner": ANON}
@@ -220,7 +225,6 @@ def _stable_history(rows):
 def test_hosted_export_storage_failure_does_not_create_a_history_row(api, monkeypatch, failure):
     monkeypatch.setattr(api, "hosted_environment", lambda: True)
     monkeypatch.setattr(api.storage_service, "is_configured", lambda: failure != "unconfigured")
-    monkeypatch.setattr(api.overlays, "probe_duration", lambda _: 1.0)
 
     def upload(*_):
         if failure == "unconfigured":
@@ -268,7 +272,7 @@ class TestStandaloneExport:
 
     def test_a_standalone_export_is_on_disk_and_in_history(self, api):
         result = _run(api.save_demo_cta_export(file=_upload(), user_id=ANON))
-        assert (api.pipeline.VIDEOS_DIR / f"{result['id']}.mp4").read_bytes() == MP4_BYTES
+        assert (api.pipeline.VIDEOS_DIR / f"{result['id']}.mp4").read_bytes() == sample_export()
         listed = _run(api.generation_history(user_id=ANON))["generations"]
         assert any(g["id"] == result["id"] for g in listed)
 
@@ -340,14 +344,14 @@ class TestExportSaved:
         _, _, gen_id = _completed_generation(api)
         result = _run(api.save_demo_cta_export(
             generation_id=gen_id, file=_upload(), user_id=ANON))
-        assert (api.pipeline.VIDEOS_DIR / f"{result['id']}.mp4").read_bytes() == MP4_BYTES
+        assert (api.pipeline.VIDEOS_DIR / f"{result['id']}.mp4").read_bytes() == sample_export()
 
     def test_a_webm_export_is_accepted(self, api):
         """The recorder falls back to WebM where MP4 is unsupported."""
         _, _, gen_id = _completed_generation(api)
         result = _run(api.save_demo_cta_export(
             generation_id=gen_id,
-            file=_upload(name="hookforge-demo-cta.webm", data=MP4_BYTES),
+            file=_upload(name="hookforge-demo-cta.webm", data=sample_export("webm")),
             user_id=ANON))
         assert result["status"] == "completed"
 
@@ -567,11 +571,11 @@ class TestChunkedUploadSave:
 
         monkeypatch.setattr(api, "hosted_environment", lambda: True)
         monkeypatch.setattr(api.storage_service, "is_configured", lambda: True)
-        monkeypatch.setattr(api.overlays, "probe_duration", lambda _: 1.0)
         monkeypatch.setattr(api, "_schedule_poster", skip_poster)
 
         upload_id = str(uuid.uuid4())
-        chunks = [b"A" * 10, b"B" * 10]
+        video = sample_export()
+        chunks = [video[:64], video[64:]]
         self._send_parts(api, upload_id, chunks)
         before = self._row_count(api)
         files = set(api.pipeline.VIDEOS_DIR.iterdir())
@@ -599,7 +603,8 @@ class TestChunkedUploadSave:
 
     def test_parts_assemble_in_order_even_when_sent_out_of_order(self, api):
         upload_id = str(uuid.uuid4())
-        chunks = [b"A" * 100, b"B" * 100, b"C" * 100]
+        video = sample_export()
+        chunks = [video[:97], video[97:193], video[193:]]
         # Arrival order 2, 0, 1 must still join as 0, 1, 2.
         for index in (2, 0, 1):
             _run(api.save_demo_cta_part(
@@ -614,12 +619,68 @@ class TestChunkedUploadSave:
     def test_a_parented_chunked_save_files_beside_its_render(self, api):
         _, project, gen_id = _completed_generation(api)
         upload_id = str(uuid.uuid4())
-        self._send_parts(api, upload_id, [b"x" * 10, b"y" * 10], total=2)
+        video = sample_export()
+        self._send_parts(api, upload_id, [video[:64], video[64:]], total=2)
         result = self._complete(api, upload_id, total=2, generation_id=gen_id)
         row = _run(api._fetch_one(
             "SELECT studio_project_id FROM generations WHERE id = ?",
             (result["id"],)))
         assert row["studio_project_id"] == project["id"]
+
+    @pytest.mark.parametrize("kind,status", [
+        ("fake", 415), ("truncated", 422), ("empty", 400), ("too_large", 413), ("timeout", 503),
+    ])
+    def test_single_and_joined_exports_share_the_validation_boundary(self, api, monkeypatch, kind, status):
+        import export_validation
+
+        content = sample_export()
+        if kind == "fake":
+            content = b"not a video"
+        elif kind == "truncated":
+            content = content[:len(content) // 2]
+        elif kind == "empty":
+            content = b""
+        elif kind == "too_large":
+            monkeypatch.setattr(api, "DEMO_CTA_TOTAL_MAX_BYTES", len(content) - 1)
+            monkeypatch.setattr(api, "DEMO_CTA_PART_MAX_BYTES", len(content) - 1)
+        elif kind == "timeout":
+            def stall(*args, **kwargs):
+                raise subprocess.TimeoutExpired("ffprobe", 15)
+
+            monkeypatch.setattr(export_validation.subprocess, "run", stall)
+
+        upload_id = str(uuid.uuid4())
+        if kind == "too_large":
+            # Simulate parts staged under a previous server limit.
+            with monkeypatch.context() as patch:
+                patch.setattr(api, "DEMO_CTA_TOTAL_MAX_BYTES", len(content))
+                patch.setattr(api, "DEMO_CTA_PART_MAX_BYTES", len(content))
+                self._send_parts(api, upload_id, [content])
+        else:
+            self._send_parts(api, upload_id, [content])
+        before = self._row_count(api)
+        files = set(api.pipeline.VIDEOS_DIR.iterdir())
+        for save in (
+            lambda: _run(api.save_demo_cta_export(file=_upload(data=content), user_id=ANON)),
+            lambda: self._complete(api, upload_id, total=1),
+        ):
+            with pytest.raises(HTTPException) as error:
+                save()
+            assert error.value.status_code == status
+        assert self._row_count(api) == before
+        assert set(api.pipeline.VIDEOS_DIR.iterdir()) == files
+
+    def test_a_confirmed_export_persists_measured_properties_and_checksum(self, api, monkeypatch):
+        content = sample_export()
+        monkeypatch.setattr(api, "DEMO_CTA_TOTAL_MAX_BYTES", len(content))
+        result = _run(api.save_demo_cta_export(file=_upload(data=content), user_id=ANON))
+        row = _run(api._fetch_one("SELECT export_media, duration FROM generations WHERE id = ?", (result["id"],)))
+        assert json.loads(row["export_media"]) == {
+            "bytes": len(content), "sha256": hashlib.sha256(content).hexdigest(),
+            "content_type": "video/mp4", "codec": "h264", "width": 64, "height": 64,
+            "duration": 0.5,
+        }
+        assert row["duration"] == 0.5
 
     def test_complete_rejects_a_missing_part_and_stores_nothing(self, api):
         before = self._row_count(api)
@@ -671,7 +732,8 @@ class TestChunkedUploadSave:
 
     def test_complete_cleans_up_its_staged_parts(self, api):
         upload_id = str(uuid.uuid4())
-        self._send_parts(api, upload_id, [b"A" * 10, b"B" * 10, b"C" * 10])
+        video = sample_export()
+        self._send_parts(api, upload_id, [video[:64], video[64:128], video[128:]])
         self._complete(api, upload_id)
         staged = api.pipeline.UPLOADS_DIR / "demo-cta-parts" / upload_id
         assert not staged.exists()

@@ -37,6 +37,20 @@ async function decodeExportImage(entry) {
   }
 }
 
+export async function readExportClip(url, signal, label) {
+  try {
+    if (!url) throw new Error("Missing clip");
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error("Clip is unavailable");
+    const blob = await response.blob();
+    if (!blob.size) throw new Error("Clip is empty");
+    return blob;
+  } catch (err) {
+    if (signal.aborted) throw err;
+    throw new Error(`The ${label} could not be read. Reopen it from History or reattach the file, then export again.`);
+  }
+}
+
 /**
  * Load a recorded blob into a throwaway video element and confirm it has a
  * decoded first frame, expected duration and full TikTok dimensions.
@@ -186,6 +200,8 @@ export function useExportFlow(settings) {
     setResult(null);
     isExportingRef.current = true;
     try {
+      const source = await readExportClip(videoUrl, controller.signal, "source clip");
+      const appendBlob = appendUrl ? await readExportClip(appendUrl, controller.signal, "added clip") : null;
       // Freeze settings, assets and fonts for the entire encode. Never capture a live RAF canvas.
       await Promise.all([document.fonts?.ready, ...[captionFont, ctaFont].map((id) =>
         document.fonts?.load(`100px ${fontStack(id)}`))]);
@@ -202,14 +218,6 @@ export function useExportFlow(settings) {
       // that plate before the first frame paints, the same rule.
       if ((appendUrl || appendItems.length) && appendMode === "propped") {
         await prepareProppedViewImages(appendEnv ?? envBg);
-      }
-      const response = await fetch(videoUrl, { signal: controller.signal });
-      if (!response.ok) throw new Error("The source clip could not be read. Reload it and export again.");
-      let appendBlob = null;
-      if (appendUrl) {
-        const response = await fetch(appendUrl, { signal: controller.signal });
-        if (!response.ok) throw new Error("The added clip could not be read. Reload it and export again.");
-        appendBlob = await response.blob();
       }
       // An image sequence in the added slot decodes still by still instead
       // of fetching a clip; the holds ride along so the assembler composes
@@ -240,7 +248,7 @@ export function useExportFlow(settings) {
       }
       const canvas = document.createElement("canvas");
       const { blob, duration, audioSegments } = await exportTikTok({
-        source: await response.blob(), appendSource: appendBlob, appendImages: appendImageSet, appendSequence: appendSequenceSet, reduceMotion: !!reduceMotion, canvas, signal: controller.signal,
+        source, appendSource: appendBlob, appendImages: appendImageSet, appendSequence: appendSequenceSet, reduceMotion: !!reduceMotion, canvas, signal: controller.signal,
         baseMuted: !!baseMuted, appendMuted: !!appendMuted,
         baseStart, appendStart, baseEnd, appendEnd,
         drawFrame: (time, frame, segment) => paintFrame(canvas, time, frame, segment),

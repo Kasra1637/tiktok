@@ -7,6 +7,7 @@ import os
 import re
 import sys
 import shutil
+import tempfile
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -45,6 +46,7 @@ from template_recommendations import (
     check_template_relevance as _check_template_relevance,
 )
 import overlays
+from export_validation import inspect_export
 import provider_capabilities
 import ai_service
 import fish_audio
@@ -2620,11 +2622,26 @@ DEMO_CTA_MAX_PARTS = 64
 DEMO_CTA_PART_TTL_SECONDS = 24 * 3600  # abandoned part dirs are swept after a day
 
 
-def _write_durable_upload_cache(target: Path, payload: bytes) -> None:
-    """Stage bytes for validation/processing before the existing object upload."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with target.open("wb") as cache_file:
-        cache_file.write(payload)
+async def _stage_demo_cta_file(file: UploadFile, target: Path) -> None:
+    size = 0
+    with target.open("xb") as output:
+        while chunk := await file.read(1024 * 1024):
+            size += len(chunk)
+            if size > DEMO_CTA_TOTAL_MAX_BYTES:
+                raise HTTPException(status_code=413, detail="The video exceeds the 200 MB History save limit.")
+            output.write(chunk)
+
+
+def _join_demo_cta_parts(parts: list[Path], target: Path) -> None:
+    size = 0
+    with target.open("xb") as output:
+        for part in parts:
+            with part.open("rb") as source:
+                while chunk := source.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > DEMO_CTA_TOTAL_MAX_BYTES:
+                        raise HTTPException(status_code=413, detail="The video exceeds the 200 MB History save limit.")
+                    output.write(chunk)
 
 
 def _demo_cta_upload_dir(upload_id: str) -> Path:
@@ -2744,13 +2761,11 @@ async def _store_demo_cta_result(
             status_code=400, detail="Send a video file (MP4, MOV or WebM)."
         )
 
-    # Measured rather than accepted from the caller. This is the record of what
-    # was actually stored, and a client-supplied number would let a wrong length
-    # into History.
-    try:
-        seconds = overlays.probe_duration(target)
-    except Exception:
-        seconds = 0.0
+    media = await asyncio.to_thread(inspect_export, target, DEMO_CTA_TOTAL_MAX_BYTES)
+    seconds = media.duration
+    published = pipeline.VIDEOS_DIR / f"{result_id}.mp4"
+    target.replace(published)
+    target = published
 
     # Unstored, exactly like a provider render: the row keeps the plain path and
     # _public_generation signs it on the way out, so it never expires in the row.
@@ -2776,76 +2791,82 @@ async def _store_demo_cta_result(
                    "Download it now, then try saving again.",
         )
 
-    await _execute(
-        """INSERT INTO generations
-           (id, studio_project_id, brand_profile_id, template_id, template_version,
-            script_version, model, model_id, requested_duration, duration, status,
-            segment_role, segment_index, strategy_version, attempt,
-            prompt_used, retryable, approved, post_kit, quality_report,
-            requested_at, completed_at, created_at, updated_at, user_id, video_url, r2_url, location, wardrobe,
-            hook_line, script, cta, objective, audience, demo_brief, voice_direction, sound_direction, content_angle_id, hook_moment, kind, surface, idempotency_key)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed',
-                   ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                   ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(user_id, idempotency_key)
-           WHERE idempotency_key IS NOT NULL AND idempotency_key != '' DO NOTHING""",
-        (
-            result_id,
-            parent.get("studio_project_id") if parent else None,
-            parent.get("brand_profile_id") if parent else None,
-            parent.get("template_id") if parent else None,
-            parent.get("template_version") if parent else None,
-            parent.get("script_version") if parent else None,
-            parent.get("model") if parent else None,
-            parent.get("model_id") if parent else None,
-            seconds,
-            seconds,
-            # "demo_cta", never the parent's role. This row IS the marker that
-            # provider_download_candidates and recovery_report both test to keep
-            # the recovery walk off a native export -- substituting the parent
-            # render would hand back a different video than the founder exported.
-            #
-            # It used to inherit the parent's segment_role, which meant a native
-            # export was never marked as one and that whole guard was dead: the
-            # writer was switched from variation_kind when the variations feature
-            # was retired, and the reader followed but the writer did not. Set
-            # unconditionally, because a standalone export with no parent is the
-            # most clearly native of all.
-            "demo_cta",
-            int(parent.get("segment_index") or 0) if parent else 0,
-            int(parent.get("strategy_version") or 0) if parent else 0,
-            1,
-            parent["id"] if parent else None,
-            (parent.get("post_kit") if parent else None),
-            (parent.get("quality_report") if parent else None),
-            now_iso(),
-            now_iso(),
-            now_iso(),
-            now_iso(),
-            user_id,
-            stored_path,
-            r2_url,
-            parent.get("location") if parent else None,
-            parent.get("wardrobe") if parent else None,
-            # The parent render's frozen record (migration step 26)
-            # rides along, like its post kit above: the export IS
-            # that render's footage, so its History card, verdict
-            # bundle and post kit ground in the same words.
-            parent.get("hook_line") if parent else None,
-            parent.get("script") if parent else None,
-            parent.get("cta") if parent else None,
-            parent.get("objective") if parent else None,
-            parent.get("audience") if parent else None,
-            parent.get("demo_brief") if parent else None,
-            parent.get("voice_direction") if parent else None,
-            parent.get("sound_direction") if parent else None,
-            parent.get("content_angle_id") if parent else None,
-            parent.get("hook_moment") if parent else None,
-            parent.get("kind") if parent else None,
-            parent.get("surface") if parent else None,
-            export_key,
-        ),
+    insert = """INSERT INTO generations
+       (id, studio_project_id, brand_profile_id, template_id, template_version,
+        script_version, model, model_id, requested_duration, duration, status,
+        segment_role, segment_index, strategy_version, attempt,
+        prompt_used, retryable, approved, post_kit, quality_report,
+        requested_at, completed_at, created_at, updated_at, user_id, video_url, r2_url, location, wardrobe,
+        hook_line, script, cta, objective, audience, demo_brief, voice_direction, sound_direction, content_angle_id, hook_moment, kind, surface, idempotency_key, export_media)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed',
+               ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+               ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(user_id, idempotency_key)
+       WHERE idempotency_key IS NOT NULL AND idempotency_key != '' DO NOTHING"""
+    values = (
+        result_id,
+        parent.get("studio_project_id") if parent else None,
+        parent.get("brand_profile_id") if parent else None,
+        parent.get("template_id") if parent else None,
+        parent.get("template_version") if parent else None,
+        parent.get("script_version") if parent else None,
+        parent.get("model") if parent else None,
+        parent.get("model_id") if parent else None,
+        seconds,
+        seconds,
+        # "demo_cta", never the parent's role. This row IS the marker that
+        # provider_download_candidates and recovery_report both test to keep
+        # the recovery walk off a native export -- substituting the parent
+        # render would hand back a different video than the founder exported.
+        #
+        # It used to inherit the parent's segment_role, which meant a native
+        # export was never marked as one and that whole guard was dead: the
+        # writer was switched from variation_kind when the variations feature
+        # was retired, and the reader followed but the writer did not. Set
+        # unconditionally, because a standalone export with no parent is the
+        # most clearly native of all.
+        "demo_cta",
+        int(parent.get("segment_index") or 0) if parent else 0,
+        int(parent.get("strategy_version") or 0) if parent else 0,
+        1,
+        parent["id"] if parent else None,
+        (parent.get("post_kit") if parent else None),
+        (parent.get("quality_report") if parent else None),
+        now_iso(),
+        now_iso(),
+        now_iso(),
+        now_iso(),
+        user_id,
+        stored_path,
+        r2_url,
+        parent.get("location") if parent else None,
+        parent.get("wardrobe") if parent else None,
+        # The parent render's frozen record (migration step 26)
+        # rides along, like its post kit above: the export IS
+        # that render's footage, so its History card, verdict
+        # bundle and post kit ground in the same words.
+        parent.get("hook_line") if parent else None,
+        parent.get("script") if parent else None,
+        parent.get("cta") if parent else None,
+        parent.get("objective") if parent else None,
+        parent.get("audience") if parent else None,
+        parent.get("demo_brief") if parent else None,
+        parent.get("voice_direction") if parent else None,
+        parent.get("sound_direction") if parent else None,
+        parent.get("content_angle_id") if parent else None,
+        parent.get("hook_moment") if parent else None,
+        parent.get("kind") if parent else None,
+        parent.get("surface") if parent else None,
+        export_key,
+        json.dumps({
+            "bytes": media.byte_length, "sha256": media.checksum,
+            "content_type": media.content_type, "codec": media.codec,
+            "width": media.width, "height": media.height, "duration": media.duration,
+        }),
     )
+    async with get_db() as conn:
+        await conn.execute(insert, values)
+        await commit_confirmed_edit(conn)
 
     # The database selects one successful row. Remove only the loser's files.
     winning = await _find_demo_cta_export(user_id, export_key, generation_id)
@@ -2917,19 +2938,13 @@ async def save_demo_cta_export(
 
     result_id = str(uuid.uuid4())
     pipeline.VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
-    target = pipeline.VIDEOS_DIR / f"{result_id}.mp4"
-    payload = await file.read()
-    if not payload:
-        raise HTTPException(status_code=400, detail="That file was empty.")
-    _write_durable_upload_cache(target, payload)
-    return await _store_demo_cta_result(
-        target=target,
-        filename=file.filename or "",
-        generation_id=generation_id,
-        user_id=user_id,
-        background_tasks=background_tasks,
-        export_key=export_key,
-    )
+    with tempfile.TemporaryDirectory(prefix="export-", dir=pipeline.VIDEOS_DIR) as staging:
+        target = Path(staging) / f"{result_id}.mp4"
+        await _stage_demo_cta_file(file, target)
+        return await _store_demo_cta_result(
+            target=target, filename=file.filename or "", generation_id=generation_id,
+            user_id=user_id, background_tasks=background_tasks, export_key=export_key,
+        )
 
 
 @api_router.post("/demo-cta-uploads/{upload_id}/parts", status_code=201)
@@ -3016,10 +3031,12 @@ async def complete_demo_cta_upload(
     """
     export_key = _demo_cta_export_key(export_id or upload_id)
     existing = await _find_demo_cta_export(user_id, export_key, payload.generation_id)
-    if existing:
-        shutil.rmtree(_demo_cta_upload_dir(upload_id), ignore_errors=True)
-        return _demo_cta_saved_response(existing["id"], existing["r2_url"], existing["post_kit"])
     upload_dir = _demo_cta_upload_dir(upload_id)
+    if existing:
+        if upload_dir.is_dir():
+            _demo_cta_claim_upload(upload_dir, user_id)
+            shutil.rmtree(upload_dir, ignore_errors=True)
+        return _demo_cta_saved_response(existing["id"], existing["r2_url"], existing["post_kit"])
     if not upload_dir.is_dir():
         raise HTTPException(status_code=404, detail="That upload was not found.")
     _demo_cta_claim_upload(upload_dir, user_id)
@@ -3040,29 +3057,16 @@ async def complete_demo_cta_upload(
             status_code=409,
             detail=f"Part {shown}{more} of {payload.total} never arrived. Re-send the missing parts, then complete again.",
         )
-    size = sum((upload_dir / f"{i:06d}.part").stat().st_size for i in range(payload.total))
-    if size > DEMO_CTA_TOTAL_MAX_BYTES:
-        raise HTTPException(
-            status_code=413,
-            detail="The joined file is over 200 MB; saves are capped at 200 MB. Export a shorter clip.",
-        )
-    if size == 0:
-        raise HTTPException(status_code=400, detail="No video arrived in those parts.")
+    parts = [upload_dir / f"{index:06d}.part" for index in range(payload.total)]
     result_id = str(uuid.uuid4())
     pipeline.VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
-    target = pipeline.VIDEOS_DIR / f"{result_id}.mp4"
-    with target.open("wb") as out:
-        for i in range(payload.total):
-            with (upload_dir / f"{i:06d}.part").open("rb") as part:
-                shutil.copyfileobj(part, out, length=1024 * 1024)
-    row = await _store_demo_cta_result(
-        target=target,
-        filename=payload.filename,
-        generation_id=payload.generation_id,
-        user_id=user_id,
-        background_tasks=background_tasks,
-        export_key=export_key,
-    )
+    with tempfile.TemporaryDirectory(prefix="export-", dir=pipeline.VIDEOS_DIR) as staging:
+        target = Path(staging) / f"{result_id}.mp4"
+        await asyncio.to_thread(_join_demo_cta_parts, parts, target)
+        row = await _store_demo_cta_result(
+            target=target, filename=payload.filename, generation_id=payload.generation_id,
+            user_id=user_id, background_tasks=background_tasks, export_key=export_key,
+        )
     shutil.rmtree(upload_dir, ignore_errors=True)
     _sweep_stale_demo_cta_parts()
     return row
