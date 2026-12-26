@@ -37,7 +37,8 @@ import { api, getErrorMessage } from "../lib/api";
 import { BUSY_ETA_SECONDS, formatBusyElapsed } from "../lib/busyEta";
 import { activeAppFrom, rememberCurrentAppId } from "../lib/currentApp";
 import { signalSaved } from "../lib/saveSignal";
-import { useUnsavedChangesGuard } from "../lib/useUnsavedChangesGuard";
+import { useWorkspaceNavigation } from "../hooks/useWorkspaceNavigation";
+import WorkspaceLeaveDialog from "../components/WorkspaceLeaveDialog";
 import {
   describeEmptySelection,
   describeUnapprovedCount,
@@ -401,7 +402,6 @@ export default function HookCta() {
   // this ref.
   const changePickRef = useRef(null);
   const hasEdits = Object.keys(edits).length > 0;
-  useUnsavedChangesGuard(hasEdits);
   const autosaveProjectId = project?.id || "";
   useEffect(() => {
     if (!hasEdits || !autosaveProjectId || autosaving || hookBusy || failedEdits.current === edits) return undefined;
@@ -426,6 +426,19 @@ export default function HookCta() {
       } else break;
     }
   }, [savePicks]);
+
+  const navigation = useWorkspaceNavigation({
+    dirty: hasEdits,
+    isDirty: () => Object.keys(draftRef.current.edits).length > 0,
+    queryKeys: ["project"],
+    flush: () => hookFlight.current ? false : flushPicks(scopeRef.current),
+    discard: () => {
+      recovery.discardCurrent();
+      dispatch({ type: "discard-edits" });
+      failedEdits.current = null;
+      setSaveStatus("");
+    },
+  });
 
   // AuthTokenBridge remounts this workspace when the account changes. The
   // controller belongs to a single route read within that account, even when
@@ -1725,6 +1738,7 @@ export default function HookCta() {
 
         </>
       )}
+      <WorkspaceLeaveDialog navigation={navigation} />
     </PageFrame>
   );
 }

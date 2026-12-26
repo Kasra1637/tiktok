@@ -816,6 +816,7 @@ function load(relPath) {
           global.__SMOKE_ROUTE_CHANGE?.(args[0]);
         },
         useSearchParams: () => [searchParams(), (...args) => global.__SMOKE_SET_PARAMS?.(...args)],
+        useBlocker: () => ({ state: "unblocked" }),
         // The embedded AssetLibrary on the Assets step reads the route, so a
         // deep link that lands there needs these to exist. Overridable for a
         // page that renders off a route param: AppProfileDetail is driven

@@ -28,7 +28,8 @@ import { useAccountOwner } from "../components/auth/AccountOwner";
 import { useWorkspaceRecovery } from "../hooks/useWorkspaceRecovery";
 import { api, getErrorMessage } from "../lib/api";
 import { signalSaved } from "../lib/saveSignal";
-import { useUnsavedChangesGuard } from "../lib/useUnsavedChangesGuard";
+import { useWorkspaceNavigation } from "../hooks/useWorkspaceNavigation";
+import WorkspaceLeaveDialog from "../components/WorkspaceLeaveDialog";
 import { BUSY_ETA_SECONDS } from "../lib/busyEta";
 import { Sparkles, Briefcase, Save, CircleCheck as CheckCircle2, TriangleAlert as AlertTriangle, ArrowRight, Smartphone, Plus, RefreshCw, BadgeCheck, Package, Layers, Compass, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -753,11 +754,26 @@ export default function BrandSetup() {
     return () => clearTimeout(timer);
   }, [formSignature, saving, researching, approving, refreshing, autosaving, brand?.id]);
 
-  // Leaving the page inside the debounce still owes the save (ADR 0390): the
-  // timer above is cleared on unmount, so flush pending edits here.
-  const unsaved = formSignature !== lastSavedRef.current &&
-    (Boolean(brandRef.current) || Boolean(liveRef.current.form.brand_name.trim()));
-  useUnsavedChangesGuard(unsaved);
+  const isProfileDirty = () => {
+    const inputs = liveRef.current;
+    const signature = JSON.stringify(inputs);
+    if (signature === lastSavedRef.current) return false;
+    const row = brandRef.current;
+    if (row) return signature !== signatureForRow(row);
+    return Object.values(inputs.form).some(Boolean) ||
+      [inputs.websiteUrl, inputs.appstoreUrl, inputs.playUrl, inputs.supportUrls, inputs.notes].some(Boolean);
+  };
+  const navigation = useWorkspaceNavigation({
+    dirty: isProfileDirty(), isDirty: isProfileDirty, queryKeys: ["add"],
+    flush: () => researching || refreshing || approving ? false : flushProfile(),
+    discard: () => {
+      recovery.discardCurrent();
+      if (brandRef.current) applyProfile(brandRef.current);
+      else enterNewApp();
+      setSaveStatus("");
+    },
+  });
+  // Keep the last flush for browser or owner teardown outside the router.
   const flushOnLeave = useRef(null);
   flushOnLeave.current = () => {
     if (JSON.stringify(liveRef.current) === lastSavedRef.current) return;
@@ -1615,6 +1631,7 @@ export default function BrandSetup() {
       </div>
       )}
 
+      <WorkspaceLeaveDialog navigation={navigation} />
     </PageFrame>
   );
 }

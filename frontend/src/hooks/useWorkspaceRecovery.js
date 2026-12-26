@@ -39,5 +39,10 @@ export function useWorkspaceRecovery({ owner, kind, recordId, revision, buffer, 
     apply(record.text);
     setFound(null);
   };
-  return { record, restore, dismiss, hasEdits: serialized !== "{}" };
+  const discardCurrent = () => {
+    if (ownWrite.current?.scope !== scope) return;
+    discardRecovery(ownWrite.current.key);
+    ownWrite.current = null;
+  };
+  return { record, restore, dismiss, discardCurrent, hasEdits: serialized !== "{}" };
 }

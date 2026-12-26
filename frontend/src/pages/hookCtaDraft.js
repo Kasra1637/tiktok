@@ -12,6 +12,8 @@ export function createHookCtaDraft({ profileId = "" } = {}) {
 
 export function hookCtaDraftReducer(state, action) {
   switch (action.type) {
+    case "discard-edits":
+      return { ...state, edits: {}, picks: {} };
     case "profile-selected":
       // A different app is a different draft: the saved row belongs
       // to the profile it was created under, so the draft resets and

@@ -14,7 +14,7 @@ import CoverTextEditor from "../components/studio/CoverTextEditor";
 import ScriptRewrite from "../components/studio/ScriptRewrite";
 import AngleRegenConfirmDialog from "../components/studio/AngleRegenConfirmDialog";
 import PlanRegenConfirmDialog from "../components/studio/PlanRegenConfirmDialog";
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createWizardDraft, wizardDraftReducer } from "./wizardDraft";
 import { useWizardTemplates } from "../hooks/useWizardTemplates";
 import { useWizardAngleStep } from "../hooks/useWizardAngleStep";
@@ -47,7 +47,8 @@ import { CraftCheckCard } from "../components/CraftCheckCard";
 import { DemoCtaGenerationEditor } from "./DemoCtaStudio";
 import { api, getErrorMessage } from "../lib/api";
 import { signalSaved } from "../lib/saveSignal";
-import { useUnsavedChangesGuard } from "../lib/useUnsavedChangesGuard";
+import { useWorkspaceNavigation } from "../hooks/useWorkspaceNavigation";
+import WorkspaceLeaveDialog from "../components/WorkspaceLeaveDialog";
 import { templateComparison } from "../lib/templateComparison";
 import { BUSY_ETA_SECONDS, formatBusyElapsed } from "../lib/busyEta";
 import { directionDrifted } from "../lib/strategyStaleness";
@@ -413,14 +414,17 @@ export default function CreateVideo() {
   const [approveErrors, setApproveErrors] = useState({});
   const [facets, setFacets] = useState(null);
   const [templates, setTemplates] = useState([]);
-  const [draft, dispatchDraft] = useReducer(wizardDraftReducer, {
+  const [draft, setDraft] = useState(() => createWizardDraft({
     profile: params.get("profile") || "",
     angle: params.get("angle") || "",
     template: params.get("template") || "",
-  }, createWizardDraft);
-  const { selectedProfileId, angleId, templateId, objective, tone, project, edits, picks } = draft;
+  }));
   const liveDraftRef = useRef(draft);
-  liveDraftRef.current = draft;
+  const dispatchDraft = useCallback((action) => {
+    liveDraftRef.current = wizardDraftReducer(liveDraftRef.current, action);
+    setDraft(liveDraftRef.current);
+  }, []);
+  const { selectedProfileId, angleId, templateId, objective, tone, project, edits, picks } = draft;
   const routeKey = JSON.stringify([params.get("project"), params.get("profile"), selectedProfileId]);
   const sessionRef = useRef({ routeKey, projectId: project?.id });
   if (sessionRef.current.routeKey !== routeKey ||
@@ -439,9 +443,9 @@ export default function CreateVideo() {
   }, [selectedProfileId]);
   const receiveProject = useCallback((fresh) => {
     const current = liveDraftRef.current.project;
-    if (!fresh || current?.id !== fresh.id || fresh.edit_revision < current.edit_revision) return;
+    if (!current || !fresh?.id || current.id !== fresh.id || fresh.edit_revision < current.edit_revision) return;
     dispatchDraft({ type: "project-received", project: fresh });
-  }, []);
+  }, [dispatchDraft]);
   // The newest finished render for this project, and whether the lookup has
   // answered at all. The finishing step opens on this row and its pill ticks
   // from it, so it is resolved at the page level rather than inside the
@@ -948,7 +952,7 @@ export default function CreateVideo() {
     if (templateId || templateChosenByHand.current) return;
     if (visibleRecommendations.length === 0) return;
     dispatchDraft({ type: "template-selected", id: visibleRecommendations[0].template.id });
-  }, [visibleRecommendations, recommendationsVisible, templateId]);
+  }, [visibleRecommendations, recommendationsVisible, templateId, dispatchDraft]);
 
   // Implicit behavior: what was shown but not picked. Adoption and
   // abandonment are recorded server-side — the plan, strategy and submit
@@ -1024,16 +1028,7 @@ export default function CreateVideo() {
   };
 
   const selectProfile = async (id) => {
-    const current = liveDraftRef.current;
-    if (current.project && Object.keys(current.edits).length) {
-      if (!await saveEditsRef.current?.({ silent: true })) return;
-      const latest = liveDraftRef.current;
-      if (latest.project?.id !== current.project.id) return;
-      if (Object.entries(latest.edits).some(([field, value]) => current.edits[field] !== value)) {
-        setError("New edits are still open. Save them before choosing a different App Profile.");
-        return;
-      }
-    }
+    if (!await flushReviewEdits()) return;
     // A pick through here — the founder's tap, or the Voice
     // way's apply, which lands through this same handler — is
     // a real answer: the standing profile is no longer a
@@ -1230,7 +1225,7 @@ export default function CreateVideo() {
       setError(getErrorMessage(err));
       return null;
     }
-  }, [profileId, templateId, template, angleId, objective, tone, project]);
+  }, [profileId, templateId, template, angleId, objective, tone, project, dispatchDraft]);
 
   // Wire up the eager creation the ensureProject docstring promises: as soon
   // as a profile and template are both chosen, the draft is created (or kept
@@ -1509,6 +1504,7 @@ export default function CreateVideo() {
   const [autosaving, setAutosaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState("");
   const writeEdits = async ({ silent = false } = {}) => {
+    const { project, edits } = liveDraftRef.current;
     if (!project) return false;
     const session = sessionRef.current;
     // Snapshot what this flight is saving: keystrokes that land while the
@@ -1533,7 +1529,7 @@ export default function CreateVideo() {
       if (sessionRef.current !== session) return false;
       if (editSignal) {
         recordSignal("script_edited", editSignal, {
-          brand_profile_id: profileId,
+          brand_profile_id: project.brand_profile_id,
           studio_project_id: project.id,
           template_id: project.template_id,
         });
@@ -1625,7 +1621,25 @@ export default function CreateVideo() {
   // timer above is cleared on unmount, so the write it would have made is made
   // here instead. A save already in the air covers its own snapshot; a plan
   // flight owns the words and must not be raced.
-  useUnsavedChangesGuard(hasEdits);
+  const flushReviewEdits = async () => {
+    const session = sessionRef.current;
+    if (planInFlightRef.current) return false;
+    while (sessionRef.current === session && Object.keys(liveDraftRef.current.edits).length) {
+      if (!await saveEditsRef.current({ silent: true })) return false;
+    }
+    return sessionRef.current === session;
+  };
+  const navigation = useWorkspaceNavigation({
+    dirty: hasEdits,
+    isDirty: () => Object.keys(liveDraftRef.current.edits).length > 0,
+    queryKeys: ["project", "profile"],
+    flush: flushReviewEdits,
+    discard: () => {
+      recovery.discardCurrent();
+      dispatchDraft({ type: "discard-edits" });
+      setSaveStatus("");
+    },
+  });
   const flushOnLeave = useRef(null);
   flushOnLeave.current = () => {
     if (!Object.keys(edits).length || !project?.id || busy || planInFlightRef.current) return;
@@ -1917,7 +1931,7 @@ export default function CreateVideo() {
     if (!objective && project?.objective) {
       dispatchDraft({ type: "goal-selected", value: project.objective });
     }
-  }, [step, objective, project?.objective]);
+  }, [step, objective, project?.objective, dispatchDraft]);
   // Single-flight latch for plan generation, owned by handleGeneratePlan.
   // `busy` state cannot do this job: two taps in the same tick both read the
   // still-false state, so both would start a model call. A ref flips
@@ -1986,7 +2000,7 @@ export default function CreateVideo() {
     return () => {
       cancelled = true;
     };
-  }, [step, project?.id, project?.updated_at, project?.script_version, project?.status, busy]);
+  }, [step, project?.id, project?.updated_at, project?.script_version, project?.status, busy, dispatchDraft]);
 
   /* Progress state, derived rather than tracked. A founder can reach any step
      from any other, so nothing here can be a counter that advances — the pills
@@ -4491,6 +4505,7 @@ export default function CreateVideo() {
             <Skeleton className="h-24 rounded-2xl" />
           </div>
         </div>
+        <WorkspaceLeaveDialog navigation={navigation} />
       </PageFrame>
     );
   }
@@ -5045,6 +5060,7 @@ export default function CreateVideo() {
         </div>
       </div>
       )}
+      <WorkspaceLeaveDialog navigation={navigation} />
     </PageFrame>
   );
 }
