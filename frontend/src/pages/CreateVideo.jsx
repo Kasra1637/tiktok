@@ -1041,7 +1041,7 @@ export default function CreateVideo() {
     setApprovingProfileId(profile.id);
     setApproveErrors((prev) => ({ ...prev, [profile.id]: null }));
     try {
-      const approved = await api.approveAppProfile(profile.id);
+      const approved = await api.approveAppProfile(profile.id, true, profile.edit_revision);
       setProfiles((list) =>
         list.map((p) => (p.id === approved.id ? { ...p, ...approved } : p))
       );
@@ -1074,7 +1074,7 @@ export default function CreateVideo() {
             objective,
             tone,
             ...overrides,
-          })
+          }, project.edit_revision)
         : await api.createStudioProject({
             brand_profile_id: profileId,
             content_angle_id: angleId || "",
@@ -1150,7 +1150,7 @@ export default function CreateVideo() {
           template_id: resolvedTemplateId || "",
           objective,
           tone,
-        });
+        }, project.edit_revision);
         dispatchDraft({ type: "project-received", project: updated });
         return updated;
       }
@@ -1283,7 +1283,7 @@ export default function CreateVideo() {
       let settled = updated;
       let readyError = null;
       try {
-        settled = await api.markProjectReady(updated.id);
+        settled = await api.markProjectReady(updated.id, updated.edit_revision);
       } catch (err) {
         // The plan landed and is readable, so this is not a failure of the step.
         // The render button below names the real reason (a photograph
@@ -1473,7 +1473,7 @@ export default function CreateVideo() {
       const editSignal = Object.prototype.hasOwnProperty.call(savedEdits, "script")
         ? classifyScriptEdit(project.script, savedEdits.script)
         : "";
-      const updated = await api.updateStudioProject(project.id, savedEdits);
+      const updated = await api.updateStudioProject(project.id, savedEdits, project.edit_revision);
       if (editSignal) {
         recordSignal("script_edited", editSignal, {
           brand_profile_id: profileId,
@@ -1506,7 +1506,7 @@ export default function CreateVideo() {
       let settled = updated;
       let readyError = null;
       try {
-        settled = await api.markProjectReady(updated.id);
+        settled = await api.markProjectReady(updated.id, updated.edit_revision);
       } catch (err) {
         settled = updated;
         readyError = err;

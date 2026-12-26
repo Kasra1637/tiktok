@@ -870,7 +870,7 @@ export function GenerationPanel({ project, onGenerationChange, onProjectChange, 
     setBackdropPickBusy(true);
     setError(null);
     try {
-      const settled = await api.updateStudioProject(projectId, { backdrop_mode: value });
+      const settled = await api.updateStudioProject(projectId, { backdrop_mode: value }, project?.edit_revision);
       if (settled) onProjectChange?.(settled);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -934,7 +934,7 @@ const handleGenerate = async () => {
       setError(null);
       setNotice(null);
       try {
-        const settled = await api.markProjectReady(projectId);
+        const settled = await api.markProjectReady(projectId, project?.edit_revision);
         if (settled) onProjectChange?.(settled);
       } catch (err) {
         setError(getErrorMessage(err));

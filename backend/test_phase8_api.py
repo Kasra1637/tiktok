@@ -376,6 +376,40 @@ class TestDeleteAppProfile:
         assert err.value.status_code == 409
 
 
+def test_profile_revision_blocks_simultaneous_edits_and_stale_approval(api):
+    from models import ApproveAppProfileRequest, BrandProfileCreateRequest, BrandProfileUpdateRequest
+
+    profile = _run(api.create_brand(
+        payload=BrandProfileCreateRequest(brand_name="Concurrent profile"), user_id=ANON,
+    ))
+    profile_id = profile["id"]
+    revision = profile["edit_revision"]
+
+    async def edit_from_two_tabs():
+        return await asyncio.gather(
+            api.update_app_profile(profile_id, BrandProfileUpdateRequest(brand_name="Tab one", expected_revision=revision), ANON),
+            api.update_app_profile(profile_id, BrandProfileUpdateRequest(notes="Tab two", expected_revision=revision), ANON),
+            return_exceptions=True,
+        )
+
+    outcomes = _run(edit_from_two_tabs())
+    saved, = (value for value in outcomes if isinstance(value, dict))
+    refused, = (value for value in outcomes if isinstance(value, HTTPException))
+    assert refused.status_code == 409
+    assert refused.headers["X-Edit-Revision"] == str(saved["edit_revision"])
+    assert saved["edit_revision"] > revision
+    assert saved["version"] == profile["version"]
+    assert _run(api.get_app_profile(profile_id, ANON)) == saved
+
+    with pytest.raises(HTTPException) as stale_approval:
+        _run(api.approve_app_profile(profile_id, ApproveAppProfileRequest(expected_revision=revision), ANON))
+    assert stale_approval.value.status_code == 409
+    with pytest.raises(HTTPException) as other_owner:
+        _run(api.update_app_profile(profile_id, BrandProfileUpdateRequest(expected_revision=revision), OTHER_USER))
+    assert other_owner.value.status_code == 404
+    assert not other_owner.value.headers
+
+
 class TestApproveAppProfile:
     def test_approve_commits_status_with_no_pending_proposal(self, api):
         # A freshly researched profile carries no pending_research: the status

@@ -256,6 +256,10 @@ function newUploadId() {
   });
 }
 
+function revisionPrecondition(revision) {
+  return Number.isSafeInteger(revision) && revision > 0 ? { expected_revision: revision } : {};
+}
+
 export const api = {
   // Brand profile / Content Remixer
   getActiveBrand: () => client.get("/brand/active").then((r) => r.data),
@@ -295,9 +299,13 @@ export const api = {
     client.delete(`/app-profiles/${id}`, {
       params: { expected_snapshot: expectedSnapshot },
     }).then((r) => r.data),
-  updateAppProfile: (id, payload) => client.patch(`/app-profiles/${id}`, payload).then((r) => r.data),
-  approveAppProfile: (id, applyPending = true) =>
-    client.post(`/app-profiles/${id}/approve`, { apply_pending: applyPending }, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
+  updateAppProfile: (id, payload, revision) =>
+    client.patch(`/app-profiles/${id}`, { ...payload, ...revisionPrecondition(revision) }).then((r) => r.data),
+  approveAppProfile: (id, applyPending = true, revision) =>
+    client.post(`/app-profiles/${id}/approve`, {
+      apply_pending: applyPending,
+      ...revisionPrecondition(revision),
+    }, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
   refreshAppProfile: (id) => client.post(`/app-profiles/${id}/refresh`, null, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
   regenerateEverything: (id) => client.post(`/app-profiles/${id}/regenerate-everything`, null, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
 
@@ -430,7 +438,8 @@ export const api = {
   getStudioProjects: (params = {}) => client.get("/studio/projects", { params }).then((r) => r.data),
   getStudioProject: (id, signal) => client.get(`/studio/projects/${id}`, { signal }).then((r) => r.data),
   createStudioProject: (payload) => client.post("/studio/projects", payload).then((r) => r.data),
-  updateStudioProject: (id, payload) => client.patch(`/studio/projects/${id}`, payload).then((r) => r.data),
+  updateStudioProject: (id, payload, revision) =>
+    client.patch(`/studio/projects/${id}`, { ...payload, ...revisionPrecondition(revision) }).then((r) => r.data),
 
   // Hook + CTA drafts (ADR 0244): a video project carrying the
   // hook_cta surface marker, created through the page's own endpoint
@@ -466,7 +475,8 @@ export const api = {
   // the endpoint saves nothing, and accepting goes through the normal
   // project edit, exactly like accepting a clearer line.
   suggestCoverText: (id, payload) => client.post(`/studio/projects/${id}/cover-text-suggestion`, payload, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
-  markProjectReady: (id) => client.post(`/studio/projects/${id}/ready`).then((r) => r.data),
+  markProjectReady: (id, revision) =>
+    client.post(`/studio/projects/${id}/ready`, revisionPrecondition(revision)).then((r) => r.data),
   // `duration_seconds` is not sent from here. The length is computed — a template
   // declares a `default_duration` and the project seeds from it — and the plan
   // step clamps the beats it writes to whatever the project already holds.

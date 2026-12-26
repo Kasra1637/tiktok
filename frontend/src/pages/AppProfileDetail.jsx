@@ -269,7 +269,7 @@ function ProfileDetail({ profileId }) {
     setApproving(true);
     setError(null);
     try {
-      const saved = await api.approveAppProfile(profileId, true);
+      const saved = await api.approveAppProfile(profileId, true, profile?.edit_revision);
       setProfile(saved);
       setNotice("Proposal applied — profile and angles are current.");
     } catch (err) {

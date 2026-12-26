@@ -1702,6 +1702,26 @@ async def _migration_0029_character_voice_reference(conn):
     await conn.commit()
 
 
+async def _migration_0030_edit_revisions(conn):
+    """Backfill saved profiles and drafts without changing plan versions."""
+    derived_fields = {"edit_revision", "updated_at", "quality_report_stamp", "quality_report_model"}
+    for table in ("brand_profiles", "studio_projects"):
+        cursor = await conn.execute(f"PRAGMA table_info({table})")
+        columns = [row[1] for row in await cursor.fetchall()]
+        if "edit_revision" not in columns:
+            await conn.execute(f"ALTER TABLE {table} ADD COLUMN edit_revision INTEGER NOT NULL DEFAULT 1")
+        tracked = ", ".join(f'"{column}"' for column in columns if column not in derived_fields)
+        await conn.execute(f"""
+            CREATE TRIGGER IF NOT EXISTS {table}_advance_edit_revision
+            AFTER UPDATE OF {tracked} ON {table}
+            FOR EACH ROW WHEN NEW.edit_revision = OLD.edit_revision
+            BEGIN
+                UPDATE {table} SET edit_revision = OLD.edit_revision + 1 WHERE id = OLD.id;
+            END
+        """)
+    await conn.commit()
+
+
 MIGRATION_STEPS = (
     (2, "jobs queue for post-render persistence", _migration_0002_jobs),
     (3, "whole-video verdicts with frozen bundles", _migration_0003_video_verdicts),
@@ -1731,6 +1751,7 @@ MIGRATION_STEPS = (
     (27, "project hook birth picks", _migration_0027_project_hook_birth_picks),
     (28, "character voice clone", _migration_0028_character_voice_clone),
     (29, "character voice reference", _migration_0029_character_voice_reference),
+    (30, "edit revisions", _migration_0030_edit_revisions),
 )
 
 

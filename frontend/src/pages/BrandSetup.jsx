@@ -614,11 +614,12 @@ export default function BrandSetup() {
   const saveProfile = () => {
     if (saveFlight.current) return saveFlight.current;
     const sentBrandId = brandRef.current?.id || null;
+    const sentRevision = brandRef.current?.edit_revision;
     const sentSignature = JSON.stringify(liveRef.current);
     const payload = buildPayload(liveRef.current);
     setAutosaving(true);
     const flight = Promise.resolve().then(() => sentBrandId
-      ? api.updateAppProfile(sentBrandId, payload)
+      ? api.updateAppProfile(sentBrandId, payload, sentRevision)
       : api.createBrand(payload)
     ).then((saved) => {
       if ((brandRef.current?.id || null) !== sentBrandId) return;
@@ -741,7 +742,7 @@ export default function BrandSetup() {
     try {
       await flushProfile();
       const signature = JSON.stringify(liveRef.current);
-      const saved = await api.approveAppProfile(brandRef.current.id, applyPending);
+      const saved = await api.approveAppProfile(brandRef.current.id, applyPending, brandRef.current.edit_revision);
       if (signature === JSON.stringify(liveRef.current)) applyProfile(saved);
       else {
         brandRef.current = saved;

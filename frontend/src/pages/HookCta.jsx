@@ -354,7 +354,7 @@ export default function HookCta() {
     setAutosaving(true);
     const write = async () => {
       try {
-        const updated = await api.updateStudioProject(current.project.id, flight.edits);
+        const updated = await api.updateStudioProject(current.project.id, flight.edits, current.project.edit_revision);
         // Only the draft session that started this write may adopt its answer.
         if (scopeRef.current === scope) {
           dispatch({ type: "picks-saved", project: updated, savedEdits: flight.edits });

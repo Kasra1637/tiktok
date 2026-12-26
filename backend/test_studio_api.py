@@ -632,6 +632,29 @@ class TestProjectEdits:
         ))
         assert edited["script_version"] == 1
 
+    def test_edit_revision_protects_a_draft_independently_of_the_plan_version(self, api):
+        from models import ExpectedEditRevision, UpdateStudioProjectRequest
+
+        profile = _approved_profile(api, "Two editor tabs")
+        project = _a_project(api, profile, _a_template(api))
+        project_id = project["id"]
+        current = _run(api._fetch_one("SELECT * FROM studio_projects WHERE id = ?", (project_id,)))
+        revision = current["edit_revision"]
+        saved = _run(api.update_studio_project(
+            project_id, UpdateStudioProjectRequest(backdrop_mode="demo", expected_revision=revision), user_id=ANON,
+        ))
+        assert saved["edit_revision"] > revision
+        assert saved["script_version"] == current["script_version"]
+        with pytest.raises(HTTPException) as stale_write:
+            _run(api.update_studio_project(project_id, UpdateStudioProjectRequest(script="Stale edit", expected_revision=revision), ANON))
+        assert stale_write.value.status_code == 409
+        with pytest.raises(HTTPException) as stale_approval:
+            _run(api.mark_project_ready(project_id, ANON, ExpectedEditRevision(expected_revision=revision)))
+        assert stale_approval.value.status_code == 409
+        assert _run(api._fetch_one(
+            "SELECT edit_revision FROM studio_projects WHERE id = ?", (project_id,),
+        ))["edit_revision"] == saved["edit_revision"]
+
     def test_unchanged_resend_does_not_bump_script_version(self, api):
         """The wizard's background draft sync resends tone/objective/template
         on every selection change. Bumping on key presence alone minted phantom

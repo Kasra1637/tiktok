@@ -49,8 +49,10 @@ from ai_service import (
     check_spoken_story,
 )
 from auth import get_current_user_id
+from edit_revisions import edit_transaction, read_edit_row, require_edit_revision
 from models import (
     CreateStudioProjectRequest,
+    ExpectedEditRevision,
     UpdateStudioProjectRequest,
     GeneratePlanRequest,
     GeneratePlanAndStrategyRequest,
@@ -1533,7 +1535,8 @@ async def update_studio_project(
     if not row:
         raise HTTPException(status_code=404, detail="Studio project not found")
 
-    updates = payload.model_dump(exclude_unset=True)
+    require_edit_revision(row, payload.expected_revision)
+    updates = payload.model_dump(exclude_unset=True, exclude={"expected_revision"})
     if not updates:
         return _public_project(row)
     updates = {k: v for k, v in updates.items() if k in STUDIO_EDITABLE_FIELDS}
@@ -2097,58 +2100,61 @@ async def update_studio_project(
     set_clauses.append("updated_at = ?")
     values.append(now_iso())
     values.extend([project_id, user_id])
-    await _execute(
-        f"UPDATE studio_projects SET {', '.join(set_clauses)} "
-        "WHERE id = ? AND user_id = ?",
-        tuple(values),
-    )
-    if wearer_changed:
-        # The re-deal (Kasra's order, Dec 8 2026): the wearer
-        # setting changed in this save, so the wardrobe pick made
-        # under the old setting is cleared in the same save — an
-        # outfit chosen for the other wearer can never reach
-        # filming. The pick stands in two seats: the direction
-        # pair the generation and the submit rebind read (the
-        # wardrobe seat of the uncrossed pair), and the outfit
-        # frozen into a stored strategy's scene. Both empty
-        # here. The pair is stored back with its wardrobe seat
-        # emptied and its place seat exactly as the uncross
-        # leaves it — the clearing invents no place and moves
-        # none — and the scene's wardrobe empties with its place
-        # and every other word untouched. No version stamp turns
-        # on the clearing: a pick change is not a content edit,
-        # exactly as the voice pick beside it behaves.
-        fresh = await _fetch_one(
-            "SELECT * FROM studio_projects WHERE id = ?", (project_id,))
-        _place, _outfit, _crossed = scene_consistency.uncross_direction_pair(
-            fresh.get("location"), fresh.get("visual_direction"))
-        _strategy = fresh.get("strategy")
-        if isinstance(_strategy, str):
-            try:
-                _strategy = json.loads(_strategy)
-            except (json.JSONDecodeError, TypeError):
-                _strategy = None
-        _scene = _strategy.get("scene") if isinstance(_strategy, dict) else None
-        _frozen = ""
-        if isinstance(_scene, dict):
-            _frozen = str(_scene.get("wardrobe") or "").strip()
-        if _outfit or _frozen:
-            _clauses, _vals = [], []
-            if _outfit:
-                _clauses.append("location = ?")
-                _vals.append(_place)
-                _clauses.append("visual_direction = ?")
-                _vals.append("")
-            if _frozen:
-                _scene["wardrobe"] = ""
-                _clauses.append("strategy = ?")
-                _vals.append(json.dumps(_strategy))
-            _vals.extend([project_id, user_id])
-            await _execute(
-                f"UPDATE studio_projects SET {', '.join(_clauses)} "
-                "WHERE id = ? AND user_id = ?",
-                tuple(_vals),
-            )
+    async with edit_transaction(
+        _cfg("get_db"), "studio_projects", project_id, user_id, row["edit_revision"]
+    ) as conn:
+        await conn.execute(
+            f"UPDATE studio_projects SET {', '.join(set_clauses)} "
+            "WHERE id = ? AND user_id = ?",
+            tuple(values),
+        )
+        if wearer_changed:
+            # The re-deal (Kasra's order, Dec 8 2026): the wearer
+            # setting changed in this save, so the wardrobe pick made
+            # under the old setting is cleared in the same save — an
+            # outfit chosen for the other wearer can never reach
+            # filming. The pick stands in two seats: the direction
+            # pair the generation and the submit rebind read (the
+            # wardrobe seat of the uncrossed pair), and the outfit
+            # frozen into a stored strategy's scene. Both empty
+            # here. The pair is stored back with its wardrobe seat
+            # emptied and its place seat exactly as the uncross
+            # leaves it — the clearing invents no place and moves
+            # none — and the scene's wardrobe empties with its place
+            # and every other word untouched. No version stamp turns
+            # on the clearing: a pick change is not a content edit,
+            # exactly as the voice pick beside it behaves.
+            fresh = await read_edit_row(conn, "studio_projects", project_id, user_id)
+            _place, _outfit, _crossed = scene_consistency.uncross_direction_pair(
+                fresh.get("location"), fresh.get("visual_direction"))
+            _strategy = fresh.get("strategy")
+            if isinstance(_strategy, str):
+                try:
+                    _strategy = json.loads(_strategy)
+                except (json.JSONDecodeError, TypeError):
+                    _strategy = None
+            _scene = _strategy.get("scene") if isinstance(_strategy, dict) else None
+            _frozen = ""
+            if isinstance(_scene, dict):
+                _frozen = str(_scene.get("wardrobe") or "").strip()
+            if _outfit or _frozen:
+                _clauses, _vals = [], []
+                if _outfit:
+                    _clauses.append("location = ?")
+                    _vals.append(_place)
+                    _clauses.append("visual_direction = ?")
+                    _vals.append("")
+                if _frozen:
+                    _scene["wardrobe"] = ""
+                    _clauses.append("strategy = ?")
+                    _vals.append(json.dumps(_strategy))
+                _vals.extend([project_id, user_id])
+                await conn.execute(
+                    f"UPDATE studio_projects SET {', '.join(_clauses)} "
+                    "WHERE id = ? AND user_id = ?",
+                    tuple(_vals),
+                )
+        saved_row = await read_edit_row(conn, "studio_projects", project_id, user_id)
     # Behavior: switching away from a template or goal that never rendered
     # drops it without proceeding, so the orphan is abandoned. Something that
     # already rendered was moved forward with — its adoption is recorded at
@@ -2190,9 +2196,7 @@ async def update_studio_project(
                 brand_profile_id=row.get("brand_profile_id") or "",
                 studio_project_id=project_id,
                 detail=f"objective={_old_objective};kind={_old_kind}")
-    result = _public_project(
-        await _fetch_one("SELECT * FROM studio_projects WHERE id = ?", (project_id,))
-    )
+    result = _public_project(saved_row)
     if location_change is not None:
         # What the Location rewrite did, for the panel that asked for it: the
         # labels of the fields rewritten to match, and any spoken field that
@@ -2959,7 +2963,9 @@ async def generate_plan(
     return payload
 
 @router.post("/studio/projects/{project_id}/ready")
-async def mark_project_ready(project_id: str, user_id: str = Depends(get_current_user_id)):
+async def mark_project_ready(
+    project_id: str, user_id: str = Depends(get_current_user_id), payload: ExpectedEditRevision | None = None
+):
     """
     Mark a reviewed project ready for video generation.
 
@@ -2973,6 +2979,7 @@ async def mark_project_ready(project_id: str, user_id: str = Depends(get_current
     )
     if not row:
         raise HTTPException(status_code=404, detail="Studio project not found")
+    require_edit_revision(row, payload.expected_revision if payload else None)
     if not (row.get("script") or "").strip():
         raise HTTPException(
             status_code=400, detail="Generate or write a script before marking this ready."
@@ -3034,15 +3041,16 @@ async def mark_project_ready(project_id: str, user_id: str = Depends(get_current
 
     profile = await _require_profile_for_studio(row.get("brand_profile_id"), user_id)
 
-    await _execute(
-        "UPDATE studio_projects SET status = 'ready_for_generation', "
-        "updated_at = ? WHERE id = ? AND user_id = ?",
-        (now_iso(), project_id, user_id),
-    )
-    return _public_project(
-        await _fetch_one("SELECT * FROM studio_projects WHERE id = ?", (project_id,)),
-        brand_name=(profile.get("brand_name") or "").strip(),
-    )
+    async with edit_transaction(
+        _cfg("get_db"), "studio_projects", project_id, user_id, row["edit_revision"]
+    ) as conn:
+        await conn.execute(
+            "UPDATE studio_projects SET status = 'ready_for_generation', "
+            "updated_at = ? WHERE id = ? AND user_id = ?",
+            (now_iso(), project_id, user_id),
+        )
+        saved_row = await read_edit_row(conn, "studio_projects", project_id, user_id)
+    return _public_project(saved_row, brand_name=(profile.get("brand_name") or "").strip())
 
 @router.post("/studio/projects/{project_id}/generate", status_code=202)
 async def submit_project_generation(

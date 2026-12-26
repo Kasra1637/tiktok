@@ -101,7 +101,13 @@ class AppProfileResearchRequest(BaseModel):
     page_copy: Optional[str] = None
 
 
-class ApproveAppProfileRequest(BaseModel):
+class ExpectedEditRevision(BaseModel):
+    # Older callers can omit this during rollout. The write still checks
+    # the revision used for validation before it changes the record.
+    expected_revision: Optional[StrictInt] = Field(default=None, ge=1)
+
+
+class ApproveAppProfileRequest(ExpectedEditRevision):
     """
     Approve an App Profile. When a refresh proposal is pending, it is applied
     to the live fields by default (apply_pending=True) and the version bumps.
@@ -205,7 +211,7 @@ class BrandProfileCreateRequest(BaseModel):
     outcome_statements: Optional[List[OutcomeStatement]] = None
 
 
-class BrandProfileUpdateRequest(BaseModel):
+class BrandProfileUpdateRequest(ExpectedEditRevision):
     website_url: Optional[str] = None
     brand_name: Optional[str] = None
     brand_description: Optional[str] = None
@@ -476,7 +482,7 @@ class CreateStudioProjectRequest(BaseModel):
     audience: Optional[str] = ""
 
 
-class UpdateStudioProjectRequest(BaseModel):
+class UpdateStudioProjectRequest(ExpectedEditRevision):
     """Edit any draft field. Every field optional; only set fields change."""
     # The camera pick is validated in the update path with a worded
     # refusal (Nov 28 2026), the seat the other picks' refusals live

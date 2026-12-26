@@ -56,6 +56,7 @@ from template_recommendations import (
     check_template_relevance as _check_template_relevance,
 )
 from auth import get_current_user_id, hosted_environment
+from edit_revisions import commit_confirmed_edit, edit_transaction, read_edit_row, require_edit_revision
 from models import (
     APP_PROFILE_EDITABLE_FIELDS,
     APP_PROFILE_LIST_FIELDS,
@@ -1467,7 +1468,7 @@ async def list_app_profiles(user_id: str = Depends(get_current_user_id)):
     _require_configured()
     rows = await _cfg("_fetch_all")(
         "SELECT id, brand_name, website_url, appstore_url, play_url, niche, "
-        "app_category, status, version, approved_at, updated_at, created_at, "
+        "app_category, status, version, edit_revision, approved_at, updated_at, created_at, "
         # The character's voice id rides the trimmed projection (Dec 21
         # 2026): the creation flow's whose-voice pick shows only when a
         # saved voice stands on the character, and the list is the one
@@ -1533,6 +1534,7 @@ async def update_app_profile(
     if not existing:
         raise HTTPException(status_code=404, detail="App Profile not found")
 
+    require_edit_revision(existing, payload.expected_revision)
     updates = {k: v for k, v in payload.model_dump(exclude_unset=True).items()
                if k in APP_PROFILE_EDITABLE_FIELDS}
     if not updates:
@@ -1548,14 +1550,15 @@ async def update_app_profile(
     set_clauses, values = _brand_update_parts(updates)
     set_clauses.append("updated_at = ?")
     values.append(now_iso())
-    values.append(profile_id)
-    await _cfg("_execute")(
-        f"UPDATE brand_profiles SET {', '.join(set_clauses)} WHERE id = ? AND user_id = ?",
-        tuple(values) + (user_id,),
-    )
-    return await _cfg("_fetch_one")(
-        "SELECT * FROM brand_profiles WHERE id = ? AND user_id = ?", (profile_id, user_id)
-    )
+    async with edit_transaction(
+        _cfg("get_db"), "brand_profiles", profile_id, user_id, existing["edit_revision"]
+    ) as conn:
+        await conn.execute(
+            f"UPDATE brand_profiles SET {', '.join(set_clauses)} WHERE id = ? AND user_id = ?",
+            (*values, profile_id, user_id),
+        )
+        saved = await read_edit_row(conn, "brand_profiles", profile_id, user_id)
+    return saved
 
 
 @router.post("/app-profiles/{profile_id}/approve")
@@ -1578,6 +1581,7 @@ async def approve_app_profile(
     if not existing:
         raise HTTPException(status_code=404, detail="App Profile not found")
 
+    require_edit_revision(existing, payload.expected_revision)
     pending = existing.get("pending_research")
     if isinstance(pending, str):
         try:
@@ -1597,51 +1601,27 @@ async def approve_app_profile(
             ),
         )
 
-    now = now_iso()
-    if pending and isinstance(pending, dict) and payload.apply_pending is not False:
-        apply = {}
-        for key in APP_PROFILE_EDITABLE_FIELDS:
-            if key in pending and pending[key] not in (None, "", []):
-                apply[key] = pending[key]
-        if apply:
-            set_clauses, values = _brand_update_parts(apply)
-            set_clauses.append("pending_research = NULL")
-            set_clauses.append("version = ?")
-            values.append((existing.get("version") or 1) + 1)
-            set_clauses.append("status = 'approved'")
-            set_clauses.append("approved_at = ?")
-            values.append(now)
-            set_clauses.append("updated_at = ?")
-            values.append(now)
-            values.append(profile_id)
-            await _cfg("_execute")(
-                f"UPDATE brand_profiles SET {', '.join(set_clauses)} WHERE id = ? AND user_id = ?",
-                tuple(values) + (user_id,),
-            )
-            logger.info(f"Approved App Profile {profile_id} (version {(existing.get('version') or 1) + 1})")
-            approved_profile = await _cfg("_fetch_one")(
-                "SELECT * FROM brand_profiles WHERE id = ? AND user_id = ?", (profile_id, user_id)
-            )
-            approved_profile = await _record_platform_kind(approved_profile, user_id)
-            await _auto_generate_content_angles(approved_profile, user_id)
-            return approved_profile
+    apply = {}
+    if isinstance(pending, dict) and payload.apply_pending is not False:
+        apply = {key: pending[key] for key in APP_PROFILE_EDITABLE_FIELDS
+                 if key in pending and pending[key] not in (None, "", [])}
+    set_clauses, values = _brand_update_parts(apply)
+    if apply:
+        set_clauses.extend(["pending_research = NULL", "version = ?"])
+        values.append((existing.get("version") or 1) + 1)
 
-    # No pending proposal (or the founder skipped applying it): approving the
-    # draft as it stands is itself a legal UPDATE, so the status flip commits
-    # even when nothing else changed. Without this, approving a freshly
-    # researched or hand-created profile — both of which have no
-    # pending_research — silently does nothing, the profile stays a draft,
-    # and data appears to vanish on the next login.
-    await _cfg("_execute")(
-        "UPDATE brand_profiles SET status = 'approved', approved_at = ?, updated_at = ? "
-        "WHERE id = ? AND user_id = ?",
-        (now, now, profile_id, user_id),
-    )
-    logger.info(f"Approved App Profile {profile_id} (draft as-is, version {existing.get('version') or 1})")
-    approved_profile = await _cfg("_fetch_one")(
-        "SELECT * FROM brand_profiles WHERE id = ? AND user_id = ?", (profile_id, user_id)
-    )
-    approved_profile = await _record_platform_kind(approved_profile, user_id)
+    now = now_iso()
+    set_clauses.extend(["status = 'approved'", "approved_at = ?", "updated_at = ?", "platform_kind = ?"])
+    values.extend([now, now, profile_platform.derive_platform_kind({**existing, **apply})])
+    async with edit_transaction(
+        _cfg("get_db"), "brand_profiles", profile_id, user_id, existing["edit_revision"]
+    ) as conn:
+        await conn.execute(
+            f"UPDATE brand_profiles SET {', '.join(set_clauses)} WHERE id = ? AND user_id = ?",
+            (*values, profile_id, user_id),
+        )
+        approved_profile = await read_edit_row(conn, "brand_profiles", profile_id, user_id)
+    logger.info("Approved App Profile %s (version %s)", profile_id, approved_profile.get("version"))
     await _auto_generate_content_angles(approved_profile, user_id)
     return approved_profile
 
@@ -1952,7 +1932,7 @@ async def delete_app_profile(profile_id: str, user_id: str = Depends(get_current
         for table in _PROFILE_DELETE_TABLES:
             await conn.execute(f"DELETE FROM {table} WHERE {_PROFILE_DELETE_SCOPE}", scope)
         await conn.execute("DELETE FROM brand_profiles WHERE id = ? AND user_id = ?", scope)
-        await conn.commit()
+        await commit_confirmed_edit(conn)
 
     # Remove local caches only after cloud deletion and the database commit.
     asset_root = pipeline.ASSETS_DIR.resolve()

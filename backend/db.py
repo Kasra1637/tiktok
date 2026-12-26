@@ -230,6 +230,11 @@ class _LibsqlAsyncWrapper:
             except Exception as e:
                 logger.warning(f"Turso sync failed (writes are safe in local replica): {e}")
 
+    async def commit_confirmed(self):
+        """Editing must wait for a successful remote sync before acknowledging."""
+        self._conn.commit()
+        self._conn.sync()
+
     async def close(self):
         pass  # handled by get_db's finally block
 
