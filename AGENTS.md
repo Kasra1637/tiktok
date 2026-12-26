@@ -4968,3 +4968,14 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   in place of its drop-down — one switch design on
   both pages. The Voice walk asks the profile
   question first on the merged step.
+- Dec 25 2026 (Kasra's order): the Features page's six
+  preview frames take the homepage How-it-works step
+  container's treatment (.how-step) — the 1px hairline
+  border, 1rem radius, hsl(228 14% 10% / 0.72) fill and
+  the --shadow-md + inset top highlight — so the page
+  reads as one system. Treatment only: the frame seats
+  on .features-media picture so it hugs each capture
+  exactly, every capture keeps its own shape and
+  proportions, and no step padding or hover lift comes
+  across. The image radius rises to 1rem to sit inside
+  the frame's corners.
