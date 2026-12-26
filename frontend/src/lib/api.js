@@ -289,7 +289,12 @@ export const api = {
   uploadProfileVoiceReference: (id, formData) =>
     client.post(`/app-profiles/${id}/voice-reference`, formData, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),
   deleteProfileVoiceReference: (id) => client.delete(`/app-profiles/${id}/voice-reference`).then((r) => r.data),
-  deleteAppProfile: (id) => client.delete(`/app-profiles/${id}`).then((r) => r.data),
+  getProfileDeletionImpact: (id, signal) =>
+    client.get(`/app-profiles/${id}/deletion-impact`, { signal }).then((r) => r.data),
+  deleteAppProfile: (id, expectedSnapshot) =>
+    client.delete(`/app-profiles/${id}`, {
+      params: { expected_snapshot: expectedSnapshot },
+    }).then((r) => r.data),
   updateAppProfile: (id, payload) => client.patch(`/app-profiles/${id}`, payload).then((r) => r.data),
   approveAppProfile: (id, applyPending = true) =>
     client.post(`/app-profiles/${id}/approve`, { apply_pending: applyPending }, { timeout: AI_CHAIN_TIMEOUT }).then((r) => r.data),

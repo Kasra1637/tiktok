@@ -28619,8 +28619,19 @@ async function runDeleteDialogChecks() {
     status: "approved",
   };
 
+  const IMPACT = {
+    profile_id: PROFILE.id,
+    profile_name: PROFILE.brand_name,
+    snapshot: "confirmed-inventory",
+    drafts: 1,
+    angles: 1,
+    generations: 2,
+    assets: { screen_recording: 1 },
+  };
+
   const stubProfileApi = (extra = {}) => ({
     getAppProfile: async () => PROFILE,
+    getProfileDeletionImpact: async () => IMPACT,
     getContentAngles: async () => ({ angles: [{ id: "a1", label: "Confession" }] }),
     generateContentAngles: async () => ({ angles: [{ id: "a1", label: "Confession" }] }),
     getStudioProjects: async () => ({ projects: [{ id: "s1", name: "Draft one" }] }),
@@ -28680,8 +28691,8 @@ async function runDeleteDialogChecks() {
     let called = null;
     await withApi(
       stubProfileApi({
-        deleteAppProfile: async (id) => {
-          called = id;
+        deleteAppProfile: async (id, snapshot) => {
+          called = [id, snapshot];
           return { deleted: true, id, generations_removed: 3 };
         },
       }),
@@ -28692,7 +28703,7 @@ async function runDeleteDialogChecks() {
         await typeInto(ctx, dialog.querySelector('[data-testid="delete-confirm-input"]'), PROFILE.brand_name);
         await clickEl(ctx, confirmBtn(dialog), "no enabled confirm button");
         await act(async () => {});
-        if (called !== PROFILE.id) {
+        if (called?.[0] !== PROFILE.id || called?.[1] !== IMPACT.snapshot) {
           throw new Error(`deleteAppProfile was called with ${JSON.stringify(called)}`);
         }
         // The profile list page is gone, so the App Profile page is the only landing.
@@ -28768,6 +28779,7 @@ async function runDeleteDialogChecks() {
     await withApi(
       stubProfileApi({
         getAppProfile: async () => ({ ...PROFILE, brand_name: "" }),
+        getProfileDeletionImpact: async () => ({ ...IMPACT, profile_name: "Untitled app" }),
         deleteAppProfile: async () => ({ deleted: true }),
       }),
       async () => {
@@ -28784,52 +28796,69 @@ async function runDeleteDialogChecks() {
     );
   });
 
-  // One check per count rather than a loop inside one check: re-rendering the same
-  // root with the same component does not remount it, so a looped check would
-  // carry the previous case's state into the next and read a stale dialog.
-  const uploaded = "all uploads (photos, screenshots and recordings)";
-  const finished = "all finished videos and exports in History";
-  const copyCases = [
-    { drafts: 0, angles: 0, want: `${uploaded} and ${finished}` },
-    { drafts: 1, angles: 0, want: `1 video draft, ${uploaded} and ${finished}` },
-    {
-      drafts: 3,
-      angles: 2,
-      want: `3 video drafts, 2 content angles, ${uploaded} and ${finished}`,
-    },
-  ];
-
-  for (const c of copyCases) {
-    // The counts are the point: a founder cannot tell a profile they forgot
-    // about from one that made six videos, and the videos are the finished
-    // work they cannot get back. Punctuation has to hold at zero too — an
-    // earlier version spread
-    // ternaries through the JSX and read "everything built on it: every
-    // uploaded photo" for a profile with three drafts on it.
-    await check(
-      `the delete warning names what is lost (${c.drafts} drafts, ${c.angles} angles)`,
-      async (ctx) => {
-        await withApi(
-          stubProfileApi({
-            getStudioProjects: async () => ({
-              projects: Array.from({ length: c.drafts }, (_, i) => ({ id: `s${i}` })),
-            }),
-            getContentAngles: async () => ({
-              angles: Array.from({ length: c.angles }, (_, i) => ({ id: `a${i}` })),
-            }),
-          }),
-          async () => {
-            await mountProfileDetail()(ctx);
-            const dialog = await openDialog(ctx);
-            const text = (dialog.textContent || "").replace(/\s+/g, " ");
-            if (!text.includes(c.want)) {
-              throw new Error(`expected ${JSON.stringify(c.want)} in: ${text.slice(0, 240)}`);
-            }
-           }
-        );
-      }
-    );
+  for (const count of [0, 1, 50, 51, 503]) {
+    await check(`the deletion impact displays all ${count} profile drafts`, async (ctx) => {
+      await withApi(stubProfileApi({
+        getProfileDeletionImpact: async () => ({ ...IMPACT, drafts: count }),
+      }), async () => {
+        await mountProfileDetail()(ctx);
+        const dialog = await openDialog(ctx);
+        const summary = dialog.querySelector('[data-testid="delete-profile-impact"]');
+        if (!summary?.textContent.includes(`Video drafts: ${count}`)) {
+          throw new Error(`the deletion dialog did not show the server count of ${count}`);
+        }
+      });
+    });
   }
+
+  await check("profile deletion stays disarmed on a failed impact read and cancel changes nothing", async (ctx) => {
+    let deletes = 0;
+    let reads = 0;
+    await withApi(stubProfileApi({
+      getProfileDeletionImpact: async () => {
+        if (++reads === 1) throw new Error("Inventory unavailable");
+        return IMPACT;
+      },
+      deleteAppProfile: async () => { deletes += 1; },
+    }), async () => {
+      await mountProfileDetail()(ctx);
+      const dialog = await openDialog(ctx);
+      await typeInto(ctx, dialog.querySelector('[data-testid="delete-confirm-input"]'), PROFILE.brand_name);
+      if (!confirmBtn(dialog).disabled) throw new Error("a failed impact read armed deletion");
+      await clickEl(ctx, dialog.querySelector('[data-testid="delete-counts-retry"]'));
+      if (!confirmBtn(dialog).disabled) throw new Error("the refreshed inventory reused stale consent");
+      await clickEl(ctx, [...dialog.querySelectorAll("button")].find((button) => button.textContent === "Cancel"));
+      if (deletes !== 0) throw new Error("cancel attempted a mutation");
+    });
+  });
+
+  await check("a changed deletion snapshot requires the owner to reconfirm", async (ctx) => {
+    let reads = 0;
+    let request;
+    await withApi(stubProfileApi({
+      getProfileDeletionImpact: async () => {
+        reads += 1;
+        return { ...IMPACT, snapshot: `version-${reads}`, drafts: reads === 1 ? 50 : 51 };
+      },
+      deleteAppProfile: async (id, snapshot) => {
+        request = [id, snapshot];
+        const conflict = new Error("The inventory changed");
+        conflict.response = { status: 409, data: { detail: "The inventory changed" } };
+        throw conflict;
+      },
+    }), async () => {
+      await mountProfileDetail()(ctx);
+      const dialog = await openDialog(ctx);
+      await typeInto(ctx, dialog.querySelector('[data-testid="delete-confirm-input"]'), PROFILE.brand_name);
+      await clickEl(ctx, confirmBtn(dialog));
+      if (request?.[0] !== PROFILE.id || request?.[1] !== "version-1") {
+        throw new Error("delete did not submit the reviewed snapshot");
+      }
+      if (!confirmBtn(dialog).disabled || !dialog.textContent.includes("Video drafts: 51")) {
+        throw new Error("a changed inventory did not disarm and refresh confirmation");
+      }
+    });
+  });
 
   // Angles moved out of the profile page into the Create Video wizard: the
   // profile is facts, results and audiences, and the Audience &
@@ -28936,11 +28965,11 @@ async function runDeleteDialogChecks() {
   });
 
   await check("the delete dialog warns when its counts are unknown", async (ctx) => {
-    let failAngles = true;
+    let failImpact = true;
     await withApi(stubProfileApi({
-      getContentAngles: async () => {
-        if (failAngles) throw new Error("Angles unavailable");
-        return { angles: [{ id: "a1", label: "Confession" }] };
+      getProfileDeletionImpact: async () => {
+        if (failImpact) throw new Error("Deletion impact unavailable");
+        return IMPACT;
       },
     }), async () => {
       await mountProfileDetail()(ctx);
@@ -28948,7 +28977,7 @@ async function runDeleteDialogChecks() {
       if (!dialog.querySelector('[data-testid="delete-counts-warning"]')) {
         throw new Error("the dialog states counts it never loaded");
       }
-      failAngles = false;
+      failImpact = false;
       await clickEl(ctx, dialog.querySelector('[data-testid="delete-counts-retry"]'), "no retry control on the counts warning");
       await act(async () => {});
       await act(async () => {});

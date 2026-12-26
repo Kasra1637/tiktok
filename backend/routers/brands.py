@@ -17,6 +17,8 @@ caller imports keep working.
 """
 
 import asyncio
+from collections import Counter
+from hashlib import sha256
 import json
 import logging
 import os
@@ -1827,31 +1829,92 @@ def _delete_profile_cloud_media(user_id: str, asset_ids: set[str], gen_ids: set[
     return failures
 
 
+_PROFILE_DELETE_SCOPE = "brand_profile_id = ? AND user_id = ?"
+_PROFILE_DELETE_TABLES = {
+    "content_angles": "id",
+    "studio_projects": "id",
+    "generations": "id",
+    "assets": "id, kind, file_path, preview_path",
+    "feedback_events": "id",
+    "asset_events": "id",
+}
+_PROFILE_DELETE_RUNNING = "This profile has a generation still running. Wait for it to finish, then delete."
+_PROFILE_DELETE_CHANGED = "This profile's contents changed. Review the updated list before deleting."
+
+
+async def _profile_deletion_inventory(conn, profile_id: str, user_id: str) -> dict:
+    scope = (profile_id, user_id)
+    profile = await (await conn.execute(
+        "SELECT id, brand_name, voice_id FROM brand_profiles WHERE id = ? AND user_id = ?", scope
+    )).fetchone()
+    if profile is None:
+        raise HTTPException(status_code=404, detail="App Profile not found")
+
+    rows = {}
+    for table, columns in _PROFILE_DELETE_TABLES.items():
+        cursor = await conn.execute(
+            f"SELECT {columns} FROM {table} WHERE {_PROFILE_DELETE_SCOPE} ORDER BY id", scope
+        )
+        rows[table] = [tuple(row) for row in await cursor.fetchall()]
+
+    running = await (await conn.execute(f"""SELECT id FROM generations
+        WHERE {_PROFILE_DELETE_SCOPE}
+          AND (status IN ('submitted', 'generating') OR EXISTS (
+              SELECT 1 FROM jobs j WHERE j.kind = 'persist_generation_clip'
+                AND j.dedupe_key = 'persist:' || generations.id AND j.status IN ('pending', 'claimed')))
+        LIMIT 1""", scope)).fetchone()
+
+    # The snapshot binds actual row identities, not just their counts. Scope
+    # and the profile name also bind the user's typed confirmation.
+    snapshot = sha256(json.dumps([user_id, tuple(profile), rows], separators=(",", ":")).encode()).hexdigest()
+    return {
+        "profile_id": profile_id,
+        "profile_name": (profile[1] or "").strip() or "Untitled app",
+        "snapshot": snapshot,
+        "blocked_reason": _PROFILE_DELETE_RUNNING if running else None,
+        "provider_voice_retained": bool(profile[2]),
+        "drafts": len(rows["studio_projects"]),
+        "generations": len(rows["generations"]),
+        "angles": len(rows["content_angles"]),
+        "assets": dict(Counter(row[1] for row in rows["assets"])),
+        "asset_rows": rows["assets"],
+        "generation_ids": {row[0] for row in rows["generations"]},
+    }
+
+
+@router.get("/app-profiles/{profile_id}/deletion-impact")
+async def get_app_profile_deletion_impact(profile_id: str, user_id: str = Depends(get_current_user_id)):
+    """Return one consistent, owner-scoped inventory for confirmation."""
+    _require_configured()
+    async with _cfg("get_db")() as conn:
+        await conn.execute("BEGIN")
+        inventory = await _profile_deletion_inventory(conn, profile_id, user_id)
+    return {key: value for key, value in inventory.items() if key not in ("asset_rows", "generation_ids")}
+
+
+def _verify_profile_deletion(inventory: dict, expected_snapshot: Optional[str]) -> None:
+    if inventory["blocked_reason"]:
+        raise HTTPException(status_code=409, detail=inventory["blocked_reason"])
+    if expected_snapshot is None:
+        raise HTTPException(status_code=428, detail="Load and review the deletion summary first.")
+    if inventory["snapshot"] != expected_snapshot:
+        raise HTTPException(status_code=409, detail=_PROFILE_DELETE_CHANGED)
+
+
 @router.delete("/app-profiles/{profile_id}")
-async def delete_app_profile(profile_id: str, user_id: str = Depends(get_current_user_id)):
-    """Delete the profile and its owned media, keeping the inventory on a cloud failure."""
+async def delete_app_profile(profile_id: str, user_id: str = Depends(get_current_user_id),
+                             expected_snapshot: Optional[str] = None):
+    """Delete the confirmed profile inventory, retaining it if cloud cleanup fails."""
     _require_configured()
     scope = (profile_id, user_id)
-    profile_sql = "SELECT id FROM brand_profiles WHERE id = ? AND user_id = ?"
-    assets_sql = "SELECT id FROM assets WHERE brand_profile_id = ? AND user_id = ?"
-    generations_sql = "SELECT id FROM generations WHERE brand_profile_id = ? AND user_id = ?"
-    in_flight_sql = """SELECT g.id FROM generations g
-        WHERE g.brand_profile_id = ? AND g.user_id = ?
-          AND (g.status IN ('submitted', 'generating') OR EXISTS (
-              SELECT 1 FROM jobs j WHERE j.kind = 'persist_generation_clip'
-                AND j.dedupe_key = 'persist:' || g.id AND j.status IN ('pending', 'claimed')))
-        LIMIT 1"""
-    running_detail = "This profile has a generation still running. Wait for it to finish, then delete."
+    async with _cfg("get_db")() as conn:
+        await conn.execute("BEGIN")
+        inventory = await _profile_deletion_inventory(conn, *scope)
+        _verify_profile_deletion(inventory, expected_snapshot)
 
-    if not await _cfg("_fetch_one")(profile_sql, scope):
-        raise HTTPException(status_code=404, detail="App Profile not found")
-    if await _cfg("_fetch_one")(in_flight_sql, scope):
-        raise HTTPException(status_code=409, detail=running_detail)
-
-    asset_rows = await _cfg("_fetch_all")(
-        "SELECT id, file_path, preview_path FROM assets WHERE brand_profile_id = ? AND user_id = ?", scope)
-    asset_ids = {r["id"] for r in asset_rows}
-    gen_ids = {r["id"] for r in await _cfg("_fetch_all")(generations_sql, scope)}
+    asset_rows = inventory["asset_rows"]
+    asset_ids = {row[0] for row in asset_rows}
+    gen_ids = inventory["generation_ids"]
     if asset_ids or gen_ids:
         if storage_service.is_configured():
             failures = await asyncio.to_thread(_delete_profile_cloud_media, user_id, asset_ids, gen_ids)
@@ -1868,37 +1931,33 @@ async def delete_app_profile(profile_id: str, user_id: str = Depends(get_current
                        "Wait a moment, then try deleting this profile again.",
             )
 
-    # Don't hold a DB lock during object storage I/O. Recheck the inventory in
-    # the write transaction so media added during cleanup isn't orphaned.
+    # The database still owns the inventory until its entire confirmed scope
+    # can be removed. Cloud I/O runs without holding the write transaction.
     async with _cfg("get_db")() as conn:
         await conn.execute("BEGIN IMMEDIATE")
-        if not await (await conn.execute(profile_sql, scope)).fetchone():
-            raise HTTPException(status_code=404, detail="App Profile not found")
-        if await (await conn.execute(in_flight_sql, scope)).fetchone():
-            raise HTTPException(status_code=409, detail=running_detail)
-        for sql, cleaned in ((assets_sql, asset_ids), (generations_sql, gen_ids)):
-            current = {row[0] for row in await (await conn.execute(sql, scope)).fetchall()}
-            if current - cleaned:
-                raise HTTPException(
-                    status_code=409,
-                    detail="Media was added while deleting this profile. Try deleting this profile again.",
-                )
+        current = await _profile_deletion_inventory(conn, *scope)
+        try:
+            _verify_profile_deletion(current, expected_snapshot)
+        except HTTPException as exc:
+            if asset_ids or gen_ids:
+                exc.detail += " Cleanup may have removed some of the previously confirmed media files."
+            raise
         for table, key in (("video_assets", "job_id"), ("video_verdicts", "generation_id")):
             await conn.execute(
-                f"DELETE FROM {table} WHERE user_id = ? AND {key} IN ({generations_sql})",
+                f"DELETE FROM {table} WHERE user_id = ? AND {key} IN "
+                f"(SELECT id FROM generations WHERE {_PROFILE_DELETE_SCOPE})",
                 (user_id, *scope),
             )
-        # Keep the separate provider-call log and dated performance records.
-        for table in ("content_angles", "studio_projects", "generations", "assets",
-                      "feedback_events", "asset_events"):
-            await conn.execute(f"DELETE FROM {table} WHERE brand_profile_id = ? AND user_id = ?", scope)
+        # Dated performance records and the provider-call log are retained.
+        for table in _PROFILE_DELETE_TABLES:
+            await conn.execute(f"DELETE FROM {table} WHERE {_PROFILE_DELETE_SCOPE}", scope)
         await conn.execute("DELETE FROM brand_profiles WHERE id = ? AND user_id = ?", scope)
         await conn.commit()
 
     # Remove local caches only after cloud deletion and the database commit.
     asset_root = pipeline.ASSETS_DIR.resolve()
-    for asset in asset_rows:
-        for location in (asset.get("file_path"), asset.get("preview_path")):
+    for _, _, file_path, preview_path in asset_rows:
+        for location in (file_path, preview_path):
             if not location:
                 continue
             try:

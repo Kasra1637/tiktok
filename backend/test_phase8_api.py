@@ -161,6 +161,58 @@ class TestDeleteAppProfile:
         yield created
         _forget(api, created["generations"], created["profiles"], created["requests"])
 
+    def _confirm_delete(self, api, profile_id):
+        impact = _run(api.get_app_profile_deletion_impact(profile_id, user_id=ANON))
+        return _run(api.delete_app_profile(profile_id, user_id=ANON, expected_snapshot=impact["snapshot"]))
+
+    @pytest.mark.parametrize("count", [0, 1, 50, 51, 503])
+    def test_preview_and_delete_share_the_uncapped_owner_inventory(self, api, count, residue):
+        profile_id = _profile(api, "Exact inventory")["id"]
+        residue["profiles"].append(profile_id)
+        for number in range(count):
+            _run(api._execute(
+                "INSERT INTO studio_projects (id, brand_profile_id, user_id) VALUES (?, ?, ?)",
+                (f"{profile_id}-{number}", profile_id, ANON),
+            ))
+        foreign_id = f"{profile_id}-other"
+        _run(api._execute(
+            "INSERT INTO studio_projects (id, brand_profile_id, user_id) VALUES (?, ?, ?)",
+            (foreign_id, profile_id, OTHER_USER),
+        ))
+        with pytest.raises(HTTPException) as denied:
+            _run(api.get_app_profile_deletion_impact(profile_id, user_id=OTHER_USER))
+        assert denied.value.status_code == 404
+        impact = _run(api.get_app_profile_deletion_impact(profile_id, user_id=ANON))
+        assert impact["drafts"] == count
+        assert impact["generations"] == 0
+        assert impact["assets"] == {}
+        assert "asset_rows" not in impact
+        assert "generation_ids" not in impact
+        result = _run(api.delete_app_profile(profile_id, user_id=ANON, expected_snapshot=impact["snapshot"]))
+        assert result["deleted"] is True
+        remaining = _run(api._fetch_all("SELECT id FROM studio_projects WHERE brand_profile_id = ?", (profile_id,)))
+        assert [row["id"] for row in remaining] == [foreign_id]
+
+    @pytest.mark.parametrize("change", ["create", "remove", "replace"])
+    def test_changed_inventory_requires_fresh_confirmation(self, api, change, residue):
+        profile_id = _profile(api, "Stale inventory")["id"]
+        residue["profiles"].append(profile_id)
+        first_id = f"{profile_id}-old"
+        insert = "INSERT INTO studio_projects (id, brand_profile_id, user_id) VALUES (?, ?, ?)"
+        _run(api._execute(insert, (first_id, profile_id, ANON)))
+        initial = _run(api.get_app_profile_deletion_impact(profile_id, user_id=ANON))
+        with pytest.raises(HTTPException) as unconfirmed:
+            _run(api.delete_app_profile(profile_id, user_id=ANON))
+        assert unconfirmed.value.status_code == 428
+        if change != "create":
+            _run(api._execute("DELETE FROM studio_projects WHERE id = ?", (first_id,)))
+        if change != "remove":
+            _run(api._execute(insert, (f"{profile_id}-new", profile_id, ANON)))
+        with pytest.raises(HTTPException) as stale:
+            _run(api.delete_app_profile(profile_id, user_id=ANON, expected_snapshot=initial["snapshot"]))
+        assert stale.value.status_code == 409
+        assert self._confirm_delete(api, profile_id)["deleted"] is True
+
     @pytest.mark.parametrize("failure", [None, "false", "exception"])
     def test_cloud_cleanup_is_owned_and_retryable(self, api, monkeypatch, tmp_path, failure, residue):
         from models import now_iso
@@ -239,7 +291,7 @@ class TestDeleteAppProfile:
 
         if failure:
             with pytest.raises(HTTPException) as err:
-                _run(api.delete_app_profile(profile_id, user_id=ANON))
+                self._confirm_delete(api, profile_id)
             assert err.value.status_code == 503
             assert "try deleting this profile again" in err.value.detail
             assert remaining == {failed_object}
@@ -251,7 +303,7 @@ class TestDeleteAppProfile:
             assert all(path.exists() for path in local_files)
             failure = None
 
-        result = _run(api.delete_app_profile(profile_id, user_id=ANON))
+        result = self._confirm_delete(api, profile_id)
         assert result["generations_removed"] == 2
         assert set(attempts) == expected
         assert remaining == set()
@@ -280,10 +332,10 @@ class TestDeleteAppProfile:
         monkeypatch.setattr(api.storage_service, "delete_video", delete_video)
         monkeypatch.setattr(api.storage_service, "delete_poster", lambda *_: True)
         with pytest.raises(HTTPException) as err:
-            _run(api.delete_app_profile(profile_id, user_id=ANON))
+            self._confirm_delete(api, profile_id)
         assert err.value.status_code == 409
         assert _run(api.get_generation(added_id, ANON))["id"] == added_id
-        assert _run(api.delete_app_profile(profile_id, user_id=ANON))["generations_removed"] == 2
+        assert self._confirm_delete(api, profile_id)["generations_removed"] == 2
         assert (ANON, added_id) in deleted
 
     def test_delete_cascades_and_removes_profile(self, api):
@@ -295,7 +347,7 @@ class TestDeleteAppProfile:
             " VALUES (?, ?, ?, ?, ?)",
             (str(uuid.uuid4()), profile["id"], "video_approved", now_iso(), ANON)))
 
-        result = _run(api.delete_app_profile(profile["id"], user_id=ANON))
+        result = self._confirm_delete(api, profile["id"])
         assert result["deleted"] is True
         assert result["generations_removed"] == 1
 
@@ -320,7 +372,7 @@ class TestDeleteAppProfile:
         profile = _profile(api, "In Flight")
         _generation(api, profile, status="generating")
         with pytest.raises(HTTPException) as err:
-            _run(api.delete_app_profile(profile["id"], user_id=ANON))
+            self._confirm_delete(api, profile["id"])
         assert err.value.status_code == 409
 
 
