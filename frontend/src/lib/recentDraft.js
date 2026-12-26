@@ -23,8 +23,12 @@
 
 const KEY = "vocolens.recentDraft";
 const EVENT = "vocolens:recent-draft";
-/** The wizard's own step keys; anything else is not a step this app has. */
-const STEP_KEYS = ["profile", "angle", "review"];
+/** The wizard's own step keys; anything else is not a step this app has.
+    The profile pick merged into the angle step (Dec 24 2026), so a draft
+    remembered on the old profile step reads as no step here, and its link
+    lets the wizard's own load land it — on the merged step, whose head
+    the pick now stands at. */
+const STEP_KEYS = ["angle", "review"];
 
 function isSaneId(value) {
   return typeof value === "string" && value.trim().length > 0 && value.length <= 128;

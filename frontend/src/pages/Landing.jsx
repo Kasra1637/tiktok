@@ -21,7 +21,7 @@ const FEATURES = [
     icon: Briefcase,
     title: "Facts you approve",
     description:
-      "Drop your page link in once — or paste your page's words if you have no site yet. The studio pulls the real facts, so every video stays true to your product.",
+      "Drop your page link in once — or paste your page's words if you have no site yet — or type the facts in by hand. The studio pulls the real facts, so every video stays true to your product. Your presenter photos and footage are kept under the profile and reused across your videos.",
   },
   {
     icon: Target,
@@ -33,7 +33,7 @@ const FEATURES = [
     icon: FileText,
     title: "Your voice, one script",
     description:
-      "Your hook and script arrive written in your voice, checked for craft before anything is made. Weak lines are flagged — and the grade never blocks you.",
+      "Your hook and script arrive written in your voice, checked for craft before anything is made. Weak lines are flagged — and the grade never blocks you. The opening starts as a plain statement on its own — no shape to pick.",
   },
   {
     icon: Clapperboard,
@@ -390,7 +390,7 @@ const QUESTIONS = [
   },
   {
     question: "What is the short route?",
-    answer: "Quick Hook. A four-to-five-second hook is made on its own, then you finish it on the same page with your real demo and closing message. A post kit comes with it — the caption, the cover words, and five hashtags picked by how many posts use them. You also pick the hook's tone: catchy, warm, or bold.",
+    answer: "Quick Hook. A four-to-five-second hook is made on its own, then you finish it on the same page with your real demo and closing message. A post kit comes with it — the caption, cover words you can still change later in History or at the download step, and five hashtags picked by how many posts use them. You also pick the hook's tone: catchy, warm, or bold.",
   },
   {
     question: "Does the video use my real face and voice?",

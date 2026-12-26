@@ -83,7 +83,7 @@ import { Clapperboard, TriangleAlert as AlertTriangle, Briefcase, Target, Check,
 
 // The order is the product, and it is deliberate.
 //
-//   profile -> angle+goal+template+photo -> review+submit (plan above, render below)
+//   profile+angle+goal+template+photo -> review+submit (plan above, render below)
 //     -> finish (Demo + CTA, opening on the render the step above made)
 //
 // The script is written and read by the founder
@@ -138,9 +138,16 @@ import { Clapperboard, TriangleAlert as AlertTriangle, Briefcase, Target, Check,
    in the editor, ready for the founder's demo and closing message. The
    standalone /demo-cta route stays for re-edits and the founder's own
    footage; inside a flow, the finish is a step, not a detour. */
-const LEGACY_STEP_KEYS = { template: "angle", hook: "review" };
+/* The profile step merged into Audience & template (Dec 24 2026, Kasra's
+   order, from his approved mock): the pick is made once and stands across
+   videos, so a whole step spent re-confirming it taxed every new video
+   for nothing. The pick now stands at the head of the step it gates —
+   the tiles at the top, the draft approval under them — and that step
+   completes only when an approved profile stands picked AND the angle,
+   goal, template and photo are set: the two verdicts the two steps used
+   to give in sequence, folded into the one step that remains. */
+const LEGACY_STEP_KEYS = { template: "angle", hook: "review", profile: "angle" };
 const STEPS = [
-  { key: "profile", label: "App Profile", shortLabel: "Profile", icon: Briefcase },
   { key: "angle", label: "Audience & template", shortLabel: "Audience", icon: Target },
   { key: "review", label: "Review & submit", shortLabel: "Review", icon: CheckCircle2 },
   { key: "finish", label: "Demo + CTA", shortLabel: "Demo", icon: Smartphone },
@@ -258,13 +265,14 @@ function stepCompletion({ profileId, objective, angleId, templateId, project, mi
   const hasPhoto = missingIdentity.length === 0;
   return STEPS.map((step) => {
     let state = "done";
-    if (step.key === "profile") state = profileId ? "done" : "todo";
-    // Angle, goal, template and photo are one step now, so one verdict: the
-    // angle is still required (the strategy and the render are built around
-    // it), and the step is only done when the template and its photo are
-    // set too. Anything less reports what is still missing.
-    else if (step.key === "angle") {
-      state = angleId && objective && templateId && hasPhoto ? "done" : "blocked";
+    // The profile pick stands at the head of this step now, so it folds
+    // into the same verdict: angle, goal, template and photo are one step,
+    // and the angle is still required (the strategy and the render are
+    // built around it), but the step is only done when an approved profile
+    // stands picked and the template and its photo are set too. Anything
+    // less reports what is still missing.
+    if (step.key === "angle") {
+      state = profileId && angleId && objective && templateId && hasPhoto ? "done" : "blocked";
     } else if (step.key === "review") {
       // A plan with unsaved edits is not reviewed. The step says so itself, and
       // a tick here would tell the founder they had finished reading a script
@@ -348,7 +356,8 @@ export default function CreateVideo() {
   // on a step whose guards say what is missing.
   const [step, setStep] = useState(() => {
     // Retired keys still land somewhere honest: a ?step=template link means
-    // the merged angle step now, ?step=hook means the merged review step.
+    // the merged angle step now, ?step=hook means the merged review step,
+    // and ?step=profile means the angle step the profile pick merged into.
     const raw = params.get("step");
     const key = LEGACY_STEP_KEYS[raw] || raw;
     const at = STEPS.findIndex((s) => s.key === key);
@@ -392,7 +401,7 @@ export default function CreateVideo() {
   // step the load lands on stands at first paint, unanimated.
   const [openedStep, setOpenedStep] = useState("");
   const [profiles, setProfiles] = useState([]);
-  // Inline approval on the profile step: which draft is mid-approval, and
+  // Inline approval on the merged first step: which draft is mid-approval, and
   // the refusal each draft last earned, keyed by profile id so one app's
   // gaps are never read under another app's name.
   const [approvingProfileId, setApprovingProfileId] = useState(null);
@@ -520,7 +529,7 @@ export default function CreateVideo() {
   /* Review's two halves as sub-screens: "Read the plan" then "Render &
      result". One screen in view at a time so the plan's dozen fields stop
      competing with the render below. Not a new step — STEPS, ?step= and the
-     pills are untouched — just focus within step three. Both halves stay
+     pills are untouched — just focus within step two. Both halves stay
      mounted and switch with `hidden`, so nothing unmounts mid-poll and every
      existing query keeps working; this is a focus split, never a new gate. */
   const [reviewTab, setReviewTab] = useState("plan");
@@ -528,7 +537,7 @@ export default function CreateVideo() {
   const effectiveReviewTab = scriptVersion ? reviewTab : "plan";
   const [reviewFocus, setReviewFocus] = useState(null);
   useEffect(() => {
-    if (step !== 2 || effectiveReviewTab !== "plan" || !reviewFocus) return;
+    if (step !== 1 || effectiveReviewTab !== "plan" || !reviewFocus) return;
     document.getElementById(reviewFocus)?.focus();
     setReviewFocus(null);
   }, [effectiveReviewTab, reviewFocus, step]);
@@ -671,7 +680,7 @@ export default function CreateVideo() {
   // The deep-link inputs as plain strings, so the load below depends on what
   // it reads rather than on the params object: the ?step= mirror rewriting
   // the URL must not re-fire this (it would re-pick the profile and drag the
-  // founder back to step 1 mid-flow).
+  // founder back to the first step mid-flow).
   const projectParam = params.get("project") || "";
   useTourEligibility("create", !loading && !projectParam && !project && step === 0 && !profileId);
   const profileParam = params.get("profile") || "";
@@ -782,10 +791,10 @@ export default function CreateVideo() {
           // canGenerate, and draft creation, and selectProfile is the only
           // other writer. Reading it from URL params alone left it empty.
           dispatchDraft({ type: "profile-loaded", id: chosen.id });
-          // A ?step= link names the step explicitly; only advance to the
-          // angle step when none was asked for, so the link survives the
-          // profiles load instead of being overridden by it.
-          if (!params.get("step")) setStep(1);
+          // A ?step= link names the step explicitly; only land on the
+          // merged angle step when none was asked for, so the link survives
+          // the profiles load instead of being overridden by it.
+          if (!params.get("step")) setStep(STEPS.findIndex((s) => s.key === "angle"));
           const request = ++profileAnglesRequest.current;
           api.getContentAngles(chosen.id).then((d) => {
             if (cancelled || request !== profileAnglesRequest.current) return;
@@ -873,7 +882,7 @@ export default function CreateVideo() {
     const prevAngleId = prevAngleIdRef.current;
     prevAngleIdRef.current = angleId;
     if (!angleId || angleId === prevAngleId) return;
-    if (step !== 1) return;
+    if (step !== 0) return;
     requestAnimationFrame(() => scrollToSubstep("substep-goal"));
   }, [angleId, step, scrollToSubstep]);
   const prevRecommendationsVisibleRef = useRef(false);
@@ -882,7 +891,7 @@ export default function CreateVideo() {
     const visible = recommendationsVisible && visibleRecommendations.length > 0;
     prevRecommendationsVisibleRef.current = visible;
     if (!visible || wasVisible) return;
-    if (step !== 1) return;
+    if (step !== 0) return;
     requestAnimationFrame(() => scrollToSubstep("substep-template"));
   }, [recommendationsVisible, visibleRecommendations, step, scrollToSubstep]);
   // Set only by a hand pick below, and consumed by the effect that follows,
@@ -896,7 +905,7 @@ export default function CreateVideo() {
     if (!templateId || templateId === prevTemplateId) return;
     if (!handPickedTemplateRef.current) return;
     handPickedTemplateRef.current = false;
-    if (step !== 1) return;
+    if (step !== 0) return;
     requestAnimationFrame(() => scrollToSubstep(TEMPLATE_PHOTO_ID));
   }, [templateId, step, scrollToSubstep]);
 
@@ -1023,7 +1032,7 @@ export default function CreateVideo() {
       setVerdictObjectiveEvidence({});
       setAngleError(getErrorMessage(err));
     }
-    setStep(1);
+    setStep(STEPS.findIndex((s) => s.key === "angle"));
   };
 
   /* Approve a draft profile where the flow starts, instead of sending the
@@ -1032,9 +1041,10 @@ export default function CreateVideo() {
      same gaps refusal and the same angles generated on the server — only
      its location moved: the facts are reviewed on this step (the panel
      below renders exactly what approval judges), and approving picks the
-     profile and walks on, so a first-run founder goes from draft to
-     choosing an angle without leaving the flow. A refusal stays on the
-     step and names the gaps beside the profile that earned them; filling
+     profile and unlocks the rest of this step, so a first-run founder
+     goes from draft to choosing an angle without leaving the flow. A
+     refusal stays on the step and names the gaps beside the profile that
+     earned them; filling
      them is still an edit, and editing still lives on App Profile. */
   const handleInlineApprove = async (profile) => {
     if (approvingProfileId) return;
@@ -1574,20 +1584,20 @@ export default function CreateVideo() {
 
   // First missing choice in flow order, for the one red button on panels that
   // refuse to generate until the plan's inputs exist: profile, then angle,
-  // then goal (angle and goal both live on step 1), then template. Exactly
-  // one naming ever renders — it names whichever prerequisite is actually
-  // missing, in words (ADR 0229: the panels carry no jump of their own;
-  // the rail segments and the sticky bar do the walking) — so two gaps
+  // then goal, then template — all four live on the merged first step now.
+  // Exactly one naming ever renders — it names whichever prerequisite is
+  // actually missing, in words (ADR 0229: the panels carry no jump of their
+  // own; the rail segments and the sticky bar do the walking) — so two gaps
   // can never show two competing "first" asks. The label carries "first"
   // because the gap gates everything after it.
   const firstGap = !profileId
     ? { step: 0, label: "Choose an App Profile first" }
     : !angle
-      ? { step: 1, label: "Pick an audience angle first" }
+      ? { step: 0, label: "Pick an audience angle first" }
       : !objective
-        ? { step: 1, label: "Set the video goal first" }
+        ? { step: 0, label: "Set the video goal first" }
         : !effectiveTemplateId
-          ? { step: 1, label: "Pick a template first" }
+          ? { step: 0, label: "Pick a template first" }
           : null;
 
   // Face-only product: every template requires exactly the character
@@ -1841,7 +1851,7 @@ export default function CreateVideo() {
   // goal this session lost, adopt it so the gates and the Generate click
   // read one consistent choice.
   useEffect(() => {
-    if (step !== 2) return;
+    if (step !== 1) return;
     if (!objective && project?.objective) {
       dispatchDraft({ type: "goal-selected", value: project.objective });
     }
@@ -1879,7 +1889,7 @@ export default function CreateVideo() {
     editsRef.current = edits;
   }, [edits]);
   useEffect(() => {
-    if (step !== 2 || !project?.id || busy) return;
+    if (step !== 1 || !project?.id || busy) return;
     // A row the wizard already adopted from a server response needs no read,
     // and cannot be improved on by another one. That covers the deep-link load
     // and the plan handler's own settled row.
@@ -1987,13 +1997,9 @@ export default function CreateVideo() {
   /* What a satisfied pill names beside its tick. Derived like the states, so
      a changed pick renames its pill on the next render instead of going
      stale. Only done pills carry one: anything earlier has nothing picked
-     yet, and the render step never completes.
-
-     The profile pill names nothing. It used to echo the chosen app's name
-     beside its "App Profile" label, which repeated the name the picker card
-     on step one already carries and read as a second label on the same
-     thing. Angle, template and plan keep their picks — those are choices
-     made here that nothing else on the page restates. */
+     yet, and the render step never completes. Angle, template and plan
+     keep their picks — those are choices made here that nothing else on
+     the page restates. */
   function pillValue(key) {
     // The merged step names its most concrete pick: the template once chosen,
     // else the angle that ranks the list. Goal alone names nothing — it is a
@@ -2033,14 +2039,13 @@ export default function CreateVideo() {
      a photo already attached is never asked for again — and says the click
      where a click is the gate (ADR 0098). */
   let footerHint;
-  if (STEPS[step].key === "profile") {
-    footerHint = profileId
-      ? "Ready \u2014 continue to Audience & template."
-      : "Pick the app this video is for.";
-  } else if (STEPS[step].key === "angle") {
-    // One line per substep, in the order they finish the screen: the
-    // standing sentence still asked for the angle at 4 of 4 done.
-    if (!angleId) {
+  if (STEPS[step].key === "angle") {
+    // The profile pick stands at the head of this step now, so its line
+    // comes before every substep line: no app picked, nothing else on the
+    // screen can start yet.
+    if (!profileId) {
+      footerHint = "Pick the app this video is for.";
+    } else if (!angleId) {
       footerHint = "Pick an angle \u2014 templates wait for your click.";
     } else if (!objective) {
       footerHint = "Pick a goal \u2014 the templates rank for it.";
@@ -2122,7 +2127,11 @@ export default function CreateVideo() {
      arrow and the hint line names the pick. In-flight generations mirror
      their progress here too, anchored where the flight began. */
   let barAction = null;
-  if (STEPS[step].key === "angle" && activeStepState?.state !== "done") {
+  // The merged step offers no generation action until an app stands
+  // picked: the profile pick at its head is the first unblock, and it is
+  // a click on content, not a button — the locked arrow and the hint
+  // line carry that state, exactly as the old profile step's bar did.
+  if (STEPS[step].key === "angle" && profileId && activeStepState?.state !== "done") {
     if (generatingAngles) {
       barAction = {
         label: "Generating angles", busy: true, disabled: true,
@@ -2476,7 +2485,7 @@ export default function CreateVideo() {
 
   const voiceDemoMode = backdropModeValue === "demo";
   let voiceQuestions = [];
-  if (voiceStepKey === "profile") {
+  if (voiceStepKey === "angle") {
     const { approved } = partitionProfiles(profiles);
     voiceQuestions = [
       {
@@ -2486,7 +2495,8 @@ export default function CreateVideo() {
         // own (profileParkedRef) is not an answer: the
         // question stands until the founder picks, by voice
         // or by tap, even though a card already reads picked
-        // on screen.
+        // on screen. The pick stands at the head of this step
+        // now, so the walk asks it first here.
         id: "profile",
         question: "Which app is this video for?",
         options: approved.map((p) => ({ value: p.id, label: profileLabel(p) })),
@@ -2495,9 +2505,6 @@ export default function CreateVideo() {
         pending: loading || profiles.length === 0,
         sectionTarget: '[data-testid="app-profile-picker"]',
       },
-    ];
-  } else if (voiceStepKey === "angle") {
-    voiceQuestions = [
       {
         // The Audience angle question (Dec 13 2026, Kasra's
         // order): the walk reads this section first on the step,
@@ -2703,9 +2710,7 @@ export default function CreateVideo() {
   // A step's questions all answered: the walk hands back to the
   // wizard, which moves the way its own states allow.
   const handleVoiceExhausted = () => {
-    if (voiceStepKey === "profile") {
-      setStep(STEPS.findIndex((s) => s.key === "angle"));
-    } else if (voiceStepKey === "angle") {
+    if (voiceStepKey === "angle") {
       setStep(STEPS.findIndex((s) => s.key === "review"));
     }
   };
@@ -2760,7 +2765,10 @@ export default function CreateVideo() {
   }, [voiceWayOn, voiceStepKey, project?.script_version, canGenerate, effectiveObjective, angle?.id, busy, planFailed]);
 
   function renderStep() {
-    if (step === 0) {
+    // The profile seat: the old first step's whole body, standing now at
+    // the head of the merged step — the picker tiles with the inline
+    // draft approval under them, exactly as that step rendered them.
+    const renderProfileSeat = () => {
       // The gate and the explanation come from one place, so the picker can
       // never become permissive while still claiming it excludes the rest.
       const { approved, unapproved } = partitionProfiles(profiles);
@@ -2885,9 +2893,11 @@ export default function CreateVideo() {
           )}
         </div>
       );
-    }
+    };
 
-    if (step === 1) {
+    // The audience body: the old second step's whole body, standing now
+    // under the profile seat inside the merged step.
+    const renderAngleBody = () => {
       /* The four picks that finish this screen, in the order they appear. All
          panels stay mounted — these guide and jump, they never hide a required
          pick, so the founder can always scroll and see everything.
@@ -3593,9 +3603,38 @@ export default function CreateVideo() {
           </div>
         </div>
       );
+    };
+
+    if (step === 0) {
+      // The merged step: the profile seat at the head, then the audience
+      // body under it. Until an approved profile stands picked the body
+      // stands dimmed and inert under the lock line (Kasra's approved
+      // mock, Case B) — the pick is the gate, and nothing below it can be
+      // touched before it. Once a profile stands picked the body stands
+      // live exactly as the old second step stood (Case A).
+      return (
+        <div className="space-y-7">
+          {renderProfileSeat()}
+          {!profileId && (
+            <div
+              className="inset-panel flex items-center gap-2 text-sm text-muted-foreground"
+              data-testid="audience-profile-locked"
+            >
+              <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                Locked — approve an app profile above to unlock{" "}
+                <strong className="font-semibold">Audience & template</strong>.
+              </span>
+            </div>
+          )}
+          <div className={profileId ? undefined : "pointer-events-none opacity-45"}>
+            {renderAngleBody()}
+          </div>
+        </div>
+      );
     }
 
-    if (step === 2) {
+    if (step === 1) {
       return (
         <div className="space-y-7">
         {/* The two halves of this step, once a plan exists to read. Before
@@ -4307,7 +4346,7 @@ export default function CreateVideo() {
       );
     }
 
-    if (step === 3) {
+    if (step === 2) {
       /* The finishing step. With a finished render it IS the Demo + CTA
          editor, opened on that render — the very loader the standalone
          route renders, so the flow's last step and /demo-cta/:id can never
@@ -4353,8 +4392,8 @@ export default function CreateVideo() {
       <PageFrame className="space-y-7">
         {/* The loading face mirrors the loaded page's head (skeleton
             alignment round, Dec 23 2026): the masthead and the step
-            task line the page opens with, then the rail's four
-            full-width segments with their number badges — the four
+            task line the page opens with, then the rail's
+            full-width segments with their number badges — the
             small pills it used to draw matched neither the rail's
             width nor its height — over one step card wearing the
             step card's own surface-step gutter. */}
@@ -4409,14 +4448,12 @@ export default function CreateVideo() {
           stays for label-attached helpers. */}
       <p className="text-sm text-muted-foreground" data-testid="wizard-step-task">
         {step === 0
-          ? "Step 1 of 4: choose the approved app this video is for."
+          ? "Step 1 of 3: Angle, goal, template and photo \u2014 each one ranks the next."
           : step === 1
-            ? "Step 2 of 4: Angle, goal, template and photo \u2014 each one ranks the next."
-            : step === 2
-              ? finishedGeneration
-                ? "Step 3 of 4: your Hook + Story is made \u2014 watch it below, or render another."
-                : "Step 3 of 4: read the plan, then render the Hook + Story."
-              : "Step 4 of 4: add your demo and closing message in Demo + CTA."}
+            ? finishedGeneration
+              ? "Step 2 of 3: your Hook + Story is made \u2014 watch it below, or render another."
+              : "Step 2 of 3: read the plan, then render the Hook + Story."
+            : "Step 3 of 3: add your demo and closing message in Demo + CTA."}
       </p>
       {/* Progress that tracks state rather than position.
           The tick used to mean "this step is to the left of the one you are on",

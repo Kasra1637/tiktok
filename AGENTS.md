@@ -4925,3 +4925,46 @@ gate. Frontend design constraints live in `design_guidelines.md`.
   groups keep their one-open accordion among themselves.
   Smoke pins are re-based to the pinned-open base; no
   check count moves.
+- Dec 24 2026 (Kasra's order): the paste box's
+  example placeholder line is trimmed to about
+  half — one line, 116 chars: "Turn any product
+  page into a scroll-stopping TikTok in minutes —
+  hook, presenter, demo, and call to action
+  included…" Nothing else about the paste door
+  changes.
+- Dec 24 2026 (Kasra's rule): the App Profile editor
+  carries one speaker per group bar, not one per
+  field. Each of the four bars — Basics, What the
+  app does, Video direction, Audience — passes a
+  listenGroup config through the SectionGroup seat,
+  and the bar's speaker reads the whole group in
+  field order from the same per-field blocks. No
+  field in the form carries a speaker of its own;
+  one smoke check pins both halves of that.
+- Dec 25 2026 (Kasra's approved lines): four facts
+  the paste text already stated now stand on the
+  pages too. Landing card 1 and Features highlight 1
+  name all three profile doors — link, pasted words,
+  typed by hand — and say presenter photos and
+  footage are kept under the profile and reused.
+  Landing card 3 says the opening starts as a plain
+  statement on its own. FAQ #3 says the cover words
+  can still be changed later in History or at the
+  download step. The two Landing length pins move to
+  the new exact lengths (280 and 221); nothing else
+  changes.
+- Dec 24 2026 (Kasra's order, from his approved
+  mock): the Full Video wizard's App Profile step
+  merged into Audience & template — three steps
+  now. The profile pick stands at the head of the
+  merged step in the same CHOOSE AN APP tiles, the
+  inline draft approval under them, and the audience
+  body below stands dimmed and inert until an
+  approved profile stands picked; the merged step
+  completes only when the profile AND the angle,
+  goal, template and photo are all set. Links with
+  ?step=profile land on the merged step. Quick
+  Hook's Choose an app seat wears the same tiles
+  in place of its drop-down — one switch design on
+  both pages. The Voice walk asks the profile
+  question first on the merged step.

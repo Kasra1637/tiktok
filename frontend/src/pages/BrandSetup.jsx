@@ -315,6 +315,43 @@ export default function BrandSetup() {
     testId: `listen-brand-${key}`,
     getBlocks: () => [{ label, values: [form[key]] }],
   });
+  // One speaker per group bar (Kasra's ruling, Dec 24 2026): the bar's
+  // speaker reads the whole group in field order, each field contributing
+  // exactly the blocks its own per-field speaker used to read. The engine
+  // skips blocks with no values, so empty fields stay silent.
+  const listenGroup = (groupId, groupLabel, builders) => ({
+    id: `brand-${groupId}`,
+    label: groupLabel,
+    testId: `listen-brand-${groupId}`,
+    getBlocks: () => builders.flatMap((build) => build().getBlocks()),
+  });
+  const listenBasics = listenGroup("basics", "Basics", [
+    () => listenParagraph("brand_name", "App name"),
+    () => listenParagraph("brand_description", "Description"),
+    () => listenParagraph("app_category", "App category"),
+    () => listenParagraph("niche", "Niche"),
+    () => listenField("platforms", "Platforms"),
+    () => listenParagraph("tone_voice", "Tone / voice"),
+  ]);
+  const listenDoes = listenGroup("does", "What the app does", [
+    () => listenField("core_features", "Core features"),
+    () => listenField("primary_use_cases", "Primary use cases"),
+    () => listenField("problems_solved", "Problems solved"),
+    () => listenField("desired_outcomes", "Desired outcomes"),
+    () => listenParagraph("outcome_statements", "Feature-to-outcome statements"),
+  ]);
+  const listenDirection = listenGroup("direction", "Video direction", [
+    () => listenField("usage_moments", "When the app is reached for"),
+    () => listenParagraph("proof_moment", "The proof moment"),
+    () => listenField("must_not_show", "Never show in the video"),
+    () => listenParagraph("viewer_objections", "Why they would not try or download"),
+  ]);
+  const listenAudience = listenGroup("audience", "Audience", [
+    () => listenParagraph("target_audience", "Target audience"),
+    () => listenParagraph("ideal_customer_profile", "Ideal Customer"),
+    () => listenField("icp_segments", "Audience segments"),
+    () => listenParagraph("differentiation", "What Sets You Apart"),
+  ]);
   const [saving, setSaving] = useState(false);
   const [approving, setApproving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -1094,7 +1131,7 @@ export default function BrandSetup() {
               <Textarea
                 value={pageCopy}
                 onChange={(e) => setPageCopy(e.target.value)}
-                placeholder="Turn any product page into a scroll-stopping TikTok in minutes. Built for software founders who would rather ship than film. Paste a link, get a hook, a presenter, a demo and a call to action — ready to post…"
+                placeholder="Turn any product page into a scroll-stopping TikTok in minutes — hook, presenter, demo, and call to action included…"
                 className="min-h-[120px]"
                 data-testid="page-copy-input"
               />
@@ -1203,9 +1240,9 @@ export default function BrandSetup() {
           <>
             <div className="space-y-7">
               {/* ── Basics ── */}
-              <SectionGroup id="basics" label="Basics" icon={Package} summary={basicsSummary} open={openGroup === "basics"} onToggle={toggleGroup}>
+              <SectionGroup id="basics" label="Basics" icon={Package} summary={basicsSummary} open={openGroup === "basics"} onToggle={toggleGroup} listen={listenBasics}>
               <div className="space-y-2">
-                <Field label="App name" listen={listenParagraph("brand_name", "App name")}>
+                <Field label="App name">
                   <Input
                     value={form.brand_name}
                     onChange={handleFieldChange("brand_name")}
@@ -1214,7 +1251,7 @@ export default function BrandSetup() {
                   />
                 </Field>
 
-                <Field label="Description" listen={listenParagraph("brand_description", "Description")}>
+                <Field label="Description">
                   <Textarea
                     value={form.brand_description}
                     onChange={handleFieldChange("brand_description")}
@@ -1225,7 +1262,7 @@ export default function BrandSetup() {
                 </Field>
 
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <Field label="App category" listen={listenParagraph("app_category", "App category")}>
+                  <Field label="App category">
                     <Input
                       value={form.app_category}
                       onChange={handleFieldChange("app_category")}
@@ -1233,7 +1270,7 @@ export default function BrandSetup() {
                       data-testid="app-category-field"
                     />
                   </Field>
-                  <Field label="Niche" listen={listenParagraph("niche", "Niche")}>
+                  <Field label="Niche">
                     <Input
                       value={form.niche}
                       onChange={handleFieldChange("niche")}
@@ -1244,7 +1281,7 @@ export default function BrandSetup() {
                 </div>
 
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <Field label="Platforms" hint="Comma-separated." listen={listenField("platforms", "Platforms")}>
+                  <Field label="Platforms" hint="Comma-separated.">
                     <Input
                       value={form.platforms}
                       onChange={handleFieldChange("platforms")}
@@ -1252,7 +1289,7 @@ export default function BrandSetup() {
                       data-testid="app-platforms-field"
                     />
                   </Field>
-                  <Field label="Tone / voice" listen={listenParagraph("tone_voice", "Tone / voice")}>
+                  <Field label="Tone / voice">
                     <Input
                       value={form.tone_voice}
                       onChange={handleFieldChange("tone_voice")}
@@ -1265,9 +1302,9 @@ export default function BrandSetup() {
               </SectionGroup>
 
               {/* ── What the app does ── */}
-              <SectionGroup id="does" label="What the app does" icon={Layers} summary={doesSummary} open={openGroup === "does"} onToggle={toggleGroup}>
+              <SectionGroup id="does" label="What the app does" icon={Layers} summary={doesSummary} open={openGroup === "does"} onToggle={toggleGroup} listen={listenDoes}>
               <div className="space-y-2">
-                <Field label="Core features" hint="Comma-separated — only features the app really has." listen={listenField("core_features", "Core features")}>
+                <Field label="Core features" hint="Comma-separated — only features the app really has.">
                   <Input
                     value={form.core_features}
                     onChange={handleFieldChange("core_features")}
@@ -1276,7 +1313,7 @@ export default function BrandSetup() {
                   />
                 </Field>
 
-                <Field label="Primary use cases" hint="Comma-separated." listen={listenField("primary_use_cases", "Primary use cases")}>
+                <Field label="Primary use cases" hint="Comma-separated.">
                   <Input
                     value={form.primary_use_cases}
                     onChange={handleFieldChange("primary_use_cases")}
@@ -1285,7 +1322,7 @@ export default function BrandSetup() {
                   />
                 </Field>
 
-                <Field label="Problems solved" hint="Comma-separated." listen={listenField("problems_solved", "Problems solved")}>
+                <Field label="Problems solved" hint="Comma-separated.">
                   <Input
                     value={form.problems_solved}
                     onChange={handleFieldChange("problems_solved")}
@@ -1294,7 +1331,7 @@ export default function BrandSetup() {
                   />
                 </Field>
 
-                <Field label="Desired outcomes" hint="Comma-separated." listen={listenField("desired_outcomes", "Desired outcomes")}>
+                <Field label="Desired outcomes" hint="Comma-separated.">
                   <Input
                     value={form.desired_outcomes}
                     onChange={handleFieldChange("desired_outcomes")}
@@ -1311,7 +1348,6 @@ export default function BrandSetup() {
                 <Field
                   label="Feature-to-outcome statements"
                   hint="Four lines per statement, blank line between: the benefit / who feels it / the feature it comes from / how it helps. These become the video's pitch."
-                  listen={listenParagraph("outcome_statements", "Feature-to-outcome statements")}
                   badge={
                     <BlockCountBadge
                       text={form.outcome_statements}
@@ -1340,7 +1376,7 @@ export default function BrandSetup() {
               </SectionGroup>
 
               {/* ── Video direction ── */}
-              <SectionGroup id="direction" label="Video direction" icon={Compass} summary={directionSummary} open={openGroup === "direction"} onToggle={toggleGroup}>
+              <SectionGroup id="direction" label="Video direction" icon={Compass} summary={directionSummary} open={openGroup === "direction"} onToggle={toggleGroup} listen={listenDirection}>
               <div className="space-y-2">
                 {/* These two exist because the strategy asks for a scene and a
                     demonstration, and no profile field supplied either. The model
@@ -1349,7 +1385,6 @@ export default function BrandSetup() {
                 <Field
                   label="When is the app reached for?"
                   hint="Concrete moments, not categories — these set the scene the video is shot in."
-                  listen={listenField("usage_moments", "When the app is reached for")}
                 >
                   <Textarea
                     value={productsToText(form.usage_moments)}
@@ -1365,7 +1400,6 @@ export default function BrandSetup() {
                 <Field
                   label="The proof moment"
                   hint="One moment the camera can film that makes the main claim believable."
-                  listen={listenParagraph("proof_moment", "The proof moment")}
                 >
                   <Input
                     value={form.proof_moment}
@@ -1382,7 +1416,6 @@ export default function BrandSetup() {
                 <Field
                   label="Never show in the video"
                   hint="One per line. Attached to every render — use it for things a camera could actually depict."
-                  listen={listenField("must_not_show", "Never show in the video")}
                 >
                   <Textarea
                     value={productsToText(form.must_not_show)}
@@ -1401,7 +1434,6 @@ export default function BrandSetup() {
                 <Field
                   label="Why they would not try or download"
                   hint="Three lines per objection, blank line between: the objection / what they use now / your honest answer. These become the video's argument."
-                  listen={listenParagraph("viewer_objections", "Why they would not try or download")}
                   badge={
                     <BlockCountBadge
                       text={form.viewer_objections}
@@ -1430,10 +1462,10 @@ export default function BrandSetup() {
               </SectionGroup>
 
               {/* ── Audience ── */}
-              <SectionGroup id="audience" label="Audience" icon={Users} summary={audienceSummary} open={openGroup === "audience"} onToggle={toggleGroup}>
+              <SectionGroup id="audience" label="Audience" icon={Users} summary={audienceSummary} open={openGroup === "audience"} onToggle={toggleGroup} listen={listenAudience}>
               <div className="space-y-2">
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <Field label="Target audience" listen={listenParagraph("target_audience", "Target audience")}>
+                  <Field label="Target audience">
                     <Input
                       value={form.target_audience}
                       onChange={handleFieldChange("target_audience")}
@@ -1443,7 +1475,7 @@ export default function BrandSetup() {
                   </Field>
                 </div>
 
-                <Field label="Ideal Customer" listen={listenParagraph("ideal_customer_profile", "Ideal Customer")}>
+                <Field label="Ideal Customer">
                   <Textarea
                     value={form.ideal_customer_profile}
                     onChange={handleFieldChange("ideal_customer_profile")}
@@ -1453,7 +1485,7 @@ export default function BrandSetup() {
                   />
                 </Field>
 
-                <Field label="Audience segments" hint="One segment per line." listen={listenField("icp_segments", "Audience segments")}>
+                <Field label="Audience segments" hint="One segment per line.">
                   <Textarea
                     value={form.icp_segments}
                     onChange={handleFieldChange("icp_segments")}
@@ -1463,7 +1495,7 @@ export default function BrandSetup() {
                   />
                 </Field>
 
-                <Field label="What Sets You Apart" listen={listenParagraph("differentiation", "What Sets You Apart")}>
+                <Field label="What Sets You Apart">
                   <Textarea
                     value={form.differentiation}
                     onChange={handleFieldChange("differentiation")}

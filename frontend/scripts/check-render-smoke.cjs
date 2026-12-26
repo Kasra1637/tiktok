@@ -1113,7 +1113,6 @@ const { HistoryFeedback } = load("components/HistoryFeedback.jsx");
 // The order still matters and is still asserted as a whole sequence: the
 // free, reviewed plan is read before the step that calls the model, and a// comparison would pass just as happily if the render went back to third.
 const STEP_LABELS = [
-  "App Profile",
   "Audience & template",
   "Review & submit",
   "Demo + CTA",
@@ -1333,11 +1332,16 @@ async function main() {
         throw new Error("the picked angle does not read as picked");
       }
       // The excursion leaves and returns by the rail, as a founder does.
-      // It goes to App Profile, not Review: Review is sealed until the
-      // whole Audience step completes (ADR 0376), and completing it here
-      // would bury the pick assertion under a full-flow setup. What is
-      // pinned is the pick's survival across step changes, either way.
-      await openStep(ctx, "App Profile");
+      // It goes to Review: Review is sealed until the whole merged step
+      // completes (ADR 0376), so the goal and template picks join the
+      // angle pick before the trip. What is pinned is the angle pick's
+      // survival across step changes, either way.
+      await passGoalGate(ctx);
+      await clickEl(ctx, ctx.container.querySelector('[data-testid="recommended-goal-address_user_problem"]'), "no recommended goal control");
+      await passTemplatesGate(ctx);
+      await act(async () => {});
+      await act(async () => {});
+      await openStep(ctx, "Review & submit");
       await openStep(ctx, "Audience & template");
       if (gate()) throw new Error("returning to the step raised a CTA over a picked set");
       if (!list()) throw new Error("the list was lost on return to the step");
@@ -1581,7 +1585,7 @@ async function main() {
         throw new Error("the walk's one control bar does not stand in the container");
       }
       const stepCount = panel.querySelector('[data-testid="voice-way-step-count"]');
-      if (!stepCount || (stepCount.textContent || "").trim() !== "Step 1 of 10") {
+      if (!stepCount || (stepCount.textContent || "").trim() !== "Step 2 of 11") {
         throw new Error(`the foot row does not carry the walk's step count: ${JSON.stringify(stepCount && stepCount.textContent)}`);
       }
       if (!stub.spoken.length) throw new Error("the walk spoke nothing");
@@ -1792,10 +1796,17 @@ async function main() {
       if (!ctx.container.querySelector('[data-testid="voice-way-panel"]')) {
         throw new Error("turning the Voice Guide on shows no guide container over the step");
       }
-      if (!stub.spoken.length || !stub.spoken[0].text.includes("Which angle should lead?")) {
-        throw new Error(`the walk's first spoken question is not the angle question: ${JSON.stringify(stub.spoken[0] && stub.spoken[0].text)}`);
+      // The merged step's walk opens on the profile seat: with one app
+      // on file the profile question answers itself, so the walk names
+      // the standing pick before it asks anything — then the angle
+      // question is asked over the parked pick, as it always was.
+      if (!stub.spoken.length || stub.spoken[0].text !== "You picked: Taskly.") {
+        throw new Error(`the walk did not open by naming the one standing app: ${JSON.stringify(stub.spoken[0] && stub.spoken[0].text)}`);
       }
       await endAllSpokenLines(stub);
+      if (!stub.spoken.some((u) => u.text.includes("Which angle should lead?"))) {
+        throw new Error("the walk never asked the angle question over the parked pick");
+      }
       const panel = ctx.container.querySelector('[data-testid="voice-way-panel"]');
       if (!panel) throw new Error("the guide container left its seat");
       await clickEl(ctx, ctx.container.querySelector('[data-testid="angle-option-a2"]'), "no second angle card to tap");
@@ -2238,7 +2249,7 @@ async function main() {
           throw new Error(`the walk did not move on to the voice question: ${JSON.stringify(question())}`);
         }
         const count = ctx.container.querySelector('[data-testid="voice-way-step-count"]');
-        if (!count || (count.textContent || "").trim() !== "Step 6 of 10") {
+        if (!count || (count.textContent || "").trim() !== "Step 7 of 11") {
           throw new Error(`the step count did not follow the walk: ${JSON.stringify(count && count.textContent)}`);
         }
         if (!back() || back().disabled) throw new Error("Back is out of reach after the walk has stood on two questions");
@@ -4611,7 +4622,7 @@ async function main() {
         throw new Error("the switcher's label still renders on Create Video");
       }
       const task = ctx.container.querySelector('[data-testid="wizard-step-task"]');
-      if (!task || !task.textContent.includes("Step 3 of 4")) {
+      if (!task || !task.textContent.includes("Step 2 of 3")) {
         throw new Error(`the page's own step task did not survive the switcher's removal: ${task?.textContent || ""}`);
       }
     } finally {
@@ -5793,8 +5804,8 @@ async function main() {
         await act(async () => {});
         await act(async () => {});
         const task = (ctx.container.querySelector('[data-testid="wizard-step-task"]')?.textContent || "").trim();
-        if (!task.startsWith("Step 4 of 4")) {
-          throw new Error(`the finishing step does not read as the last of four: ${JSON.stringify(task)}`);
+        if (!task.startsWith("Step 3 of 3")) {
+          throw new Error(`the finishing step does not read as the last of three: ${JSON.stringify(task)}`);
         }
         // The editor opened with THIS render loaded: its record brief is the
         // plan's own note for this generation, which only renders when the
@@ -5871,7 +5882,7 @@ async function main() {
     );
   });
 
-  await check("a draft profile is reviewed and approved on the profile step itself", async (ctx) => {
+  await check("a draft profile is reviewed and approved on the merged step itself", async (ctx) => {
     global.__SMOKE_PARAMS = "";
     const draft = {
       id: "b2",
@@ -5903,7 +5914,7 @@ async function main() {
         // The review is real: the facts approval covers are on the step, not
         // behind a detour to another page.
         const panel = ctx.container.querySelector('[data-testid="unapproved-profiles-panel"]');
-        if (!panel) throw new Error("the profile step carries no inline approval panel");
+        if (!panel) throw new Error("the merged step carries no inline approval panel");
         if (!(panel.textContent || "").includes("A focus timer for people who stall")) {
           throw new Error("the inline review does not show the profile's description");
         }
@@ -5917,25 +5928,38 @@ async function main() {
         if (approvals.length !== 1 || approvals[0] !== "b2") {
           throw new Error("the inline approval did not call the approve endpoint once for this profile");
         }
-        // Approved here means the flow moves on from here: the profile step
-        // reads done and the founder lands on the choosing step, with the
-        // just-approved app as the pick — no detour, no second hunt for it.
-        const segment = ctx.container.querySelector('[data-testid="studio-progress-segment-profile"]');
-        if (!segment || segment.getAttribute("data-state") !== "done") {
-          throw new Error("the profile step does not read done after the inline approval");
+        // Approved here means the pick stands here: the just-approved
+        // app is the pick on this same step, its tile pressed, the
+        // approval panel gone, and the audience contents standing below
+        // the seat on the same screen — no detour, no second hunt for
+        // it. The merged step does not read done yet: the angle, goal,
+        // template and photo picks are still owed.
+        const picker = ctx.container.querySelector('[data-testid="app-profile-picker"]');
+        if (!picker) throw new Error("the approved profile is not pickable on the step after approval");
+        const tile = picker.querySelector("button");
+        if (!tile || tile.getAttribute("aria-pressed") !== "true") {
+          throw new Error("the just-approved profile does not stand picked on the merged step");
+        }
+        if (ctx.container.querySelector('[data-testid="unapproved-profiles-panel"]')) {
+          throw new Error("the approval panel still stands after the approval");
         }
         if (!ctx.container.querySelector('[data-testid="audience-goal-step"]')) {
-          throw new Error("the flow did not continue to the choosing step after the inline approval");
+          throw new Error("the audience contents do not stand on the merged step after the inline approval");
+        }
+        const segment = ctx.container.querySelector('[data-testid="studio-progress-segment-angle"]');
+        if (!segment || segment.getAttribute("data-state") === "done") {
+          throw new Error("the merged step reads done with only the profile approved");
         }
       }
     );
   });
 
   await check("the unapproved panels' lead lines wear the eyebrow face on both pages (ADR 0367)", async (ctx) => {
-    // ADR 0367 (F): Create Step 1 loses "Only approved App Profiles
-    // can make a video in this studio." and the unapproved panel's
-    // lead line takes the shared eyebrow face — on BOTH pages' twin
-    // panels. The remedy instruction and every state row stay.
+    // ADR 0367 (F): the profile seat (the merged step's top now)
+    // loses "Only approved App Profiles can make a video in this
+    // studio." and the unapproved panel's lead line takes the shared
+    // eyebrow face — on BOTH pages' twin panels. The remedy
+    // instruction and every state row stay.
     const draft = {
       id: "b2", brand_name: "Draftly", app_category: "productivity", status: "draft",
       brand_description: "A focus timer for people who stall on starting.",
@@ -5957,10 +5981,9 @@ async function main() {
         { getAppProfiles: async () => ({ profiles: [PROFILE, draft] }) },
         async () => {
           await mount(CreateVideo, {})(ctx);
-          await clickEl(ctx, stepPill(ctx, "App Profile"), "the App Profile step");
           await act(async () => {});
           if ((ctx.text() || "").includes("Only approved App Profiles can make a video in this studio.")) {
-            throw new Error("Create Step 1 still carries the removed line (ADR 0367)");
+            throw new Error("the merged step still carries the removed line (ADR 0367)");
           }
           leadWearsEyebrow(ctx.container.querySelector('[data-testid="unapproved-profiles-panel"]'), "on Create");
           const panel = ctx.container.querySelector('[data-testid="unapproved-profiles-panel"]');
@@ -10066,16 +10089,19 @@ async function main() {
   // the later steps are reached by clicking the nav the founder would click,
   // with no state injected.
   // -------------------------------------------------------------------------
-  // Step 0 is the empty state: with an approved profile preselected the wizard
-  // advances past it on mount by design, so its own branch needs a profile list
-  // with nothing approved in it.
-  await check("wizard renders step: App Profile", async (ctx) => {
+  // Step 0 is the merged step: its top is the profile seat, whose empty
+  // state needs a profile list with nothing approved in it — and the
+  // audience contents stand on the same step below the seat.
+  await check("wizard renders step: Audience & template", async (ctx) => {
     global.__SMOKE_PARAMS = "";
     await withApi({ getAppProfiles: async () => ({ profiles: [] }) }, () =>
       mount(CreateVideo, {})(ctx)
     );
     // The shell carries the step title; the empty state stays the primary content
     expectText(ctx, "No approved App Profile", "step 0 did not render its empty state");
+    if (!ctx.container.querySelector('[data-testid="audience-goal-step"]')) {
+      throw new Error("the merged step does not carry the audience contents under the profile seat");
+    }
   });
 
   for (let index = 1; index < STEP_LABELS.length; index += 1) {
@@ -10130,8 +10156,10 @@ async function main() {
   });
 
   await check("wizard arrows walk the steps in order", async (ctx) => {
-    // ?step=profile pins the wizard on step 1: without it the profile load
-    // auto-advances to the angle step (CreateVideo selectProfile path).
+    // ?step=profile lands on the merged step: the profile seat stands at
+    // its top, and the profile load seats the first approved app as the
+    // pick on that same step — there is no earlier step to walk to, and
+    // no separate step to continue to.
     global.__SMOKE_PARAMS = "?step=profile";
     await withApi({ getAppProfiles: async () => ({ profiles: [PROFILE] }) }, () =>
       mount(CreateVideo, {})(ctx)
@@ -10140,10 +10168,12 @@ async function main() {
     const next = () => ctx.container.querySelector('[data-testid="wizard-continue-button"]');
     if (!back() || back().disabled !== true) throw new Error("Back is not disabled on the first step");
     if (!next()) throw new Error("Continue is missing on the first step");
-    // Profile auto-loads on mount, so Continue starts unlocked on step 1.
-    if (next().disabled) throw new Error("Continue is locked after profile load");
-    if (next().getAttribute("aria-label") !== "Continue to Audience & template") {
-      throw new Error(`Continue does not name its destination: ${next().getAttribute("aria-label")}`);
+    // The merged step needs more than the profile: with the angle, goal,
+    // template and photo picks still owed, Continue stands locked and
+    // names the step it cannot yet reach.
+    if (!next().disabled) throw new Error("Continue is not locked while the merged step is incomplete");
+    if (next().getAttribute("aria-label") !== "Locked — finish Audience & template to continue to Review & submit") {
+      throw new Error(`Continue does not name its lock: ${next().getAttribute("aria-label")}`);
     }
     if (back().textContent.trim() || next().textContent.trim()) {
       throw new Error("the wizard arrows carry words — they are arrow-only");
@@ -10155,14 +10185,13 @@ async function main() {
     if (!/justify-center/.test(arrows.className)) {
       throw new Error("the wizard arrows are not centred as one cluster");
     }
-    await clickEl(ctx, next(), "Continue to the angle step");
-    if (!ctx.container.querySelector('[data-testid="audience-goal-step"]')) {
-      throw new Error("Continue did not move to the Audience & template step");
+    // The seat and the step it unlocks stand on this one screen: the
+    // profile tiles at the top, the audience contents below them.
+    if (!ctx.container.querySelector('[data-testid="app-profile-picker"]')) {
+      throw new Error("the profile seat does not stand at the top of the merged step");
     }
-    if (back().disabled !== false) throw new Error("Back is still disabled after moving forward");
-    await clickEl(ctx, back(), "Back to the profile step");
-    if (ctx.container.querySelector('[data-testid="audience-goal-step"]')) {
-      throw new Error("Back did not return to the profile step");
+    if (!ctx.container.querySelector('[data-testid="audience-goal-step"]')) {
+      throw new Error("the merged step does not carry the audience contents under the profile seat");
     }
     // Last step: there is nowhere to continue to. Review used to be that
     // step; the finishing step is now, so Review offers the Continue that
@@ -10184,18 +10213,18 @@ async function main() {
     }
   });
 
-  // The wizard reads as one canvas now: all four step sections stand on the
+  // The wizard reads as one canvas now: all three step sections stand on the
   // page at once, and exactly the active one is expanded. A section header
   // is a standing heading, not a control (ADR 0376): it names the step and
   // its state, and clicking it walks nowhere — moving between steps
   // belongs to the progress rail's segments and the sticky bar alone, so
   // the canvas adds no second navigation model and queues nothing.
-  await check("the canvas stacks all four sections and expands the active one", async (ctx) => {
+  await check("the canvas stacks all three sections and expands the active one", async (ctx) => {
     global.__SMOKE_PARAMS = "";
     await withApi({ getAppProfiles: async () => ({ profiles: [] }) }, () =>
       mount(CreateVideo, {})(ctx)
     );
-    const keys = ["profile", "angle", "review", "finish"];
+    const keys = ["angle", "review", "finish"];
     const sections = keys.map((key) =>
       ctx.container.querySelector(`[data-testid="wizard-section-${key}"]`)
     );
@@ -10207,29 +10236,29 @@ async function main() {
     if (open.length !== 1 || open[0] !== sections[0]) {
       throw new Error("the canvas does not open exactly the step in view");
     }
-    if (!ctx.container.querySelector('[data-testid="wizard-section-body-profile"]')) {
+    if (!ctx.container.querySelector('[data-testid="wizard-section-body-angle"]')) {
       throw new Error("the active section renders no body");
     }
-    if (ctx.container.querySelector('[data-testid="wizard-section-body-angle"]')) {
+    if (ctx.container.querySelector('[data-testid="wizard-section-body-review"]')) {
       throw new Error("a collapsed section renders its body");
     }
     await clickEl(
       ctx,
-      ctx.container.querySelector('[data-testid="wizard-section-toggle-angle"]'),
-      "the angle section header"
+      ctx.container.querySelector('[data-testid="wizard-section-toggle-review"]'),
+      "the review section header"
     );
-    if (ctx.container.querySelector('[data-testid="wizard-section-body-angle"]')) {
+    if (ctx.container.querySelector('[data-testid="wizard-section-body-review"]')) {
       throw new Error("clicking a section header opened it — headers are headings, not navigation (ADR 0376)");
     }
-    if (!ctx.container.querySelector('[data-testid="wizard-section-body-profile"]')) {
+    if (!ctx.container.querySelector('[data-testid="wizard-section-body-angle"]')) {
       throw new Error("clicking a section header moved the step in view");
     }
-    if (stepPill(ctx, "Audience & template").getAttribute("aria-current") === "step") {
+    if (stepPill(ctx, "Review & submit").getAttribute("aria-current") === "step") {
       throw new Error("clicking a section header moved the step");
     }
     // The lock is still named where the founder reads the step: the
     // header chip carries it, and the rail segment stands disabled.
-    const chip = ctx.container.querySelector('[data-testid="wizard-section-chip-angle"]');
+    const chip = ctx.container.querySelector('[data-testid="wizard-section-chip-review"]');
     if (!chip || !/locked/i.test(chip.textContent || "")) {
       throw new Error("the locked step's header no longer names its lock");
     }
@@ -10239,13 +10268,13 @@ async function main() {
     if (chip.classList.contains("truncate") || chip.classList.contains("max-w-44")) {
       throw new Error("the section header chip still cuts its pick short");
     }
-    if (!stepPill(ctx, "Audience & template").disabled) {
+    if (!stepPill(ctx, "Review & submit").disabled) {
       throw new Error("the locked step's rail segment is not disabled");
     }
   });
 
   // ADR 0376: no header in the canvas is a button, and no header click
-  // moves the wizard — the four headers are the steps' standing
+  // moves the wizard — the three headers are the steps' standing
   // headings. Navigation lives in the rail segments and the sticky bar
   // alone (their walking is pinned by the arrows, segment and circuit
   // checks around this one).
@@ -10264,7 +10293,7 @@ async function main() {
     await withApi({ getAppProfiles: async () => ({ profiles: [] }) }, () =>
       mount(CreateVideo, {})(ctx)
     );
-    const body = ctx.container.querySelector('[data-testid="wizard-section-body-profile"]');
+    const body = ctx.container.querySelector('[data-testid="wizard-section-body-angle"]');
     if (!body) throw new Error("the active section renders no body");
     if (body.className.includes("wizard-section-enter")) {
       throw new Error("the wizard section body still wears the plain rise — one reveal per open, not both");
@@ -10272,7 +10301,7 @@ async function main() {
     if (body.className.includes("section-reveal-revealing")) {
       throw new Error("the load landing grows the step body open — the reveal is on the loading path");
     }
-    const section = ctx.container.querySelector('[data-testid="wizard-section-profile"]');
+    const section = ctx.container.querySelector('[data-testid="wizard-section-angle"]');
     if (section && section.className.includes("section-reveal-glow")) {
       throw new Error("the load landing wears the unlock glow");
     }
@@ -10283,17 +10312,17 @@ async function main() {
     await withApi({ getAppProfiles: async () => ({ profiles: [] }) }, () =>
       mount(CreateVideo, {})(ctx)
     );
-    for (const key of ["profile", "angle", "review", "finish"]) {
+    for (const key of ["angle", "review", "finish"]) {
       const header = ctx.container.querySelector(`[data-testid="wizard-section-toggle-${key}"]`);
       if (!header) throw new Error(`the ${key} step header is missing`);
       if (header.tagName === "BUTTON") {
         throw new Error(`the ${key} step header is still a button — it must stand as a heading`);
       }
       await clickEl(ctx, header, `the ${key} step header`);
-      if (!ctx.container.querySelector('[data-testid="wizard-section-body-profile"]')) {
-        throw new Error(`clicking the ${key} step header moved the wizard off the profile step`);
+      if (!ctx.container.querySelector('[data-testid="wizard-section-body-angle"]')) {
+        throw new Error(`clicking the ${key} step header moved the wizard off the merged step`);
       }
-      if (key !== "profile" && ctx.container.querySelector(`[data-testid="wizard-section-body-${key}"]`)) {
+      if (key !== "angle" && ctx.container.querySelector(`[data-testid="wizard-section-body-${key}"]`)) {
         throw new Error(`clicking the ${key} step header opened its section`);
       }
     }
@@ -10327,13 +10356,13 @@ async function main() {
       if (canvas.getAttribute("data-layout") !== "pages") {
         throw new Error("the desktop wizard is not standing in its paged layout");
       }
-      const keys = ["profile", "angle", "review", "finish"];
+      const keys = ["angle", "review", "finish"];
       const standing = () =>
         keys.filter((key) => ctx.container.querySelector(`[data-testid="wizard-section-${key}"]`));
-      if (standing().length !== 1 || standing()[0] !== "profile") {
+      if (standing().length !== 1 || standing()[0] !== "angle") {
         throw new Error(`the desktop wizard stands ${standing().length} steps, not one page`);
       }
-      if (!ctx.container.querySelector('[data-testid="wizard-section-body-profile"]')) {
+      if (!ctx.container.querySelector('[data-testid="wizard-section-body-angle"]')) {
         throw new Error("the standing page renders no body");
       }
       // ADR 0328: with no profile on file every later step is locked,
@@ -10341,12 +10370,12 @@ async function main() {
       // founder sees the locked steps but cannot click through them.
       // Unlocked paging is covered by the circuit check below, whose
       // walk completes the steps it pages between.
-      for (const key of ["angle", "review"]) {
+      for (const key of ["review", "finish"]) {
         const seg = ctx.container.querySelector(`[data-testid="studio-progress-segment-${key}"]`);
         if (!seg) throw new Error(`the desktop wizard renders no ${key} segment`);
         if (!seg.disabled) throw new Error(`the locked ${key} segment is still clickable (ADR 0328)`);
         await clickEl(ctx, seg, `the locked ${key} segment`);
-        if (standing().length !== 1 || standing()[0] !== "profile") {
+        if (standing().length !== 1 || standing()[0] !== "angle") {
           throw new Error(`clicking the locked ${key} segment paged the wizard (ADR 0328)`);
         }
       }
@@ -10389,7 +10418,7 @@ async function main() {
         if (spent().length) {
           throw new Error(`mounting the wizard already spent generation calls: ${spent().join(", ")}`);
         }
-        for (const key of ["angle", "review", "finish", "profile"]) {
+        for (const key of ["angle", "review", "finish", "angle"]) {
           await clickEl(
             ctx,
             ctx.container.querySelector(`[data-testid="studio-progress-segment-${key}"]`),
@@ -10473,19 +10502,19 @@ async function main() {
   // and the chip at the end of the row carries done/blocked state. A locked
   // step wears a padlock instead of its digit, so the seal is announced
   // by both chip and icon.
-  await check("the four step headers carry no glyph disc", async (ctx) => {
+  await check("the three step headers carry no glyph disc", async (ctx) => {
     global.__SMOKE_PARAMS = "?step=profile";
     await withApi({ getAppProfiles: async () => ({ profiles: [] }) }, () =>
       mount(CreateVideo, {})(ctx)
     );
-    for (const key of ["profile", "angle", "review", "finish"]) {
+    for (const key of ["angle", "review", "finish"]) {
       const el = ctx.container.querySelector(`[data-testid="wizard-section-icon-${key}"]`);
       if (el) throw new Error(`the ${key} step header still renders a glyph disc`);
       const toggle = ctx.container.querySelector(`[data-testid="wizard-section-toggle-${key}"]`);
       if (!toggle) throw new Error(`the ${key} step header is missing`);
-      const idx = ["profile", "angle", "review", "finish"].indexOf(key);
-      // Profile is always open (digit or its pick); angle/review start locked.
-      if (key === "profile") {
+      // The merged step is always open (digit or its pick); review and
+      // the finishing step start locked.
+      if (key === "angle") {
         if (!toggle.textContent.includes("1")) {
           throw new Error(`the ${key} step header lost its digit`);
         }
@@ -10525,11 +10554,13 @@ async function main() {
       throw new Error("something renders in the rail after the segmented nav");
     }
     const segments = [...nav.querySelectorAll('[data-testid^="studio-progress-segment-"]')];
-    if (segments.length !== 4) throw new Error(`expected four rail segments, saw ${segments.length}`);
+    if (segments.length !== 3) throw new Error(`expected three rail segments, saw ${segments.length}`);
     if (nav.lastElementChild !== segments[segments.length - 1]) {
       throw new Error("something renders in the nav after the last segment");
     }
-    // Walking the steps moves the active mark and still deals no total.
+    // The merged step is the first step now: there is no earlier
+    // segment to walk back to, the Back arrow stands disabled on it,
+    // and still no total is dealt anywhere.
     const activeKey = () =>
       ctx.container
         .querySelector('[data-testid^="studio-progress-segment-"][aria-current="step"]')
@@ -10537,24 +10568,15 @@ async function main() {
     if (activeKey() !== "studio-progress-segment-angle") {
       throw new Error(`the mounted rail does not stand on the angle step: ${activeKey()}`);
     }
-    await clickEl(
-      ctx,
-      ctx.container.querySelector('[data-testid="wizard-back-button"]'),
-      "Back to the profile step"
-    );
-    if (activeKey() !== "studio-progress-segment-profile") {
-      throw new Error(`the rail did not walk back with the step: ${activeKey()}`);
+    const back = ctx.container.querySelector('[data-testid="wizard-back-button"]');
+    if (!back || !back.disabled) {
+      throw new Error("the first step still offers a walk back to the removed profile step");
+    }
+    if (activeKey() !== "studio-progress-segment-angle") {
+      throw new Error(`the rail moved off the merged step: ${activeKey()}`);
     }
     if (ctx.container.querySelector('[data-testid="studio-progress-pct"]')) {
       throw new Error("the rail grew its total percentage readout back");
-    }
-    await clickEl(
-      ctx,
-      ctx.container.querySelector('[data-testid="wizard-continue-button"]'),
-      "Continue to the angle step"
-    );
-    if (activeKey() !== "studio-progress-segment-angle") {
-      throw new Error(`the rail did not move with the step: ${activeKey()}`);
     }
   });
 
@@ -10567,10 +10589,12 @@ async function main() {
   // as the founder advances, and a done step's badge still settles
   // with the one-shot completion pulse.
   await check("the rail is polished, fill-free, and a done badge pulses once", async (ctx) => {
-    global.__SMOKE_PARAMS = "";
-    await withApi({ getAppProfiles: async () => ({ profiles: [{ ...PROFILE, status: "approved" }] }) }, () =>
-      mount(CreateVideo, {})(ctx)
-    );
+    global.__SMOKE_PARAMS = "?project=p1";
+    try {
+      await mount(CreateVideo, {})(ctx);
+    } finally {
+      global.__SMOKE_PARAMS = "";
+    }
     const active = ctx.container.querySelector('[data-testid^="studio-progress-segment-"][aria-current="step"]');
     if (!active) throw new Error("the rail has no active segment");
     if (!active.classList.contains("rail-active-line")) {
@@ -10587,9 +10611,9 @@ async function main() {
     if (ctx.container.querySelector(".rail-progress-fill")) {
       throw new Error("the rail still carries its progress fill line (ADR 0322)");
     }
-    const done = ctx.container.querySelector('[data-testid="studio-progress-segment-profile"]');
+    const done = ctx.container.querySelector('[data-testid="studio-progress-segment-angle"]');
     if (!done || done.getAttribute("data-state") !== "done") {
-      throw new Error("the profile segment is not done in this mount");
+      throw new Error("the merged step's segment is not done in this mount");
     }
     if (!done.querySelector(".rail-done-badge")) {
       throw new Error("the done step's badge carries no completion pulse");
@@ -10828,7 +10852,7 @@ async function main() {
       mount(CreateVideo, {})(ctx)
     );
     const segments = ctx.container.querySelectorAll('[data-testid^="studio-progress-segment-"]');
-    if (segments.length !== 4) throw new Error(`the rail does not show four segments: ${segments.length}`);
+    if (segments.length !== 3) throw new Error(`the rail does not show three segments: ${segments.length}`);
     for (const seg of segments) {
       // No percentage stands on a segment at any width (Dec 17
       // 2026, Kasra's order): the figure that used to step aside
@@ -11947,7 +11971,7 @@ async function main() {
           await mount(CreateVideo, {})(ctx);
           await act(async () => {});
           const segments = [...ctx.container.querySelectorAll("[data-testid^='studio-progress-segment-']")];
-          if (segments.length !== 4) throw new Error(`expected four rail segments, saw ${segments.length}`);
+          if (segments.length !== 3) throw new Error(`expected three rail segments, saw ${segments.length}`);
           for (const segment of segments) {
             const aria = segment.getAttribute("aria-label") || "";
             if (!aria) throw new Error(`a segment lost its spoken state: ${segment.dataset.testid}`);
@@ -14237,9 +14261,11 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
         },
         async () => {
           await mount(CreateVideo, {})(ctx);
-          await openStep(ctx, "App Profile");
+          // The founder lands on the merged step, and the profile seat
+          // stands at its top: the pick is made there, on the same step
+          // as everything it unlocks.
           const picker = ctx.container.querySelector('[data-testid="app-profile-picker"]');
-          if (!picker) throw new Error("no app profile picker on the first step");
+          if (!picker) throw new Error("no app profile picker on the merged step");
           await clickEl(ctx, picker.querySelector("button"), "no approved profile to pick");
           await openTemplateStep(ctx);
           await passTemplatesGate(ctx);
@@ -15727,22 +15753,29 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     } finally {
       global.__SMOKE_PARAMS = "";
     }
-    const pill = ctx.container.querySelector('[data-testid="studio-progress-segment-profile"]');
-    if (!pill) throw new Error("the progress bar carries no profile step");
+    const pill = ctx.container.querySelector('[data-testid="studio-progress-segment-angle"]');
+    if (!pill) throw new Error("the progress bar carries no Audience segment");
     const text = (pill.textContent || "").trim();
     // ADR 0319: the segment carries two label spans — the one-word
-    // phone label and the full label. The full label is the lead.
+    // phone label and the full label. The full label is the lead. The
+    // profile pick stands inside this segment's step now, and the
+    // segment still leads with the step's own label — the picked app's
+    // name never rides the rail.
     const fullLabel = [...pill.querySelectorAll("span")].find(
       (el) => el.classList.contains("hidden") && el.classList.contains("sm:inline")
     );
-    if (!fullLabel || fullLabel.textContent.trim() !== "App Profile") {
-      throw new Error(`the profile segment does not lead with its label: ${JSON.stringify(text)}`);
+    if (!fullLabel || fullLabel.textContent.trim() !== "Audience & template") {
+      throw new Error(`the first segment does not lead with its label: ${JSON.stringify(text)}`);
     }
     if (text.includes(PROFILE.brand_name)) {
-      throw new Error(`the profile segment still names the app: ${JSON.stringify(text)}`);
+      throw new Error(`the first segment still names the app: ${JSON.stringify(text)}`);
     }
-    if (!(pill.getAttribute("aria-label") || "").startsWith("App Profile: Done")) {
-      throw new Error(`the profile segment announces the app: ${pill.getAttribute("aria-label")}`);
+    const aria = pill.getAttribute("aria-label") || "";
+    if (!aria.startsWith("Audience & template: ") || !/, done$/.test(aria)) {
+      throw new Error(`the first segment does not announce its step and state: ${aria}`);
+    }
+    if (aria.includes(PROFILE.brand_name)) {
+      throw new Error(`the first segment announces the app: ${aria}`);
     }
   });
 
@@ -17266,10 +17299,10 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
         if (ctx.container.querySelector('[data-testid="plan-generate-button"]')) {
           throw new Error("a generate action renders while a profile is missing");
         }
-        await openStep(ctx, "App Profile");
-        const pill = ctx.container.querySelector('[data-testid="studio-progress-segment-profile"]');
+        await openStep(ctx, "Audience & template");
+        const pill = ctx.container.querySelector('[data-testid="studio-progress-segment-angle"]');
         if (!pill || pill.getAttribute("aria-current") !== "step") {
-          throw new Error("the App Profile segment did not land on the App Profile step");
+          throw new Error("the merged step's segment did not land on Audience & template");
         }
       });
     } finally { global.__SMOKE_PARAMS = ""; }
@@ -18353,9 +18386,9 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
       throw new Error(`feature titles drifted: ${JSON.stringify(titles)}`);
     }
     const expectedLengths = {
-      "Facts you approve": 157,
+      "Facts you approve": 280,
       "One clear outcome": 133,
-      "Your voice, one script": 150,
+      "Your voice, one script": 221,
       "Never filmed": 221,
       "Demo, finished": 183,
       "Results that teach": 176,
@@ -20076,21 +20109,29 @@ await check("Review never overwrites unsaved edits with a refetch", async (ctx) 
     }
   });
 
-  // The editor page is where founders stare at the same heavy text. Every
-  // labelled field there carries a listen control; if a later refactor
-  // drops them the editor goes quiet again. The group bars carry no
-  // speaker (Kasra's ruling, Nov 25 2026): the four section bars —
-  // Basics, What the app does, Video direction, Audience — stand
-  // with their chevron only.
-  await check("the App Profile editor puts a speaker on every text-heavy field", async () => {
+  // The editor page is where founders stare at the same heavy text. One
+  // speaker per group bar reads the whole group aloud in field order
+  // (Kasra's ruling, Dec 24 2026, reversing the Nov 25 2026 per-field
+  // layout): the four section bars — Basics, What the app does, Video
+  // direction, Audience — each carry one speaker, and no field carries
+  // one of its own.
+  await check("the App Profile editor puts one speaker on each group bar and none on fields", async () => {
     const src = fs.readFileSync(path.join(SRC, "pages", "BrandSetup.jsx"), "utf8");
     const fieldSpeakers = [...src.matchAll(/listen=\{listen(?:Field|Paragraph)\(/g)].length;
-    if (fieldSpeakers < 15) {
-      throw new Error(`expected 15+ field speakers on BrandSetup, found ${fieldSpeakers}`);
+    if (fieldSpeakers !== 0) {
+      throw new Error(`expected no per-field speakers on BrandSetup, found ${fieldSpeakers}`);
     }
-    for (const group of ["brand-basics", "brand-does", "brand-direction", "brand-audience"]) {
-      if (src.includes(`id: "${group}"`)) {
-        throw new Error(`BrandSetup still carries the ${group} group speaker`);
+    for (const [group, config] of [
+      ["basics", "listenBasics"],
+      ["does", "listenDoes"],
+      ["direction", "listenDirection"],
+      ["audience", "listenAudience"],
+    ]) {
+      if (!src.includes(`listenGroup("${group}"`)) {
+        throw new Error(`BrandSetup has no ${group} group speaker config`);
+      }
+      if (!src.includes(`listen={${config}}`)) {
+        throw new Error(`the ${group} group bar carries no speaker`);
       }
     }
   });
@@ -22404,7 +22445,7 @@ async function runHookCtaChecks() {
       },
     }, "", async () => {
       await pickPairButton(ctx, "hook-picks-opening", "feeling");
-      const choose = () => chooseOption(ctx, ctx.container.querySelector('[data-testid="hook-cta-app-picker"]'), second.id);
+      const choose = () => clickEl(ctx, [...ctx.container.querySelector('[data-testid="hook-cta-app-picker"]').querySelectorAll("button")].find((button) => button.textContent.includes(second.brand_name)), `pick the ${second.brand_name} tile`);
       await choose();
       if (sequence.join(",") !== "feeling") throw new Error(`Failed save did not block switch: ${sequence}`);
       refuse = false;
@@ -45836,8 +45877,8 @@ async function runPageLoadChecks() {
         const badges = [...ctx.container.querySelectorAll("div")].filter(
           (d) => typeof d.className === "string" && d.className.includes("h-5 w-5") && d.className.includes("rounded-full")
         );
-        if (badges.length !== 4) {
-          throw new Error(`the wizard loading face's rail holds ${badges.length} segment mirrors, not the rail's four`);
+        if (badges.length !== 3) {
+          throw new Error(`the wizard loading face's rail holds ${badges.length} segment mirrors, not the rail's three`);
         }
         if (!face.closest(".surface-step")) {
           throw new Error("the wizard loading face's card does not wear the step card's own surface-step gutter");
@@ -45993,27 +46034,27 @@ async function runPageLoadChecks() {
   });
 
   await check("the page-load bundle keeps the wizard reveal off the load landing and on later step changes (Nov 30 2026)", async (ctx) => {
-    global.__SMOKE_PARAMS = "";
+    global.__SMOKE_PARAMS = "?project=p1";
     try {
       await mount(CreateVideo, {})(ctx);
       await act(async () => {});
       await act(async () => {});
-      const landedBody = ctx.container.querySelector('[data-testid="wizard-section-body-angle"]');
-      if (!landedBody) throw new Error("the wizard did not land on the angle step");
+      const landedBody = ctx.container.querySelector('[data-testid="wizard-section-body-review"]');
+      if (!landedBody) throw new Error("the wizard did not land on the review step");
       if (landedBody.className.includes("section-reveal-revealing")) {
         throw new Error("the load landing still grows the step body open — the reveal is on the loading path");
       }
-      const landedSection = ctx.container.querySelector('[data-testid="wizard-section-angle"]');
+      const landedSection = ctx.container.querySelector('[data-testid="wizard-section-review"]');
       if (landedSection && landedSection.className.includes("section-reveal-glow")) {
         throw new Error("the load landing still wears the unlock glow");
       }
-      await openStep(ctx, "App Profile");
-      const openedBody = ctx.container.querySelector('[data-testid="wizard-section-body-profile"]');
-      if (!openedBody) throw new Error("the profile step did not open");
+      await openStep(ctx, "Audience & template");
+      const openedBody = ctx.container.querySelector('[data-testid="wizard-section-body-angle"]');
+      if (!openedBody) throw new Error("the merged step did not open");
       if (!openedBody.className.includes("section-reveal-revealing")) {
         throw new Error("a step opened in the flow of work lost its unlock reveal");
       }
-      const openedSection = ctx.container.querySelector('[data-testid="wizard-section-profile"]');
+      const openedSection = ctx.container.querySelector('[data-testid="wizard-section-angle"]');
       if (!openedSection || !openedSection.className.includes("section-reveal-glow")) {
         throw new Error("a step opened in the flow of work lost its unlock glow");
       }
@@ -46301,7 +46342,7 @@ async function openStep(ctx, label) {
   // Already standing on the step (a deep link or the draft load landed
   // there): nothing to open, locked or not.
   const segments = [...ctx.container.querySelectorAll('[data-testid^="studio-progress-segment-"]')];
-  const key = ["profile", "angle", "review", "finish"][segments.indexOf(pill)];
+  const key = ["angle", "review", "finish"][segments.indexOf(pill)];
   const section = key && ctx.container.querySelector(`[data-testid="wizard-section-${key}"]`);
   if (section && section.getAttribute("data-active") === "true") return;
   // ADR 0328: a locked segment is disabled and cannot be clicked

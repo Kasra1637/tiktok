@@ -16,7 +16,7 @@ const ROWS = [
     icon: Briefcase,
     label: "App Profile",
     title: "Start with your product's facts",
-    body: "Research your website or store listings — or paste your page's words when you have no site yet — then correct and approve the draft. Reuse that profile across your videos, so no video ever starts from zero.",
+    body: "Research your website or store listings — or paste your page's words when you have no site yet — or type the facts in by hand — then correct and approve the draft. Reuse that profile across your videos — your presenter photos and footage are kept under it and reused too — so no video ever starts from zero.",
   },
   {
     id: "templates",
